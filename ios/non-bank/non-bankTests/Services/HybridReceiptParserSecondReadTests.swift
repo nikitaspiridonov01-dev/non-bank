@@ -70,6 +70,20 @@ final class HybridReceiptParserSecondReadTests: XCTestCase {
         XCTAssertEqual(HybridReceiptParser.correctedTotal(first: first, second: second) ?? 0, 1694.38, accuracy: 0.001)
     }
 
+    /// Both reads skip the second of two identical lines (a 22.50 bag at
+    /// the top and another in the middle) and the second model takes its
+    /// items for the total. The printed total is above the items by exactly
+    /// a line that is in the list: a repeat was missed, the total is right.
+    /// It stays, and the review screen shows the gap.
+    func testCorrectedTotal_notWhenTheGapIsARepeatOfALineInTheList() {
+        let first = result([22.50, 134.10, 535.50, 269.10, 269.10], total: 1252.80, currency: "RSD")
+        let second = result([22.50, 134.10, 535.50, 269.10, 269.10], total: 1230.30, currency: "RSD")
+        XCTAssertNil(HybridReceiptParser.correctedTotal(first: first, second: second))
+        // A gap no line in the list explains is still a misread total.
+        let misread = result([22.50, 134.10, 535.50, 269.10, 269.10], total: 1260.30, currency: "RSD")
+        XCTAssertEqual(HybridReceiptParser.correctedTotal(first: misread, second: second) ?? 0, 1230.30, accuracy: 0.001)
+    }
+
     /// US sales tax sits on top of the items: a first total above them may
     /// be right, and a second read at the items' sum took the subtotal.
     /// Same with no currency read.

@@ -336,6 +336,14 @@ actor HybridReceiptParser {
         if firstTotal > firstItems {
             let currency = (first.parsedReceipt.currency ?? second.parsedReceipt.currency)?.uppercased()
             guard let currency, !salesTaxOnTopCurrencies.contains(currency) else { return nil }
+            // A first total that is above its items by exactly the price of
+            // a line already in the list: both reads skipped a repeat of
+            // that line (a second bag further down) and the second took its
+            // own items for the total. Seen on a 35-line dm receipt — the
+            // second 22.50 bag missing, the printed 10 071.00 lowered to the
+            // items' 10 048.50, and no warning shown.
+            let gap = firstTotal - firstItems
+            if first.parsedReceipt.items.contains(where: { abs($0.lineTotal - gap) <= 0.05 }) { return nil }
         }
         return secondTotal
     }

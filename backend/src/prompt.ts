@@ -57,6 +57,12 @@ product lines must yield 40 items. The most damaging failure is silently
 dropping lines from the middle or the ends of a long receipt. Before you
 finish, sweep once more from top to bottom and add anything you skipped.
 
+The same product is often printed on SEVERAL separate lines — bought
+twice, or scanned again later, sometimes far apart (a bag at the top and
+another one in the middle). Each printed line is its own item: never skip
+or merge a line because an identical name and price already appeared
+above it.
+
 If the image is a CROPPED SLICE of a longer receipt (the top or bottom
 row is cut by the image edge so you cannot read its full name AND its
 price), SKIP only that single sliced, unreadable row — it is captured in

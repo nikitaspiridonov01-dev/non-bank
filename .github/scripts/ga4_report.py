@@ -229,7 +229,40 @@ def report_first_opens(tok, prop, days):
     print_table(run_report(tok, prop, body), f"first_open by day, country, device, last {days} days")
 
 
+def report_scans(tok: str, prop: str, days: int) -> None:
+    """Receipt scans by day and app version, with the scan's own parameters
+    (layout, passes, confidence, …) for those registered as custom
+    dimensions — which ones are is printed first."""
+    meta = requests.get(
+        f"https://analyticsdata.googleapis.com/v1beta/properties/{prop}/metadata",
+        headers={"Authorization": f"Bearer {tok}"}, timeout=60,
+    ).json()
+    custom = sorted(d["apiName"] for d in meta.get("dimensions", []) if d["apiName"].startswith("customEvent:"))
+    print(f"registered event dimensions: {custom}")
+    base = {
+        "dateRanges": [{"startDate": f"{days}daysAgo", "endDate": "today"}],
+        "dimensionFilter": {"filter": {"fieldName": "eventName", "inListFilter": {
+            "values": ["receipt_scan_started", "receipt_scan_succeeded", "receipt_scan_failed",
+                       "receipt_items_edited_in_review"]}}},
+        "metrics": [{"name": "eventCount"}],
+        "limit": 200,
+    }
+    body = dict(base, dimensions=[{"name": "date"}, {"name": "appVersion"}, {"name": "eventName"}],
+                orderBys=[{"dimension": {"dimensionName": "date"}, "desc": True}])
+    print_table(run_report(tok, prop, body), f"receipt scans, last {days} days")
+    wanted = ["layout", "reconciliation_passes", "confidence", "items_bucket", "provider", "parser",
+              "attempted_providers", "image_bucket"]
+    have = [w for w in wanted if f"customEvent:{w}" in custom]
+    for i in range(0, len(have), 7):  # the Data API takes up to 9 dimensions
+        dims = [{"name": "date"}, {"name": "appVersion"}] + [{"name": f"customEvent:{w}"} for w in have[i:i + 7]]
+        body = dict(base, dimensions=dims, dimensionFilter={"filter": {
+            "fieldName": "eventName", "stringFilter": {"value": "receipt_scan_succeeded"}}},
+            orderBys=[{"dimension": {"dimensionName": "date"}, "desc": True}])
+        print_table(run_report(tok, prop, body), f"receipt_scan_succeeded × {have[i:i + 7]}")
+
+
 REPORTS = {
+    "scans": report_scans,
     "daily": report_daily,
     "devices": report_devices,
     "first_opens": report_first_opens,

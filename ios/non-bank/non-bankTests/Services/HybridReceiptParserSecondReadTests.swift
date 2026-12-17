@@ -232,8 +232,8 @@ final class HybridReceiptParserSecondReadTests: XCTestCase {
 }
 
 /// Answers each request with the next queued response (503 once they run
-/// out) and keeps the request bodies.
-private final class StubBackend: URLProtocol {
+/// out) and keeps the request bodies. Shared with the other parser tests.
+final class StubBackend: URLProtocol {
     private static let lock = NSLock()
     private static var queued: [Data] = []
     private static var bodies: [String] = []

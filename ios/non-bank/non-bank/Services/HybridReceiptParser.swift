@@ -189,6 +189,10 @@ actor HybridReceiptParser {
     /// since it can't suffer from slice edges. (Slicing first misread a
     /// real Serbian receipt that the whole-image read got right.)
     ///
+    /// When neither adds up, a line one read skipped is looked for in the
+    /// other (`repaired`), and then in a second model's read of the whole
+    /// image (`secondRead`).
+    ///
     /// A receipt with no narrow strip to cut out — the ordinary short one
     /// — gets a second read by another model instead (`secondRead`).
     private func rereadIfOff(
@@ -222,10 +226,22 @@ actor HybridReceiptParser {
         #if DEBUG
         print("[HybridReceiptParser] gap to total: framed bands \(Self.totalGap(tiled)), whole \(Self.totalGap(whole)) → keeping \(useBands ? "bands" : "whole")")
         #endif
-        if useBands { return tiled }
-        var kept = whole
+        var kept = useBands ? tiled : whole
         kept.reconciliationPasses = tiled.reconciliationPasses
-        return kept
+        guard Self.hasTotalMismatch(kept) else { return kept }
+
+        // Neither read adds up. A line one of them skipped may be in the
+        // other (`repaired`); failing that, another model reads the whole
+        // image (`secondRead`), which costs one more request.
+        if var repaired = Self.repaired(whole, withLinesFrom: tiled.parsedReceipt)
+            ?? Self.repaired(tiled, withLinesFrom: whole.parsedReceipt) {
+            repaired.reconciliationPasses = tiled.reconciliationPasses
+            return repaired
+        }
+        var second = await secondRead(of: prepared, after: whole, config: config, started: started)
+        guard Self.totalGap(second) <= 0.05 else { return kept }
+        second.reconciliationPasses = tiled.reconciliationPasses + 1
+        return second
     }
 
     /// A receipt that fits one frame whose items don't add up to its
@@ -243,6 +259,10 @@ actor HybridReceiptParser {
     ///   read is the result, with the second's total. (1.0.8 build 22: all
     ///   items right, "Prices don't add up" against a misread total. Before
     ///   1.0.8 the prune pass deleted an item to fit such a total.)
+    ///
+    /// - **A skipped line** (`repaired`): neither adds up, but they agree
+    ///   on the total and one has exactly the lines the other is short of.
+    ///   That read is the result, with those lines put in.
     ///
     /// Otherwise the first read stands and the review screen shows its
     /// mismatch.
@@ -294,6 +314,11 @@ actor HybridReceiptParser {
             print("[HybridReceiptParser] second read: first read's items stand, total \(read.totalAmount ?? 0) → \(total)")
             #endif
             return corrected
+        }
+        if var repaired = Self.repaired(first, withLinesFrom: second.parsedReceipt)
+            ?? Self.repaired(second, withLinesFrom: first.parsedReceipt) {
+            repaired.reconciliationPasses = 2
+            return repaired
         }
         return kept
     }
@@ -351,6 +376,179 @@ actor HybridReceiptParser {
     /// Currencies of countries whose receipts add sales tax under the
     /// subtotal, so the printed total is above the item lines by design.
     private static let salesTaxOnTopCurrencies: Set<String> = ["USD", "CAD"]
+
+    /// `primary` with the lines it skipped put back in from another read of
+    /// the same receipt, or nil when that doesn't make it add up.
+    ///
+    /// A model now and then skips a line — most readily the second
+    /// occurrence of one it has already listed (a 35-line dm receipt: the
+    /// same 22.50 bag on lines 1 and 8, read as 34 lines). Another read of
+    /// the receipt, by another model or in bands, usually has the line but
+    /// is off somewhere else (there: a chewing gum listed three times
+    /// instead of two), so neither read adds up and neither could replace
+    /// the other. Put together they do: the lines only `alternate` has that
+    /// make `primary` add up to the printed total, exactly, are the skipped
+    /// ones.
+    ///
+    /// Kept narrow, since a wrong line that happens to fit would hide a
+    /// misread behind a receipt that adds up:
+    /// - both reads agree on the total (an `alternate` without one is fine);
+    /// - a line of `alternate` counts only if `primary` has no line for it
+    ///   (`linesMissing`), it isn't `primary`'s line read with another
+    ///   price, and it moves the sum towards the total;
+    /// - at most three lines go in, and the choice has to be the only one
+    ///   that fits (identical lines aside).
+    static func repaired(_ primary: Result, withLinesFrom alternate: ParsedReceipt) -> Result? {
+        let read = primary.parsedReceipt
+        guard let total = read.totalAmount, total > 0,
+              !read.items.isEmpty, !alternate.items.isEmpty
+        else { return nil }
+        if let other = alternate.totalAmount, other > 0, abs(other - total) > 0.05 { return nil }
+        let gap = total - read.items.reduce(0.0) { $0 + $1.lineTotal }
+        guard abs(gap) > 0.05 else { return nil }
+
+        // Lines of `alternate` that `primary` has no counterpart for, each
+        // with the `primary` line it follows (-1: before the first).
+        let extras = linesMissing(from: read.items, presentIn: alternate.items).filter { extra in
+            let amount = extra.item.lineTotal
+            guard amount != 0, (amount > 0) == (gap > 0), abs(amount) <= abs(gap) + 0.05 else { return false }
+            // The same name with another price is `primary`'s own line
+            // misread, not a line it skipped.
+            return !read.items.contains { sameName($0, extra.item) && !fuzzyItemMatch($0, extra.item) }
+        }
+        guard !extras.isEmpty, extras.count <= 12 else { return nil }
+
+        var chosen: [Int]?
+        for size in 1...min(3, extras.count) {
+            let fits = combinations(of: extras.count, taking: size).filter { picks in
+                abs(picks.reduce(0.0) { $0 + extras[$1].item.lineTotal } - gap) <= 0.05
+            }
+            guard let first = fits.first else { continue }
+            // Two ways to fit are one way when they put in the same lines.
+            let signature: ([Int]) -> [String] = { picks in
+                picks.map { "\(ReceiptNameMatch.key(extras[$0].item.name))|\(extras[$0].item.lineTotal)" }.sorted()
+            }
+            guard fits.allSatisfy({ signature($0) == signature(first) }) else { return nil }
+            chosen = first
+            break
+        }
+        guard let chosen else { return nil }
+
+        var insertions: [Int: [ReceiptItem]] = [:]
+        for pick in chosen {
+            let extra = extras[pick]
+            // A repeat of a line `primary` has is written the way
+            // `primary` wrote it, as a new line of its own.
+            let twin = read.items.first { fuzzyItemMatch($0, extra.item) }
+            let source = twin ?? extra.item
+            insertions[extra.after, default: []].append(
+                ReceiptItem(name: source.name, quantity: source.quantity, price: source.price, total: source.total)
+            )
+        }
+        var items = insertions[-1] ?? []
+        for (index, item) in read.items.enumerated() {
+            items.append(item)
+            items += insertions[index] ?? []
+        }
+        #if DEBUG
+        print("[HybridReceiptParser] repaired: \(chosen.count) skipped line(s) put back from another read → \(items.count) items add up to \(total)")
+        #endif
+        var result = Result(
+            parsedReceipt: ParsedReceipt(
+                storeName: read.storeName,
+                date: read.date,
+                items: items,
+                totalAmount: total,
+                currency: read.currency,
+                suggestedCategory: read.suggestedCategory,
+                language: read.language
+            ),
+            confidence: .high,
+            totalsMatch: true,
+            source: primary.source,
+            attemptedProvidersCount: primary.attemptedProvidersCount,
+            poolRemaining: primary.poolRemaining,
+            poolLow: primary.poolLow
+        )
+        result.reconciliationPasses = primary.reconciliationPasses
+        result.layout = primary.layout
+        return result
+    }
+
+    /// Lines of `other` with no counterpart in `items`, when the two lists
+    /// are lined up in order: each with the index of the `items` line it
+    /// comes after, -1 when it comes before all of them.
+    ///
+    /// Two reads of one receipt agree on the amounts far more than on the
+    /// names — another model writes "dm papir. kesa recik.1kom" for "dm
+    /// pap. kesa recik.1kom/KOM", beyond what `fuzzyItemMatch` takes for
+    /// the same line — so lines pair up on the amount alone, and the
+    /// alignment with the most pairs wins. Among those, the one whose
+    /// pairs also agree on the name: which of two equal amounts in a row
+    /// is the unpaired one is then the line with the other name.
+    static func linesMissing(
+        from items: [ReceiptItem],
+        presentIn other: [ReceiptItem]
+    ) -> [(item: ReceiptItem, after: Int)] {
+        let n = items.count, m = other.count
+        guard m > 0 else { return [] }
+        // What pairing items[i] with other[j] is worth; 0 when they can't be.
+        let pair: [[Int]] = items.map { item in
+            other.map { candidate in
+                if fuzzyItemMatch(item, candidate) { return 1001 }
+                let x = item.lineTotal, y = candidate.lineTotal
+                return x != 0 && y != 0 && abs(x - y) <= 0.005 ? 1000 : 0
+            }
+        }
+        // best[i][j]: the most items[i...] and other[j...] can pair up for.
+        var best = Array(repeating: Array(repeating: 0, count: m + 1), count: n + 1)
+        for i in stride(from: n - 1, through: 0, by: -1) {
+            for j in stride(from: m - 1, through: 0, by: -1) {
+                let paired = pair[i][j] > 0 ? pair[i][j] + best[i + 1][j + 1] : 0
+                best[i][j] = max(best[i + 1][j], best[i][j + 1], paired)
+            }
+        }
+        var missing: [(item: ReceiptItem, after: Int)] = []
+        var i = 0, j = 0
+        while j < m {
+            if i < n, pair[i][j] > 0, best[i][j] == pair[i][j] + best[i + 1][j + 1] {
+                i += 1
+                j += 1
+            } else if i < n, best[i + 1][j] >= best[i][j + 1] {
+                i += 1
+            } else {
+                missing.append((other[j], i - 1))
+                j += 1
+            }
+        }
+        return missing
+    }
+
+    /// The same printed name, whatever the amounts.
+    private static func sameName(_ x: ReceiptItem, _ y: ReceiptItem) -> Bool {
+        ReceiptNameMatch.similarKeys(ReceiptNameMatch.key(x.name), ReceiptNameMatch.key(y.name))
+    }
+
+    /// Every way to pick `size` of the indices `0..<count`, in order.
+    private static func combinations(of count: Int, taking size: Int) -> [[Int]] {
+        guard size > 0, size <= count else { return [] }
+        var out: [[Int]] = []
+        var picks: [Int] = []
+        func extend(from start: Int) {
+            if picks.count == size {
+                out.append(picks)
+                return
+            }
+            guard start < count else { return }
+            for index in start..<count {
+                picks.append(index)
+                extend(from: index + 1)
+                picks.removeLast()
+            }
+        }
+        extend(from: 0)
+        return out
+    }
 
     /// How far Σ(items) is from the receipt's own printed total; infinity
     /// when there is no total to compare against.
@@ -423,7 +621,7 @@ actor HybridReceiptParser {
     ///      pass 1, so a different model gets a turn (breaks a single
     ///      model's deterministic digit confusion). Reconciles → use it.
     ///   4. Nothing reconciled → keep pass 1; the review screen's
-    ///      `priceTotalMismatch` banner flags the residual gap.
+    ///      "Prices don't add up" warning flags the residual gap.
     /// Returns nil only when pass 1 itself fails every band (caller then
     /// takes the whole-image path).
     /// `fallbackTotal`: the printed total from another read of the same
@@ -484,7 +682,7 @@ actor HybridReceiptParser {
 
     /// True when the receipt carries a positive printed grand total that
     /// Σ(items) misses by more than 0.05. Mirrors the review screen's
-    /// `priceTotalMismatch` threshold so the cascade escalates on exactly
+    /// `ReceiptReviewView.warning` threshold so the cascade escalates on exactly
     /// the cases the UI would otherwise flag for manual fixing.
     private static func hasTotalMismatch(_ result: Result) -> Bool {
         guard let total = result.parsedReceipt.totalAmount, total > 0 else { return false }

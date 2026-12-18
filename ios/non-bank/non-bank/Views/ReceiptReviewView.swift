@@ -59,19 +59,37 @@ struct ReceiptReviewView: View {
         parseResult.parsedReceipt.totalAmount
     }
 
-    /// Σ(items) measured against the parser's detected grand total. A
-    /// correctly-read receipt matches to the cent — the register prints
-    /// the total AS the sum of the line items — so a gap beyond a few
-    /// cents flags a likely misread digit (a price's last decimal 8→0) or
-    /// a dropped item. Checked INDEPENDENTLY of `parseResult.confidence`:
-    /// a single last-decimal slip stays deep inside the 1 % confidence
-    /// tolerance, so the receipt is bucketed `.high` and would otherwise
-    /// show no warning at all. Returns the absolute gap when worth
-    /// surfacing, else nil.
-    private var priceTotalMismatch: Double? {
-        guard let grand = grandTotal, grand > 0 else { return nil }
-        let diff = abs(itemsTotal - grand)
-        return diff > 0.05 ? diff : nil
+    /// What the review screen warns about above the items.
+    enum Warning: Equatable {
+        /// Σ(items) is off the printed total.
+        case pricesDontAddUp
+        /// The parse itself is unsure (no AI was used, or the totals
+        /// diverge by more than the confidence tolerance).
+        case doubleCheck
+    }
+
+    /// The warning to show, if any. Σ(items) is measured against the
+    /// parser's detected grand total: a correctly-read receipt matches to
+    /// the cent — the register prints the total AS the sum of the line
+    /// items — so a gap beyond a few cents flags a likely misread digit (a
+    /// price's last decimal 8→0) or a dropped item. Decided INDEPENDENTLY
+    /// of `confidence`: a missed 22.50 line on a 10 071.00 receipt stays
+    /// deep inside the 1 % confidence tolerance, so the receipt is bucketed
+    /// `.high` — and for exactly that receipt no warning was shown at all,
+    /// because the header used to look at the confidence alone.
+    static func warning(
+        confidence: HybridReceiptParser.Confidence,
+        itemsTotal: Double,
+        grandTotal: Double?
+    ) -> Warning? {
+        if let grand = grandTotal, grand > 0, abs(itemsTotal - grand) > 0.05 {
+            return .pricesDontAddUp
+        }
+        return confidence == .high ? nil : .doubleCheck
+    }
+
+    private var warning: Warning? {
+        Self.warning(confidence: parseResult.confidence, itemsTotal: itemsTotal, grandTotal: grandTotal)
     }
 
     var body: some View {
@@ -162,7 +180,7 @@ struct ReceiptReviewView: View {
     /// so it reads as a footer for the items section.
     @ViewBuilder
     private var receiptHeader: some View {
-        if parseResult.confidence == .high {
+        if warning == nil {
             storeNameBlock
         } else {
             VStack(alignment: .leading, spacing: AppSpacing.lg) {
@@ -203,30 +221,28 @@ struct ReceiptReviewView: View {
 
     @ViewBuilder
     private var confidenceBannerIfNeeded: some View {
-        if let grand = grandTotal, priceTotalMismatch != nil {
+        switch warning {
+        case .pricesDontAddUp:
             // Most actionable signal: the items don't sum to the printed
-            // total. Points the user straight at "a price is misread"
-            // even when overall confidence is `.high`.
+            // total. Points the user straight at "a price is misread or a
+            // line is missing" even when overall confidence is `.high`.
             banner(
                 icon: "exclamationmark.triangle.fill",
                 tint: AppColors.warning,
                 title: "Prices don't add up",
-                subtitle: "Items add up to \(ReceiptItem.formatAmount(itemsTotal)), but the receipt total is \(ReceiptItem.formatAmount(grand)). Check the items for a misread amount."
+                subtitle: "Items add up to \(ReceiptItem.formatAmount(itemsTotal)), but the receipt total is \(ReceiptItem.formatAmount(grandTotal ?? 0)). Check the items for a misread amount or a missing line."
             )
-        } else {
-            switch parseResult.confidence {
-            case .high:
-                EmptyView()
-            case .medium, .low:
-                // The user doesn't need to know "totals divergence" vs "no
-                // AI was used" — both want the same prompt: double-check.
-                banner(
-                    icon: "exclamationmark.triangle.fill",
-                    tint: AppColors.warning,
-                    title: "Double-check the receipt",
-                    subtitle: "Some details may be off — please review the items below before saving."
-                )
-            }
+        case .doubleCheck:
+            // The user doesn't need to know "totals divergence" vs "no
+            // AI was used" — both want the same prompt: double-check.
+            banner(
+                icon: "exclamationmark.triangle.fill",
+                tint: AppColors.warning,
+                title: "Double-check the receipt",
+                subtitle: "Some details may be off — please review the items below before saving."
+            )
+        case nil:
+            EmptyView()
         }
     }
 

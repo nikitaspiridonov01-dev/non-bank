@@ -5,6 +5,7 @@ import XCTest
 /// lines — 22.50 short of its printed 10 071.00 — showed no warning: the
 /// gap is inside the 1 % that still counts as a confident read, and the
 /// warning was shown only for unconfident ones.
+@MainActor
 final class ReceiptReviewWarningTests: XCTestCase {
 
     func testItemsOffThePrintedTotalAreFlaggedWhateverTheConfidence() {

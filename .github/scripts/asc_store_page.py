@@ -344,6 +344,54 @@ def attach_build(app, vid):
              json={"data": {"type": "builds", "id": b["id"]}})
 
 
+def submit_for_review(app, vid):
+    """What "Add for Review" and "Submit for Review" do in App Store Connect:
+    puts the version into a review submission and submits it. Run only when
+    the app's owner asks for it; a submission can still be withdrawn in App
+    Store Connect while it waits."""
+    v = get(f"/appStoreVersions/{vid}", include="build")
+    state = state_of(v["data"])
+    build = next((i for i in v.get("included", []) if i["type"] == "builds"), None)
+    print(f"version {TARGET}: state={state} releaseType={v['data']['attributes'].get('releaseType')}")
+    if not build:
+        raise SystemExit("no build attached to the version — run MODE=attach first")
+    b = build["attributes"]
+    print(f"  build {b.get('version')}: processing={b.get('processingState')} "
+          f"usesNonExemptEncryption={b.get('usesNonExemptEncryption')}")
+    if state not in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED", "METADATA_REJECTED", "INVALID_BINARY"):
+        raise SystemExit(f"version is {state}: nothing to submit")
+
+    open_states = "READY_FOR_REVIEW,WAITING_FOR_REVIEW,IN_REVIEW,UNRESOLVED_ISSUES"
+    subs = get("/reviewSubmissions", **{"filter[app]": app, "filter[platform]": "IOS",
+                                        "filter[state]": open_states, "limit": 10})["data"]
+    for sub in subs:
+        print(f"  open review submission {sub['id']}: state={sub['attributes'].get('state')}")
+    busy = [sub for sub in subs if sub["attributes"].get("state") != "READY_FOR_REVIEW"]
+    if busy:
+        raise SystemExit("a submission is already with App Review — nothing sent")
+    if subs:
+        sid = subs[0]["id"]  # a draft submission from an earlier attempt
+    else:
+        sid = post("reviewSubmissions", {"platform": "IOS"},
+                   {"app": {"data": {"type": "apps", "id": app}}})["data"]["id"]
+    items = [] if sid == "dry-run" else get(f"/reviewSubmissions/{sid}/items", include="appStoreVersion")["data"]
+    has_version = any(((i.get("relationships", {}).get("appStoreVersion") or {}).get("data") or {}).get("id") == vid
+                      for i in items)
+    if not has_version:
+        print(f"  POST reviewSubmissionItems: version {TARGET} -> submission {sid}")
+        if not DRY:
+            call("POST", "/reviewSubmissionItems", json={"data": {"type": "reviewSubmissionItems", "relationships": {
+                "reviewSubmission": {"data": {"type": "reviewSubmissions", "id": sid}},
+                "appStoreVersion": {"data": {"type": "appStoreVersions", "id": vid}}}}})
+    patch("reviewSubmissions", sid, attributes={"submitted": True})
+    if DRY:
+        print("dry run: nothing sent")
+        return
+    after = get(f"/reviewSubmissions/{sid}")["data"]["attributes"].get("state")
+    print(f"submitted: review submission {sid} is {after}; "
+          f"version {TARGET} is {state_of(get(f'/appStoreVersions/{vid}')['data'])}")
+
+
 def main():
     validate()
     app = app_id()
@@ -351,6 +399,9 @@ def main():
     vid = ensure_version(app)
     if MODE == "attach":
         attach_build(app, vid)
+        return
+    if MODE == "submit":
+        submit_for_review(app, vid)
         return
     live_promo(app)
     apply_app_info(app)

@@ -23,7 +23,7 @@ on:
       target_version:
         description: "App Store version to create/edit (CFBundleShortVersionString)"
         required: false
-        default: "1.0.8"
+        default: "1.0.9"
 
 permissions:
   contents: read

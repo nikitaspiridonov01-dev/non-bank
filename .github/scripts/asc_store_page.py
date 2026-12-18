@@ -21,7 +21,7 @@ import requests
 
 BASE = "https://api.appstoreconnect.apple.com/v1"
 BUNDLE_ID = os.environ.get("ASC_BUNDLE_ID", "nikitaspiridonov.non-bank")
-TARGET = os.environ.get("TARGET_VERSION", "1.0.8")
+TARGET = os.environ.get("TARGET_VERSION", "1.0.9")
 MODE = os.environ.get("MODE", "metadata")
 DRY = os.environ.get("DRY_RUN", "0") == "1"
 SECONDARY_CATEGORY = os.environ.get("SECONDARY_CATEGORY", "UTILITIES")
@@ -57,9 +57,8 @@ Non Bank is for people who want to understand their money and settle up with fri
 
 Got an idea, or something you'd love Non Bank to do? Write to nonbankapp@gmail.com — every suggestion shapes what comes next."""
 
-WHATS_NEW_EN = ("• Receipt scans are more complete: an item is no longer dropped when its name resembles a receipt label or when the prices don't add up\n"
-                "• If the items don't add up to the receipt total, the app now reads the receipt a second time on its own\n"
-                "• A friend you create while adding a transaction now appears at the top of the list, already selected")
+WHATS_NEW_EN = ("• Receipt scans are more complete: a line the scan skipped (most often the second of two identical items) is now put back when a second read has it\n"
+                "• The review screen now always warns when the items don't add up to the receipt total, even if the difference is small")
 
 LOCALES = {
     "en-US": {
@@ -97,9 +96,8 @@ LOCALES = {
 • Экспорт в CSV или JSON в любой момент
 
 Идеи и пожелания: nonbankapp@gmail.com""",
-        "whatsNew": ("• Сканирование чеков стало полнее: товар больше не пропадает, если его название похоже на служебную строку чека или сумма позиций не сходится\n"
-                     "• Если позиции не сходятся с итогом чека, приложение само читает чек второй раз\n"
-                     "• Друг, созданный во время добавления транзакции, теперь появляется в самом верху списка, уже выбранным"),
+        "whatsNew": ("• Сканирование чеков стало полнее: пропущенная строка (чаще всего второй из двух одинаковых товаров) теперь возвращается на место, если она есть при повторном чтении\n"
+                     "• Экран проверки теперь всегда предупреждает, если позиции не сходятся с итогом чека, даже при небольшой разнице"),
     },
     "es-MX": {
         "name": "Non Bank: Gastos y Cuentas",
@@ -128,9 +126,8 @@ PRIVADO POR DISEÑO
 • Exporta todo en CSV o JSON cuando quieras
 
 ¿Ideas? Escríbenos a nonbankapp@gmail.com""",
-        "whatsNew": ("• El escaneo de tickets es más completo: ya no se pierde un artículo cuando su nombre parece una línea del ticket o cuando los precios no cuadran\n"
-                     "• Si los artículos no suman el total del ticket, la app lo lee una segunda vez por su cuenta\n"
-                     "• Un amigo que creas al agregar una transacción ahora aparece arriba de la lista, ya seleccionado"),
+        "whatsNew": ("• El escaneo de tickets es más completo: una línea que el escaneo omitió (casi siempre el segundo de dos artículos iguales) ahora se recupera cuando aparece en una segunda lectura\n"
+                     "• La pantalla de revisión ahora siempre avisa cuando los artículos no suman el total del ticket, aunque la diferencia sea pequeña"),
     },
     "de-DE": {
         "name": "Non Bank: Ausgaben & Teilen",
@@ -159,9 +156,8 @@ PRIVAT BY DESIGN
 • Export als CSV oder JSON jederzeit
 
 Ideen? Schreib an nonbankapp@gmail.com""",
-        "whatsNew": ("• Belege werden vollständiger erfasst: Ein Artikel geht nicht mehr verloren, wenn sein Name wie eine Belegzeile klingt oder die Preise nicht aufgehen\n"
-                     "• Wenn die Positionen nicht die Belegsumme ergeben, liest die App den Beleg automatisch ein zweites Mal\n"
-                     "• Freunde, die du beim Hinzufügen einer Buchung anlegst, erscheinen jetzt ganz oben in der Liste – bereits ausgewählt"),
+        "whatsNew": ("• Belege werden vollständiger erfasst: Eine übersprungene Zeile – meist der zweite von zwei gleichen Artikeln – wird jetzt ergänzt, wenn sie beim zweiten Lesen erkannt wird\n"
+                     "• Die Prüfansicht warnt jetzt immer, wenn die Positionen nicht die Belegsumme ergeben, auch bei kleiner Differenz"),
     },
     "fr-FR": {
         "name": "Non Bank: Dépenses & Partage",
@@ -190,9 +186,8 @@ PRIVÉ PAR CONCEPTION
 • Export CSV ou JSON à tout moment
 
 Des idées ? Écrivez à nonbankapp@gmail.com""",
-        "whatsNew": ("• La lecture des tickets est plus complète : un article n'est plus perdu quand son nom ressemble à une ligne du ticket ou quand les prix ne tombent pas juste\n"
-                     "• Si les articles ne correspondent pas au total du ticket, l'app le relit automatiquement une seconde fois\n"
-                     "• Un ami créé pendant l'ajout d'une opération apparaît désormais en haut de la liste, déjà sélectionné"),
+        "whatsNew": ("• La lecture des tickets est plus complète : une ligne sautée (le plus souvent le second de deux articles identiques) est désormais rétablie quand une seconde lecture la contient\n"
+                     "• L'écran de vérification signale désormais toujours quand les articles ne correspondent pas au total du ticket, même si l'écart est faible"),
     },
 }
 

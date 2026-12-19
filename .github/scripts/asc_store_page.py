@@ -21,7 +21,7 @@ import requests
 
 BASE = "https://api.appstoreconnect.apple.com/v1"
 BUNDLE_ID = os.environ.get("ASC_BUNDLE_ID", "nikitaspiridonov.non-bank")
-TARGET = os.environ.get("TARGET_VERSION", "1.0.10")
+TARGET = os.environ.get("TARGET_VERSION", "1.0.11")
 MODE = os.environ.get("MODE", "metadata")
 DRY = os.environ.get("DRY_RUN", "0") == "1"
 SECONDARY_CATEGORY = os.environ.get("SECONDARY_CATEGORY", "UTILITIES")
@@ -57,8 +57,8 @@ Non Bank is for people who want to understand their money and settle up with fri
 
 Got an idea, or something you'd love Non Bank to do? Write to nonbankapp@gmail.com — every suggestion shapes what comes next."""
 
-WHATS_NEW_EN = ("• Long receipts are read more completely: when the app reads a long receipt in parts, "
-                "a line that only one of the parts caught is no longer lost")
+WHATS_NEW_EN = ("• Shared splits stay in sync: when a split by receipt items is edited so that one person "
+                "owes the whole amount, your friend now gets the updated item list too")
 
 LOCALES = {
     "en-US": {
@@ -96,8 +96,8 @@ LOCALES = {
 • Экспорт в CSV или JSON в любой момент
 
 Идеи и пожелания: nonbankapp@gmail.com""",
-        "whatsNew": ("• Длинные чеки распознаются полнее: когда приложение читает длинный чек по частям, "
-                     "строка, которую увидела только одна из частей, больше не теряется"),
+        "whatsNew": ("• Общие сплиты синхронизируются точнее: если после правки сплита по товарам всю сумму "
+                     "должен один человек, у друга теперь обновляется и список товаров"),
     },
     "es-MX": {
         "name": "Non Bank: Gastos y Cuentas",
@@ -126,8 +126,8 @@ PRIVADO POR DISEÑO
 • Exporta todo en CSV o JSON cuando quieras
 
 ¿Ideas? Escríbenos a nonbankapp@gmail.com""",
-        "whatsNew": ("• Los tickets largos se leen de forma más completa: cuando la app lee un ticket largo por partes, "
-                     "ya no se pierde una línea que solo una de las partes detectó"),
+        "whatsNew": ("• Las divisiones compartidas se sincronizan mejor: si editas una división por artículos y una sola "
+                     "persona queda debiendo todo, tu amigo ahora también recibe la lista de artículos actualizada"),
     },
     "de-DE": {
         "name": "Non Bank: Ausgaben & Teilen",
@@ -156,8 +156,8 @@ PRIVAT BY DESIGN
 • Export als CSV oder JSON jederzeit
 
 Ideen? Schreib an nonbankapp@gmail.com""",
-        "whatsNew": ("• Lange Belege werden vollständiger erfasst: Liest die App einen langen Beleg in Abschnitten, "
-                     "geht eine Zeile, die nur ein Abschnitt erkannt hat, nicht mehr verloren"),
+        "whatsNew": ("• Geteilte Splits bleiben synchron: Wird ein Split nach Artikeln so bearbeitet, dass eine Person "
+                     "den ganzen Betrag schuldet, erhält dein Freund jetzt auch die aktualisierte Artikelliste"),
     },
     "fr-FR": {
         "name": "Non Bank: Dépenses & Partage",
@@ -186,8 +186,8 @@ PRIVÉ PAR CONCEPTION
 • Export CSV ou JSON à tout moment
 
 Des idées ? Écrivez à nonbankapp@gmail.com""",
-        "whatsNew": ("• Les longs tickets sont lus plus complètement : quand l'app lit un long ticket en plusieurs parties, "
-                     "une ligne repérée par une seule des parties n'est plus perdue"),
+        "whatsNew": ("• Les partages restent synchronisés : quand un partage par articles est modifié et qu'une seule "
+                     "personne doit tout le montant, votre ami reçoit désormais aussi la liste d'articles à jour"),
     },
 }
 

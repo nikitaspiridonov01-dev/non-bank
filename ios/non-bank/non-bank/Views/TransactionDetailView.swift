@@ -193,14 +193,15 @@ struct TransactionDetailView: View {
 
     /// Fire-and-forget upload of the transaction's receipt items to the
     /// server-side items store, paired with the freshly-built share URL.
-    /// Only runs when the transaction is in `.byItems` mode and has at
-    /// least one item — there's nothing useful to share otherwise.
+    /// Only runs when the split's mode sends items
+    /// (`SplitMode.sharesReceiptItems`) and it has at least one item —
+    /// there's nothing useful to share otherwise.
     /// Failures are silently swallowed: the URL works without items
     /// (the recipient just sees the historical "byAmount" fallback),
     /// so a network blip / server outage shouldn't block the share
     /// sheet.
     private func uploadShareItemsIfApplicable(for url: URL) {
-        guard transaction.splitInfo?.splitMode == .byItems else { return }
+        guard transaction.splitInfo?.splitMode?.sharesReceiptItems == true else { return }
         let items = receiptItemStore.items(forTransactionID: transaction.id)
         guard !items.isEmpty else { return }
         guard let urlPayload = SharedTransactionLink.urlPayloadString(of: url) else { return }

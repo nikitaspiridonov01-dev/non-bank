@@ -154,14 +154,15 @@ final class SyncEngine {
         Task { await uploadItems(transaction) }
     }
 
-    /// Upload a byItems transaction's receipt items to the share-items
-    /// channel keyed by the current payload checksum, so a paired recipient
-    /// can reconstruct the per-item split. No-op for non-byItems / when the
+    /// Upload a split's receipt items to the share-items channel keyed by
+    /// the current payload checksum, so a paired recipient holds the same
+    /// items (and can reconstruct the per-item split). No-op for modes
+    /// that don't send items (`SplitMode.sharesReceiptItems`) / when the
     /// store has no items for this tx. Idempotent (UPSERT). Re-uploaded on
     /// every edit because the checksum changes with the content. `async` so
     /// the upload flow can AWAIT it before sending deliveries (race fix).
     func uploadItems(_ transaction: Transaction) async {
-        guard transaction.splitInfo?.splitMode == .byItems,
+        guard transaction.splitInfo?.splitMode?.sharesReceiptItems == true,
               let receiptItemStore, let friendStore, let categoryStore else { return }
         let items = receiptItemStore.items(forTransactionID: transaction.id)
         guard !items.isEmpty else { return }
@@ -551,10 +552,10 @@ final class SyncEngine {
 
     /// Headless apply — the non-UI sibling of
     /// `ShareLinkCoordinator.pickedParticipant`. Reuses the same mapper +
-    /// store writes, minus the routing state, the picker, and the separate
-    /// share-items channel (synced deliveries carry only the financial
-    /// summary; a `.byItems` split degrades to `.byAmount` on apply, the
-    /// mapper's documented no-items fallback). Returns whether it applied.
+    /// store writes, minus the routing state and the picker. The delivery
+    /// carries the financial summary; the receipt items come over the
+    /// share-items channel and replace the ones held for the transaction.
+    /// Returns whether it applied.
     private func applyHeadless(
         payload: SharedTransactionPayload,
         index: Int,
@@ -597,12 +598,16 @@ final class SyncEngine {
         let payloadChecksumChanged = existingTx != nil
             && existingTx?.payloadChecksum != payload.checksum
 
-        // Fetch the byItems receipt items from the share-items channel, the
-        // same one the manual import uses (keyed by the payload checksum).
-        // A byItems split degrades to byAmount ONLY when the channel has
-        // nothing / can't be decrypted — never by default.
+        // Fetch the receipt items from the share-items channel, the same
+        // one the manual import uses (keyed by the payload checksum). A
+        // byItems split degrades to byAmount ONLY when the channel has
+        // nothing / can't be decrypted — never by default. A settle-up is
+        // asked for too: it is what a by-items split whose items all went
+        // to one person arrives as, and without its items the list we hold
+        // from before the edit would stay as it was. (A settle-up without
+        // a receipt has nothing there; the fetch comes back empty.)
         var fetchedItems: [ReceiptItem] = []
-        if payload.sm == SplitMode.byItems.rawValue,
+        if payload.sm.flatMap(SplitMode.init(rawValue:))?.sharesReceiptItems == true,
            let url = try? SharedTransactionLink.buildURL(payload: payload),
            let urlPayload = SharedTransactionLink.urlPayloadString(of: url),
            let base64 = try? await ShareItemsService.shared.fetch(shareID: payload.checksum),

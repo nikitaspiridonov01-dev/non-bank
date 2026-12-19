@@ -41,6 +41,24 @@ enum SplitMode: String, Codable, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    /// Whether a split saved in this mode sends its receipt items to the
+    /// other participants along with the amounts (the share-items channel).
+    ///
+    /// `.byItems` is the obvious one. `.settleUp` is there because it is
+    /// what a by-items split is STORED as once its items leave one person
+    /// paying and one other person owing everything (`buildTransaction`
+    /// coerces that shape, see above): the receipt is still attached and
+    /// the friend still holds the item list from before the edit. Sending
+    /// items only for `.byItems` left that list stale — the amounts
+    /// updated, the items did not. A settle-up without a receipt simply
+    /// has no items to send.
+    var sharesReceiptItems: Bool {
+        switch self {
+        case .byItems, .settleUp: return true
+        case .evenly, .byAmount:  return false
+        }
+    }
+
     var displayLabel: String {
         switch self {
         case .evenly:   return "Evenly"

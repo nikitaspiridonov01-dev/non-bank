@@ -83,7 +83,7 @@ struct ShareSplitPromptSheet: View {
     /// in the view layer; centralising would force the service to grow
     /// store dependencies it otherwise doesn't need.
     private func uploadShareItemsIfApplicable(for url: URL) {
-        guard transaction.splitInfo?.splitMode == .byItems else { return }
+        guard transaction.splitInfo?.splitMode?.sharesReceiptItems == true else { return }
         let items = receiptItemStore.items(forTransactionID: transaction.id)
         guard !items.isEmpty else { return }
         guard let urlPayload = SharedTransactionLink.urlPayloadString(of: url) else { return }

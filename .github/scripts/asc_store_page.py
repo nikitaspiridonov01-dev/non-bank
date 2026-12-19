@@ -21,7 +21,7 @@ import requests
 
 BASE = "https://api.appstoreconnect.apple.com/v1"
 BUNDLE_ID = os.environ.get("ASC_BUNDLE_ID", "nikitaspiridonov.non-bank")
-TARGET = os.environ.get("TARGET_VERSION", "1.0.9")
+TARGET = os.environ.get("TARGET_VERSION", "1.0.10")
 MODE = os.environ.get("MODE", "metadata")
 DRY = os.environ.get("DRY_RUN", "0") == "1"
 SECONDARY_CATEGORY = os.environ.get("SECONDARY_CATEGORY", "UTILITIES")
@@ -57,8 +57,8 @@ Non Bank is for people who want to understand their money and settle up with fri
 
 Got an idea, or something you'd love Non Bank to do? Write to nonbankapp@gmail.com — every suggestion shapes what comes next."""
 
-WHATS_NEW_EN = ("• Receipt scans are more complete: a line the scan skipped (most often the second of two identical items) is now put back when a second read has it\n"
-                "• The review screen now always warns when the items don't add up to the receipt total, even if the difference is small")
+WHATS_NEW_EN = ("• Long receipts are read more completely: when the app reads a long receipt in parts, "
+                "a line that only one of the parts caught is no longer lost")
 
 LOCALES = {
     "en-US": {
@@ -96,8 +96,8 @@ LOCALES = {
 • Экспорт в CSV или JSON в любой момент
 
 Идеи и пожелания: nonbankapp@gmail.com""",
-        "whatsNew": ("• Сканирование чеков стало полнее: пропущенная строка (чаще всего второй из двух одинаковых товаров) теперь возвращается на место, если она есть при повторном чтении\n"
-                     "• Экран проверки теперь всегда предупреждает, если позиции не сходятся с итогом чека, даже при небольшой разнице"),
+        "whatsNew": ("• Длинные чеки распознаются полнее: когда приложение читает длинный чек по частям, "
+                     "строка, которую увидела только одна из частей, больше не теряется"),
     },
     "es-MX": {
         "name": "Non Bank: Gastos y Cuentas",
@@ -126,8 +126,8 @@ PRIVADO POR DISEÑO
 • Exporta todo en CSV o JSON cuando quieras
 
 ¿Ideas? Escríbenos a nonbankapp@gmail.com""",
-        "whatsNew": ("• El escaneo de tickets es más completo: una línea que el escaneo omitió (casi siempre el segundo de dos artículos iguales) ahora se recupera cuando aparece en una segunda lectura\n"
-                     "• La pantalla de revisión ahora siempre avisa cuando los artículos no suman el total del ticket, aunque la diferencia sea pequeña"),
+        "whatsNew": ("• Los tickets largos se leen de forma más completa: cuando la app lee un ticket largo por partes, "
+                     "ya no se pierde una línea que solo una de las partes detectó"),
     },
     "de-DE": {
         "name": "Non Bank: Ausgaben & Teilen",
@@ -156,8 +156,8 @@ PRIVAT BY DESIGN
 • Export als CSV oder JSON jederzeit
 
 Ideen? Schreib an nonbankapp@gmail.com""",
-        "whatsNew": ("• Belege werden vollständiger erfasst: Eine übersprungene Zeile – meist der zweite von zwei gleichen Artikeln – wird jetzt ergänzt, wenn sie beim zweiten Lesen erkannt wird\n"
-                     "• Die Prüfansicht warnt jetzt immer, wenn die Positionen nicht die Belegsumme ergeben, auch bei kleiner Differenz"),
+        "whatsNew": ("• Lange Belege werden vollständiger erfasst: Liest die App einen langen Beleg in Abschnitten, "
+                     "geht eine Zeile, die nur ein Abschnitt erkannt hat, nicht mehr verloren"),
     },
     "fr-FR": {
         "name": "Non Bank: Dépenses & Partage",
@@ -186,8 +186,8 @@ PRIVÉ PAR CONCEPTION
 • Export CSV ou JSON à tout moment
 
 Des idées ? Écrivez à nonbankapp@gmail.com""",
-        "whatsNew": ("• La lecture des tickets est plus complète : une ligne sautée (le plus souvent le second de deux articles identiques) est désormais rétablie quand une seconde lecture la contient\n"
-                     "• L'écran de vérification signale désormais toujours quand les articles ne correspondent pas au total du ticket, même si l'écart est faible"),
+        "whatsNew": ("• Les longs tickets sont lus plus complètement : quand l'app lit un long ticket en plusieurs parties, "
+                     "une ligne repérée par une seule des parties n'est plus perdue"),
     },
 }
 

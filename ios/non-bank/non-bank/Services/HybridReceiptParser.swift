@@ -773,16 +773,6 @@ actor HybridReceiptParser {
         }
         guard !receipts.isEmpty else { return nil }
 
-        let mergedItems = Self.mergeBandItems(receipts.map { $0.items })
-        #if DEBUG
-        let perBand = receipts.map { String($0.items.count) }.joined(separator: "+")
-        print("[HybridReceiptParser.parseTiled] merged \(perBand) band items → \(mergedItems.count) after seam-dedup")
-        #endif
-        // Single empty bands are normal (header, footer); all of them empty
-        // means the bands missed the receipt, so the caller re-parses the
-        // whole image instead.
-        guard !mergedItems.isEmpty else { return nil }
-
         // The grand-total line is at the BOTTOM of the receipt → the last
         // band. Prefer its total; else the whole-image read's
         // (`fallbackTotal`); else the largest non-nil band total; else nil
@@ -795,6 +785,17 @@ actor HybridReceiptParser {
             if let fallbackTotal, fallbackTotal > 0 { return fallbackTotal }
             return receipts.compactMap { $0.totalAmount }.filter { $0 > 0 }.max()
         }()
+
+        // The total doubles as a checksum for how the bands are joined.
+        let mergedItems = Self.mergeBandItems(receipts.map { $0.items }, toMatch: total)
+        #if DEBUG
+        let perBand = receipts.map { String($0.items.count) }.joined(separator: "+")
+        print("[HybridReceiptParser.parseTiled] merged \(perBand) band items → \(mergedItems.count) after seam-dedup")
+        #endif
+        // Single empty bands are normal (header, footer); all of them empty
+        // means the bands missed the receipt, so the caller re-parses the
+        // whole image instead.
+        guard !mergedItems.isEmpty else { return nil }
 
         let merged = ParsedReceipt(
             storeName: receipts.compactMap { $0.storeName }.first,
@@ -828,11 +829,140 @@ actor HybridReceiptParser {
     static func mergeBandItems(_ bands: [[ReceiptItem]]) -> [ReceiptItem] {
         guard var merged = bands.first else { return [] }
         for next in bands.dropFirst() {
-            let (dropTail, dropHead) = seamOverlap(tailOf: merged, headOf: next)
-            if dropTail > 0 { merged.removeLast(min(dropTail, merged.count)) }
-            merged.append(contentsOf: next.dropFirst(min(dropHead, next.count)))
+            merged = joined(merged, next)
         }
         return merged
+    }
+
+    /// `next` joined onto the bands above it, as `seamOverlap` reads the
+    /// seam: the lines around the duplicated run that the other band
+    /// doesn't repeat are taken for cut partials and dropped.
+    private static func joined(_ merged: [ReceiptItem], _ next: [ReceiptItem]) -> [ReceiptItem] {
+        let (dropTail, dropHead) = seamOverlap(tailOf: merged, headOf: next)
+        return Array(merged.dropLast(min(dropTail, merged.count))) + next.dropFirst(min(dropHead, next.count))
+    }
+
+    /// `mergeBandItems`, with the receipt's printed total as a checksum.
+    ///
+    /// The plain join takes every line next to the duplicated run that the
+    /// other band doesn't repeat for a cut partial, and drops it. That is
+    /// what such a line usually is — but a band's model also skips a whole
+    /// line now and then, and then the line the OTHER band read in full is
+    /// the one dropped: the overlap exists so that every line is whole in
+    /// one band, and the join threw that band's copy away. A line skipped
+    /// in the middle of a wide overlap does the opposite: it breaks the run,
+    /// no seam is found and the overlap stays in twice.
+    ///
+    /// So when the plain join doesn't add up to the total, each seam is
+    /// also read as an alignment (`alignedJoin`) — the bands lined up line
+    /// by line, with the lines only one of them has kept — and the reading
+    /// that adds up to the total, exactly, is taken; the one with the
+    /// fewest seams read differently, if several do. When none does (or
+    /// there is no total), the plain join stands.
+    static func mergeBandItems(_ bands: [[ReceiptItem]], toMatch total: Double?) -> [ReceiptItem] {
+        let plain = mergeBandItems(bands)
+        let sum: ([ReceiptItem]) -> Double = { $0.reduce(0.0) { $0 + $1.lineTotal } }
+        guard let total, total > 0, bands.count > 1, abs(sum(plain) - total) > 0.05 else { return plain }
+
+        var best: (departures: Int, items: [ReceiptItem])?
+        var readings = 0
+        func walk(_ index: Int, _ merged: [ReceiptItem], _ departures: Int) {
+            // Three readings a seam at most; the cap is for a receipt cut
+            // into more bands than any real one.
+            guard readings < 729 else { return }
+            if let best, departures >= best.departures { return }
+            guard index < bands.count else {
+                readings += 1
+                if abs(sum(merged) - total) <= 0.05 { best = (departures, merged) }
+                return
+            }
+            let next = bands[index]
+            let plainJoin = joined(merged, next)
+            walk(index + 1, plainJoin, departures)
+            var seen = [plainJoin.map(\.id)]
+            for dropEdgeLines in [false, true] {
+                guard let aligned = alignedJoin(merged, next, dropEdgeLines: dropEdgeLines),
+                      !seen.contains(aligned.map(\.id))
+                else { continue }
+                seen.append(aligned.map(\.id))
+                walk(index + 1, aligned, departures + 1)
+            }
+        }
+        walk(1, bands[0], 0)
+        #if DEBUG
+        if let best {
+            print("[HybridReceiptParser.mergeBandItems] plain join is \(sum(plain) - total) off the total; \(best.departures) seam(s) read as an alignment add up → \(best.items.count) items")
+        }
+        #endif
+        return best?.items ?? plain
+    }
+
+    /// `next` joined onto the bands above it by lining the two up, line by
+    /// line, around the seam: the longest run of lines they share IN ORDER
+    /// (not necessarily next to each other) is the overlap, counted once;
+    /// a priced line in between that only one band has is kept — the other
+    /// band's model skipped it. nil when the bands share no line near the
+    /// seam, or more differs between them than a skipped line or two.
+    ///
+    /// Lines only one band has at the overlap's two ends — before its
+    /// first shared line in `next`, after its last in `merged` — are where
+    /// cut partials are; `dropEdgeLines` leaves those out. Only ever used
+    /// against the total (`mergeBandItems(_:toMatch:)`): on its own an
+    /// alignment would also pair up an item bought twice.
+    static func alignedJoin(
+        _ merged: [ReceiptItem],
+        _ next: [ReceiptItem],
+        dropEdgeLines: Bool
+    ) -> [ReceiptItem]? {
+        let window = 14, maxEdgeLines = 3, maxLinesBetween = 3
+        let tail = Array(merged.suffix(window)), head = Array(next.prefix(window))
+        let n = tail.count, m = head.count
+        guard n > 0, m > 0 else { return nil }
+        // length[i][j]: the longest run tail[i...] and head[j...] share in order.
+        var length = Array(repeating: Array(repeating: 0, count: m + 1), count: n + 1)
+        for i in stride(from: n - 1, through: 0, by: -1) {
+            for j in stride(from: m - 1, through: 0, by: -1) {
+                length[i][j] = fuzzyItemMatch(tail[i], head[j])
+                    ? length[i + 1][j + 1] + 1
+                    : max(length[i + 1][j], length[i][j + 1])
+            }
+        }
+        var pairs: [(tail: Int, head: Int)] = []
+        var i = 0, j = 0
+        while i < n, j < m {
+            if length[i + 1][j] == length[i][j] {
+                i += 1  // the overlap starts as late in `merged` as it can
+            } else if fuzzyItemMatch(tail[i], head[j]) {
+                pairs.append((i, j))
+                i += 1
+                j += 1
+            } else {
+                j += 1
+            }
+        }
+        guard let first = pairs.first, let last = pairs.last else { return nil }
+        let headOnly = head[..<first.head], tailOnly = tail[(last.tail + 1)...]
+        guard headOnly.count <= maxEdgeLines, tailOnly.count <= maxEdgeLines else { return nil }
+        var tailBetween = 0, headBetween = 0
+        for (pair, following) in zip(pairs, pairs.dropFirst()) {
+            tailBetween += following.tail - pair.tail - 1
+            headBetween += following.head - pair.head - 1
+        }
+        guard tailBetween <= maxLinesBetween, headBetween <= maxLinesBetween else { return nil }
+
+        // An unpriced line is a fragment either way.
+        let priced: (ArraySlice<ReceiptItem>) -> [ReceiptItem] = { $0.filter { $0.lineTotal != 0 } }
+        var out = Array(merged.dropLast(n)) + tail[..<first.tail]
+        if !dropEdgeLines { out += priced(headOnly) }
+        out.append(tail[first.tail])
+        for (pair, following) in zip(pairs, pairs.dropFirst()) {
+            out += priced(tail[(pair.tail + 1)..<following.tail])
+            out += priced(head[(pair.head + 1)..<following.head])
+            out.append(tail[following.tail])
+        }
+        if !dropEdgeLines { out += priced(tailOnly) }
+        out += next.dropFirst(last.head + 1)
+        return out
     }
 
     /// Locate the overlap between the end of `a` and the start of `b` and

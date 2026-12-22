@@ -47,6 +47,7 @@ export function Compose({ split, expense, repeat, people, flow = false }: Compos
   const store = useStore();
   const me = useApp((s) => s.me.id);
   const currency = useApp((s) => s.settings.currency);
+  const categories = useApp((s) => s.categories);
   const [details, setDetails] = useState<SplitDetails | null>(null);
   useEffect(() => {
     if (split) store.details(split).then(setDetails, (error) => toast(explain(error)));
@@ -55,7 +56,10 @@ export function Compose({ split, expense, repeat, people, flow = false }: Compos
   if (details) return <Composer key={details.version} draft={fromSplit(details, details.lines)} saved={details} />;
   // An expense that repeats is shown on the day it comes next: its rule is about that day.
   const date = repeat ? Math.floor(nextOccurrence(repeat.rule, new Date()).getTime() / 1000) : expense?.date;
-  return <Composer draft={own(me, currency, repeat?.template ?? expense, date)} expense={expense} repeat={repeat} friends={people} asking={flow} />;
+  const from = repeat?.template ?? expense;
+  // Should it become a split, its picture is the one of its category.
+  const emoji = categories.find(({ id }) => id === from?.category)?.emoji ?? "🧾";
+  return <Composer draft={{ ...own(me, currency, from, date), emoji }} expense={expense} repeat={repeat} friends={people} asking={flow} />;
 }
 
 /** An expense of the user's own as a draft: nobody else in it, paid by them. */
@@ -87,6 +91,8 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
   const [busy, setBusy] = useState(false);
   const [shaking, shake] = useShake();
   const touched = useRef(false);
+  const runs = useRef(0);
+  const saving = useRef(false);
 
   const change = (changes: Partial<Draft>) => {
     touched.current = true;
@@ -110,7 +116,8 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
   const now = () => Math.floor(Date.now() / 1000);
   const name = (id: string) => short(nameOf(state, id));
 
-  const begin = (start: Start) => setFlow((last) => ({ start, run: (last?.run ?? 0) + 1, still: false }));
+  // Each run is a new one, also while the last one is still sliding away.
+  const begin = (start: Start) => setFlow({ start, run: ++runs.current, still: false });
   /** The amount comes first: the steps divide it. */
   const share = () => (total <= 0 ? shake() : begin(mine ? "ways" : (trouble ?? "focus")));
 
@@ -129,6 +136,9 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
   // Saving
 
   const saveOwn = async () => {
+    // The screen is on its way out; a second tap on its way must not save it twice.
+    if (saving.current) return;
+    saving.current = true;
     const template = { income, amount: total, currency, category: draft.category, title: draft.title.trim(), note: draft.note.trim() };
     const date = draft.date ?? now();
     haptic.success();

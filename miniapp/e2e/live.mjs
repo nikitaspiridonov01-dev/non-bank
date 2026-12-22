@@ -67,7 +67,7 @@ const enter = (id, first_name, start, onCall, onRates = (route) => route.abort()
 const calls = (page) => page.evaluate(() => window.telegramCalls);
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 /** The step in front: while one slides away, both are on the page. */
-const step = (page) => page.locator(".flow > .layer").last();
+const step = (page) => page.locator(".flow").last().locator(":scope > .layer").last();
 /** A first split with a friend who is typed in on the way: evenly, paid by the user. */
 const split = async (page, friend, amount, title) => {
   await page.getByRole("button", { name: "New split" }).click();

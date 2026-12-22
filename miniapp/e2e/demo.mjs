@@ -20,8 +20,8 @@ const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g
 const debt = (app, name) => text(app.locator(".home-page .list").first().locator(".row", { hasText: name }));
 /** The plus between the tabs. Among the splits it asks at once how to share the expense. */
 const add = (app) => app.getByRole("button", { name: "Add", exact: true }).click();
-/** The step in front: while one slides away, both are on the page. */
-const step = (app) => app.locator(".flow > .layer").last();
+/** The step in front: while one slides away, both are on the page, and so are two runs of the steps. */
+const step = (app) => app.locator(".flow").last().locator(":scope > .layer").last();
 const way = (app, name) => step(app).locator(".ways-all .row", { hasText: name }).click();
 const person = (app, name) => step(app).locator(".roster .row", { hasText: name }).click();
 const next = (app) => step(app).locator(".step-foot .button").click();
@@ -370,7 +370,7 @@ await run({
     same(await text(app.locator(".compose-receipt"))(), "The amount comes from the receipt 7 items, tap to edit", "where the amount is from");
     same(await app.locator(".compose .keypad").count(), 0, "nothing to type");
     await app.locator(".compose-receipt").click();
-    await app.getByRole("button", { name: "Remove the receipt" }).click();
+    await step(app).getByRole("button", { name: "Remove the receipt" }).click();
     await becomes(() => step(app).locator(".paper-line").count(), 0, "no lines left");
     await next(app);
     await becomes(() => app.locator(".compose .keypad").count(), 1, "without the receipt the amount is typed again");

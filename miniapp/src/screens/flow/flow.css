@@ -89,21 +89,6 @@
 .breakdown-total { margin-top: 6px; padding-top: 12px !important; border-top: 1.5px dashed var(--line); font-weight: 600; }
 .breakdown-total .money { font-weight: 650; }
 
-/* The receipt: a strip of paper with torn ends. */
-.paper { position: relative; margin: 22px 0 8px; padding: 6px 0; background: var(--card); filter: drop-shadow(0 3px 8px rgb(60 40 20 / 0.08)); }
-.paper::before, .paper::after { content: ""; position: absolute; left: 0; right: 0; height: 8px; background: 50% 0 / 16px 8px repeat-x; }
-.paper::before { bottom: 100%; background-image: conic-gradient(from 135deg at top, var(--card) 90deg, transparent 0); }
-.paper::after { top: 100%; background-image: conic-gradient(from -45deg at bottom, var(--card) 90deg, transparent 0); }
-.paper-line { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; }
-.paper-line + .paper-line::before, .paper-line + .paper-add::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1.5px dashed var(--line); }
-.paper-name { flex: 1; font-weight: 550; overflow-wrap: anywhere; }
-.paper-name small { font-weight: 400; font-size: 13px; color: var(--ink-2); }
-.paper-line .money { flex: none; font-weight: 500; font-size: 16px; }
-.paper-line.charge { color: var(--ink-2); }
-.paper-line.charge .paper-name small { display: block; }
-.paper-add { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 50px; padding: 0 16px; font: 550 15px/1 var(--display); color: var(--accent); }
-:root[data-shade="dark"] .paper-add { color: var(--on-field); }
-.paper-total { display: flex; justify-content: space-between; gap: 12px; margin: 0 14px; padding: 14px 2px 10px; border-top: 1.5px solid var(--ink); font: 650 17px/1.2 var(--display); }
 .receipt-mismatch { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--wood) 18%, transparent); font-size: 14px; }
 .scan-step .scan-choose, .scan-step .reading { margin-top: 22px; }
 .scan-type { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }

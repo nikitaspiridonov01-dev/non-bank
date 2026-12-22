@@ -1,4 +1,4 @@
-import { breakdown, transfers } from "@nonbank/core";
+import { type SplitLine, breakdown, linesTotal, position, transfers } from "@nonbank/core";
 import { formatQuantity } from "@nonbank/core/receipt";
 import type { Change, HistoryEntry } from "@nonbank/server";
 import { AnimatePresence, motion } from "motion/react";
@@ -6,19 +6,23 @@ import { useEffect, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { day, dayAndTime, list, money } from "../lib/format.ts";
+import { categoryTitle } from "../lib/categories.ts";
+import { day, dayAndTime, list, money, percent } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
-import { Avatar, Cat, isGrey } from "../ui/Cat.tsx";
+import { Avatar, Avatars, Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Section, Sheet, Tap } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Podium } from "./Podium.tsx";
 import { useShareSplit } from "./share.ts";
+import "./paper.css";
 import "./split.css";
 
 const HISTORY_FIRST = 4;
+/** Lines of a receipt on the card itself; the rest is one tap away. */
+const RECEIPT_FIRST = 3;
 
 export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean }) {
   const store = useStore();
@@ -29,6 +33,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const [picked, setPicked] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [all, setAll] = useState(false);
+  const [whole, setWhole] = useState(false);
   const share = useShareSplit();
   const version = split?.version;
   useEffect(() => {
@@ -54,8 +59,18 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const grey = split.members.filter(({ id: person }) => isGrey(person)).map(({ id: person }) => name(person));
   const lines = details?.lines ?? [];
   const parts = lines.length > 0 ? breakdown(lines, members.map((m) => m.id)) : null;
-  const shown = picked !== null && parts ? parts.get(picked) : null;
+  const one = members.find((m) => m.id === picked) ?? null;
+  const shown = one && parts ? parts.get(one.id) ?? null : null;
   const history = details?.history ?? [];
+  // What this split means for the one who looks at it, who put money in, and how the bill was divided.
+  const stand = position(split.members, state.me.id);
+  const payers = split.members.filter((m) => m.paid > 0).sort((a, b) => b.paid - a.paid);
+  const sharers = members.filter((m) => m.owed > 0);
+  const divided = sharers.length === 1
+    ? (sharers[0]!.id === state.me.id ? t.split.mode.mine : t.split.mode.one(name(sharers[0]!.id)))
+    : t.split.mode[split.mode](sharers.length);
+  // A category of the friend who made the split may be unknown here: then its picture is all there is.
+  const kind = state.categories.find((category) => category.id === split.category);
 
   const remove = async () => {
     setDeleting(false);
@@ -86,7 +101,14 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             <motion.span className="split-emoji" initial={fresh ? { scale: 0, rotate: -90 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 13 }}>{split.emoji}</motion.span>
             <div>
               <h1>{payback ? t.split.payback : split.title}</h1>
-              <p><Money amount={split.total} currency={currency} /> · {day(split.date)}</p>
+              <p>{!payback && kind && `${categoryTitle(kind)} · `}<Money amount={split.total} currency={currency} /> · <span className="together">{dayAndTime(split.date)}</span></p>
+              {!payback && (
+                <p className={`split-stand ${stand.kind}`}>
+                  {stand.kind === "lent" ? t.split.stand.lent(money(stand.amount, currency))
+                    : stand.kind === "borrowed" ? t.split.stand.borrowed(money(stand.amount, currency))
+                    : stand.kind === "even" ? t.split.stand.even : t.split.stand.none}
+                </p>
+              )}
             </div>
           </div>
           {!payback ? (
@@ -96,20 +118,24 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
         </div>
 
         <div className="split-page">
+          {!payback && <p className="split-mode">{divided}</p>}
           <AnimatePresence initial={false} mode="wait">
-            {shown && picked && (
-              <motion.div key={picked} className="split-part" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22 }}>
+            {one && !payback && (
+              <motion.div key={one.id} className="split-part" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22 }}>
+                <p className="split-part-head"><b>{name(one.id)}</b><span>{t.split.partOf(percent(one.owed / split.total))}</span></p>
                 <ul>
-                  {shown.items.map(({ line, amount }) => (
+                  {shown?.items.map(({ line, amount }) => (
                     <li key={line.id}>
                       <span>{line.name}{line.quantity ? ` ×${formatQuantity(line.quantity)}` : ""}
                         {line.assignees.length > 1 && <small> {t.split.sharedBy(line.assignees.length)}</small>}</span>
                       <b>{money(amount, currency)}</b>
                     </li>
                   ))}
-                  {shown.charges.map((charge) => (
+                  {shown?.charges.map((charge) => (
                     <li key={charge.kind} className="pale"><span>{charge.name || t.split.service[charge.kind]}</span><b>{money(charge.amount, currency)}</b></li>
                   ))}
+                  <li className={shown && shown.items.length > 0 ? "sum" : ""}><span>{t.split.share}</span><b>{money(one.owed, currency)}</b></li>
+                  {one.paid > 0 && <li><span>{t.split.paidUpfront}</span><b>{money(one.paid, currency)}</b></li>}
                 </ul>
               </motion.div>
             )}
@@ -120,6 +146,19 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
               <p>{t.split.waiting(list(grey))}</p>
               <Tap className="link web-link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={18} />{t.split.webLink}</Tap>
             </div>
+          )}
+
+          {!payback && payers.length > 0 && (
+            <Section title={t.split.whoPaid}>
+              <div className="list">
+                {payers.map(({ id: person, paid }) => (
+                  <div key={person} className="row payer">
+                    <Avatar id={person} /><span className="payer-name">{name(person)}</span>
+                    <Money amount={paid} currency={currency} />
+                  </div>
+                ))}
+              </div>
+            </Section>
           )}
 
           {debts.length > 0 && !payback && (
@@ -134,6 +173,12 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
                   </div>
                 ))}
               </div>
+            </Section>
+          )}
+
+          {lines.length > 0 && (
+            <Section title={t.split.receipt} action={lines.length > RECEIPT_FIRST ? <Tap className="link" onClick={() => setWhole(true)}>{t.split.showAll}</Tap> : null}>
+              <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency} short={lines.length > RECEIPT_FIRST} />
             </Section>
           )}
 
@@ -162,10 +207,34 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           ? <Button kind="danger" icon="undo" onClick={() => setDeleting(true)}>{t.split.cancelPayback}</Button>
           : <Button icon="send" kind={fresh || grey.length > 0 ? "main" : "quiet"} busy={share.busy} onClick={() => void share.send(split)}>{t.split.send}</Button>}
       </div>
+      <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
+        <div className="scroll"><Paper lines={lines} currency={currency} total /></div>
+      </Sheet>
       <Sheet open={deleting} onClose={() => setDeleting(false)} title={payback ? t.split.cancelAsk : t.split.deleteAsk}>
         <p className="leave-note">{payback ? t.split.cancelNote : t.split.deleteFor}</p>
         <Button kind="danger" icon={payback ? "undo" : "trash"} onClick={() => void remove()}>{payback ? t.split.cancelYes : t.delete}</Button>
       </Sheet>
+    </div>
+  );
+}
+
+/** A receipt to read: what was bought, for how much, and whose each line is. */
+function Paper({ lines, currency, total = false, short = false }: { lines: readonly SplitLine[]; currency: string; total?: boolean; short?: boolean }) {
+  return (
+    <div className={short ? "paper short" : "paper"}>
+      {lines.map((line) => (
+        <div key={line.id} className={line.kind === "item" ? "paper-line" : "paper-line charge"}>
+          <span className="paper-name">
+            {line.name || (line.kind === "item" ? t.receipt.line.new : t.split.service[line.kind])}
+            {line.quantity ? <small> ×{formatQuantity(line.quantity)}</small> : null}
+            {line.kind === "item"
+              ? line.assignees.length > 0 && <span className="paper-who"><Avatars ids={line.assignees} max={6} size={22} /></span>
+              : <small>{t.receipt.charges}</small>}
+          </span>
+          <Money amount={line.amount} currency={currency} />
+        </div>
+      ))}
+      {total && <p className="paper-total"><span>{t.receipt.total}</span><Money amount={linesTotal(lines)} currency={currency} /></p>}
     </div>
   );
 }

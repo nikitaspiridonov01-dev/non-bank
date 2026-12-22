@@ -10,6 +10,7 @@ import { toast } from "../../ui/toast.tsx";
 import { LineSheet } from "../LineSheet.tsx";
 import { Scanner } from "../Scan.tsx";
 import { Step } from "./Step.tsx";
+import "../paper.css";
 
 /** A photo of the receipt, or its lines typed by hand. */
 export function ScanStep({ onScanned, onType }: { onScanned: (result: Scanned) => void; onType: () => void }) {

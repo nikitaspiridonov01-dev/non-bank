@@ -166,6 +166,14 @@ await run({
     same(await text(app.locator(".compose-pills .chip"))(), "🍣 Food", "a split has a picture of its own");
     await save(app);
     await becomes(text(app.locator(".debt")), "Mila You €20", "who owes whom");
+    // The card says what it means for the one who looks, who put in how much, and how the bill was divided.
+    same(await text(app.locator(".split-stand"))(), "You lent €20", "where the user stands");
+    same(await app.locator(".payer").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["You €60", "Mila €30"], "who paid how much");
+    same(await text(app.locator(".split-mode"))(), "Split by amounts between 2", "how it was divided");
+    await app.locator(".podium-place", { hasText: "Mila" }).click();
+    await becomes(text(app.locator(".split-part")), "Mila 56% of the bill Share €50 Paid upfront €30", "Mila's part of it");
+    await app.locator(".podium-place", { hasText: "Mila" }).click();
+    await app.locator(".split-part").waitFor({ state: "detached" });
     await app.getByRole("button", { name: "Edit" }).last().click();
     await title(app, "Ramen night");
     await save(app);
@@ -285,7 +293,7 @@ await run({
     await next(app);
     await becomes(text(app.locator(".way-line")), "You paid, split by items between 4 people", "nothing is missing");
     await save(app);
-    await becomes(async () => (await text(app.locator(".split-head p").last())()).split(" · ")[0], "€86.65", "saved with the new total");
+    await becomes(text(app.locator(".split-head").last().locator("p .money").first()), "€86.65", "saved with the new total");
     same(page.errors, [], "errors");
   },
 
@@ -472,6 +480,36 @@ await run({
     });
     if (overflow > 0) throw new Error(`the total runs ${overflow}px into the button`);
     same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+    same(page.errors, [], "errors");
+  },
+
+  "the card of a split shows who paid, whose share is what, and the receipt": async () => {
+    const { page, app } = await alex();
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await becomes(text(app.locator(".split-stand")), "You lent €57.33", "what it means for Alex");
+    same((await text(app.locator(".split-head p").first())()).startsWith("Food · €84.15 · "), true, "the category, the total, the day and the time");
+    same(/\d{1,2}:\d\d/.test(await text(app.locator(".split-head p").first())()), true, "with the time of day");
+    same(await text(app.locator(".split-mode"))(), "Split by items between 4", "how it was divided");
+    same(await text(app.locator(".payer"))(), "You €84.15", "who paid");
+    // The receipt: a few lines on the card, all of them one tap away, each with the cats of those who had it.
+    await becomes(() => app.locator(".split-page .paper .paper-line").count(), 3, "the first lines of the receipt");
+    await app.locator(".split-page .link", { hasText: "Show all" }).first().click();
+    const sheet = app.locator(".sheet", { hasText: "The whole receipt, 9 lines" });
+    await sheet.waitFor();
+    same(await sheet.locator(".paper-line").count(), 9, "every line");
+    same(await sheet.locator(".paper-line", { hasText: "Sparkling water" }).locator(".avatar").count(), 4, "water was shared by four");
+    same(await text(sheet.locator(".paper-total"))(), "Total €84.15", "and what it comes to");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    // One person's part: what they had, their cut of the service, and the share it adds up to.
+    await app.locator(".podium-place", { hasText: "Mila" }).click();
+    const part = await text(app.locator(".split-part"))();
+    same([part.startsWith("Mila 27% of the bill Quattro formaggi €12.50"), part.endsWith("Share €22.97")], [true, true], `Mila's part: ${part}`);
+    // As Boris: the same split from the other side.
+    await page.locator(".stage-people button:visible", { hasText: "Boris" }).click();
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await becomes(text(app.locator(".split-stand")), "You owe €21.85", "what it means for Boris");
+    same(await text(app.locator(".payer"))(), "Alex €84.15", "who paid, by name");
     same(page.errors, [], "errors");
   },
 

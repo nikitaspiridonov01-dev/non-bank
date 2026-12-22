@@ -113,6 +113,8 @@ await run({
     await dan.locator(".coin").focus();
     await dan.keyboard.press("Enter");
     await becomes(text(dan.locator(".friend-head")), "You’re all square", "Dan paid");
+    // His screen shows it at once; the server has it when the app says so.
+    await dan.locator(".toast", { hasText: "You paid Alex back" }).waitFor();
 
     await alex.evaluate(() => window.telegramBack());
     await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));

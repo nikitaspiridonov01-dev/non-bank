@@ -93,6 +93,16 @@ final class ReceiptRepairTests: XCTestCase {
         XCTAssertEqual(amounts(fixed), [149.99, 89.99, 179.99])
     }
 
+    /// The skipped line is almost, not quite, one that is in the list: it
+    /// comes with its own amount, or the receipt still wouldn't add up.
+    func testSkippedLineKeepsItsOwnAmount() {
+        let fixed = ReceiptRepair.fromAnotherRead(
+            receipt([("Orbit gum", 80.1), ("Mleko 1L", 149.99)], total: 310.79),
+            receipt([("ORBIT GUM", 80.1), ("ORBIT GUM", 80.7), ("Mleko 1L", 149.99)], total: 310.79))
+        XCTAssertEqual(fixed?.items.map(\.name), ["Orbit gum", "Orbit gum", "Mleko 1L"])
+        XCTAssertEqual(amounts(fixed), [80.1, 80.7, 149.99])
+    }
+
     func testUpToThreeLinesAreCorrected() {
         XCTAssertEqual(
             amounts(ReceiptRepair.fromAnotherRead(

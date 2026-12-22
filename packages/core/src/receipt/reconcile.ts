@@ -181,8 +181,8 @@ function withChanges(receipt: ParsedReceipt, changes: readonly Change[], newId: 
   const { items } = receipt;
   const addedAfter = (index: number) => changes
     .filter(({ added, at }) => added && at === index)
-    // The repeat of a line this read has is written the way this read wrote it.
-    .map(({ line }) => ({ ...(items.find((own) => sameLine(own, line)) ?? line), id: newId() }));
+    // The repeat of a line this read has is called what this read calls it.
+    .map(({ line }) => ({ ...line, name: items.find((own) => sameLine(own, line))?.name ?? line.name, id: newId() }));
   const corrected = (item: ReceiptItem, index: number) => {
     const change = changes.find(({ added, at }) => !added && at === index);
     if (!change) return item;

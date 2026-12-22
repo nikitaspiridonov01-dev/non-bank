@@ -176,6 +176,11 @@ describe("a missed line is put back from another read", () => {
     expect(fixed[0]!.id).not.toBe("new");
   });
 
+  it("with its own amount, when it is almost the one of a line in the list", () => {
+    const fixed = repaired(rows([["Orbit gum", 80.1], milk], 310.79), rows([["ORBIT GUM", 80.1], ["ORBIT GUM", 80.7], milk], 310.79))!;
+    expect(fixed.items.map(({ name, total }) => [name, total])).toEqual([["Orbit gum", 80.1], ["Orbit gum", 80.7], milk]);
+  });
+
   it("only when the receipt adds up with it", () => {
     const short = rows([milk, yoghurt], 419.97);
     // The other read's extra line doesn't close the gap.

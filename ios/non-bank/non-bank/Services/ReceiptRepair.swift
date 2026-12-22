@@ -170,11 +170,12 @@ nonisolated enum ReceiptRepair {
     private static func applying(_ changes: [Change], to receipt: ParsedReceipt) -> ParsedReceipt {
         func added(after index: Int) -> [ReceiptItem] {
             changes.filter { $0.added && $0.at == index }.map { change in
-                // A repeat of a line this read has is written the way this
-                // read wrote it, as a new line of its own.
-                let source = receipt.items.first { Line($0).isSame(as: change.line) } ?? change.line.item
+                // A repeat of a line this read has is called what this read
+                // calls it. A new line of its own either way.
+                let line = change.line.item
+                let twin = receipt.items.first { Line($0).isSame(as: change.line) }
                 return ReceiptItem(
-                    name: source.name, quantity: source.quantity, price: source.price, total: source.total)
+                    name: twin?.name ?? line.name, quantity: line.quantity, price: line.price, total: line.total)
             }
         }
         var items = added(after: -1)

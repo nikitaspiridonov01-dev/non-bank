@@ -26,7 +26,7 @@ export interface DeviceQuotaRow {
   reset_at: number;
 }
 
-// Snapshot of all 4 providers. The router uses this list every request to
+// Snapshot of the providers used so far. The router uses this list every request to
 // pick a winner; we read once, decide, then write the increment after we
 // know which provider answered.
 export async function loadProviderQuotas(
@@ -52,6 +52,15 @@ export async function loadProviderQuotas(
   return result.results ?? [];
 }
 
+// The row of a provider appears with its first use, so a new one needs no
+// migration. What it starts with: ?3 used today, ?4 requests, ?5 errors, ?6 in
+// a row. (`rpd_limit` is of the first versions; the limits are in the code.)
+const NEW_PROVIDER_ROW = `
+  INSERT INTO provider_quotas
+    (provider, rpd_used, rpd_limit, reset_at, total_requests, total_errors, consecutive_errors, last_error_at)
+  VALUES (?1, ?3, 0, ?2 + ${SECONDS_PER_DAY}, ?4, ?5, ?6, CASE WHEN ?6 > 0 THEN ?2 END)
+  ON CONFLICT (provider) DO`;
+
 // Bumps usage and clears the error streak — call after a successful provider
 // response. Atomic via the WHERE clause so we don't trample concurrent writes.
 export async function recordSuccess(
@@ -61,14 +70,13 @@ export async function recordSuccess(
 ): Promise<void> {
   await db
     .prepare(
-      `UPDATE provider_quotas
-       SET rpd_used = rpd_used + 1,
-           total_requests = total_requests + 1,
-           consecutive_errors = 0,
-           last_success_at = ?2
-       WHERE provider = ?1`,
+      `${NEW_PROVIDER_ROW}
+       UPDATE SET rpd_used = rpd_used + 1,
+                  total_requests = total_requests + 1,
+                  consecutive_errors = 0,
+                  last_success_at = ?2`,
     )
-    .bind(provider, nowSec)
+    .bind(provider, nowSec, 1, 1, 0, 0)
     .run();
 }
 
@@ -83,14 +91,13 @@ export async function recordError(
 ): Promise<void> {
   await db
     .prepare(
-      `UPDATE provider_quotas
-       SET consecutive_errors = consecutive_errors + 1,
-           total_errors = total_errors + 1,
-           last_error_at = ?2,
-           rpd_used = rpd_used + ?3
-       WHERE provider = ?1`,
+      `${NEW_PROVIDER_ROW}
+       UPDATE SET consecutive_errors = consecutive_errors + 1,
+                  total_errors = total_errors + 1,
+                  last_error_at = ?2,
+                  rpd_used = rpd_used + ?3`,
     )
-    .bind(provider, nowSec, countAgainstQuota ? 1 : 0)
+    .bind(provider, nowSec, countAgainstQuota ? 1 : 0, 0, 1, 1)
     .run();
 }
 

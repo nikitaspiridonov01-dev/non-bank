@@ -1,77 +1,47 @@
+import { contradictsItself, settledBy } from "./lines.ts";
 import type { Provider, ProviderEnv } from "./providers/base.ts";
-import { geminiProvider } from "./providers/gemini.ts";
-import { groqProvider } from "./providers/groq.ts";
 import { cloudflareProvider } from "./providers/cloudflare.ts";
-import { openrouterProvider } from "./providers/openrouter.ts";
-import { mistralProvider } from "./providers/mistral.ts";
-import { sambanovaProvider } from "./providers/sambanova.ts";
-import { nvidiaProvider } from "./providers/nvidia.ts";
+import { geminiFlashProvider, geminiOldProvider, geminiProvider } from "./providers/gemini.ts";
+import { groqProvider } from "./providers/groq.ts";
 import { huggingfaceProvider } from "./providers/huggingface.ts";
-import type {
-  ProviderId,
-  ProviderRequest,
-  ProviderResult,
-} from "./types.ts";
-import { ProviderError } from "./types.ts";
-import {
-  loadProviderQuotas,
-  recordError,
-  recordSuccess,
-  type ProviderQuotaRow,
-} from "./quota.ts";
+import { mistralProvider } from "./providers/mistral.ts";
+import { nvidiaProvider } from "./providers/nvidia.ts";
+import { openrouterProvider } from "./providers/openrouter.ts";
+import { sambanovaProvider } from "./providers/sambanova.ts";
+import { type ProviderQuotaRow, loadProviderQuotas, recordError, recordSuccess } from "./quota.ts";
+import { type ParsedReceipt, type ProviderId, type ProviderRequest, ProviderError } from "./types.ts";
 
-// Provider registry, keyed by id. Order doesn't matter — the router scores
-// candidates dynamically each request.
-const PROVIDERS: Record<ProviderId, Provider> = {
-  gemini: geminiProvider,
-  groq: groqProvider,
-  cloudflare: cloudflareProvider,
-  openrouter: openrouterProvider,
-  mistral: mistralProvider,
-  sambanova: sambanovaProvider,
-  nvidia: nvidiaProvider,
-  huggingface: huggingfaceProvider,
-};
+/**
+ * Every provider, the best reader first. One further down answers when those
+ * above it are out of requests for the day, resting after errors, or excluded
+ * by the caller.
+ */
+export const PROVIDERS: readonly Provider[] = [
+  geminiProvider,
+  geminiFlashProvider,
+  mistralProvider,
+  geminiOldProvider,
+  sambanovaProvider,
+  nvidiaProvider,
+  openrouterProvider,
+  cloudflareProvider,
+  groqProvider,
+  huggingfaceProvider,
+];
 
-// Soft preference — when two providers tie on remaining-quota ratio, this
-// breaks the tie. Higher = preferred when headroom is similar. Ranks are
-// monotonically distinct so ties never depend on Map insertion order.
-//
-// Rough rationale (verified May 2026):
-//   - gemini: best receipt OCR quality, native responseSchema
-//   - mistral: Pixtral 12B holds up well, native JSON mode
-//   - groq: fast, OpenAI-compat, occasional vision flakiness on json_object
-//   - nvidia: Llama-3.2-Vision via official NVIDIA hosting, reliable
-//   - sambanova: same Llama model, ~10 RPM cap is the main constraint
-//   - cloudflare: in-process Workers AI, lowest latency, 60/day cap
-//   - huggingface: serverless free tier, cold starts; backup-ish
-//   - openrouter: free-tier rotation, lowest tier overall
-const QUALITY_RANK: Record<ProviderId, number> = {
-  gemini: 8,
-  mistral: 7,
-  groq: 6,
-  nvidia: 5,
-  sambanova: 4,
-  cloudflare: 3,
-  huggingface: 2,
-  openrouter: 1,
-};
-
-// A provider is shunned for this long after consecutive errors. Avoids
-// hammering an upstream that's degraded but not formally rate-limiting us.
+// A provider rests for this long after a row of errors: no hammering one that
+// is down, and no waiting for it on every scan.
 const ERROR_COOLDOWN_SECONDS = 60;
 const ERROR_STREAK_THRESHOLD = 3;
 
-// We stop hitting a provider when it's used >= 95% of its daily quota,
-// leaving headroom for clock skew and racing requests.
-const QUOTA_SAFETY_RATIO = 0.95;
+type Attempt = { provider: ProviderId; error: string };
 
 export interface RouteResult {
   provider: ProviderId;
-  receipt: ProviderResult["receipt"];
+  receipt: ParsedReceipt;
   poolRemaining: number;
   poolLow: boolean;
-  triedProviders: Array<{ provider: ProviderId; error: string }>;
+  triedProviders: Attempt[];
 }
 
 // How many models must agree that one band of a tall receipt holds no items
@@ -85,17 +55,25 @@ export interface RouteResult {
 // models is the answer; the first empty one may still be a misread.
 const EMPTY_BAND_AGREEMENT = 2;
 
+// And how many must refuse the image itself before no one else is asked. One
+// alone may only dislike how it was asked.
+const BAD_IMAGE_AGREEMENT = 2;
+
 export interface RouteOptions {
   // The image is one band of a tall receipt (multipart field `band=1`):
   // an empty item list is a valid answer once EMPTY_BAND_AGREEMENT models
   // agree on it.
   band?: boolean;
-  // Provider registry override; tests only.
-  providers?: Partial<Record<ProviderId, Provider>>;
+  // Another set of providers; tests only.
+  providers?: readonly Provider[];
 }
 
-// Picks providers in priority order, calls them in turn, gives up when all
-// eligible providers either failed or are rate-limited.
+/**
+ * Reads a receipt with the best provider that is available, going down the
+ * list until one answers. An answer whose own numbers disagree is checked with
+ * the next provider: the app can only check a receipt that is whole on one
+ * photo, and the same photo gets the same answer again.
+ */
 export async function route(
   req: ProviderRequest,
   env: ProviderEnv & { DB: D1Database },
@@ -108,149 +86,117 @@ export async function route(
   excludeProviders?: ReadonlySet<string>,
   options: RouteOptions = {},
 ): Promise<RouteResult> {
-  const registry = options.providers ?? PROVIDERS;
-  const quotas = await loadProviderQuotas(env.DB, nowSec);
-  const allRanked = rankProviders(quotas, nowSec);
-  const ranked =
-    excludeProviders && excludeProviders.size > 0
-      ? allRanked.filter((r) => !excludeProviders.has(r.provider))
-      : allRanked;
-  const candidates = ranked.length > 0 ? ranked : allRanked;
-  type Attempt = { provider: ProviderId; error: string };
-  const tried: Attempt[] = [];
-  const emptyBand: Array<{ attempt: Attempt; receipt: ProviderResult["receipt"] }> = [];
-  // The latest empty answer, as a success like any other.
-  const emptyBandResult = (): RouteResult => {
-    const last = emptyBand[emptyBand.length - 1];
-    const remaining = poolRemaining(quotas, last.attempt.provider);
-    return {
-      provider: last.attempt.provider,
-      receipt: {
-        ...last.receipt,
-        // A footer band still carries the grand total: keep the first
-        // reading of it, from the higher-ranked model.
-        totalAmount: emptyBand.find((a) => a.receipt.totalAmount !== null)?.receipt.totalAmount ?? null,
-      },
-      poolRemaining: remaining,
-      poolLow: remaining < 20,
-      triedProviders: tried.filter((t) => t !== last.attempt),
-    };
-  };
+  const all = options.providers ?? PROVIDERS;
+  const quotas = new Map((await loadProviderQuotas(env.DB, nowSec)).map((row) => [row.provider, row]));
+  const awake = orAll(all.filter((provider) => isAvailable(provider, quotas.get(provider.id), nowSec)), all);
+  const candidates = orAll(awake.filter(({ id }) => !excludeProviders?.has(id)), awake);
 
-  for (const candidate of candidates) {
-    const provider = registry[candidate.provider];
-    if (!provider) continue;
-    try {
-      const result = await provider.parse(req, env);
-      if (result.receipt.items.length === 0 && options.band) {
-        // A real, billed answer: count it as one, without an error streak.
-        await recordSuccess(env.DB, candidate.provider, nowSec);
-        const attempt: Attempt = { provider: candidate.provider, error: "empty items array" };
-        tried.push(attempt);
-        emptyBand.push({ attempt, receipt: result.receipt });
-        if (emptyBand.length >= EMPTY_BAND_AGREEMENT) return emptyBandResult();
-        continue;
-      }
-      // Validate that we got at least one item — empty results from a
-      // healthy 200 response are usually a misread image, not a quota
-      // issue. Try the next provider before giving up.
-      if (result.receipt.items.length === 0) {
-        await recordError(env.DB, candidate.provider, nowSec, true);
-        tried.push({
-          provider: candidate.provider,
-          error: "empty items array",
-        });
-        continue;
-      }
-      await recordSuccess(env.DB, candidate.provider, nowSec);
-      const remaining = poolRemaining(quotas, candidate.provider);
-      return {
-        provider: candidate.provider,
-        receipt: result.receipt,
-        poolRemaining: remaining,
-        poolLow: remaining < 20,
-        triedProviders: tried,
-      };
-    } catch (e) {
-      const err = e instanceof ProviderError ? e : new ProviderError(
-        candidate.provider,
-        "upstream_error",
-        e instanceof Error ? e.message : String(e),
-      );
-      // bad_request applies to the image regardless of provider — don't
-      // burn the whole pool retrying the same broken bytes.
-      const fatal = err.kind === "bad_request";
-      await recordError(env.DB, candidate.provider, nowSec, err.kind === "rate_limited");
-      tried.push({ provider: candidate.provider, error: err.message });
-      if (fatal) break;
-    }
+  const tried: Attempt[] = [];
+  const queue = [...candidates];
+  const answer = await nextAnswer(queue, tried, req, env, nowSec, options.band ?? false);
+  if (answer === null) throw new RouterExhaustedError(tried);
+
+  let { receipt } = answer;
+  if (receipt.items.some(contradictsItself) && queue.length > 0) {
+    const failed = [...tried];
+    const second = await nextAnswer(queue, tried, req, env, nowSec, options.band ?? false);
+    if (second) receipt = settledBy(receipt, second.receipt);
+    // What the check went through isn't part of how the answer was found.
+    tried.splice(0, tried.length, ...failed);
   }
 
-  // A band one model called empty, with no second model left to confirm it:
-  // that answer still beats a 503 that would sink the whole tiled parse.
-  if (emptyBand.length > 0) return emptyBandResult();
+  const remaining = poolRemaining(all, quotas, answer.provider);
+  return {
+    provider: answer.provider,
+    receipt,
+    poolRemaining: remaining,
+    poolLow: remaining < 20,
+    triedProviders: tried.filter((attempt) => attempt !== answer.attempt),
+  };
+}
 
-  throw new RouterExhaustedError(tried);
+const orAll = <T>(some: readonly T[], all: readonly T[]) => (some.length > 0 ? some : all);
+
+interface Answer {
+  provider: ProviderId;
+  receipt: ParsedReceipt;
+  /** Its entry among the failures, when an empty band turned out to be the answer. */
+  attempt?: Attempt;
+}
+
+/** Takes providers off the queue until one of them answers; null when none does. */
+async function nextAnswer(
+  queue: Provider[],
+  tried: Attempt[],
+  req: ProviderRequest,
+  env: ProviderEnv & { DB: D1Database },
+  nowSec: number,
+  band: boolean,
+): Promise<Answer | null> {
+  const emptyBands: (Answer & { attempt: Attempt })[] = [];
+  let badImages = 0;
+  while (queue.length > 0 && emptyBands.length < EMPTY_BAND_AGREEMENT && badImages < BAD_IMAGE_AGREEMENT) {
+    const provider = queue.shift()!;
+    const failed = (error: string) => {
+      const attempt = { provider: provider.id, error };
+      tried.push(attempt);
+      return attempt;
+    };
+    try {
+      const { receipt } = await provider.parse(req, env);
+      if (receipt.items.length > 0) {
+        await recordSuccess(env.DB, provider.id, nowSec);
+        return { provider: provider.id, receipt };
+      }
+      if (band) {
+        // A real, billed answer: count it as one, without an error streak.
+        await recordSuccess(env.DB, provider.id, nowSec);
+        emptyBands.push({ provider: provider.id, receipt, attempt: failed("empty items array") });
+      } else {
+        // An empty result from a healthy 200 response is usually a misread
+        // image, not a quota issue.
+        await recordError(env.DB, provider.id, nowSec, true);
+        failed("empty items array");
+      }
+    } catch (e) {
+      const error = e instanceof ProviderError ? e
+        : new ProviderError(provider.id, "upstream_error", e instanceof Error ? e.message : String(e));
+      if (error.kind === "bad_request") badImages += 1;
+      if (error.kind === "model_gone") {
+        console.error(JSON.stringify({ ts: Date.now(), level: "error", msg: "provider_model_gone", provider: provider.id, detail: error.message }));
+      }
+      await recordError(env.DB, provider.id, nowSec, error.kind === "rate_limited");
+      failed(error.message);
+    }
+  }
+  // One model alone calling a band empty still beats a 503 that would sink the
+  // whole tiled parse.
+  const last = emptyBands.at(-1);
+  if (!last) return null;
+  // A footer band still carries the grand total: keep the first reading of
+  // it, from the better model.
+  const totalAmount = emptyBands.find(({ receipt }) => receipt.totalAmount !== null)?.receipt.totalAmount ?? null;
+  return { ...last, receipt: { ...last.receipt, totalAmount } };
 }
 
 export class RouterExhaustedError extends Error {
-  constructor(
-    public readonly attempts: Array<{ provider: ProviderId; error: string }>,
-  ) {
-    super(
-      `all providers failed: ${attempts
-        .map((a) => `${a.provider}=${a.error.slice(0, 80)}`)
-        .join("; ")}`,
-    );
+  constructor(public readonly attempts: Attempt[]) {
+    super(`all providers failed: ${attempts.map((a) => `${a.provider}=${a.error.slice(0, 80)}`).join("; ")}`);
   }
 }
 
-interface RankedProvider {
-  provider: ProviderId;
-  remainingRatio: number;
-  qualityRank: number;
+/** A provider that hasn't been used yet has no row. */
+function isAvailable({ dailyLimit }: Provider, row: ProviderQuotaRow | undefined, nowSec: number): boolean {
+  if (!row) return true;
+  if (row.rpd_used >= dailyLimit) return false;
+  return row.consecutive_errors < ERROR_STREAK_THRESHOLD
+    || row.last_error_at === null
+    || nowSec - row.last_error_at >= ERROR_COOLDOWN_SECONDS;
 }
 
-function rankProviders(
-  quotas: ProviderQuotaRow[],
-  nowSec: number,
-): RankedProvider[] {
-  return quotas
-    .filter((q) => isEligible(q, nowSec))
-    .map<RankedProvider>((q) => ({
-      provider: q.provider,
-      remainingRatio: 1 - q.rpd_used / Math.max(q.rpd_limit, 1),
-      qualityRank: QUALITY_RANK[q.provider],
-    }))
-    .sort((a, b) => {
-      // Primary: prefer the provider with the LARGEST headroom — this
-      // keeps the pool balanced and stops us from exhausting one provider
-      // while others sit idle.
-      const headroomDiff = b.remainingRatio - a.remainingRatio;
-      if (Math.abs(headroomDiff) > 0.05) return headroomDiff;
-      // Secondary: when headroom is similar (<5pp difference), prefer the
-      // higher-quality provider so the user gets the best result available.
-      return b.qualityRank - a.qualityRank;
-    });
-}
-
-function isEligible(q: ProviderQuotaRow, nowSec: number): boolean {
-  // Quota cap.
-  if (q.rpd_used >= q.rpd_limit * QUOTA_SAFETY_RATIO) return false;
-  // Error-streak cooldown.
-  if (
-    q.consecutive_errors >= ERROR_STREAK_THRESHOLD &&
-    q.last_error_at !== null &&
-    nowSec - q.last_error_at < ERROR_COOLDOWN_SECONDS
-  ) {
-    return false;
-  }
-  return true;
-}
-
-function poolRemaining(quotas: ProviderQuotaRow[], justUsed: ProviderId): number {
-  return quotas.reduce((acc, q) => {
-    const used = q.provider === justUsed ? q.rpd_used + 1 : q.rpd_used;
-    return acc + Math.max(0, q.rpd_limit - used);
+function poolRemaining(all: readonly Provider[], quotas: ReadonlyMap<ProviderId, ProviderQuotaRow>, justUsed: ProviderId): number {
+  return all.reduce((sum, { id, dailyLimit }) => {
+    const used = (quotas.get(id)?.rpd_used ?? 0) + (id === justUsed ? 1 : 0);
+    return sum + Math.max(0, dailyLimit - used);
   }, 0);
 }

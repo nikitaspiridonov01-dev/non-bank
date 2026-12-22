@@ -8,29 +8,22 @@
 // ------------------------
 // The normal `/v1/parse-receipt` path only hits the FIRST eligible
 // provider (router picks by quality rank + quota headroom). A
-// regular scan therefore tells you nothing about providers #2-#8.
+// regular scan therefore tells you nothing about the others.
 // Forcing fallback by tweaking `provider_quotas` rows in D1 is
 // cumbersome and pollutes prod telemetry. This endpoint sidesteps
 // the router and calls each provider directly.
 //
 // Cost / abuse model
 // ------------------
-// One call here = 8 real LLM invocations against 8 different
-// providers, spent from the same shared free-tier quotas as real
+// One call here = a real LLM invocation at every
+// provider, spent from the same shared free-tier quotas as real
 // scans. So the route is admin-only: `index.ts` routes a request here
 // only when it carries the `ADMIN_TOKEN` bearer token (see admin.ts),
 // and while that secret is unset nobody reaches it at all. The per-IP
 // daily quota below still applies on top.
 
-import { geminiProvider } from "./providers/gemini.ts";
-import { groqProvider } from "./providers/groq.ts";
-import { cloudflareProvider } from "./providers/cloudflare.ts";
-import { openrouterProvider } from "./providers/openrouter.ts";
-import { mistralProvider } from "./providers/mistral.ts";
-import { sambanovaProvider } from "./providers/sambanova.ts";
-import { nvidiaProvider } from "./providers/nvidia.ts";
-import { huggingfaceProvider } from "./providers/huggingface.ts";
-import type { Provider, ProviderEnv } from "./providers/base.ts";
+import type { ProviderEnv } from "./providers/base.ts";
+import { PROVIDERS } from "./router.ts";
 import { ProviderError } from "./types.ts";
 import { bumpIpParseQuota } from "./quota.ts";
 import { logEvent } from "./log.ts";
@@ -54,24 +47,13 @@ interface ProviderTestResult {
   error_message?: string;
 }
 
-const ALL_PROVIDERS: ReadonlyArray<{ id: string; impl: Provider }> = [
-  { id: "gemini", impl: geminiProvider },
-  { id: "groq", impl: groqProvider },
-  { id: "cloudflare", impl: cloudflareProvider },
-  { id: "openrouter", impl: openrouterProvider },
-  { id: "mistral", impl: mistralProvider },
-  { id: "sambanova", impl: sambanovaProvider },
-  { id: "nvidia", impl: nvidiaProvider },
-  { id: "huggingface", impl: huggingfaceProvider },
-];
-
 export async function handleTestProviders(
   req: Request,
   env: TestProvidersEnv,
   ipHash: string,
   nowSec: number,
 ): Promise<Response> {
-  // Per-IP gate. One call here is expensive (8 LLM round-trips); the
+  // Per-IP gate. One call here is expensive (one LLM round-trip per provider); the
   // existing parse-receipt budget keeps this from being a free DoS
   // vector for someone who finds the endpoint.
   const limit = Number.parseInt(env.PER_IP_DAILY_LIMIT ?? "", 10) || 200;
@@ -126,19 +108,19 @@ export async function handleTestProviders(
   // the curl indefinitely.
   const PER_PROVIDER_TIMEOUT_MS = 60_000;
 
-  // Fan out — all 8 in parallel via `allSettled` so a slow provider
+  // Fan out — all of them in parallel via `allSettled` so a slow provider
   // doesn't gate the others, and one provider throwing doesn't bring
   // the rest down.
   const settled = await Promise.allSettled(
-    ALL_PROVIDERS.map(async ({ id, impl }) => {
+    PROVIDERS.map(async (provider) => {
       const start = Date.now();
       try {
         const result = await raceTimeout(
-          impl.parse(probe, env),
+          provider.parse(probe, env),
           PER_PROVIDER_TIMEOUT_MS,
         );
         return {
-          id,
+          id: provider.id,
           out: {
             ok: true,
             latency_ms: Date.now() - start,
@@ -154,7 +136,7 @@ export async function handleTestProviders(
           : { kind: e instanceof TimeoutError ? "timeout" : "unknown",
               message: e instanceof Error ? e.message : String(e) };
         return {
-          id,
+          id: provider.id,
           out: {
             ok: false,
             latency_ms: Date.now() - start,
@@ -182,14 +164,14 @@ export async function handleTestProviders(
     ip_hash: ipHash,
     latency_ms: Date.now() - startedAt,
     ok_count: okCount,
-    total: ALL_PROVIDERS.length,
+    total: PROVIDERS.length,
   });
 
   return jsonResponse(
     {
       env: env.ENV ?? "unknown",
       ok_count: okCount,
-      total: ALL_PROVIDERS.length,
+      total: PROVIDERS.length,
       results,
     },
     200,

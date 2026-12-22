@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CUT_PLACEHOLDER,
+  RECEIPT_JSON_SCHEMA,
   RECEIPT_SYSTEM_PROMPT,
   RECEIPT_SYSTEM_PROMPT_TWO_LINE_ROWS,
   SLICE_NOTE,
@@ -8,6 +9,7 @@ import {
   dropCutPlaceholders,
   receiptSystemPrompt,
 } from "../src/prompt.ts";
+import { contradictsItself } from "../src/lines.ts";
 
 describe("two-line-row prompt revision", () => {
   const v2 = RECEIPT_SYSTEM_PROMPT_TWO_LINE_ROWS;
@@ -82,5 +84,24 @@ describe("orphan top line of a slice", () => {
       { name: "Cut flowers (cut)", total: 299 },
     ];
     expect(dropCutPlaceholders(items).map((i) => i.total)).toEqual([374.99, 299]);
+  });
+});
+
+describe("the three numbers of a line", () => {
+  it("are asked for on every item, in the rules, the examples and the schema", () => {
+    for (const prompt of [RECEIPT_SYSTEM_PROMPT, RECEIPT_SYSTEM_PROMPT_TWO_LINE_ROWS]) {
+      expect(prompt).toContain("# quantity, price and total — ALL THREE, on EVERY item");
+      // An example that leaves the price out teaches the model to do the same.
+      const examples = prompt.match(/quantity: [\d.]+, .*/g) ?? [];
+      expect(examples.length).toBeGreaterThanOrEqual(10);
+      for (const example of examples) expect(example).toMatch(/^quantity: [\d.]+, price: [\d.]+, total: [\d.]+/);
+    }
+    expect(RECEIPT_JSON_SCHEMA.properties.items.items.required).toEqual(["name", "quantity", "price", "total"]);
+  });
+
+  it("agree in every example", () => {
+    for (const [, quantity, price, total] of RECEIPT_SYSTEM_PROMPT_TWO_LINE_ROWS.matchAll(/quantity: ([\d.]+), price: ([\d.]+), total: ([\d.]+)/g)) {
+      expect(contradictsItself({ name: "", quantity: Number(quantity), price: Number(price), total: Number(total) })).toBe(false);
+    }
   });
 });

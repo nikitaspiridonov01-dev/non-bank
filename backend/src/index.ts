@@ -2,7 +2,7 @@
 // transitive `tsyringe` dependency throws at module load without the
 // `Reflect.metadata` polyfill.
 import "reflect-metadata";
-import { route, RouterExhaustedError } from "./router.ts";
+import { PROVIDERS, route, RouterExhaustedError } from "./router.ts";
 import { bumpDeviceQuota, bumpIpParseQuota, bumpIpSyncQuota } from "./quota.ts";
 import { handleSharePage } from "./share.ts";
 import { handlePrivacyPage } from "./privacy.ts";
@@ -785,12 +785,9 @@ async function gateAttestation(
   return { ok: true };
 }
 
-// Provider ids the client may name in `exclude_provider`. Mirrors the
-// registry in router.ts; an unknown id in the request is silently dropped.
-const VALID_PROVIDER_IDS: ReadonlySet<string> = new Set([
-  "gemini", "groq", "cloudflare", "openrouter",
-  "mistral", "sambanova", "nvidia", "huggingface",
-]);
+// Provider ids the client may name in `exclude_provider`; an unknown id in the
+// request is silently dropped.
+const VALID_PROVIDER_IDS: ReadonlySet<string> = new Set(PROVIDERS.map(({ id }) => id));
 
 async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
   const startMs = Date.now();
@@ -979,6 +976,9 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
   // for it explicitly (`prompt_rev=2`), so it can be compared with the
   // original prompt on the same image before it becomes the default.
   const twoLineRows = band || (form.get("prompt_rev") as string | null)?.trim() === "2";
+  // On staging a request may name the model, to compare models on one photo.
+  // Together with `exclude_provider` that is any model of any provider.
+  const model = env.ENV === "staging" ? (form.get("model") as string | null)?.trim() || undefined : undefined;
 
   const deviceLimit =
     Number.parseInt(env.PER_DEVICE_DAILY_LIMIT, 10) || DEFAULT_PER_DEVICE_DAILY;
@@ -1010,7 +1010,7 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
 
   try {
     const result = await route(
-      { imageBytes, imageMime: mime, categories, localeHint, slice: band, twoLineRows },
+      { imageBytes, imageMime: mime, categories, localeHint, slice: band, twoLineRows, model },
       env,
       nowSec,
       excludeProviders,

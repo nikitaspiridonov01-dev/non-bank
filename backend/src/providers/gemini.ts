@@ -1,150 +1,71 @@
-import type { Provider, ProviderEnv } from "./base.ts";
-import { coerceReceipt } from "./base.ts";
-import type { ProviderRequest, ProviderResult } from "../types.ts";
-import { ProviderError } from "../types.ts";
-import {
-  receiptSystemPrompt,
-  RECEIPT_JSON_SCHEMA,
-  buildUserPrompt,
-} from "../prompt.ts";
 import { toBase64 } from "../lib/bytes.ts";
+import { RECEIPT_JSON_SCHEMA, buildUserPrompt, receiptSystemPrompt } from "../prompt.ts";
+import { ProviderError, type ProviderId } from "../types.ts";
+import { type Provider, coerceReceipt, refusal } from "./base.ts";
+import { MAX_OUTPUT_TOKENS } from "./chat.ts";
 
-// Gemini 2.5 Flash-Lite — primary provider.
-// Free tier: 1000 RPD, 15 RPM. Native `responseSchema` (OpenAPI 3.0 subset).
-// Quota is per GCP *project*, not per key — picking Flash-Lite over Flash
-// because Flash-Lite alone gives us the bigger 1000 RPD pool.
-//
-// Endpoint: v1beta is the only one exposing structured-output features; v1
-// lags by months. Auth header `x-goog-api-key` (not `Authorization`).
-const ENDPOINT =
-  "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-lite:generateContent";
+// Google's Gemini, the best readers of receipts here. The free limits are per
+// model, a few requests a minute and from 20 to some hundreds a day, and
+// change without notice; AI Studio shows them. So each model is a provider of
+// its own: when one has used up its day, the next one answers.
 
-export const geminiProvider: Provider = {
-  id: "gemini",
-  dailyLimit: 1000,
-  async parse(req: ProviderRequest, env: ProviderEnv): Promise<ProviderResult> {
-    if (!env.GEMINI_API_KEY) {
-      throw new ProviderError(
-        "gemini",
-        "auth_error",
-        "GEMINI_API_KEY not set",
-      );
-    }
-    const body = {
-      systemInstruction: { parts: [{ text: receiptSystemPrompt(req) }] },
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: buildUserPrompt(req.categories, req.localeHint, req.slice) },
-            {
-              inline_data: {
-                mime_type: req.imageMime,
-                data: toBase64(req.imageBytes),
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        responseMimeType: "application/json",
-        responseSchema: RECEIPT_JSON_SCHEMA,
-        temperature: 0.1,
-        // Big receipts (~50 items) need headroom: each item is ~80
-        // tokens (name + 3 numbers + assignees + JSON syntax). Without
-        // this Gemini falls back to its default output cap (~1-2K
-        // tokens for Flash-Lite) and silently truncates the items
-        // array — observed as "50-line receipt parses only 15 items".
-        // 8192 covers 100+ items comfortably while staying well under
-        // the model's hard ceiling.
-        maxOutputTokens: 8192,
-      },
-    };
-
-    const res = await fetch(ENDPOINT, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": env.GEMINI_API_KEY,
-      },
-      body: JSON.stringify(body),
-    });
-
-    if (res.status === 429) {
-      throw new ProviderError(
-        "gemini",
-        "rate_limited",
-        await safeText(res),
-        429,
-      );
-    }
-    if (res.status === 401 || res.status === 403) {
-      throw new ProviderError(
-        "gemini",
-        "auth_error",
-        await safeText(res),
-        res.status,
-      );
-    }
-    if (res.status === 400) {
-      throw new ProviderError(
-        "gemini",
-        "bad_request",
-        await safeText(res),
-        400,
-      );
-    }
-    if (!res.ok) {
-      throw new ProviderError(
-        "gemini",
-        "upstream_error",
-        await safeText(res),
-        res.status,
-      );
-    }
-
-    const data = (await res.json()) as GeminiResponse;
-    // Gemini puts the JSON-as-text inside candidates[0].content.parts[0].text.
-    // With responseSchema set, the text IS the JSON object as a string.
-    const text =
-      data.candidates?.[0]?.content?.parts?.[0]?.text ??
-      data.candidates?.[0]?.content?.parts?.find((p) => "text" in p)?.text;
-    if (!text) {
-      throw new ProviderError(
-        "gemini",
-        "bad_response",
-        `no text in candidates: ${JSON.stringify(data).slice(0, 300)}`,
-      );
-    }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch (e) {
-      throw new ProviderError(
-        "gemini",
-        "bad_response",
-        `JSON parse failed: ${text.slice(0, 200)}`,
-      );
-    }
-    return {
-      receipt: coerceReceipt(parsed, "gemini"),
-      rawResponseSnippet: text.slice(0, 500),
-    };
-  },
-};
-
-interface GeminiResponse {
-  candidates?: Array<{
-    content?: {
-      parts?: Array<{ text?: string }>;
-    };
-  }>;
+interface GeminiSettings {
+  readonly id: ProviderId;
+  readonly model: string;
+  readonly dailyLimit: number;
+  readonly generation?: Record<string, unknown>;
 }
 
-async function safeText(res: Response): Promise<string> {
-  try {
-    return (await res.text()).slice(0, 500);
-  } catch {
-    return `<unreadable body, status ${res.status}>`;
-  }
+function gemini({ id, model, dailyLimit, generation }: GeminiSettings): Provider {
+  return {
+    id,
+    dailyLimit,
+    async parse(req, env) {
+      if (!env.GEMINI_API_KEY) throw new ProviderError(id, "auth_error", "GEMINI_API_KEY is not set");
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${req.model ?? model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: receiptSystemPrompt(req) }] },
+          contents: [{
+            role: "user",
+            parts: [
+              { text: buildUserPrompt(req.categories, req.localeHint, req.slice) },
+              { inline_data: { mime_type: req.imageMime, data: toBase64(req.imageBytes) } },
+            ],
+          }],
+          generationConfig: {
+            responseMimeType: "application/json",
+            responseSchema: RECEIPT_JSON_SCHEMA,
+            maxOutputTokens: MAX_OUTPUT_TOKENS,
+            ...generation,
+          },
+        }),
+      });
+      if (!res.ok) throw refusal(id, res.status, await res.text().catch(() => ""));
+      const data = await res.json() as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] };
+      const text = (data.candidates?.[0]?.content?.parts ?? []).filter((part) => !part.thought).map((part) => part.text ?? "").join("");
+      if (!text) throw new ProviderError(id, "bad_response", `no text: ${JSON.stringify(data).slice(0, 300)}`);
+      let receipt: unknown;
+      try {
+        receipt = JSON.parse(text);
+      } catch {
+        throw new ProviderError(id, "bad_response", `not JSON: ${text.slice(0, 200)}`);
+      }
+      return { receipt: coerceReceipt(receipt, id), rawResponseSnippet: text.slice(0, 500) };
+    },
+  };
 }
+
+export const geminiProvider = gemini({ id: "gemini", model: "gemini-3.5-flash-lite", dailyLimit: 1000 });
+
+/** A larger model: slower, and another pair of eyes when a receipt doesn't add up. */
+export const geminiFlashProvider = gemini({
+  id: "gemini_flash", model: "gemini-3.8-flash", dailyLimit: 1000,
+  generation: { thinkingConfig: { thinkingLevel: "low" }, maxOutputTokens: 2 * MAX_OUTPUT_TOKENS },
+});
+
+/** The model of the first versions, on the 20 requests a day it has left. */
+export const geminiOldProvider = gemini({
+  id: "gemini_old", model: "gemini-2.5-flash-lite", dailyLimit: 1000, generation: { temperature: 0.1 },
+});

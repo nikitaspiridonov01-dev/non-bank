@@ -49,6 +49,8 @@ export interface ParseResponse {
 // gemini at the top and openrouter as the last-resort cushion.
 export type ProviderId =
   | "gemini"
+  | "gemini_flash"
+  | "gemini_old"
   | "groq"
   | "cloudflare"
   | "openrouter"
@@ -76,6 +78,9 @@ export interface ProviderRequest {
   // Use the system prompt with the two-line-row rules (a numbers-only line
   // belongs to the name above it; see `receiptSystemPrompt`).
   twoLineRows?: boolean;
+  // Another model of the provider than its usual one. Only staging takes it
+  // from a request, to compare models on the same photo.
+  model?: string;
 }
 
 export interface ProviderResult {
@@ -107,6 +112,9 @@ export type ProviderErrorKind =
   | "upstream_error"
   // Auth/config issue — disable the provider for this request, alert in logs.
   | "auth_error"
+  // The provider no longer has the model. Nothing is wrong with the image, but
+  // someone has to put in another model: logged as an error.
+  | "model_gone"
   // Image rejected (too large, wrong format) — don't retry on other providers
   // either; iOS should preprocess differently.
   | "bad_request";

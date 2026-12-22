@@ -28,6 +28,20 @@ export interface ProviderEnv {
   AI?: Ai; // Cloudflare Workers AI binding (typed by @cloudflare/workers-types)
 }
 
+/** What a provider's refusal means for the router. */
+export function refusal(id: ProviderId, status: number, body: string): ProviderError {
+  const kind =
+    status === 429 || status === 402 ? "rate_limited"
+    : status === 401 || status === 403 ? "auth_error"
+    : status === 404 || status === 410 || MODEL_GONE.test(body) ? "model_gone"
+    : status === 400 ? "bad_request"
+    : "upstream_error";
+  return new ProviderError(id, kind, body.slice(0, 500) || `HTTP ${status}`, status);
+}
+
+/** How providers say that a model was retired, whatever the status code. */
+const MODEL_GONE = /model_not_found|model_not_supported|model_decommissioned|does not exist|end of life|no longer available/i;
+
 // Validate + coerce a model's JSON output into our canonical ParsedReceipt
 // shape. Most providers honor the schema, but we never trust a raw model
 // response — the same logic also recovers from "the model added prose

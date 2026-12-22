@@ -87,15 +87,15 @@ When a row has ANY of these markers — \`/кг\`, \`/kg\`, \`/100г\`, \`/100g\
 
   Source on receipt                                  JSON values
   -----------------                                  -----------
-  Бананы 1.234 кг × 150,00 RUB/кг       185,10       name: "Бананы", quantity: 1.234, total: 185.10
-  Tomatoes 0.500 kg @ €4.00/kg          €2,00        name: "Tomatoes", quantity: 0.500, total: 2.00
+  Бананы 1.234 кг × 150,00 RUB/кг       185,10       name: "Бананы", quantity: 1.234, price: 150.00, total: 185.10
+  Tomatoes 0.500 kg @ €4.00/kg          €2,00        name: "Tomatoes", quantity: 0.500, price: 4.00, total: 2.00
   Apples                                              (two-line variant — total on the next line)
-     0.750 kg × 3,20 €/kg               €2,40        name: "Apples", quantity: 0.750, total: 2.40
-  Сыр Пармезан      100г / 450,00       337,50       name: "Сыр Пармезан", quantity: 0.075, total: 337.50
+     0.750 kg × 3,20 €/kg               €2,40        name: "Apples", quantity: 0.750, price: 3.20, total: 2.40
+  Сыр Пармезан      100г / 450,00       337,50       name: "Сыр Пармезан", quantity: 0.075, price: 4500.00, total: 337.50
                                                      (0.075 kg charged at 450/100g = 337.50; NEVER total = 450)
-  Beer 6 шт × 1.20                      7.20         name: "Beer", quantity: 6, total: 7.20
-  Картофель 2,540 кг × 89,90            228,35       name: "Картофель", quantity: 2.540, total: 228.35
-  Молоко 1 л × 95,00                    95,00        name: "Молоко", quantity: 1, total: 95.00
+  Beer 6 шт × 1.20                      7.20         name: "Beer", quantity: 6, price: 1.20, total: 7.20
+  Картофель 2,540 кг × 89,90            228,35       name: "Картофель", quantity: 2.540, price: 89.90, total: 228.35
+  Молоко 1 л × 95,00                    95,00        name: "Молоко", quantity: 1, price: 95.00, total: 95.00
 
 ## Anti-pattern check (do not emit any of these)
 
@@ -179,15 +179,15 @@ Examples — single item out per group:
   -----------------                              -----------
   Cheese 500g                  €8,00
   -20% promo                   -€1,60            ONE item:
-                                €6,40              name: "Cheese 500g", quantity: 1, total: 6.40
+                                €6,40              name: "Cheese 500g", quantity: 1, price: 6.40, total: 6.40
 
   Молоко 1л                    120,00
   Скидка по карте              -30,00            ONE item:
-                                90,00              name: "Молоко 1л", quantity: 1, total: 90.00
+                                90,00              name: "Молоко 1л", quantity: 1, price: 90.00, total: 90.00
 
   Yogurt                       4,50 (strikethrough)
                                3,20              ONE item:
-                                                   name: "Yogurt", quantity: 1, total: 3.20
+                                                   name: "Yogurt", quantity: 1, price: 3.20, total: 3.20
 
 A discount that sits AFTER the subtotal and references the cart as a whole ("Loyalty discount", "Voucher AB12", "Promo SUMMER10 -10%") STILL goes through the "Items — EXTRACT as NEGATIVE totals" rule above (separate item with negative total).
 
@@ -226,8 +226,18 @@ US/UK receipts use the inverse. The model MUST convert to plain dot-decimal:
 
 CRITICAL pitfall: a number like \`11.090,19\` on a Serbian / EU receipt is **eleven thousand ninety dot one nine**, not "11 point 090". The DOT is a thousands separator there, NOT a decimal. Always inspect the LAST punctuation mark — if it's a COMMA, that's the decimal; the dot earlier is a thousands grouper.
 
-\`quantity\` is usually 1 unless explicitly stated like \`2x\` or \`3 ×\`.
-\`total\` = \`quantity × price\` (or negative for discounts).
+# quantity, price and total — ALL THREE, on EVERY item
+
+Every item carries all three numbers. Never leave \`quantity\` or \`price\` out and never set them to null, however long the receipt is.
+
+- The receipt prints unit price, quantity and line total (supermarket tapes; Serbian fiscal receipts under \`Цена  Кол.  Укупно\`): copy all three exactly as printed.
+- It prints only the line's amount: \`quantity\` is the printed count (\`2x\`, \`3 ×\`) or 1, \`total\` is the amount, \`price\` = \`total\` ÷ \`quantity\`.
+- A per-item discount was folded in: \`total\` is the final amount, \`price\` = \`total\` ÷ \`quantity\`.
+- Bill-wide discounts: \`quantity\` 1, \`price\` and \`total\` both negative.
+
+(Where an example in these instructions shows only a name and a total, \`quantity\` is 1 and \`price\` equals the total. Write them all the same.)
+
+So \`quantity × price = total\` on every item, give or take rounding. CHECK it as you write each one. An item where it doesn't hold is misread: most often \`total\` repeats the unit price of something bought twice — \`329,99     2     659,98\` written as total 329.99, when it is 659.98. Look at its numbers line again and correct it.
 
 # totalAmount — picking the GRAND TOTAL
 
@@ -379,12 +389,12 @@ Worked example (Serbian fiscal receipt):
   Printed on receipt                              →  items
   ------------------                                 -----
   Назив  Цена  Кол.  Укупно
-  JOGURT 2,8%MM 1KG  [KOM] (E                        name: "JOGURT 2,8%MM 1KG", quantity: 1, total: 139.99
+  JOGURT 2,8%MM 1KG  [KOM] (E                        name: "JOGURT 2,8%MM 1KG", quantity: 1, price: 139.99, total: 139.99
   )
           139,99    1,000     139,99
-  HLEB BELI TOST 500G SAVA  [KOM] (Ђ)                name: "HLEB BELI TOST 500G SAVA", quantity: 2, total: 179.98
+  HLEB BELI TOST 500G SAVA  [KOM] (Ђ)                name: "HLEB BELI TOST 500G SAVA", quantity: 2, price: 89.99, total: 179.98
            89,99    2,000     179,98
-  DETERDZENT ZA SUDOVE LIMUN 4                       name: "DETERDZENT ZA SUDOVE LIMUN 450ML", quantity: 1, total: 249.99
+  DETERDZENT ZA SUDOVE LIMUN 4                       name: "DETERDZENT ZA SUDOVE LIMUN 450ML", quantity: 1, price: 249.99, total: 249.99
   50ML  [KOM] (Ђ)
           249,99    1,000     249,99
 
@@ -482,11 +492,14 @@ export const RECEIPT_JSON_SCHEMA = {
         type: "object",
         properties: {
           name: { type: "string" },
-          quantity: { type: "number", nullable: true },
-          price: { type: "number", nullable: true },
-          total: { type: "number", nullable: true },
+          // All three numbers, so that a model copies the whole line and not
+          // the one it takes for the total; the server checks them against
+          // each other (lines.ts).
+          quantity: { type: "number", description: "How many, or the weight; 1 when not printed" },
+          price: { type: "number", description: "Price of one unit; total / quantity when not printed" },
+          total: { type: "number", description: "What the line costs: quantity × price" },
         },
-        required: ["name", "total"],
+        required: ["name", "quantity", "price", "total"],
       },
     },
   },

@@ -2,51 +2,15 @@ import { describe, expect, it } from "vitest";
 import { route, RouterExhaustedError } from "../src/router.ts";
 import type { Provider } from "../src/providers/base.ts";
 import type { ParsedReceipt, ProviderId } from "../src/types.ts";
-import type { ProviderQuotaRow } from "../src/quota.ts";
+import { ProviderError } from "../src/types.ts";
+import { testDatabase } from "./d1.ts";
 
-// In-memory stand-in for the four `provider_quotas` statements the router
-// runs: the daily self-reset, the snapshot read, recordSuccess, recordError.
-class FakeQuotaDB {
-  rows: ProviderQuotaRow[];
-  constructor(providers: ProviderId[]) {
-    this.rows = providers.map((provider) => ({
-      provider,
-      rpd_used: 0,
-      rpd_limit: 1000,
-      reset_at: 4_000_000_000,
-      consecutive_errors: 0,
-      last_error_at: null,
-      last_success_at: null,
-      total_requests: 0,
-      total_errors: 0,
-    }));
-  }
-  prepare(sql: string) {
-    let args: unknown[] = [];
-    const statement = {
-      bind: (...a: unknown[]) => {
-        args = a;
-        return statement;
-      },
-      all: async () => ({ results: this.rows.map((r) => ({ ...r })) }),
-      run: async () => {
-        const row = this.rows.find((r) => r.provider === args[0]);
-        if (row && sql.includes("consecutive_errors = consecutive_errors + 1")) {
-          row.consecutive_errors += 1;
-          row.total_errors += 1;
-          row.rpd_used += Number(args[2] ?? 0);
-        } else if (row && sql.includes("rpd_used = rpd_used + 1")) {
-          row.rpd_used += 1;
-          row.consecutive_errors = 0;
-        }
-        return { success: true };
-      },
-    };
-    return statement;
-  }
-  errors(provider: ProviderId): number {
-    return this.rows.find((r) => r.provider === provider)!.consecutive_errors;
-  }
+/** The Worker's own tables, with what the router wrote about a provider. */
+function database() {
+  const { d1, raw } = testDatabase();
+  const row = (provider: string) =>
+    raw.prepare("SELECT rpd_used, total_requests, total_errors, consecutive_errors FROM provider_quotas WHERE provider = ?").get(provider) as Record<string, number> | undefined;
+  return { d1, raw, row, errors: (provider: ProviderId) => row(provider)?.consecutive_errors ?? 0 };
 }
 
 function receipt(items: number, totalAmount: number | null = null): ParsedReceipt {
@@ -61,35 +25,29 @@ function receipt(items: number, totalAmount: number | null = null): ParsedReceip
   };
 }
 
-// Providers answer in QUALITY_RANK order when quota headroom is equal:
-// gemini, mistral, groq, nvidia.
+/** Providers in the order they are written, and a list of who was asked. */
 function stubs(answers: Partial<Record<ProviderId, ParsedReceipt | Error>>) {
   const calls: ProviderId[] = [];
-  const providers: Partial<Record<ProviderId, Provider>> = {};
-  for (const [id, answer] of Object.entries(answers) as Array<[ProviderId, ParsedReceipt | Error]>) {
-    providers[id] = {
-      id,
-      dailyLimit: 1000,
-      parse: async () => {
-        calls.push(id);
-        if (answer instanceof Error) throw answer;
-        return { receipt: answer };
-      },
-    };
-  }
+  const providers = (Object.entries(answers) as Array<[ProviderId, ParsedReceipt | Error]>).map(([id, answer]): Provider => ({
+    id,
+    dailyLimit: 1000,
+    parse: async () => {
+      calls.push(id);
+      if (answer instanceof Error) throw answer;
+      return { receipt: answer };
+    },
+  }));
   return { providers, calls };
 }
 
 const req = { imageBytes: new Uint8Array([1]), imageMime: "image/jpeg", categories: [] };
 const NOW = 1_800_000_000;
 
-function env(db: FakeQuotaDB) {
-  return { DB: db as unknown as D1Database };
-}
+const env = ({ d1 }: ReturnType<typeof database>) => ({ DB: d1 });
 
 describe("route — band mode (one slice of a tall receipt)", () => {
   it("accepts an empty band once two models agree, without error streaks", async () => {
-    const db = new FakeQuotaDB(["gemini", "mistral", "groq", "nvidia"]);
+    const db = database();
     const { providers, calls } = stubs({
       gemini: receipt(0, 4564.4),
       mistral: receipt(0),
@@ -108,7 +66,7 @@ describe("route — band mode (one slice of a tall receipt)", () => {
   });
 
   it("takes a second model's items over the first model's empty answer", async () => {
-    const db = new FakeQuotaDB(["gemini", "mistral", "groq"]);
+    const db = database();
     const { providers, calls } = stubs({ gemini: receipt(0), mistral: receipt(4), groq: receipt(2) });
     const out = await route(req, env(db), NOW, undefined, { band: true, providers });
     expect(calls).toEqual(["gemini", "mistral"]);
@@ -117,7 +75,7 @@ describe("route — band mode (one slice of a tall receipt)", () => {
   });
 
   it("counts a provider error between the two empty answers as a failed attempt", async () => {
-    const db = new FakeQuotaDB(["gemini", "mistral", "groq"]);
+    const db = database();
     const { providers, calls } = stubs({
       gemini: receipt(0),
       mistral: new Error("upstream 500"),
@@ -132,7 +90,7 @@ describe("route — band mode (one slice of a tall receipt)", () => {
   });
 
   it("returns a lone empty answer when no second model is left, instead of a 503", async () => {
-    const db = new FakeQuotaDB(["gemini", "mistral"]);
+    const db = database();
     const { providers } = stubs({ gemini: receipt(0, 120), mistral: new Error("rate limited") });
     const out = await route(req, env(db), NOW, undefined, { band: true, providers });
     expect(out.receipt.items).toHaveLength(0);
@@ -142,7 +100,7 @@ describe("route — band mode (one slice of a tall receipt)", () => {
   });
 
   it("still fails when every provider errors", async () => {
-    const db = new FakeQuotaDB(["gemini", "mistral"]);
+    const db = database();
     const { providers } = stubs({ gemini: new Error("a"), mistral: new Error("b") });
     await expect(route(req, env(db), NOW, undefined, { band: true, providers })).rejects.toBeInstanceOf(
       RouterExhaustedError,
@@ -152,7 +110,7 @@ describe("route — band mode (one slice of a tall receipt)", () => {
 
 describe("route — whole receipts (no band flag) are unchanged", () => {
   it("treats an empty answer as a misread and walks the whole pool", async () => {
-    const db = new FakeQuotaDB(["gemini", "mistral", "groq"]);
+    const db = database();
     const { providers, calls } = stubs({ gemini: receipt(0), mistral: receipt(0), groq: receipt(0) });
     await expect(route(req, env(db), NOW, undefined, { providers })).rejects.toBeInstanceOf(RouterExhaustedError);
     expect(calls).toEqual(["gemini", "mistral", "groq"]);
@@ -160,10 +118,109 @@ describe("route — whole receipts (no band flag) are unchanged", () => {
   });
 
   it("moves past an empty answer to the next model's items", async () => {
-    const db = new FakeQuotaDB(["gemini", "mistral"]);
+    const db = database();
     const { providers } = stubs({ gemini: receipt(0), mistral: receipt(2) });
     const out = await route(req, env(db), NOW, undefined, { providers });
     expect(out.receipt.items).toHaveLength(2);
     expect(out.provider).toBe("mistral");
+  });
+});
+
+describe("route — who is asked", () => {
+  const gone = new ProviderError("gemini", "model_gone", "The model has reached its end of life");
+  const refused = (id: ProviderId) => new ProviderError(id, "bad_request", "unknown field");
+
+  it("asks the best provider as long as it answers, however much it has done today", async () => {
+    const db = database();
+    const { providers, calls } = stubs({ gemini: receipt(2), mistral: receipt(3) });
+    for (let i = 0; i < 5; i++) await route(req, env(db), NOW, undefined, { providers });
+    expect(calls).toEqual(Array(5).fill("gemini"));
+    expect(db.row("gemini")).toMatchObject({ rpd_used: 5, total_errors: 0 });
+  });
+
+  it("needs no row in the database for a provider that is new", async () => {
+    const db = database();
+    const { providers } = stubs({ gemini_flash: receipt(2) });
+    expect(db.row("gemini_flash")).toBeUndefined();
+    await route(req, env(db), NOW, undefined, { providers });
+    expect(db.row("gemini_flash")).toEqual({ rpd_used: 1, total_requests: 1, total_errors: 0, consecutive_errors: 0 });
+  });
+
+  it("goes past a model that was retired, and past one provider that dislikes the request", async () => {
+    const db = database();
+    const { providers, calls } = stubs({ gemini: gone, huggingface: refused("huggingface"), openrouter: receipt(2) });
+    const out = await route(req, env(db), NOW, undefined, { providers });
+    expect(calls).toEqual(["gemini", "huggingface", "openrouter"]);
+    expect(out.provider).toBe("openrouter");
+  });
+
+  it("stops when two providers say the image itself is bad", async () => {
+    const { providers, calls } = stubs({ gemini: refused("gemini"), mistral: refused("mistral"), groq: receipt(2) });
+    await expect(route(req, env(database()), NOW, undefined, { providers })).rejects.toBeInstanceOf(RouterExhaustedError);
+    expect(calls).toEqual(["gemini", "mistral"]);
+  });
+
+  it("lets a provider rest for a minute after three errors in a row, unless there is no one else", async () => {
+    const db = database();
+    const { providers, calls } = stubs({ gemini: new Error("503"), mistral: receipt(2) });
+    for (let i = 0; i < 4; i++) await route(req, env(db), NOW, undefined, { providers });
+    expect(calls).toEqual(["gemini", "mistral", "gemini", "mistral", "gemini", "mistral", "mistral"]);
+    await route(req, env(db), NOW + 60, undefined, { providers });
+    expect(calls.slice(-2)).toEqual(["gemini", "mistral"]);
+
+    const alone = stubs({ gemini: new Error("503") });
+    await expect(route(req, env(db), NOW + 61, undefined, { providers: alone.providers })).rejects.toBeInstanceOf(RouterExhaustedError);
+    expect(alone.calls).toEqual(["gemini"]);
+  });
+
+  it("leaves out whom the app excludes, unless that is everyone", async () => {
+    const { providers, calls } = stubs({ gemini: receipt(2), mistral: receipt(3) });
+    expect((await route(req, env(database()), NOW, new Set(["gemini"]), { providers })).provider).toBe("mistral");
+    await route(req, env(database()), NOW, new Set(["gemini", "mistral"]), { providers });
+    expect(calls).toEqual(["mistral", "gemini"]);
+  });
+});
+
+describe("route — a line whose own numbers disagree", () => {
+  const line = (name: string, quantity: number | null, price: number | null, total: number) => ({ name, quantity, price, total });
+  const read = (...items: ReturnType<typeof line>[]): ParsedReceipt => ({ ...receipt(0, 6952.99), items });
+  const yogurt = line("Jogurt Grekos 150g", 1, 59.99, 59.99);
+  // From the receipt: "329,99  2  659,98".
+  const wrong = line("Jagoda 250g/KOM", 2, 329.99, 329.99);
+  const right = line("Jagoda 250g", 2, 329.99, 659.98);
+
+  it("is read once more by the next provider", async () => {
+    const { providers, calls } = stubs({ gemini: read(yogurt, wrong), mistral: read(yogurt, right), groq: receipt(1) });
+    const out = await route(req, env(database()), NOW, undefined, { providers });
+    expect(calls).toEqual(["gemini", "mistral"]);
+    expect(out.receipt.items).toEqual([yogurt, { ...right, name: "Jagoda 250g/KOM" }]);
+    expect(out).toMatchObject({ provider: "gemini", triedProviders: [] });
+  });
+
+  it("stays as it is when the other read doesn't settle it", async () => {
+    for (const other of [read(yogurt), read(yogurt, wrong), read(yogurt, line("Jagoda", 2, null, 659.98)), new Error("503")]) {
+      const { providers } = stubs({ gemini: read(yogurt, wrong), mistral: other });
+      expect((await route(req, env(database()), NOW, undefined, { providers })).receipt.items).toEqual([yogurt, wrong]);
+    }
+  });
+
+  it("isn't settled by one of two different lines at the same price", async () => {
+    const { providers } = stubs({
+      gemini: read(line("Nutrino", 2, 189.99, 189.99)),
+      mistral: read(line("Nutrino Strong", 1, 189.99, 189.99), line("Nutrino Matcha", 2, 189.99, 379.98)),
+    });
+    expect((await route(req, env(database()), NOW, undefined, { providers })).receipt.items[0].total).toBe(189.99);
+  });
+
+  it("costs nothing when the numbers agree, as printed", async () => {
+    const { providers, calls } = stubs({
+      gemini: read(
+        yogurt, right, line("Limun Mayer/KG", 0.142, 159.99, 22.72), line("Sargarepa domaca/KG", 0.484, 89.99, 43.56),
+        line("Biftek", 0.124, 2000, 247.2), line("Pivo", 3, 3.33, 10), line("Popust", 1, -50, -50), line("Kafa", 2, null, 5),
+      ),
+      mistral: receipt(1),
+    });
+    await route(req, env(database()), NOW, undefined, { providers });
+    expect(calls).toEqual(["gemini"]);
   });
 });

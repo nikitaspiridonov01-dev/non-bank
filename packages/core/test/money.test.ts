@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocate, formatMoney, moneyParts, parseAmount, splitEvenly, toMajor, toMinor } from "../src/index.ts";
+import { CURRENCIES, allocate, formatMoney, moneyParts, parseAmount, splitEvenly, toMajor, toMinor } from "../src/index.ts";
 import { seeded } from "./random.ts";
 
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
@@ -142,6 +142,13 @@ describe("formatMoney", () => {
     expect(formatMoney(1250, "EUR")).toBe("€12.50");
     expect(formatMoney(5, "USD")).toBe("$0.05");
     expect(formatMoney(1500, "JPY")).toBe("¥1,500");
+  });
+
+  it("tells apart currencies that share a sign", () => {
+    const text = (code: string) => formatMoney(toMinor(25, code), code).replace("\u00a0", " ");
+    expect(["USD", "CAD", "AUD", "SGD", "GBP", "SYP", "JPY", "CNY", "NOK", "PKR"].map(text))
+      .toEqual(["$25", "CA$25", "A$25", "SGD 25", "£25", "SYP 25", "¥25", "CN¥25", "NOK 25", "PKR 25"]);
+    expect(new Set(CURRENCIES.map(text)).size).toBe(CURRENCIES.length);
   });
 
   it("puts the sign in front of everything", () => {

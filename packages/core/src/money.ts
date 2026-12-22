@@ -115,6 +115,25 @@ export interface FormatOptions {
   sign?: "auto" | "always" | "never";
 }
 
+/** Signs of more than one currency. In their longer form they differ: "CA$", "CN¥", "NOK". */
+const SHARED_SIGNS = new Set(["$", "£", "¥", "kr", "Rs"]);
+
+/** Making one is slow, and a screen full of amounts needs the same few. */
+const formats = new Map<string, Intl.NumberFormat>();
+
+function formatOf(locale: string, currency: string, digits: number): Intl.NumberFormat {
+  const key = `${locale} ${currency} ${digits}`;
+  const known = formats.get(key);
+  if (known) return known;
+  const make = (currencyDisplay: "narrowSymbol" | "symbol") =>
+    new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay, minimumFractionDigits: digits, maximumFractionDigits: digits });
+  let format = make("narrowSymbol");
+  const sign = format.formatToParts(0).find((part) => part.type === "currency")?.value ?? "";
+  if (SHARED_SIGNS.has(sign)) format = make("symbol");
+  formats.set(key, format);
+  return format;
+}
+
 /** "€1,290", "€12.50", "RSD 5,890": decimals only when there are any. */
 export function formatMoney(minor: Minor, currency: string, options: FormatOptions = {}): string {
   return moneyParts(minor, currency, options).map((p) => p.value).join("");
@@ -131,13 +150,7 @@ export function moneyParts(
   const amount = Math.abs(toMajor(minor, currency));
   let parts: Intl.NumberFormatPart[];
   try {
-    parts = new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency,
-      currencyDisplay: "narrowSymbol",
-      minimumFractionDigits: hasFraction ? digits : 0,
-      maximumFractionDigits: hasFraction ? digits : 0,
-    }).formatToParts(amount);
+    parts = formatOf(locale, currency, hasFraction ? digits : 0).formatToParts(amount);
   } catch {
     // A code Intl doesn't know: plain number after the code.
     parts = [

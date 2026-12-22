@@ -71,7 +71,7 @@ function short(amount: Minor, currency: string): string {
   const unit = 10 ** minorDigits(currency);
   if (amount < 10_000 * unit) {
     const text = money(amount < 10 * unit ? amount : Math.round(amount / unit) * unit, currency);
-    return text.length <= 6 ? text : text.replace(/^[A-Z]{3}\s/, "");
+    return text.length <= 6 ? text : text.replace(/^\D+|\D+$/g, "");
   }
   return new Intl.NumberFormat(t.locale, { notation: "compact", maximumFractionDigits: 1 }).format(amount / unit);
 }

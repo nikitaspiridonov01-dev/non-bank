@@ -189,6 +189,49 @@ export interface InboxDelivery {
   sender_id: string | null;
 }
 
+/// How long a new split may wait for its receipt items, in seconds. Below
+/// the 30 s a Worker may go on after its response (the push waits too).
+export const ITEMS_WAIT_SECONDS = 25;
+
+/// Someone who scanned a receipt this recently may be about to send its items.
+const SCANNED_WITHIN_SECONDS = 2 * 60 * 60;
+
+/// SQL: delivery `d` is a new split whose receipt items are still on their
+/// way (?2 is now).
+///
+/// iOS up to 1.0.11 sends a new split with a scanned receipt at once, and
+/// its items (share_items, keyed by the same checksum) only after the
+/// transaction and every item have been saved to iCloud: seconds later. A
+/// friend's app that pulls in between finds no items, shows the split
+/// without them, acks it and never asks again. So such a split stays out of
+/// the inbox until its items are here.
+///
+/// The server can't tell from an encrypted split that it has a receipt. It
+/// does know when its sender last scanned one: the scan's device id is the
+/// sender's user id.
+const WAITING_FOR_ITEMS = `
+  d.op = 'upsert' AND d.version = 0 AND d.checksum IS NOT NULL
+  AND d.updated_at > ?2 - ${ITEMS_WAIT_SECONDS}
+  AND EXISTS (SELECT 1 FROM device_quotas q
+               WHERE q.device_id = d.sender_id AND q.last_seen_at > d.updated_at - ${SCANNED_WITHIN_SECONDS})
+  AND NOT EXISTS (SELECT 1 FROM share_items i WHERE i.share_id = d.checksum)`;
+
+export async function isWaitingForItems(
+  db: D1Database,
+  recipientId: string,
+  txSyncId: string,
+  nowSec: number,
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT 1 FROM pending_deliveries d
+        WHERE d.recipient_id = ?1 AND d.tx_sync_id = ?3 AND ${WAITING_FOR_ITEMS}`,
+    )
+    .bind(recipientId, nowSec, txSyncId)
+    .first();
+  return row != null;
+}
+
 /// Fetch one recipient's un-acked, non-expired inbox. Idempotent: no TTL
 /// extension and no delete-on-read, so a crash between pull and ack just
 /// re-delivers (the client apply is itself idempotent via syncID+version).
@@ -200,8 +243,9 @@ export async function fetchInbox(
   const res = await db
     .prepare(
       `SELECT tx_sync_id, version, op, payload, checksum, sender_id
-         FROM pending_deliveries
+         FROM pending_deliveries d
         WHERE recipient_id = ?1 AND acked_at IS NULL AND expires_at > ?2
+          AND NOT (${WAITING_FOR_ITEMS})
         ORDER BY updated_at ASC`,
     )
     .bind(recipientId, nowSec)

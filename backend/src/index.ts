@@ -3,7 +3,7 @@
 // `Reflect.metadata` polyfill.
 import "reflect-metadata";
 import { route, RouterExhaustedError } from "./router.ts";
-import { bumpDeviceQuota, bumpIpParseQuota } from "./quota.ts";
+import { bumpDeviceQuota, bumpIpParseQuota, bumpIpSyncQuota } from "./quota.ts";
 import { handleSharePage } from "./share.ts";
 import { handlePrivacyPage } from "./privacy.ts";
 import { handleSupportPage } from "./support.ts";
@@ -26,6 +26,8 @@ import {
   getKeyUserId,
   isPairingActive,
   recordDelivery,
+  isWaitingForItems,
+  ITEMS_WAIT_SECONDS,
   fetchInbox,
   ackDeliveries,
   revokePairing,
@@ -387,13 +389,12 @@ function callerIp(req: Request): string {
 
 // ─── App Attest ───────────────────────────────────────────────────────
 
-/// Per-IP gate reused by the two attestation endpoints. The cert-chain
+/// Per-IP gate of the attestation and split-sync endpoints. The cert-chain
 /// validation in `/v1/attest/verify` is CPU-heavy, so rate-limiting it
-/// (against the same daily per-IP budget as parse-receipt) matters.
+/// matters.
 async function attestIpGate(req: Request, env: Env, nowSec: number): Promise<Response | null> {
   const ipHash = await hashIp(callerIp(req), env.IP_HASH_SALT ?? "non-bank-dev-salt");
-  const ipLimit = Number.parseInt(env.PER_IP_DAILY_LIMIT ?? "", 10) || DEFAULT_PER_IP_DAILY;
-  const gate = await bumpIpParseQuota(env.DB, ipHash, ipLimit, nowSec);
+  const gate = await bumpIpSyncQuota(env.DB, ipHash, nowSec);
   if (!gate.ok) {
     return jsonResponse(
       { error: "ip_rate_limited", reset_at: gate.reset_at },
@@ -584,7 +585,15 @@ async function handleSyncUpload(req: Request, env: Env, ctx: ExecutionContext): 
     // expense), >= 1 = a subsequent edit. Lets the push say "shared" vs
     // "updated" without the server ever reading the (encrypted) content.
     const isEdit = body.version >= 1;
-    ctx.waitUntil(sendDeliveryPush(env, recipientId, txSyncId, isEdit, nowSec));
+    ctx.waitUntil((async () => {
+      // A push makes the friend's app pull at once: not before the split's
+      // receipt items are here (see WAITING_FOR_ITEMS).
+      for (let waited = 0; waited < ITEMS_WAIT_SECONDS; waited += 2) {
+        if (!(await isWaitingForItems(env.DB, recipientId, txSyncId, nowSec + waited))) break;
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+      await sendDeliveryPush(env, recipientId, txSyncId, isEdit, Math.floor(Date.now() / 1000));
+    })());
   } else if (applied && body.op === "pair") {
     // A friend just completed the reciprocal pairing handshake. Wake the
     // sharer's app with a SILENT background push (no visible alert) so it pulls

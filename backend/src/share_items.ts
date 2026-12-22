@@ -11,7 +11,7 @@
 // contents; only someone who already has the share URL (and therefore
 // the encryption key) can decrypt.
 
-import { bumpIpParseQuota } from "./quota.ts";
+import { bumpIpSyncQuota } from "./quota.ts";
 import { logEvent } from "./log.ts";
 
 // Minimum slice of the Worker `Env` that the items endpoints need.
@@ -20,17 +20,15 @@ import { logEvent } from "./log.ts";
 export interface ShareItemsEnv {
   DB: D1Database;
   IP_HASH_SALT?: string;
-  PER_IP_DAILY_LIMIT?: string;
   LOG_LEVEL?: string;
 }
 
-// Cap on the ciphertext bundle in bytes. Picked at ~10 KB so a
-// 100-item receipt with name + per-item assignees comfortably fits
-// (real-world receipts max out around ~30 items × ~150 B = 4.5 KB
-// plaintext; ciphertext is +~40 B for nonce+tag plus base64 inflation
-// ~33%). Rows that exceed this are 413'd at the API layer rather
-// than silently truncated — the iOS side falls back to byAmount.
-const MAX_PAYLOAD_BYTES = 10 * 1024;
+// Cap on the ciphertext bundle, in base64 characters. An item takes some
+// 160-250 of them with its name and assignees, so this is a receipt of a few
+// hundred lines. (It was 10 KB: a long receipt with shared items didn't fit,
+// and the friend got the split without its items.) Larger ones are 413'd
+// rather than truncated — the iOS side falls back to byAmount.
+const MAX_PAYLOAD_BYTES = 64 * 1024;
 
 const TTL_SECONDS = 30 * 24 * 60 * 60;
 
@@ -53,24 +51,8 @@ export async function handleUploadShareItems(
       400,
     );
   }
-  // Re-use the per-IP daily quota that already guards
-  // `/v1/parse-receipt`. Sender shares are bursty but bounded; running
-  // both endpoints against the same budget keeps the abuse-protection
-  // model simple — a single attacker can't drain "items" requests
-  // without also burning their parse-receipt budget.
-  const limit =
-    Number.parseInt(env.PER_IP_DAILY_LIMIT ?? "", 10) || 200;
-  const gate = await bumpIpParseQuota(env.DB, ipHash, limit, nowSec);
-  if (!gate.ok) {
-    return jsonResponse(
-      {
-        error: "ip_rate_limited",
-        detail: `daily limit ${limit} reached for this network`,
-        reset_at: gate.reset_at,
-      },
-      429,
-    );
-  }
+  const gate = await bumpIpSyncQuota(env.DB, ipHash, nowSec);
+  if (!gate.ok) return jsonResponse({ error: "ip_rate_limited", reset_at: gate.reset_at }, 429);
 
   const contentType = req.headers.get("content-type") ?? "";
   if (!contentType.startsWith("application/json")) {
@@ -110,11 +92,9 @@ export async function handleUploadShareItems(
       400,
     );
   }
-  // Base64 expands ~33% so the raw-byte cap maps to ~14 KB of base64.
-  // Generous enough to swallow any sane receipt; tight enough that an
-  // attacker can't park megabytes of data under a single share-id.
+  // Once more on the text itself: Content-Length may be missing.
   const ciphertext = body.payload;
-  if (ciphertext.length > MAX_PAYLOAD_BYTES * 2) {
+  if (ciphertext.length > MAX_PAYLOAD_BYTES) {
     return jsonResponse(
       { error: "payload_too_large", detail: `max ${MAX_PAYLOAD_BYTES} bytes` },
       413,
@@ -179,21 +159,8 @@ export async function handleFetchShareItems(
       400,
     );
   }
-  // Per-IP gate is reused from the upload path — same budget guards
-  // GET as POST, see comment above.
-  const limit =
-    Number.parseInt(env.PER_IP_DAILY_LIMIT ?? "", 10) || 200;
-  const gate = await bumpIpParseQuota(env.DB, ipHash, limit, nowSec);
-  if (!gate.ok) {
-    return jsonResponse(
-      {
-        error: "ip_rate_limited",
-        detail: `daily limit ${limit} reached for this network`,
-        reset_at: gate.reset_at,
-      },
-      429,
-    );
-  }
+  const gate = await bumpIpSyncQuota(env.DB, ipHash, nowSec);
+  if (!gate.ok) return jsonResponse({ error: "ip_rate_limited", reset_at: gate.reset_at }, 429);
 
   // Filter expired rows at the read site rather than running a
   // separate sweep cron. Cheap (single B-tree probe via the PK

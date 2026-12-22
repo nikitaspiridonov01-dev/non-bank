@@ -151,6 +151,17 @@ export async function bumpIpParseQuota(
   return { ok: true, remaining: limit - row.parse_today - 1 };
 }
 
+/// Split-sync and attestation requests of one network per day. An open app
+/// asks for news every minute, so two phones at home make some 100 requests
+/// an hour: on the scans' budget of 200 a day they stopped both syncing and
+/// scanning for everyone on that Wi-Fi within hours.
+const SYNC_PER_IP_DAILY = 10_000;
+
+/// Counted apart from the scans, in a row of its own.
+export function bumpIpSyncQuota(db: D1Database, ipHash: string, nowSec: number): ReturnType<typeof bumpIpParseQuota> {
+  return bumpIpParseQuota(db, `sync:${ipHash}`, SYNC_PER_IP_DAILY, nowSec);
+}
+
 // Per-IP rolling 60-second cap on GET /share. The HTML render path
 // includes SVG generation (`pixelCatSVG`) which is the most expensive
 // CPU operation in the Worker — unbounded GETs would let an attacker

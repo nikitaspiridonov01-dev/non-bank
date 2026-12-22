@@ -261,7 +261,9 @@ extension AnalyticsServiceProtocol {
         let (parser, provider): (ScanParser, ScanProvider) = {
             switch result.source {
             case .cloud(let providerName):
-                return (.cloud, ScanProvider(rawValue: providerName) ?? .unknown)
+                // The backend names its Gemini models apart ("gemini_lite").
+                let known = ScanProvider(rawValue: providerName) ?? (providerName.hasPrefix("gemini") ? .gemini : .unknown)
+                return (.cloud, known)
             case .ocrFallback:
                 return (.ocrFallback, .ocrFallback)
             }

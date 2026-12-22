@@ -398,9 +398,8 @@ struct TransactionModeFlowSheet: View {
     }
 
     /// Multi-image gallery scan in the byItems orchestrator. Mirrors
-    /// `CreateTransactionModal.handleScannedImages` — parse each
-    /// picked photo independently, then merge the per-image results
-    /// into one `parsedReceiptResult` and push the review step.
+    /// `CreateTransactionModal.handleScannedImages`: several photos of one
+    /// receipt are read together, then the review step is pushed.
     private func handleScannedImages(_ images: [UIImage]) {
         guard !images.isEmpty else { return }
         pickedReceiptImage = images.first
@@ -410,40 +409,24 @@ struct TransactionModeFlowSheet: View {
         )
         let scanStartedAt = Date()
         Task {
-            var perImageResults: [HybridReceiptParser.Result] = []
-            var firstError: Error?
-            for image in images {
-                do {
-                    let result = try await hybridParser.parse(
-                        image: image,
-                        cloudConfig: cloudConfig,
-                        isWholeReceipt: images.count == 1
-                    )
-                    perImageResults.append(result)
-                } catch {
-                    if firstError == nil { firstError = error }
-                }
+            var result: HybridReceiptParser.Result?
+            var failure: Error?
+            do {
+                result = try await hybridParser.parse(images: images, cloudConfig: cloudConfig)
+            } catch {
+                failure = error
             }
             await CreateTransactionModal.enforceMinimumLoaderTime(startedAt: scanStartedAt)
-            await MainActor.run {
-                isParsingReceipt = false
-                guard !perImageResults.isEmpty else {
-                    receiptParseError = firstError?.localizedDescription
-                        ?? "No items detected across the picked photos."
-                    showReceiptParseError = true
-                    pickedReceiptImage = nil
-                    return
-                }
-                let merged = CreateTransactionModal.mergeScanResults(perImageResults)
-                guard !merged.parsedReceipt.items.isEmpty else {
-                    receiptParseError = "No items detected. Try clearer photos or enter the amount manually."
-                    showReceiptParseError = true
-                    pickedReceiptImage = nil
-                    return
-                }
-                parsedReceiptResult = merged
-                path.append(.receiptReview)
+            isParsingReceipt = false
+            guard let result, !result.parsedReceipt.items.isEmpty else {
+                receiptParseError = failure?.localizedDescription
+                    ?? "No items detected. Try clearer photos or enter the amount manually."
+                showReceiptParseError = true
+                pickedReceiptImage = nil
+                return
             }
+            parsedReceiptResult = result
+            path.append(.receiptReview)
         }
     }
 

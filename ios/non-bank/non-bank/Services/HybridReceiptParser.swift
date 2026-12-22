@@ -3,9 +3,8 @@ import UIKit
 /// Two-tier receipt parser, cloud-first by default:
 ///
 ///  1. **Cloud** (`CloudReceiptParser`) — uploads image to our Cloudflare
-///     Worker which routes across 4 vision-LLM providers (Gemini, Groq,
-///     Cloudflare Workers AI, OpenRouter). Highest quality, also returns
-///     `suggestedCategory` and richer metadata.
+///     Worker, which asks one of several vision models. Highest quality,
+///     also returns `suggestedCategory` and richer metadata.
 ///  2. **OCR + regex** (`ReceiptOCRService` + `ReceiptColumnDetector`) —
 ///     deterministic fallback. Works on every device, no network. Extracts
 ///     items only — no store name / total / category.
@@ -72,6 +71,28 @@ actor HybridReceiptParser {
         var cloudFallbackReason: CloudFallbackReason? = nil
         /// How the image went to the AI (analytics only).
         var layout: Layout = .whole
+
+        /// The model that answered; nil when the local OCR did.
+        var provider: String? {
+            if case .cloud(let provider) = source { return provider }
+            return nil
+        }
+
+        /// The same read with its receipt put right: it adds up now.
+        func corrected(to receipt: ParsedReceipt) -> Result {
+            Result(
+                parsedReceipt: receipt,
+                confidence: .high,
+                totalsMatch: true,
+                source: source,
+                attemptedProvidersCount: attemptedProvidersCount,
+                poolRemaining: poolRemaining,
+                poolLow: poolLow,
+                reconciliationPasses: reconciliationPasses,
+                cloudFallbackReason: cloudFallbackReason,
+                layout: layout
+            )
+        }
     }
 
     /// How an image went to the AI: in one piece, cut into bands because it
@@ -108,35 +129,173 @@ actor HybridReceiptParser {
 
     /// - Parameter isWholeReceipt: the image shows the whole receipt (a
     ///   one-photo scan), so its printed total is a checksum for its own
-    ///   items. False for each photo of a multi-photo scan — the total is
-    ///   on one photo, the items spread over all of them.
+    ///   items. False for one photo of several — the total is on one photo,
+    ///   the items spread over all of them (`parse(images:)`).
     func parse(
-        image original: UIImage,
+        image: UIImage,
         cloudConfig: CloudParseConfig? = nil,
         isWholeReceipt: Bool = true
     ) async throws -> Result {
         let started = Date()
-        // Text upright first: a receipt shot sideways or upside down (phone
-        // flat over the table) was read badly or not at all — the long-
-        // receipt check, the bands and the models all expect upright lines.
-        // On-device, off the main actor; an upright photo passes through.
-        let image = await Task.detached(priority: .userInitiated) {
-            ReceiptOrientation.uprighted(original)
+        return try await read(
+            await Self.uprighted(image), cloudConfig: cloudConfig,
+            isWholeReceipt: isWholeReceipt, started: started)
+    }
+
+    /// Reads one receipt from several photos of it, top to bottom or screen
+    /// by screen. Each photo is read on its own; whether they were read
+    /// right only shows when they are put together (`ReceiptScanMerger`) and
+    /// compared with the total, which is on one of them. If it doesn't fit,
+    /// the photos are read again by another model, one at a time, until some
+    /// combination of the reads does. So the extra requests are paid only by
+    /// a receipt that doesn't add up, and mostly it is one.
+    ///
+    /// (A 28-line Maxi receipt on two photos: 329.99 read for two packs of
+    /// strawberries at 329.99, and "Prices don't add up" was all the app
+    /// had to say. One photo of a receipt got a second read, several didn't.)
+    ///
+    /// Throws when no photo can be read. A photo that can't still leaves a
+    /// receipt worth looking at.
+    func parse(images: [UIImage], cloudConfig: CloudParseConfig? = nil) async throws -> Result {
+        precondition(!images.isEmpty, "Caller must pass at least one image")
+        if images.count == 1 { return try await parse(image: images[0], cloudConfig: cloudConfig) }
+        let started = Date()
+        var photos: [UIImage] = []
+        for image in images { photos.append(await Self.uprighted(image)) }
+
+        var reads: [Result?] = []
+        var failure: Swift.Error?
+        for photo in photos {
+            do {
+                reads.append(try await read(photo, cloudConfig: cloudConfig, isWholeReceipt: false, started: started))
+            } catch {
+                failure = failure ?? error
+                reads.append(nil)
+            }
+        }
+        if let failure, reads.allSatisfy({ $0 == nil }) { throw failure }
+        // The cloud read one photo and not the other: a passing failure.
+        if let config = cloudConfig, reads.contains(where: { $0?.provider != nil }) {
+            for index in photos.indices where reads[index]?.provider == nil {
+                let again = try? await cloudRead(photos[index], config: config, isWholeReceipt: false, started: started)
+                reads[index] = again ?? reads[index]
+            }
+        }
+
+        var first = Self.together(reads)
+        guard let config = cloudConfig, Self.hasTotalMismatch(first) else { return first }
+        first.reconciliationPasses = 2
+        var others: [Result?] = photos.map { _ in nil }
+        for index in Self.byDoubt(reads, first) {
+            others[index] = try? await cloudRead(
+                photos[index], config: config, isWholeReceipt: false,
+                excludeProvider: reads[index]?.provider, started: started)
+            guard let other = others[index] else { continue }
+            // The new read of this photo with every choice of reads for the
+            // rest, as they are first.
+            var choices: [[Result?]] = [[]]
+            for i in photos.indices {
+                let options: [Result?] = i == index ? [other] : others[i] == nil ? [reads[i]] : [reads[i], others[i]]
+                choices = options.flatMap { option in choices.map { $0 + [option] } }
+            }
+            for choice in choices {
+                guard var settled = Self.settled(first, by: Self.together(choice)) else { continue }
+                #if DEBUG
+                print("[HybridReceiptParser] photo \(index + 1)/\(photos.count) read again by \(other.provider ?? "—") → adds up")
+                #endif
+                settled.reconciliationPasses = 2
+                return settled
+            }
+        }
+        return first
+    }
+
+    /// The photos read so far as one receipt, with a line put right that its
+    /// own quantity contradicts, if that is what the total was missing.
+    private static func together(_ reads: [Result?]) -> Result {
+        checked(ReceiptScanMerger.merge(reads.compactMap { $0 }))
+    }
+
+    /// The photos to read again, first those whose lines could explain the
+    /// gap: a line that is there twice, or was counted once.
+    private static func byDoubt(_ reads: [Result?], _ first: Result) -> [Int] {
+        let gap = totalGap(first)
+        let explains = reads.map { read in
+            guard let read, read.provider != nil else { return true }
+            return read.parsedReceipt.items.contains { item in
+                (1...3).contains { abs(abs(item.lineTotal) * Double($0) - gap) <= 0.05 }
+            }
+        }
+        return reads.indices.filter { explains[$0] } + reads.indices.filter { !explains[$0] }
+    }
+
+    /// Text upright first: a receipt shot sideways or upside down (phone
+    /// flat over the table) was read badly or not at all — the long-receipt
+    /// check, the bands and the models all expect upright lines. On-device,
+    /// off the main actor; an upright photo passes through.
+    private static func uprighted(_ image: UIImage) async -> UIImage {
+        await Task.detached(priority: .userInitiated) {
+            ReceiptOrientation.uprighted(image)
         }.value
-        // Tall-receipt tiling (cloud path only): a very tall supermarket
-        // tape compressed into a single vision-model pass loses small
-        // text and drops lines. Split it into overlapping bands, parse
-        // each at full width, one after another, and stitch the results
-        // with overlap-aware dedup. Falls through to the normal
-        // single-image path when the receipt isn't tall enough OR every
-        // band fails.
-        let tallBands = cloudConfig == nil ? nil : ImagePreprocessing.tallReceiptBands(image)
-        if let config = cloudConfig, let bands = tallBands {
+    }
+
+    /// The cloud's read of an upright image, or the local OCR's when there
+    /// is none.
+    private func read(
+        _ image: UIImage,
+        cloudConfig: CloudParseConfig?,
+        isWholeReceipt: Bool,
+        started: Date
+    ) async throws -> Result {
+        // `.cloudOff` is the default reason — it's correct when the cloud
+        // path is skipped entirely (no config). A thrown cloud error below
+        // overwrites it with the specific (capacity / network / …) reason.
+        var fallbackReason: CloudFallbackReason = .cloudOff
+        if let config = cloudConfig {
+            do {
+                return try await cloudRead(image, config: config, isWholeReceipt: isWholeReceipt, started: started)
+            } catch {
+                fallbackReason = Self.fallbackReason(for: error)
+                #if DEBUG
+                print("[HybridReceiptParser] cloud failed (\(error.localizedDescription)) — falling back to local OCR")
+                #endif
+                await Self.recordCloudError(error.localizedDescription)
+                // Don't rethrow — fall through to OCR. The Settings UI / pool
+                // hint surfaces the cloud-side error to the user separately.
+            }
+        }
+        return try await fallbackParse(
+            image: ImagePreprocessing.downscaled(image), started: started, cloudFallbackReason: fallbackReason)
+    }
+
+    /// - Parameter excludeProvider: the model that must not answer: a second
+    ///   opinion has to come from another one. Only for one photo of several;
+    ///   a whole receipt gets its second read here (`rereadIfOff`).
+    private func cloudRead(
+        _ image: UIImage,
+        config: CloudParseConfig,
+        isWholeReceipt: Bool,
+        excludeProvider: String? = nil,
+        started: Date
+    ) async throws -> Result {
+        // Tall-receipt tiling: a very tall supermarket tape compressed into
+        // a single vision-model pass loses small text and drops lines. Split
+        // it into overlapping bands, parse each at full width, one after
+        // another, and stitch the results with overlap-aware dedup. Falls
+        // through to the normal single-image path when the receipt isn't
+        // tall enough OR a band fails.
+        let tallBands = ImagePreprocessing.tallReceiptBands(image)
+        if let bands = tallBands {
             #if DEBUG
             let dims = bands.map { "\(Int($0.size.width))×\(Int($0.size.height))" }.joined(separator: ", ")
             print("[HybridReceiptParser] tall-receipt tiling: \(bands.count) bands [\(dims)] ← source \(Int(image.size.width))×\(Int(image.size.height)) pt")
             #endif
-            if var tiled = await parseTiledCascade(image: image, bands: bands, config: config, started: started) {
+            // Only a whole receipt has to add up; the bands of one photo of
+            // several are read once.
+            let read = isWholeReceipt
+                ? await parseTiledCascade(image: image, bands: bands, config: config, started: started)
+                : await parseTiled(bands: bands, config: config, started: started, excludeProvider: excludeProvider)
+            if var tiled = read {
                 tiled.layout = .tiled
                 return tiled
             }
@@ -153,30 +312,14 @@ actor HybridReceiptParser {
         // re-encodes to JPEG inside `CloudReceiptParser.prepareImage`
         // but skips its own downscale step because of this hoist.
         let prepared = ImagePreprocessing.downscaled(image)
-        // `.cloudOff` is the default reason — it's correct when the cloud
-        // path is skipped entirely (no config). A thrown cloud error below
-        // overwrites it with the specific (capacity / network / …) reason.
-        var fallbackReason: CloudFallbackReason = .cloudOff
-        if let config = cloudConfig {
-            do {
-                let whole = try await cloudParse(
-                    image: prepared, config: config, started: started, isWholeReceipt: isWholeReceipt)
-                // A tall image already had its band passes above; a photo
-                // that shows only part of the receipt has no checksum.
-                guard tallBands == nil, isWholeReceipt else { return whole }
-                return await rereadIfOff(
-                    whole: whole, image: image, prepared: prepared, config: config, started: started)
-            } catch {
-                fallbackReason = Self.fallbackReason(for: error)
-                #if DEBUG
-                print("[HybridReceiptParser] cloud failed (\(error.localizedDescription)) — falling back to local OCR")
-                #endif
-                await Self.recordCloudError(error.localizedDescription)
-                // Don't rethrow — fall through to OCR. The Settings UI / pool
-                // hint surfaces the cloud-side error to the user separately.
-            }
-        }
-        return try await fallbackParse(image: prepared, started: started, cloudFallbackReason: fallbackReason)
+        let whole = try await cloudParse(
+            image: prepared, config: config, started: started,
+            isWholeReceipt: isWholeReceipt, excludeProvider: excludeProvider)
+        // A tall image already had its band passes above; a photo
+        // that shows only part of the receipt has no checksum.
+        guard tallBands == nil, isWholeReceipt else { return whole }
+        return await rereadIfOff(
+            whole: whole, image: image, prepared: prepared, config: config, started: started)
     }
 
     /// A photo that isn't tall as a whole is read in one piece first: one
@@ -248,7 +391,34 @@ actor HybridReceiptParser {
     /// printed total is read once more, by a different model: a model
     /// misses a line or misreads a digit now and then, and two models
     /// rarely the same one. One more request, paid only by receipts that
-    /// don't add up. What the second read settles:
+    /// don't add up. If the two reads together don't settle it (`settled`),
+    /// the first stands and the review screen shows its mismatch.
+    private func secondRead(
+        of image: UIImage,
+        after first: Result,
+        config: CloudParseConfig,
+        started: Date
+    ) async -> Result {
+        guard let firstProvider = first.provider else { return first }
+        var kept = first
+        kept.reconciliationPasses = 2
+        guard let second = try? await cloudParse(
+            image: image, config: config, started: started,
+            isWholeReceipt: true, excludeProvider: firstProvider
+        ) else {
+            return kept
+        }
+        #if DEBUG
+        print("[HybridReceiptParser] second read (excluded=\(firstProvider), answered=\(second.provider ?? "—")): items \(second.parsedReceipt.items.count), total \(second.parsedReceipt.totalAmount ?? 0), gap \(Self.totalGap(second))")
+        #endif
+        guard var settled = Self.settled(first, by: second) else { return kept }
+        settled.reconciliationPasses = 2
+        return settled
+    }
+
+    /// What two reads of a receipt come to when the first doesn't add up to
+    /// its total but the two together do; nil when they don't. The second
+    /// settles:
     ///
     /// - **The items** (`secondReadSettles`): both read the same total, and
     ///   the second's items add up to it — the first missed or misread a
@@ -259,68 +429,16 @@ actor HybridReceiptParser {
     ///   read is the result, with the second's total. (1.0.8 build 22: all
     ///   items right, "Prices don't add up" against a misread total. Before
     ///   1.0.8 the prune pass deleted an item to fit such a total.)
-    ///
-    /// - **A skipped line** (`repaired`): neither adds up, but they agree
-    ///   on the total and one has exactly the lines the other is short of.
-    ///   That read is the result, with those lines put in.
-    ///
-    /// Otherwise the first read stands and the review screen shows its
-    /// mismatch.
-    private func secondRead(
-        of image: UIImage,
-        after first: Result,
-        config: CloudParseConfig,
-        started: Date
-    ) async -> Result {
-        guard case .cloud(let firstProvider) = first.source else { return first }
-        var kept = first
-        kept.reconciliationPasses = 2
-        guard var second = try? await cloudParse(
-            image: image, config: config, started: started,
-            isWholeReceipt: true, excludeProvider: firstProvider
-        ) else {
-            return kept
+    /// - **Single lines** (`repaired`): neither adds up, but they agree on
+    ///   the total, and one has exactly what the other missed or misread.
+    ///   That read is the result, with those lines put right.
+    static func settled(_ first: Result, by second: Result) -> Result? {
+        if secondReadSettles(second, first: first) { return second }
+        if let total = correctedTotal(first: first, second: second) {
+            return first.corrected(to: first.parsedReceipt.replacing(totalAmount: total))
         }
-        #if DEBUG
-        let provider: String = { if case .cloud(let p) = second.source { return p } else { return "—" } }()
-        print("[HybridReceiptParser] second read (excluded=\(firstProvider), answered=\(provider)): items \(second.parsedReceipt.items.count), total \(second.parsedReceipt.totalAmount ?? 0), gap \(Self.totalGap(second))")
-        #endif
-        if Self.secondReadSettles(second, first: first) {
-            second.reconciliationPasses = 2
-            return second
-        }
-        if let total = Self.correctedTotal(first: first, second: second) {
-            let read = first.parsedReceipt
-            var corrected = Result(
-                parsedReceipt: ParsedReceipt(
-                    storeName: read.storeName,
-                    date: read.date,
-                    items: read.items,
-                    totalAmount: total,
-                    currency: read.currency,
-                    suggestedCategory: read.suggestedCategory,
-                    language: read.language
-                ),
-                confidence: .high,
-                totalsMatch: true,
-                source: first.source,
-                attemptedProvidersCount: first.attemptedProvidersCount,
-                poolRemaining: first.poolRemaining,
-                poolLow: first.poolLow
-            )
-            corrected.reconciliationPasses = 2
-            corrected.layout = first.layout
-            #if DEBUG
-            print("[HybridReceiptParser] second read: first read's items stand, total \(read.totalAmount ?? 0) → \(total)")
-            #endif
-            return corrected
-        }
-        if var repaired = Self.repaired(first, withLinesFrom: second.parsedReceipt)
-            ?? Self.repaired(second, withLinesFrom: first.parsedReceipt) {
-            repaired.reconciliationPasses = 2
-            return repaired
-        }
-        return kept
+        return repaired(first, withLinesFrom: second.parsedReceipt)
+            ?? repaired(second, withLinesFrom: first.parsedReceipt)
     }
 
     /// True when a second read of the same receipt is to replace the
@@ -377,177 +495,17 @@ actor HybridReceiptParser {
     /// subtotal, so the printed total is above the item lines by design.
     private static let salesTaxOnTopCurrencies: Set<String> = ["USD", "CAD"]
 
-    /// `primary` with the lines it skipped put back in from another read of
-    /// the same receipt, or nil when that doesn't make it add up.
-    ///
-    /// A model now and then skips a line — most readily the second
-    /// occurrence of one it has already listed (a 35-line dm receipt: the
-    /// same 22.50 bag on lines 1 and 8, read as 34 lines). Another read of
-    /// the receipt, by another model or in bands, usually has the line but
-    /// is off somewhere else (there: a chewing gum listed three times
-    /// instead of two), so neither read adds up and neither could replace
-    /// the other. Put together they do: the lines only `alternate` has that
-    /// make `primary` add up to the printed total, exactly, are the skipped
-    /// ones.
-    ///
-    /// Kept narrow, since a wrong line that happens to fit would hide a
-    /// misread behind a receipt that adds up:
-    /// - both reads agree on the total (an `alternate` without one is fine);
-    /// - a line of `alternate` counts only if `primary` has no line for it
-    ///   (`linesMissing`), it isn't `primary`'s line read with another
-    ///   price, and it moves the sum towards the total;
-    /// - at most three lines go in, and the choice has to be the only one
-    ///   that fits (identical lines aside).
+    /// `primary` with the lines it skipped or misread put right from another
+    /// read of the same receipt (`ReceiptRepair`), or nil when that doesn't
+    /// make it add up.
     static func repaired(_ primary: Result, withLinesFrom alternate: ParsedReceipt) -> Result? {
-        let read = primary.parsedReceipt
-        guard let total = read.totalAmount, total > 0,
-              !read.items.isEmpty, !alternate.items.isEmpty
-        else { return nil }
-        if let other = alternate.totalAmount, other > 0, abs(other - total) > 0.05 { return nil }
-        let gap = total - read.items.reduce(0.0) { $0 + $1.lineTotal }
-        guard abs(gap) > 0.05 else { return nil }
-
-        // Lines of `alternate` that `primary` has no counterpart for, each
-        // with the `primary` line it follows (-1: before the first).
-        let extras = linesMissing(from: read.items, presentIn: alternate.items).filter { extra in
-            let amount = extra.item.lineTotal
-            guard amount != 0, (amount > 0) == (gap > 0), abs(amount) <= abs(gap) + 0.05 else { return false }
-            // The same name with another price is `primary`'s own line
-            // misread, not a line it skipped.
-            return !read.items.contains { sameName($0, extra.item) && !fuzzyItemMatch($0, extra.item) }
-        }
-        guard !extras.isEmpty, extras.count <= 12 else { return nil }
-
-        var chosen: [Int]?
-        for size in 1...min(3, extras.count) {
-            let fits = combinations(of: extras.count, taking: size).filter { picks in
-                abs(picks.reduce(0.0) { $0 + extras[$1].item.lineTotal } - gap) <= 0.05
-            }
-            guard let first = fits.first else { continue }
-            // Two ways to fit are one way when they put in the same lines.
-            let signature: ([Int]) -> [String] = { picks in
-                picks.map { "\(ReceiptNameMatch.key(extras[$0].item.name))|\(extras[$0].item.lineTotal)" }.sorted()
-            }
-            guard fits.allSatisfy({ signature($0) == signature(first) }) else { return nil }
-            chosen = first
-            break
-        }
-        guard let chosen else { return nil }
-
-        var insertions: [Int: [ReceiptItem]] = [:]
-        for pick in chosen {
-            let extra = extras[pick]
-            // A repeat of a line `primary` has is written the way
-            // `primary` wrote it, as a new line of its own.
-            let twin = read.items.first { fuzzyItemMatch($0, extra.item) }
-            let source = twin ?? extra.item
-            insertions[extra.after, default: []].append(
-                ReceiptItem(name: source.name, quantity: source.quantity, price: source.price, total: source.total)
-            )
-        }
-        var items = insertions[-1] ?? []
-        for (index, item) in read.items.enumerated() {
-            items.append(item)
-            items += insertions[index] ?? []
-        }
-        #if DEBUG
-        print("[HybridReceiptParser] repaired: \(chosen.count) skipped line(s) put back from another read → \(items.count) items add up to \(total)")
-        #endif
-        var result = Result(
-            parsedReceipt: ParsedReceipt(
-                storeName: read.storeName,
-                date: read.date,
-                items: items,
-                totalAmount: total,
-                currency: read.currency,
-                suggestedCategory: read.suggestedCategory,
-                language: read.language
-            ),
-            confidence: .high,
-            totalsMatch: true,
-            source: primary.source,
-            attemptedProvidersCount: primary.attemptedProvidersCount,
-            poolRemaining: primary.poolRemaining,
-            poolLow: primary.poolLow
-        )
-        result.reconciliationPasses = primary.reconciliationPasses
-        result.layout = primary.layout
-        return result
+        ReceiptRepair.fromAnotherRead(primary.parsedReceipt, alternate).map(primary.corrected(to:))
     }
 
-    /// Lines of `other` with no counterpart in `items`, when the two lists
-    /// are lined up in order: each with the index of the `items` line it
-    /// comes after, -1 when it comes before all of them.
-    ///
-    /// Two reads of one receipt agree on the amounts far more than on the
-    /// names — another model writes "dm papir. kesa recik.1kom" for "dm
-    /// pap. kesa recik.1kom/KOM", beyond what `fuzzyItemMatch` takes for
-    /// the same line — so lines pair up on the amount alone, and the
-    /// alignment with the most pairs wins. Among those, the one whose
-    /// pairs also agree on the name: which of two equal amounts in a row
-    /// is the unpaired one is then the line with the other name.
-    static func linesMissing(
-        from items: [ReceiptItem],
-        presentIn other: [ReceiptItem]
-    ) -> [(item: ReceiptItem, after: Int)] {
-        let n = items.count, m = other.count
-        guard m > 0 else { return [] }
-        // What pairing items[i] with other[j] is worth; 0 when they can't be.
-        let pair: [[Int]] = items.map { item in
-            other.map { candidate in
-                if fuzzyItemMatch(item, candidate) { return 1001 }
-                let x = item.lineTotal, y = candidate.lineTotal
-                return x != 0 && y != 0 && abs(x - y) <= 0.005 ? 1000 : 0
-            }
-        }
-        // best[i][j]: the most items[i...] and other[j...] can pair up for.
-        var best = Array(repeating: Array(repeating: 0, count: m + 1), count: n + 1)
-        for i in stride(from: n - 1, through: 0, by: -1) {
-            for j in stride(from: m - 1, through: 0, by: -1) {
-                let paired = pair[i][j] > 0 ? pair[i][j] + best[i + 1][j + 1] : 0
-                best[i][j] = max(best[i + 1][j], best[i][j + 1], paired)
-            }
-        }
-        var missing: [(item: ReceiptItem, after: Int)] = []
-        var i = 0, j = 0
-        while j < m {
-            if i < n, pair[i][j] > 0, best[i][j] == pair[i][j] + best[i + 1][j + 1] {
-                i += 1
-                j += 1
-            } else if i < n, best[i + 1][j] >= best[i][j + 1] {
-                i += 1
-            } else {
-                missing.append((other[j], i - 1))
-                j += 1
-            }
-        }
-        return missing
-    }
-
-    /// The same printed name, whatever the amounts.
-    private static func sameName(_ x: ReceiptItem, _ y: ReceiptItem) -> Bool {
-        ReceiptNameMatch.similarKeys(ReceiptNameMatch.key(x.name), ReceiptNameMatch.key(y.name))
-    }
-
-    /// Every way to pick `size` of the indices `0..<count`, in order.
-    private static func combinations(of count: Int, taking size: Int) -> [[Int]] {
-        guard size > 0, size <= count else { return [] }
-        var out: [[Int]] = []
-        var picks: [Int] = []
-        func extend(from start: Int) {
-            if picks.count == size {
-                out.append(picks)
-                return
-            }
-            guard start < count else { return }
-            for index in start..<count {
-                picks.append(index)
-                extend(from: index + 1)
-                picks.removeLast()
-            }
-        }
-        extend(from: 0)
-        return out
+    /// The read of a whole receipt, with a line put right that its own
+    /// quantity contradicts, if that is what the total was missing.
+    private static func checked(_ result: Result) -> Result {
+        ReceiptRepair.byQuantity(result.parsedReceipt).map(result.corrected(to:)) ?? result
     }
 
     /// How far Σ(items) is from the receipt's own printed total; infinity
@@ -596,7 +554,7 @@ actor HybridReceiptParser {
             startedAt: started
         )
 
-        return Result(
+        let result = Result(
             parsedReceipt: cleaned,
             confidence: match ? .high : .medium,
             totalsMatch: match,
@@ -605,6 +563,7 @@ actor HybridReceiptParser {
             poolRemaining: cloudResult.poolRemaining,
             poolLow: cloudResult.poolLow
         )
+        return isWholeReceipt ? Self.checked(result) : result
     }
 
     // MARK: - Tall-receipt tiling
@@ -633,7 +592,9 @@ actor HybridReceiptParser {
         started: Date,
         fallbackTotal: Double? = nil
     ) async -> Result? {
-        guard let pass1 = await parseTiled(bands: bands, config: config, started: started, fallbackTotal: fallbackTotal) else {
+        guard let pass1 = await parseTiled(
+            bands: bands, config: config, started: started, fallbackTotal: fallbackTotal
+        ).map(Self.checked) else {
             return nil
         }
         guard Self.hasTotalMismatch(pass1) else { return pass1 }
@@ -646,7 +607,8 @@ actor HybridReceiptParser {
            var pass2 = await parseTiled(
                bands: upBands, config: config, started: started,
                maxUploadDimension: ImagePreprocessing.upscaledBandUploadDimension,
-               fallbackTotal: fallbackTotal),
+               fallbackTotal: fallbackTotal
+           ).map(Self.checked),
            !Self.hasTotalMismatch(pass2) {
             pass2.reconciliationPasses = 2
             #if DEBUG
@@ -656,14 +618,12 @@ actor HybridReceiptParser {
         }
 
         // Pass 3 — second opinion from a different model.
-        let firstProvider: String? = {
-            if case .cloud(let p) = pass1.source { return p }
-            return nil
-        }()
+        let firstProvider = pass1.provider
         if var pass3 = await parseTiled(
                bands: bands, config: config, started: started,
                excludeProvider: firstProvider,
-               fallbackTotal: fallbackTotal),
+               fallbackTotal: fallbackTotal
+           ).map(Self.checked),
            !Self.hasTotalMismatch(pass3) {
             pass3.reconciliationPasses = 3
             #if DEBUG

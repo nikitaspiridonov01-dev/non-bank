@@ -93,8 +93,8 @@ export async function scanReceipt<Image>(
  * them. If it doesn't fit, the photos are read again by other providers, one
  * at a time, until some combination of the reads does.
  *
- * Rejects when no photo can be read. One that can't is tried once more; the
- * others still make a receipt worth looking at.
+ * Rejects when no photo can be read. If only some can't, they are tried once
+ * more; the others still make a receipt worth looking at.
  */
 export async function scanPhotos<Image>(
   photos: readonly Image[],
@@ -113,7 +113,10 @@ export async function scanPhotos<Image>(
       return null;
     }));
   }
-  for (const index of photos.keys()) reads[index] ??= await orNull(() => read(index));
+  // One was read and another wasn't: a passing failure. When none was, there is no use in asking again.
+  if (reads.some((result) => result !== null)) {
+    for (const index of photos.keys()) reads[index] ??= await orNull(() => read(index));
+  }
   const together = (choice: readonly (ScanResult | null)[]) => {
     const known = choice.filter((result) => result !== null);
     return known.length === 0 ? null : checked(mergePhotos(known));

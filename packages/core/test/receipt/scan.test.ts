@@ -407,7 +407,9 @@ describe("a receipt on two photos", () => {
   it("is what one photo has when the other can't be read, and an error when none can", async () => {
     const { result } = await both([top(), null, null]);
     expect(names(result.receipt.items)).toEqual(MAXI_TOP.map(([name]) => name));
-    expect((await both([])).error).toMatchObject({ name: "ReceiptReadError", reason: "providersUnavailable" });
+    const { error, requests } = await both([]);
+    expect(error).toMatchObject({ name: "ReceiptReadError", reason: "providersUnavailable" });
+    expect(requests).toHaveLength(2);
   });
 
   it("reads a tall photo in bands, once: only together do they have to add up", async () => {

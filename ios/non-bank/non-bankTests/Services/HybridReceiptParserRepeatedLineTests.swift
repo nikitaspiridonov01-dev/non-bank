@@ -243,11 +243,14 @@ final class HybridReceiptParserRepeatedLineTests: XCTestCase {
     }
 
     /// The line the other read has "extra" is this read's own line with
-    /// another price: one of the two misread a digit, nothing was skipped.
-    func testALineReadWithAnotherPriceIsNotASkippedLine() {
-        XCTAssertNil(HybridReceiptParser.repaired(
+    /// another price: nothing was skipped, a digit was misread. The line
+    /// gets the amount that adds up instead of a second one next to it.
+    func testALineReadWithAnotherPriceIsCorrectedNotAdded() {
+        let fixed = HybridReceiptParser.repaired(
             read([("Mleko 1L", 149.99), ("Jogurt 1kg", 119.99)], total: 329.98),
-            withLinesFrom: receipt([("Mleko 1L", 149.99), ("Jogurt 1kg", 60), ("Jogurt 1kg", 179.99)], total: 329.98)))
+            withLinesFrom: receipt([("Mleko 1L", 149.99), ("Jogurt 1kg", 60), ("Jogurt 1kg", 179.99)], total: 329.98))
+        XCTAssertEqual(fixed?.parsedReceipt.items.map(\.name), ["Mleko 1L", "Jogurt 1kg"])
+        XCTAssertEqual(fixed?.parsedReceipt.items.map(\.lineTotal), [149.99, 179.99])
     }
 
     /// Two different lines would each close the gap: no telling which.

@@ -60,7 +60,10 @@ final class SyncEngine {
     /// Push the given transaction to every paired participant. No-op for
     /// non-split transactions or when no participant is a connected
     /// (paired) friend. Fire-and-forget per recipient.
-    func uploadSplit(_ transaction: Transaction) {
+    ///
+    /// `items`: the split's receipt items when they are only being saved —
+    /// the store may have none yet, or those from before the edit.
+    func uploadSplit(_ transaction: Transaction, items: [ReceiptItem]? = nil) {
         guard transaction.splitInfo != nil,
               let friendStore, let categoryStore else { return }
 
@@ -105,7 +108,7 @@ final class SyncEngine {
         analytics.track(.splitAutoSynced(recipientCount: recipientIDs.count))
         Task {
             // 1. Items first — block deliveries until they're in place.
-            await self.uploadItems(transaction)
+            await self.uploadItems(transaction, items: items)
             // 2. Deliveries — fan out concurrently now that the items are
             //    fetchable the moment a delivery lands.
             for recipientID in recipientIDs {
@@ -145,11 +148,9 @@ final class SyncEngine {
         }
     }
 
-    /// Fire-and-forget wrapper around `uploadItems`. Kept for the
-    /// `CreateTransactionModal` new-tx-with-receipt-scan path, which only
-    /// learns the autoincrement transaction id (and so can link / upload its
-    /// items) AFTER `uploadSplit` has already run — it tops up the
-    /// share-items channel out-of-band there.
+    /// Fire-and-forget wrapper around `uploadItems`, for a new split whose
+    /// participants aren't all paired: `uploadSplit` sends nothing for them,
+    /// and the share link they get may be made before the items are saved.
     func uploadItemsIfNeeded(_ transaction: Transaction) {
         Task { await uploadItems(transaction) }
     }
@@ -157,14 +158,15 @@ final class SyncEngine {
     /// Upload a split's receipt items to the share-items channel keyed by
     /// the current payload checksum, so a paired recipient holds the same
     /// items (and can reconstruct the per-item split). No-op for modes
-    /// that don't send items (`SplitMode.sharesReceiptItems`) / when the
-    /// store has no items for this tx. Idempotent (UPSERT). Re-uploaded on
-    /// every edit because the checksum changes with the content. `async` so
-    /// the upload flow can AWAIT it before sending deliveries (race fix).
-    func uploadItems(_ transaction: Transaction) async {
+    /// that don't send items (`SplitMode.sharesReceiptItems`) / when there
+    /// are none: neither passed in nor in the store for this tx. Idempotent
+    /// (UPSERT). Re-uploaded on every edit because the checksum changes with
+    /// the content. `async` so the upload flow can AWAIT it before sending
+    /// deliveries (race fix).
+    func uploadItems(_ transaction: Transaction, items: [ReceiptItem]? = nil) async {
         guard transaction.splitInfo?.splitMode?.sharesReceiptItems == true,
               let receiptItemStore, let friendStore, let categoryStore else { return }
-        let items = receiptItemStore.items(forTransactionID: transaction.id)
+        let items = items ?? receiptItemStore.items(forTransactionID: transaction.id)
         guard !items.isEmpty else { return }
         let myID = UserIDService.currentID()
         guard let category = categoryStore.categories.first(where: { $0.title == transaction.category }),
@@ -176,12 +178,12 @@ final class SyncEngine {
               let urlPayload = SharedTransactionLink.urlPayloadString(of: url)
         else { return }
         let shareID = payload.checksum
-        do {
-            let cipher = try ShareItemsCrypto.encryptItems(items, urlPayload: urlPayload)
-            try await ShareItemsService.shared.upload(shareID: shareID, ciphertextBase64: cipher)
-        } catch {
-            // Best-effort — if this fails the recipient simply degrades
-            // to byAmount for now and re-syncs on the next edit.
+        guard let cipher = try? ShareItemsCrypto.encryptItems(items, urlPayload: urlPayload) else { return }
+        // Best-effort, but worth a second try: until the items are there the
+        // recipient has the split as plain amounts.
+        for pause in [0, 2] as [UInt64] {
+            try? await Task.sleep(nanoseconds: pause * 1_000_000_000)
+            if (try? await ShareItemsService.shared.upload(shareID: shareID, ciphertextBase64: cipher)) != nil { return }
         }
     }
 
@@ -342,7 +344,11 @@ final class SyncEngine {
             // Idempotent re-pull / stale-edit guard: we already hold this
             // version (or newer — e.g. we edited locally) → just ack so the
             // server stops re-delivering. delivery.version == payload.ev.
-            if let existing, delivery.version <= existing.editVersion {
+            // Unless it is here for its receipt items, which hadn't arrived.
+            if let existing, delivery.version <= existing.editVersion,
+               !Self.lacksItems(
+                   existing, version: delivery.version, payload: payload,
+                   hasItems: receiptItemStore.hasItems(forTransactionID: existing.id)) {
                 acks.append((delivery.tx_sync_id, delivery.version))
                 analytics.track(.syncDeliveryFailed(reason: .versionStale))
                 continue
@@ -378,16 +384,34 @@ final class SyncEngine {
                 continue
             }
 
-            if await applyHeadless(payload: payload, index: index,
-                                   existingID: existing?.id, isUpdate: existing != nil,
-                                   transactionStore: transactionStore, friendStore: friendStore,
-                                   categoryStore: categoryStore, receiptItemStore: receiptItemStore) {
+            switch await applyHeadless(payload: payload, index: index,
+                                       existingID: existing?.id, isUpdate: existing != nil,
+                                       transactionStore: transactionStore, friendStore: friendStore,
+                                       categoryStore: categoryStore, receiptItemStore: receiptItemStore) {
+            case .applied:
                 acks.append((delivery.tx_sync_id, delivery.version))
                 analytics.track(.syncDeliveryApplied(op: .upsert, wasUpdate: existing != nil))
+            case .appliedWithoutItems:
+                // Shown as plain amounts for now. Not acked: the server keeps
+                // the delivery, and the next pull looks for the items again.
+                analytics.track(.syncDeliveryApplied(op: .upsert, wasUpdate: existing != nil))
+            case .notApplied:
+                break
             }
         }
 
         await SyncDeliveryService.ack(recipientID: myID, acks: acks)
+    }
+
+    /// Whether we hold exactly this version of a by-items split, but not its
+    /// receipt items. They come over a channel of their own and may land
+    /// after the split: app versions up to 1.0.11 sent a new split first and
+    /// its items only once everything had been saved to iCloud.
+    static func lacksItems(
+        _ held: Transaction, version: Int, payload: SharedTransactionPayload, hasItems: Bool
+    ) -> Bool {
+        !hasItems && payload.sm == SplitMode.byItems.rawValue
+            && version == held.editVersion && payload.checksum == held.payloadChecksum
     }
 
     /// Apply a reciprocal pairing handshake. We don't know the sender's real
@@ -555,7 +579,6 @@ final class SyncEngine {
     /// store writes, minus the routing state and the picker. The delivery
     /// carries the financial summary; the receipt items come over the
     /// share-items channel and replace the ones held for the transaction.
-    /// Returns whether it applied.
     private func applyHeadless(
         payload: SharedTransactionPayload,
         index: Int,
@@ -565,7 +588,7 @@ final class SyncEngine {
         friendStore: FriendStore,
         categoryStore: CategoryStore,
         receiptItemStore: ReceiptItemStore
-    ) async -> Bool {
+    ) async -> ApplyOutcome {
         // Phantom-upgrade pass (update path only) — mirror the coordinator
         // so a manually-added contact gets unified with the real userID.
         if isUpdate, let txID = existingID,
@@ -615,6 +638,7 @@ final class SyncEngine {
             fetchedItems = decrypted
         }
         let itemsCameFromShare = !fetchedItems.isEmpty
+        let lacksItems = payload.sm == SplitMode.byItems.rawValue && !itemsCameFromShare
 
         // STALE-ITEMS guard: on a CHANGED-checksum byItems update where THIS
         // payload's items didn't arrive (fetch 404'd / raced / failed to
@@ -623,9 +647,10 @@ final class SyncEngine {
         // Bail WITHOUT acking: the delivery stays in the inbox and the next
         // natural pull retries once the sharer's items propagate (no busy-loop —
         // bounded by the pull cadence + the server-side delivery TTL).
-        if payload.sm == SplitMode.byItems.rawValue,
-           payloadChecksumChanged, !itemsCameFromShare {
-            return false
+        // The same when the split is here already and only its items are asked
+        // for (`Self.lacksItems`): nothing to apply until they come.
+        if lacksItems, isUpdate, payloadChecksumChanged || !receiverHasLocalItems {
+            return .notApplied
         }
 
         do {
@@ -669,10 +694,13 @@ final class SyncEngine {
                 )
                 await receiptItemStore.saveItems(rewritten, for: txID)
             }
-            return appliedTxID != nil
+            guard appliedTxID != nil else { return .notApplied }
+            return lacksItems && !receiverHasLocalItems ? .appliedWithoutItems : .applied
         } catch {
             analytics.track(.syncDeliveryFailed(reason: .applyError))
-            return false
+            return .notApplied
         }
     }
+
+    private enum ApplyOutcome { case applied, appliedWithoutItems, notApplied }
 }

@@ -601,25 +601,15 @@ struct CreateTransactionModal: View {
                 tx = tx.settingEditVersion(syncedChanged ? baseEV + 1 : baseEV)
             }
             transactionStore.update(tx)
-            // For an in-place edit we already know the row id. byItems receipt
-            // items travel over a SEPARATE share-items channel, and
-            // uploadSplit → uploadItems reads them FROM THE STORE — so the
-            // synced upload must run ONLY AFTER saveItems has persisted (and
-            // reloaded) the edited items. Otherwise uploadItems races the
-            // detached save and ships the OLD assignedParticipantIDs: a friend
-            // keeps a removed item on "Your items" even though the amounts
-            // (computed from the fresh items in buildTransaction, not the
-            // store) are correct. Mirror the new-tx-with-scan path's
-            // save-then-upload ordering.
+            // The edited items go along from memory. The store still has the
+            // ones from before the edit: read from there, they would leave a
+            // removed item on the friend's "Your items" while the amounts
+            // (computed from the fresh items in buildTransaction) are right.
+            if syncedChanged {
+                SyncEngine.shared.uploadSplit(tx, items: pendingItems.isEmpty ? nil : pendingItems)
+            }
             if !pendingItems.isEmpty {
-                Task {
-                    await receiptItemStore.saveItems(pendingItems, for: tx.id)
-                    if syncedChanged {
-                        SyncEngine.shared.uploadSplit(tx)
-                    }
-                }
-            } else if syncedChanged {
-                SyncEngine.shared.uploadSplit(tx)
+                Task { await receiptItemStore.saveItems(pendingItems, for: tx.id) }
             }
             trackTransactionSaved(tx, isEdit: true)
             dismiss()
@@ -658,14 +648,15 @@ struct CreateTransactionModal: View {
         trackTransactionSaved(tx, isEdit: false)
         dismiss()
         promptShareIfSplit(tx)
-        SyncEngine.shared.uploadSplit(tx)
+        // The items go along from memory: the store has them only after both
+        // saves below, each of which waits for iCloud. Sent without them, the
+        // split reached the friend first — and stayed without its list.
+        SyncEngine.shared.uploadSplit(tx, items: pendingItems)
         Task {
             if let newID = await transactionStore.addAndReturnID(tx) {
                 await receiptItemStore.saveItems(pendingItems, for: newID)
-                // Items only exist under the real id after this save — push
-                // them to the share-items channel now so a paired recipient
-                // gets the byItems breakdown (uploadSplit above ran before
-                // the items were persisted).
+                // For a share link to someone not paired yet: it may be sent
+                // before the items were in the store.
                 SyncEngine.shared.uploadItemsIfNeeded(tx.withID(newID))
             }
         }
@@ -1032,14 +1023,10 @@ struct CreateTransactionModal: View {
         }
     }
 
-    /// Multi-image gallery scan. Each photo runs through the hybrid
-    /// parser independently, then `ReceiptScanMerger` stitches the
-    /// per-image results into a single `ParsedReceipt`: scroll-overlap
-    /// duplicates removed at each seam, the printed grand total picked
-    /// from the photo that carries it (never a sum of per-photo totals),
-    /// and the total used as a checksum to settle ambiguous lines.
+    /// Multi-image gallery scan: several photos of one receipt, read
+    /// together by `HybridReceiptParser.parse(images:)`.
     ///
-    /// If every image fails we surface the error from the first one —
+    /// Only when no photo can be read does the user get an error —
     /// partial success (e.g. 2 of 3 succeeded) still continues to the
     /// review screen with whatever items we did get.
     private func handleScannedImages(_ images: [UIImage]) {
@@ -1051,52 +1038,29 @@ struct CreateTransactionModal: View {
         )
         let scanStartedAt = Date()
         Task {
-            var perImageResults: [HybridReceiptParser.Result] = []
-            var firstError: Error?
-            for image in images {
-                do {
-                    let result = try await hybridParser.parse(
-                        image: image,
-                        cloudConfig: cloudConfig,
-                        isWholeReceipt: images.count == 1
-                    )
-                    perImageResults.append(result)
-                } catch {
-                    if firstError == nil { firstError = error }
-                }
+            var result: HybridReceiptParser.Result?
+            var failure: Error?
+            do {
+                result = try await hybridParser.parse(images: images, cloudConfig: cloudConfig)
+            } catch {
+                failure = error
             }
             await Self.enforceMinimumLoaderTime(startedAt: scanStartedAt)
-            await MainActor.run {
-                isParsingReceipt = false
-                guard !perImageResults.isEmpty else {
-                    receiptParseError = firstError?.localizedDescription
-                        ?? "No items detected across the picked photos."
-                    showReceiptParseError = true
-                    pickedReceiptImage = nil
-                    return
-                }
-                let merged = Self.mergeScanResults(perImageResults)
-                guard !merged.parsedReceipt.items.isEmpty else {
-                    receiptParseError = "No items detected. Try clearer photos or enter the amount manually."
-                    showReceiptParseError = true
-                    pickedReceiptImage = nil
-                    return
-                }
-                parsedReceiptResult = merged
-                acceptedReceiptTotal = merged.parsedReceipt.totalAmount
-                // Show the first picked image in the review header —
-                // it's the closest proxy we have to "this scan" when
-                // the parse spanned multiple photos.
-                reviewPayload = ReceiptReviewPayload(result: merged, image: images.first)
+            isParsingReceipt = false
+            guard let result, !result.parsedReceipt.items.isEmpty else {
+                receiptParseError = failure?.localizedDescription
+                    ?? "No items detected. Try clearer photos or enter the amount manually."
+                showReceiptParseError = true
+                pickedReceiptImage = nil
+                return
             }
+            parsedReceiptResult = result
+            acceptedReceiptTotal = result.parsedReceipt.totalAmount
+            // Show the first picked image in the review header —
+            // it's the closest proxy we have to "this scan" when
+            // the parse spanned multiple photos.
+            reviewPayload = ReceiptReviewPayload(result: result, image: images.first)
         }
-    }
-
-    /// Stitch N per-photo parse results into one consolidated
-    /// `HybridReceiptParser.Result`. Kept as the entry point both scan
-    /// flows call; the logic lives in `ReceiptScanMerger`.
-    static func mergeScanResults(_ results: [HybridReceiptParser.Result]) -> HybridReceiptParser.Result {
-        ReceiptScanMerger.merge(results)
     }
 
     /// Toolbar action button: confirm (checkmark) when an amount has been

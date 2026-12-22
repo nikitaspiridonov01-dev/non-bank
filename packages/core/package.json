@@ -1,0 +1,20 @@
+{
+  "name": "@nonbank/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pure logic shared by the Mini App and the server: money, splits, debts, receipts, repeat rules, import. No DOM, no Node, no dependencies.",
+  "exports": {
+    ".": "./src/index.ts",
+    "./receipt": "./src/receipt/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc -p . && tsc -p test"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

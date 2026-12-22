@@ -1,0 +1,18 @@
+{
+  "name": "non-bank",
+  "private": true,
+  "type": "module",
+  "description": "Non Bank for Telegram: shared logic, server and the Mini App. The Cloudflare Worker (backend/) and the iOS app (ios/) keep their own setups.",
+  "workspaces": [
+    "packages/*",
+    "miniapp"
+  ],
+  "scripts": {
+    "test": "npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "check": "npm run typecheck && npm run test"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

@@ -25,3 +25,8 @@ Frameworks/
 .env.production.local
 __pycache__/
 *.pyc
+
+# JavaScript workspaces (packages/, miniapp/)
+node_modules/
+dist/
+*.tsbuildinfo

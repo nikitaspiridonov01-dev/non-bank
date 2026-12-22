@@ -10,3 +10,4 @@ export * from "./log.ts";
 export * from "./cc.ts";
 export * from "./id.ts";
 export * from "./ios.ts";
+export * from "./cat.ts";

@@ -14,7 +14,7 @@ export interface Platform {
   db: Db;
   /** Milliseconds since 1970. */
   now: () => number;
-  random: (bytes: Uint8Array) => Uint8Array;
+  random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array;
 }
 
 /** One request: who is asking, when, and the way to the database. */

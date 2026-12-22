@@ -30,7 +30,7 @@
 
 | Имя секрета | Что положить |
 |---|---|
-| `TELEGRAM_BOT_TOKEN_STAGING` | токен тестового бота |
+| `BOT_TEST_KEY` | токен тестового бота (подойдёт и имя `TELEGRAM_BOT_TOKEN_STAGING`) |
 | `TELEGRAM_BOT_TOKEN` | токен боевого бота |
 | `TELEGRAM_OWNER_IDS` | необязательно: ваш числовой Telegram id. С ним бот ответит вам на `/stats` |
 

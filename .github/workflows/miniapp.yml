@@ -7,7 +7,8 @@ name: miniapp
 #   staging  the database, the Worker with the app, and the test bot itself
 #
 # Secrets (repo → Settings → Secrets and variables → Actions):
-#   TELEGRAM_BOT_TOKEN_STAGING  the test bot's token from @BotFather
+#   BOT_TEST_KEY                the test bot's token from @BotFather
+#                               (or TELEGRAM_BOT_TOKEN_STAGING, which wins)
 #   TELEGRAM_OWNER_IDS          optional: Telegram ids that may use /stats
 #   CLOUDFLARE_API_TOKEN        as in backend-deploy, and "D1: Edit"
 #   CLOUDFLARE_ACCOUNT_ID
@@ -99,10 +100,10 @@ jobs:
         run: npx wrangler deploy --env staging --dry-run
       - name: Is the test bot's token here
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN_STAGING }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN_STAGING || secrets.BOT_TEST_KEY }}
         run: |
           if [ -n "$TELEGRAM_BOT_TOKEN" ]; then node scripts/bot.mjs status
-          else echo "::warning::No secret TELEGRAM_BOT_TOKEN_STAGING yet, see docs/telegram-bots.md"; [ "${{ inputs.deploy }}" = "check" ]; fi
+          else echo "::warning::No secret BOT_TEST_KEY (or TELEGRAM_BOT_TOKEN_STAGING) yet, see docs/telegram-bots.md"; [ "${{ inputs.deploy }}" = "check" ]; fi
 
       - name: Database
         if: inputs.deploy == 'staging'
@@ -113,7 +114,7 @@ jobs:
       - name: Bot
         if: inputs.deploy == 'staging'
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN_STAGING }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN_STAGING || secrets.BOT_TEST_KEY }}
           OWNER_IDS: ${{ secrets.TELEGRAM_OWNER_IDS }}
         run: |
           # The webhook's secret is only between Telegram and the Worker: a new one every time.

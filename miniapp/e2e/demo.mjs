@@ -300,6 +300,81 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a setup used before skips the questions, and the way back leads through them": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await step(app).locator(".ways-recent .row", { hasText: "Between you, Mila, and Boris" }).click();
+    await becomes(text(step(app).locator(".step-title")), "Who paid", "straight to the last question");
+    await page.keyboard.press("Escape");
+    await becomes(text(step(app).locator(".step-title")), "Who to split with", "one step back");
+    same(await step(app).locator(".roster .row.on").allInnerTexts(), ["You", "Mila", "Boris"], "the people of that setup are ticked");
+    await person(app, "Boris");
+    await next(app);
+    await person(app, "Mila");
+    await becomes(text(app.locator(".way-line")), "Mila paid, split evenly between 2 people", "as chosen on the way");
+    await page.keyboard.type("30");
+    await app.locator(".way-line").click();
+    await becomes(text(step(app).locator(".step-title")), "Who to split with", "a tap on the sentence opens what it is about");
+    await page.keyboard.press("Escape");
+    await becomes(text(step(app).locator(".step-title")), "How to track this €30 expense?", "and back from there is the first question");
+    same(await text(step(app).locator(".ways-all .row[class]", { has: page.locator(".check.on") }))(), "Split evenly Split equally between everyone", "the way in use is marked");
+    await page.keyboard.press("Escape");
+    await becomes(() => app.locator(".flow").count(), 0, "leaving the questions changes nothing");
+    same(await text(app.locator(".way-line"))(), "Mila paid, split evenly between 2 people", "as it was");
+    await save(app);
+    await becomes(text(app.locator(".debt")), "You Mila €15", "saved");
+    same(page.errors, [], "errors");
+  },
+
+  "a split becomes one's own expense only after asking": async () => {
+    const { page, app } = await alex();
+    const before = await debt(app, "Mila")();
+    await app.locator(".home-page .row", { hasText: "Concert tickets" }).click();
+    await app.getByRole("button", { name: "Edit" }).click();
+    await becomes(text(app.locator(".way-line")), "You paid, split evenly between 3 people", "the split as it is");
+    await app.locator(".who").click();
+    await page.keyboard.press("Escape");
+    await way(app, "Pay for yourself");
+    await becomes(() => app.locator(".way-line").count(), 0, "nobody else is in it now");
+    await save(app);
+    await app.getByRole("button", { name: "Keep editing" }).click();
+    same(await app.locator(".compose").count(), 1, "nothing happened yet");
+    await save(app);
+    await app.getByRole("button", { name: "Make it mine" }).click();
+    await becomes(text(app.locator(".expenses .row", { hasText: "Concert tickets" })), "🍿 Concert tickets €96", "among the user's own expenses");
+    await app.getByText("Splits", { exact: true }).click();
+    await becomes(() => app.locator(".home-page .row", { hasText: "Concert tickets" }).count(), 0, "no longer a split");
+    same(await debt(app, "Mila")() === before, false, "and the debts are without it");
+    same(page.errors, [], "errors");
+  },
+
+  "income, and a receipt scanned for oneself": async () => {
+    const { page, app } = await alex();
+    await app.getByText("My expenses").click();
+    await add(app);
+    await app.getByRole("radio", { name: "Income" }).click();
+    same(await app.locator(".who").count(), 0, "income isn't shared");
+    await page.keyboard.type("500");
+    await title(app, "Refund");
+    await save(app);
+    await becomes(text(app.locator(".expenses .row", { hasText: "Refund" })), "💰 Refund +€500", "it came in");
+    await add(app);
+    await app.getByRole("button", { name: "Scan a receipt" }).click();
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    await app.locator(".paper-line", { hasText: "Lemonade" }).click();
+    await app.locator(".sheet").getByRole("button", { name: "Delete" }).click();
+    await becomes(text(app.locator(".paper-total")), "Total €79.65", "without the lemonade");
+    await next(app);
+    await becomes(text(app.locator(".compose-bottom .button")), "Add €79.65", "the receipt's total, still the user's own");
+    same(await text(app.locator(".compose-receipt"))(), "The amount comes from the receipt 7 items, tap to edit", "where the amount is from");
+    same(await app.locator(".compose .keypad").count(), 0, "nothing to type");
+    await save(app);
+    // The dinner of the story is in the list too, as the user's share of a split; this one can be swiped away.
+    await becomes(text(app.locator(".expenses .swipe .row", { hasText: "Trattoria Gatto" })), "🍽️ Trattoria Gatto €79.65", "saved as an expense");
+    same(page.errors, [], "errors");
+  },
+
   "a deleted split comes back": async () => {
     const { page, app } = await alex();
     const before = await debt(app, "Mila")();

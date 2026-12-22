@@ -50,7 +50,7 @@ export function Flow({ draft, start, friends = [], printed: firstPrinted, still 
   const [path, setPath] = useState(() => firstSteps(draft, me, draftTotal(draft), start));
   const [scanned, setScanned] = useState<Scanned | null>(null);
   const [printed, setPrinted] = useState(firstPrinted);
-  /** What a new photo replaced, in case the user turns back from it. */
+  /** What the receipt was before a new photo or typed lines, in case the user turns back from them. */
   const beforeScan = useRef<Pick<Draft, "lines" | "currency"> | null>(null);
   const forward = useRef(true);
   const here = useIsPresent();
@@ -127,7 +127,10 @@ export function Flow({ draft, start, friends = [], printed: firstPrinted, still 
               setWork({ ...work, lines: result.lines, currency: result.currency });
               go({ name: "receipt", then: place.then });
             }}
-            onType={() => go({ name: "receipt", then: place.then })} />
+            onType={() => {
+              beforeScan.current = { lines: work.lines, currency };
+              go({ name: "receipt", then: place.then });
+            }} />
         );
       case "receipt":
         return (

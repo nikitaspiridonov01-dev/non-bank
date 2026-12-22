@@ -162,7 +162,8 @@ await run({
     await title(app, "Ramen night");
     await save(app);
     await becomes(text(app.locator(".split-head h1").last()), "Ramen night", "the new name");
-    await becomes(text(app.locator(".history li").first()), "You changed it Name: Sushi night → Ramen night Today, " + (await app.locator(".history small").first().innerText()).split(", ")[1], "history");
+    // Without its time: the minute may turn between the change and the look at it.
+    await becomes(async () => (await text(app.locator(".history li").first())()).replace(/ Today, .*$/, ""), "You changed it Name: Sushi night → Ramen night", "history");
     same(page.errors, [], "errors");
   },
 

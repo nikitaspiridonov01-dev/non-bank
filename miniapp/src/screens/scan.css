@@ -1,5 +1,4 @@
 .scan-choose { display: grid; gap: 10px; }
-.scan-note { padding-top: 4px; font-size: 14px; color: var(--ink-3); text-align: center; }
 .scan-failed { display: flex; align-items: flex-end; gap: 14px; padding: 14px 16px 0; border-radius: 20px; background: var(--fill); overflow: hidden; }
 .scan-failed div { padding-bottom: 14px; }
 .scan-failed p { font-size: 14px; color: var(--ink-2); }

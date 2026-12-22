@@ -172,7 +172,8 @@ input:focus { outline: none; }
   .compose-who { height: 42px; }
   .compose-title { min-height: 58px; }
   .compose-title > span { font-size: 24px !important; }
-  .compose-way { min-height: 28px; }
+  .compose-way { min-height: 36px; }
+  .way-line { font-size: 14px; }
   .compose-pills { margin-top: 2px; }
   .compose .chip { min-height: 34px; }
   .compose-bottom { gap: 8px; padding-top: 4px; }

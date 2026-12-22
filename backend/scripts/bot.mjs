@@ -6,8 +6,18 @@
 //
 // What only @BotFather can do is in docs/telegram-bots.md.
 
+import dns from "node:dns";
+import net from "node:net";
+
+// A CI machine has no IPv6, and Node gives each address a quarter of a second
+// before it tries the next one: too little for a server on another continent.
+dns.setDefaultResultOrder("ipv4first");
+net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
+
 const [, , action, site] = process.argv;
-const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: secret } = process.env;
+const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+// Pasted into a secret, it easily gets a line break at its end.
+const token = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
 
 // Up to 512 characters, in an empty chat with the bot; up to 120 on its page.
 const DESCRIPTION = [
@@ -24,18 +34,30 @@ const COMMANDS = [
 
 async function call(method, params = {}) {
   let response;
-  try {
-    response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(params),
-    });
-  } catch {
-    // The address has the token in it: never let it into a log.
-    throw new Error(`${method}: no connection to Telegram`);
+  let reason = "";
+  for (let attempt = 1; attempt <= 3 && !response; attempt++) {
+    try {
+      response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(params),
+        signal: AbortSignal.timeout(20_000),
+      });
+    } catch (error) {
+      // Only the kind of failure. The address has the token in it: never let it into a log.
+      const cause = error?.cause ?? error;
+      reason = [cause?.code ?? cause?.name, ...(cause?.errors ?? []).map((each) => each?.code)].filter(Boolean).join(", ");
+      await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+    }
   }
+  if (!response) throw new Error(`${method}: no connection to Telegram (${reason || "unknown"})`);
   const { ok, result, description } = await response.json();
-  if (!ok) throw new Error(`${method}: ${description}`);
+  if (!ok) throw new Error(`${method}: ${description}${looksLikeToken ? "" : `. ${SHAPE}`}`);
   return result;
 }
+
+// What is wrong with the value, without showing any of it.
+const looksLikeToken = /^\d{5,15}:[\w-]{30,60}$/.test(token);
+const SHAPE = `The value doesn't look like a token from @BotFather (digits, a colon, 35 letters and digits): `
+  + `${token.length} characters, ${token.includes(":") ? "with" : "without"} a colon${/\s/.test(token) ? ", with spaces or line breaks inside" : ""}`;
 
 if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not set");
 const { username, has_main_web_app: hasApp } = await call("getMe");

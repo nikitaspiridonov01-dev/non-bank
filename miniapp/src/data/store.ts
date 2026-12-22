@@ -3,7 +3,7 @@ import {
   type LocalStore, type Member, type Minor, type Rates, type Repeat, type Settings, type SplitLine,
   DEFAULT_SETTINGS, balances, fetchRates, mergeMembers, randomId, reminders,
 } from "@nonbank/core";
-import type { InvitePreview, Person, Split, SplitData, SplitDetails } from "@nonbank/server";
+import type { Invite, InvitePreview, Person, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
 import { type Api, ApiFailure, type FailureCode } from "./api.ts";
 
@@ -266,7 +266,7 @@ export class Store {
   }
 
   /** A link that lets someone see a split and say which of its people they are. */
-  invite(split: string): Promise<{ token: string; url: string }> {
+  invite(split: string): Promise<Invite> {
     return this.#api("invite_create", { split });
   }
 

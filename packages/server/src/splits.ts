@@ -184,8 +184,9 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
         params: pick(values, "id write version user now ms kind mode title emoji category note currency total date members lines".split(" ")),
       };
 
+  // 0: the creator deleted their account, or it came from the web page.
   const creator = before ? before.created_by : ctx.user.id;
-  const people = [...new Set([...data.members.map((m) => m.id), `u${creator}`])];
+  const people = [...new Set([...data.members.map((m) => m.id), ...(creator > 0 ? [`u${creator}`] : [])])];
   const changes = before ? diff(before, data, linked, current) : [];
   if (before && changes.length === 0) return { version: base };
   const added = before ? people.filter((person) => !known.has(person) && person !== `u${creator}`) : people;

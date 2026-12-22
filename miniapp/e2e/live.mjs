@@ -111,6 +111,53 @@ await run({
     same([...alex.errors, ...dan.errors], [], "errors");
   },
 
+  "a friend without Telegram sees their share in a browser and marks it as paid": async () => {
+    const alex = await enter(5101, "Alex");
+    await alex.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await alex.getByRole("button", { name: "New split" }).click();
+    await alex.locator(".strip-one button").last().click();
+    await alex.locator("#new-person").fill("Mila");
+    await alex.locator(".new-person button").click();
+    await alex.locator(".check.on").nth(1).waitFor();
+    await alex.getByRole("button", { name: "Done" }).click();
+    await alex.waitForTimeout(500);
+    await alex.keyboard.type("30");
+    await alex.locator("#split-title").fill("Lunch");
+    await alex.locator("#split-title").blur();
+    await alex.locator(".compose-bottom .button").click();
+    await becomes(text(alex.locator(".debt")), "Mila You $15", "the split is saved");
+
+    await alex.getByRole("button", { name: "No Telegram? Link for a browser" }).click();
+    await alex.getByText("Link copied").waitFor();
+    const link = await alex.evaluate(() => navigator.clipboard.readText());
+    same(/^http:\/\/127\.0\.0\.1:\d+\/s\/[0-9A-Za-z]{22}$/.test(link), true, `the link: ${link}`);
+
+    // An ordinary browser: no Telegram around the page.
+    const mila = await open(link);
+    await becomes(text(mila.locator(".hero h1")), "Lunch", "the split");
+    await becomes(text(mila.locator(".me-sum")), "Mila, your share $15", "her share");
+    await becomes(text(mila.locator(".debt .state")), "You owe Alex $15", "what she owes");
+    await mila.locator(".pay summary").click();
+    await mila.getByRole("button", { name: "Yes, I paid $15" }).click();
+    await mila.locator(".debt .state.ok").waitFor();
+    same((await text(mila.locator(".debt .state"))()).startsWith("✓ You marked $15 as paid to Alex"), true, "marked as paid");
+    same(new URL(mila.url()).search.startsWith("?me=p"), true, "back on the page, as herself");
+    same(await mila.locator(".pay").count(), 0, "nothing left to mark");
+
+    await alex.evaluate(() => window.telegramBack());
+    await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(text(alex.locator(".hero-head h1").first()), "All square", "Alex sees it in the app");
+    same([...alex.errors, ...mila.errors], [], "errors");
+
+    const page = await fetch(link);
+    same([page.status, page.headers.get("cache-control"), page.headers.get("x-robots-tag"), page.headers.get("referrer-policy")],
+      [200, "no-store", "noindex, nofollow", "no-referrer"], "the page is not kept, indexed or passed on");
+    same(/<meta property="og:title" content="[^"]*Lunch[^"]*\$30">/.test(await page.text()), true, "a preview for messengers");
+    const wrong = await fetch(`${site}/s/${"x".repeat(22)}`);
+    same([wrong.status, (await wrong.text()).includes("This link doesn’t work any more")], [404, true], "a link that isn't one");
+    same((await fetch(`${link}/paid`)).status, 404, "paying is not a page");
+  },
+
   "an expense stays in the Telegram cloud, not on the server": async () => {
     const page = await enter(6001, "Vera");
     const bodies = [];

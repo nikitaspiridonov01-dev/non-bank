@@ -48,7 +48,7 @@ export interface ShareEnv {
 // index.ts (which would create an import cycle: index → share → index).
 // 16 hex chars = 64 bits, salted SHA-256 — matches the parse-receipt
 // hashing exactly so the same caller has the same hash across routes.
-async function hashIpForShare(ip: string, salt: string): Promise<string> {
+export async function hashIpForShare(ip: string, salt: string): Promise<string> {
   const data = new TextEncoder().encode(`${salt}:${ip}`);
   const digest = await crypto.subtle.digest("SHA-256", data);
   return Array.from(new Uint8Array(digest))

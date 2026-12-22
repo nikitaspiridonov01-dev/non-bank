@@ -4,6 +4,8 @@
 //                       signed init data, there are no other accounts
 //   POST /tg/webhook    updates for the bot
 //
+// and, for people without Telegram, the page of a split (websplit.ts).
+//
 // The logic is in packages/server. Everything here is off (404) until
 // TELEGRAM_BOT_TOKEN is set.
 
@@ -56,7 +58,7 @@ async function handleCall(
   if (body === undefined) return json({ error: "bad_request", detail: "body" }, 400);
 
   try {
-    const result = await call(platform(env), caller.user, method, body);
+    const result = await call(platformOf(env, new URL(req.url).origin), caller.user, method, body);
     // Changes may have left messages for others. The cron would send them
     // within a minute; this makes it a second.
     if (method !== "sync") ctx.waitUntil(send(env, token));
@@ -75,7 +77,7 @@ async function handleWebhook(req: Request, env: MiniAppEnv, ctx: ExecutionContex
   const update = await readJson(req);
   if (typeof update !== "object" || update === null) return json({ error: "bad_request" }, 400);
   try {
-    await handleUpdate(platform(env), bot(env, token), update as Update);
+    await handleUpdate(platformOf(env), bot(env, token), update as Update);
     ctx.waitUntil(send(env, token));
   } catch (error) {
     // Telegram repeats an update until it gets a 200: a bug here must not
@@ -89,7 +91,7 @@ async function handleWebhook(req: Request, env: MiniAppEnv, ctx: ExecutionContex
 export async function send(env: MiniAppEnv, token = env.TELEGRAM_BOT_TOKEN): Promise<void> {
   if (!token) return;
   try {
-    await deliver(platform(env), bot(env, token));
+    await deliver(platformOf(env), bot(env, token));
   } catch (error) {
     logEvent(env, "error", { route: "bot", error: message(error) });
   }
@@ -102,9 +104,11 @@ function bot(env: MiniAppEnv, token: string): Bot {
   };
 }
 
-function platform(env: MiniAppEnv): Platform {
+/** `site`: where the request came to, for links to web pages; not needed to send messages. */
+export function platformOf(env: MiniAppEnv, site = ""): Platform {
   return {
-    db: d1(env.DB), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes), bot: env.TELEGRAM_BOT_USERNAME ?? "",
+    db: d1(env.DB), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes),
+    bot: env.TELEGRAM_BOT_USERNAME ?? "", site,
   };
 }
 

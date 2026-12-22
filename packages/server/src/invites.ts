@@ -1,5 +1,5 @@
 import type { Member } from "../../core/src/index.ts";
-import { type Context, appLink, personUser } from "./context.ts";
+import { type Context, appLink, personUser, webLink } from "./context.ts";
 import { pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { ID, type Input, PERSON, matching } from "./input.ts";
@@ -9,8 +9,15 @@ const LIFETIME = 30 * 86_400;
 /** A link that expires within this time is replaced by a fresh one. */
 const RENEW = 7 * 86_400;
 
+/** The same split by one token: `url` opens it in the app, `web` in a browser, for someone without Telegram. */
+export interface Invite {
+  token: string;
+  url: string;
+  web: string;
+}
+
 /** A link that lets someone see a split and say which of its people they are. */
-export async function createInvite(ctx: Context, input: Input): Promise<{ token: string; url: string }> {
+export async function createInvite(ctx: Context, input: Input): Promise<Invite> {
   const split = matching(input, "split", ID);
   const visible = await ctx.db.get(
     `SELECT 1 FROM split_people sp JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL
@@ -23,7 +30,7 @@ export async function createInvite(ctx: Context, input: Input): Promise<{ token:
     { split, user: ctx.user.id, soon: ctx.now + RENEW },
   );
   const token = existing?.token ?? ctx.newId(22);
-  const invite = { token, url: appLink(ctx.bot, `i_${token}`) };
+  const invite = { token, url: appLink(ctx.bot, `i_${token}`), web: webLink(ctx.site, token) };
   if (existing) return invite;
   await ctx.db.run(
     "INSERT INTO invites (token, owner, split_id, created_at, expires_at) VALUES (:token, :user, :split, :now, :until)",

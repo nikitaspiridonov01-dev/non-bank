@@ -49,7 +49,7 @@ export class World {
   readonly #storage = new Map<Who, { cloud: CloudStore; local: LocalStore }>();
 
   private constructor(db: Platform["db"]) {
-    this.#platform = { db, now: () => Date.now() + this.#shift, random: (bytes) => crypto.getRandomValues(bytes), bot: "nonbank_bot" };
+    this.#platform = { db, now: () => Date.now() + this.#shift, random: (bytes) => crypto.getRandomValues(bytes), bot: "nonbank_bot", site: "https://non-bank.app" };
     this.#bot = {
       owners: [],
       call: async (method, params) => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type LineKind, type Member, type SplitLine,
-  breakdown, checkSplit, claimants, equalShares, itemShares, linesTotal, unassigned,
+  breakdown, checkSplit, claimants, equalShares, itemShares, linesTotal, stableId, unassigned,
 } from "../src/index.ts";
 import { seeded } from "./random.ts";
 
@@ -161,5 +161,21 @@ describe("checkSplit", () => {
     expect(checkSplit("expense", 3000, [member("a", 3000, 2999)])).toBe("owed_mismatch");
     expect(checkSplit("payback", 500, [member("a", 500, 500)])).toBe("bad_payback");
     expect(checkSplit("payback", 500, [member("a", 500, 0), member("b", 0, 300), member("c", 0, 200)])).toBe("bad_payback");
+  });
+});
+
+describe("an id made from parts", () => {
+  it("is the same for the same parts and fits where ids go", () => {
+    const id = stableId("w", "split001", "pAbc", "u1");
+    expect(id).toBe(stableId("w", "split001", "pAbc", "u1"));
+    expect(id).toMatch(/^w[0-9a-z]{22}$/);
+  });
+
+  it("differs when any part does, or when they are cut differently", () => {
+    const ids = [
+      stableId("w", "split001", "pAbc", "u1"), stableId("w", "split002", "pAbc", "u1"), stableId("w", "split001", "pAbd", "u1"),
+      stableId("w", "split001", "pAbc", "u2"), stableId("w", "split001p", "Abc", "u1"), stableId("w", "split001", "pAbcu1"),
+    ];
+    expect(new Set(ids).size).toBe(ids.length);
   });
 });

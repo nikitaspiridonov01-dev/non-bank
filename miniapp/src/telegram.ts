@@ -150,6 +150,34 @@ export function shareLink(url: string, text: string): void {
   else window.open(share, "_blank", "noopener");
 }
 
+/**
+ * Hands a link to the phone's own sharing (any messenger), or copies it where
+ * that isn't there: Telegram on Android and on a computer.
+ */
+export async function copyLink(url: string, text: string): Promise<"shared" | "copied"> {
+  if (typeof navigator.share === "function") {
+    try {
+      await navigator.share({ url, text });
+      return "shared";
+    } catch (error) {
+      // Closed without picking anything: that is an answer too.
+      if (error instanceof DOMException && error.name === "AbortError") return "shared";
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(url);
+  } catch {
+    // An older WebView: the way that works without the clipboard permission.
+    const field = Object.assign(document.createElement("textarea"), { value: url, readOnly: true });
+    field.style.cssText = "position:fixed;opacity:0";
+    document.body.append(field);
+    field.select();
+    document.execCommand("copy");
+    field.remove();
+  }
+  return "copied";
+}
+
 /** Asks to let the bot write to the user. */
 export function requestWriteAccess(): Promise<boolean> {
   return new Promise((resolve) => {

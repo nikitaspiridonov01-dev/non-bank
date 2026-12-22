@@ -115,7 +115,12 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             )}
           </AnimatePresence>
 
-          {grey.length > 0 && !payback && <p className="notice">{t.split.waiting(list(grey))}</p>}
+          {grey.length > 0 && !payback && (
+            <div className="notice">
+              <p>{t.split.waiting(list(grey))}</p>
+              <Tap className="link web-link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={18} />{t.split.webLink}</Tap>
+            </div>
+          )}
 
           {debts.length > 0 && !payback && (
             <Section title={t.split.shares}>
@@ -141,7 +146,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
                   <li key={entry.version}>
                     <Avatar id={entry.by} size={32} />
                     <div>
-                      <p>{t.split[EVENT[entry.kind]](name(entry.by))}</p>
+                      <p>{t.split[EVENT[entry.kind]](name(actor(entry)))}</p>
                       {entry.changes.length > 0 && <Changes changes={entry.changes} currency={currency} name={name} />}
                       <small>{dayAndTime(entry.at)}</small>
                     </div>
@@ -166,6 +171,12 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
 }
 
 const EVENT = { created: "created", edited: "changed", deleted: "removed", restored: "restored" } as const satisfies Record<HistoryEntry["kind"], string>;
+
+/** Who did it. Someone without Telegram does things on the split's web page: the entry names them. */
+function actor(entry: HistoryEntry): string {
+  const web = entry.changes.find(([field]) => field === "web");
+  return web ? String(web[2]) : entry.by;
+}
 
 function Handover({ from, to, name }: { from: string; to: string; name: (id: string) => string }) {
   return (
@@ -194,6 +205,7 @@ function Changes({ changes, currency, name }: { changes: readonly Change[]; curr
       case "owed": return [t.split.change.owed(name(pair(after)[0]), sum(pair(before)[1]), sum(pair(after)[1]))];
       case "paid": return [t.split.change.paid(name(pair(after)[0]), sum(pair(before)[1]), sum(pair(after)[1]))];
       case "lines": return [t.split.change.lines];
+      case "web": return [t.split.change.web];
       default: return [];
     }
   });

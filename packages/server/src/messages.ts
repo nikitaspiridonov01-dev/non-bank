@@ -43,6 +43,18 @@ export interface Pending {
   person_name: string | null;
 }
 
+/** What a "web_paid" row of the outbox carries: someone without Telegram marked a debt as paid. */
+export interface WebPaid {
+  /** The payback this made. */
+  id: string;
+  name: string;
+  /** Who got the money, when it isn't the one this message goes to. */
+  to: string | null;
+  title: string;
+  amount: number;
+  currency: string;
+}
+
 /** The message, or null when there is nothing left to say. */
 export function render(row: Pending): Message | null {
   const who = `<b>${escape(row.actor_name ?? "Someone")}</b>`;
@@ -54,6 +66,14 @@ export function render(row: Pending): Message | null {
     return {
       text: `👋 ${who} joined as ${escape(row.person_name ?? "your friend")} and now sees the splits you share.`,
       buttons: [{ text: "Open", open: "home" }, { text: "That’s not them", action: `unlink ${row.ref}` }],
+    };
+  }
+  if (row.kind === "web_paid") {
+    const { id, name, to, title, amount, currency } = JSON.parse(row.ref) as WebPaid;
+    const whom = to === null ? "" : ` to <b>${escape(to)}</b>`;
+    return {
+      text: `💸 <b>${escape(name)}</b> marked ${money(amount, currency)} as paid back${whom} for “${escape(title || "Split")}”, on its web page.`,
+      buttons: [{ text: "Open", open: `s_${id}` }, { text: "That’s wrong", action: `undo ${id}` }],
     };
   }
   if (row.kind === "nudge") {

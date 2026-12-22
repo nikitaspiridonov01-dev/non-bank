@@ -17,6 +17,22 @@ export interface Platform {
   random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array;
   /** The bot's username without the @, for links to the app. */
   bot: string;
+  /** Where the web pages are, like "https://non-bank.app"; empty when there are none. */
+  site: string;
+}
+
+/** A split in a browser, for someone without Telegram. */
+export function webLink(site: string, token: string): string {
+  return `${site}/s/${token}`;
+}
+
+/** Counts an event of the day `ms` is in. */
+export function countEvent(ms: number, event: string, n = 1): Statement {
+  return {
+    sql: `INSERT INTO stats (day, event, n) VALUES (:day, :event, :n)
+          ON CONFLICT (day, event) DO UPDATE SET n = n + excluded.n`,
+    params: { day: new Date(ms).toISOString().slice(0, 10), event, n },
+  };
 }
 
 /** Opens the Mini App, at a place if one is given. */
@@ -34,6 +50,7 @@ export class Context {
   readonly ms: number;
   readonly now: number;
   readonly bot: string;
+  readonly site: string;
   /** Whether the bot may write to them; set by `visit`. */
   canWrite = false;
   readonly #random: Platform["random"];
@@ -45,6 +62,7 @@ export class Context {
     this.ms = platform.now();
     this.now = Math.floor(this.ms / 1000);
     this.bot = platform.bot;
+    this.site = platform.site;
     this.#random = platform.random;
   }
 
@@ -54,11 +72,7 @@ export class Context {
 
   /** Counts an event of the day. */
   count(event: string, n = 1): Statement {
-    return {
-      sql: `INSERT INTO stats (day, event, n) VALUES (:day, :event, :n)
-            ON CONFLICT (day, event) DO UPDATE SET n = n + excluded.n`,
-      params: { day: new Date(this.ms).toISOString().slice(0, 10), event, n },
-    };
+    return countEvent(this.ms, event, n);
   }
 
   /** True at most once in `seconds` for the same key. */

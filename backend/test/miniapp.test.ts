@@ -277,6 +277,123 @@ describe("the bot", () => {
   });
 });
 
+describe("the page of a split in a browser", () => {
+  const ana = initData(1001, "Ana");
+  const TITLE = "<img src=x onerror=alert(1)>";
+  const NAME = `<b>Mila</b> & "Co"`;
+
+  /** Ana's split with a friend who has no Telegram, and the address of its page. */
+  async function shared(overrides: Partial<Env> = {}) {
+    const app = setup(overrides);
+    const friend = (await app.call(ana, "person_save", { name: NAME })).body.result.id as string;
+    const split = {
+      kind: "expense", mode: "amounts", title: TITLE, emoji: "🍕", category: "food", note: "", currency: "EUR",
+      total: 3000, date: NOW - 60, members: [{ id: "u1001", paid: 3000, owed: 1000 }, { id: friend, paid: 0, owed: 2000 }],
+    };
+    await app.call(ana, "split_save", { id: "split0000001", base: 0, split });
+    const invite = (await app.call(ana, "invite_create", { split: "split0000001" })).body.result as { token: string; web: string };
+    await app.settle();
+    telegram = [];
+    const page = async (path = "") => {
+      const res = await app.fetch(new Request(invite.web + path));
+      return { status: res.status, headers: res.headers, html: await res.text() };
+    };
+    const pay = (me: string, to = "u1001") => app.fetch(new Request(`${invite.web}/paid`, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ me, to }),
+    }));
+    return { app, friend, ...invite, page, pay };
+  }
+
+  it("shows the split, the visitor's share and the way into Telegram", async () => {
+    const { token, web, page } = await shared();
+    expect(web).toBe(`https://non-bank.app/s/${token}`);
+    const { status, headers, html } = await page();
+    expect(status).toBe(200);
+    expect(html).toContain("You owe Ana <b>€20</b>");
+    expect(html).toContain("Ana shared this split with you");
+    expect(html).toContain(`href="https://t.me/test_bot?startapp=i_${token}"`);
+    expect(html).toMatch(/<meta property="og:title" content="🍕 [^"]* · €30">/);
+    // The address is the key: the page is not kept, not indexed, and tells no other site where the visitor came from.
+    expect(headers.get("cache-control")).toBe("no-store");
+    expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(headers.get("referrer-policy")).toBe("no-referrer");
+    expect(headers.get("access-control-allow-origin")).toBeNull();
+    const nonce = /<script nonce="([^"]+)">/.exec(html)![1];
+    expect(headers.get("content-security-policy")).toContain(`script-src 'nonce-${nonce}'`);
+    expect(headers.get("content-security-policy")).toContain("default-src 'none'");
+  });
+
+  it("writes names and titles as text, whatever is in them", async () => {
+    const { html } = await (await shared()).page();
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<b>Mila");
+    expect(html).toContain("&#60;img src=x onerror=alert(1)&#62;");
+    expect(html).toContain("&#60;b&#62;Mila&#60;/b&#62; &#38; &#34;Co&#34;, your share");
+  });
+
+  it("marks a debt as paid by a form, and tells the one who gets the money", async () => {
+    const { app, friend, token, page, pay } = await shared();
+    const res = await pay(friend);
+    expect([res.status, res.headers.get("location")]).toEqual([303, `/s/${token}?me=${friend}`]);
+    await app.settle();
+    expect(telegram).toHaveLength(1);
+    expect(telegram[0]).toMatchObject({ method: "sendMessage", params: { chat_id: 1001 } });
+    expect(telegram[0]!.params.text).toBe(
+      "💸 <b>&lt;b&gt;Mila&lt;/b&gt; &amp; \"Co\"</b> marked €20 as paid back for “&lt;img src=x onerror=alert(1)&gt;”, on its web page.");
+    const { html } = await page(`?me=${friend}`);
+    expect(html).toContain("✓ You marked €20 as paid to Ana");
+    expect(html).toContain("✓ paid Ana");
+    expect(html).not.toContain('action="');
+    // Again, by a reload of the answer or a second tap: nothing more happens.
+    expect((await pay(friend)).status).toBe(303);
+    await app.settle();
+    expect(telegram).toHaveLength(1);
+    expect((await app.call(ana, "sync")).body.result.splits.filter((s: { kind: string }) => s.kind === "payback")).toHaveLength(1);
+  });
+
+  it("goes back to the page when the form names nobody in the split", async () => {
+    const { token, pay } = await shared();
+    for (const me of ["p00000000000", "u1001", "", "<script>"]) {
+      const res = await pay(me);
+      expect([res.status, res.headers.get("location")], me).toEqual([303, `/s/${token}`]);
+    }
+    expect(telegram).toEqual([]);
+  });
+
+  it("says so when the link is not one, and when the split is gone", async () => {
+    const { app, page } = await shared();
+    for (const path of ["x".repeat(22), "%3Cscript%3E", "short"]) {
+      const res = await app.fetch(new Request(`https://non-bank.app/s/${path}`));
+      expect([res.status, res.headers.get("content-type")], path).toEqual([404, "text/html; charset=utf-8"]);
+      const html = await res.text();
+      expect(html).toContain("This link doesn’t work any more");
+      expect(html).not.toContain("<script");
+    }
+    await app.call(ana, "split_delete", { id: "split0000001", base: 1 });
+    expect((await page()).status).toBe(404);
+  });
+
+  it("answers only the page and its form, and nothing without a bot", async () => {
+    const { app, web, token } = await shared();
+    const status = async (path: string, method = "GET") => (await app.fetch(new Request(`https://non-bank.app${path}`, { method }))).status;
+    expect(await status(`/s/${token}`, "POST")).toBe(404);
+    expect(await status(`/s/${token}/paid`)).toBe(404);
+    expect(await status(`/s/${token}/other`)).toBe(404);
+    expect(await status("/s/")).toBe(404);
+    expect(await status(`/s/${token}`, "HEAD")).toBe(200);
+    const off = await setup({ TELEGRAM_BOT_TOKEN: undefined }).fetch(new Request(web));
+    expect([off.status, await off.json()]).toMatchObject([404, { error: "not_found" }]);
+  });
+
+  it("can't be asked for too often from one address", async () => {
+    const { page } = await shared({ PER_IP_SHARE_PER_MINUTE_LIMIT: "2" } as Partial<Env>);
+    expect([(await page()).status, (await page()).status]).toEqual([200, 200]);
+    const third = await page();
+    expect(third.status).toBe(429);
+    expect(third.html).toContain("Too many requests");
+  });
+});
+
 describe("scanning a receipt from the Mini App", () => {
   const scan = (authorization?: string, deviceId?: string) => {
     const form = new FormData();

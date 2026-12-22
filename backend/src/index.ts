@@ -42,6 +42,7 @@ import { apnsConfigFromEnv, sendPush, sendBackgroundPush, sendPairingPush } from
 import { handleTestProviders } from "./test_providers.ts";
 import { isAdminRequest } from "./admin.ts";
 import { handleMiniApp, send as sendBotMessages, type MiniAppEnv } from "./miniapp.ts";
+import { handleWebSplit } from "./websplit.ts";
 import { initDataOf, verifyInitData } from "./telegram.ts";
 import {
   issueChallenge,
@@ -163,6 +164,9 @@ export default {
       // Telegram Mini App and its bot; null for every other path.
       const miniApp = await handleMiniApp(req, env, ctx);
       if (miniApp) return withCors(miniApp, cors);
+      // A split in a browser, for someone without Telegram. Its own page: no CORS.
+      const webSplit = await handleWebSplit(req, env, ctx);
+      if (webSplit) return webSplit;
       if (url.pathname === "/v1/parse-receipt" && req.method === "POST") {
         return withCors(await handleParseReceipt(req, env), cors);
       }

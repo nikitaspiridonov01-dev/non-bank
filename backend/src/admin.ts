@@ -28,7 +28,7 @@ export async function isAdminRequest(
 /// Constant-time comparison. Both sides are hashed to 32 bytes first, so
 /// neither the token's length nor the position of the first wrong
 /// character shows in the response time.
-async function sameSecret(given: string, expected: string): Promise<boolean> {
+export async function sameSecret(given: string, expected: string): Promise<boolean> {
   const encoder = new TextEncoder();
   const [a, b] = await Promise.all([
     crypto.subtle.digest("SHA-256", encoder.encode(given)),

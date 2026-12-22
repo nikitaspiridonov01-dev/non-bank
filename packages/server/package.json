@@ -11,9 +11,6 @@
     "test": "vitest run",
     "typecheck": "tsc -p . && tsc -p test"
   },
-  "dependencies": {
-    "@nonbank/core": "0.1.0"
-  },
   "devDependencies": {
     "@types/node": "22.20.7",
     "typescript": "7.0.2",

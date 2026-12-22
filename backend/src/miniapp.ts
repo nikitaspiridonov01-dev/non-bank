@@ -1,0 +1,143 @@
+// Routes of the Telegram Mini App:
+//
+//   POST /v2/<method>   what the app calls; the user comes from Telegram's
+//                       signed init data, there are no other accounts
+//   POST /tg/webhook    updates for the bot
+//
+// The logic is in packages/server. Everything here is off (404) until
+// TELEGRAM_BOT_TOKEN is set.
+
+import {
+  ApiError, type Bot, type Db, type ErrorCode, type Platform, type Update,
+  call, deliver, handleUpdate, positional,
+} from "../../packages/server/src/index.ts";
+import { sameSecret } from "./admin.ts";
+import { logEvent } from "./log.ts";
+import { botCaller, initDataOf, verifyInitData } from "./telegram.ts";
+
+export interface MiniAppEnv {
+  DB: D1Database;
+  LOG_LEVEL: string;
+  /** From BotFather. `wrangler secret put TELEGRAM_BOT_TOKEN`. */
+  TELEGRAM_BOT_TOKEN?: string;
+  /** Bot's username without the @. */
+  TELEGRAM_BOT_USERNAME?: string;
+  /** Any 32+ random characters, given to Telegram in setWebhook. */
+  TELEGRAM_WEBHOOK_SECRET?: string;
+  /** Comma-separated Telegram ids that may use /stats. */
+  TELEGRAM_OWNER_IDS?: string;
+}
+
+/** A split with a 200-line receipt is about 30 KB; an import of 40 of them stays well below this. */
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+
+const STATUS: Readonly<Record<ErrorCode, number>> = {
+  bad_request: 400, not_found: 404, conflict: 409, in_use: 409, invite_expired: 410, taken: 409, too_often: 429, unknown_method: 404,
+};
+
+/** The answer, or null when the path belongs to someone else. */
+export async function handleMiniApp(req: Request, env: MiniAppEnv, ctx: ExecutionContext): Promise<Response | null> {
+  const path = new URL(req.url).pathname;
+  const token = env.TELEGRAM_BOT_TOKEN;
+  if (!token || req.method !== "POST") return null;
+  if (path === "/tg/webhook") return handleWebhook(req, env, ctx, token);
+  const method = /^\/v2\/([a-z_]{1,40})$/.exec(path)?.[1];
+  return method ? handleCall(req, env, ctx, token, method) : null;
+}
+
+async function handleCall(
+  req: Request, env: MiniAppEnv, ctx: ExecutionContext, token: string, method: string,
+): Promise<Response> {
+  const raw = initDataOf(req);
+  const caller = raw ? await verifyInitData(raw, token, Math.floor(Date.now() / 1000)) : null;
+  // The app reopens itself on this: that brings fresh init data.
+  if (!caller) return json({ error: "unauthorized" }, 401);
+  const body = await readJson(req);
+  if (body === undefined) return json({ error: "bad_request", detail: "body" }, 400);
+
+  try {
+    const result = await call(platform(env), caller.user, method, body);
+    // Changes may have left messages for others. The cron would send them
+    // within a minute; this makes it a second.
+    if (method !== "sync") ctx.waitUntil(send(env, token));
+    return json({ result });
+  } catch (error) {
+    if (error instanceof ApiError) return json({ error: error.code, detail: error.detail }, STATUS[error.code]);
+    logEvent(env, "error", { route: `/v2/${method}`, error: message(error) });
+    return json({ error: "internal" }, 500);
+  }
+}
+
+async function handleWebhook(req: Request, env: MiniAppEnv, ctx: ExecutionContext, token: string): Promise<Response> {
+  const secret = env.TELEGRAM_WEBHOOK_SECRET;
+  const given = req.headers.get("x-telegram-bot-api-secret-token") ?? "";
+  if (!secret || !(await sameSecret(given, secret))) return json({ error: "unauthorized" }, 401);
+  const update = await readJson(req);
+  if (typeof update !== "object" || update === null) return json({ error: "bad_request" }, 400);
+  try {
+    await handleUpdate(platform(env), bot(env, token), update as Update);
+    ctx.waitUntil(send(env, token));
+  } catch (error) {
+    // Telegram repeats an update until it gets a 200: a bug here must not
+    // hold up everything after it.
+    logEvent(env, "error", { route: "/tg/webhook", error: message(error) });
+  }
+  return json({ ok: true });
+}
+
+/** Messages and reminders that are due. For the cron and after requests. */
+export async function send(env: MiniAppEnv, token = env.TELEGRAM_BOT_TOKEN): Promise<void> {
+  if (!token) return;
+  try {
+    await deliver(platform(env), bot(env, token));
+  } catch (error) {
+    logEvent(env, "error", { route: "bot", error: message(error) });
+  }
+}
+
+function bot(env: MiniAppEnv, token: string): Bot {
+  return {
+    call: botCaller(token),
+    username: env.TELEGRAM_BOT_USERNAME ?? "",
+    owners: (env.TELEGRAM_OWNER_IDS ?? "").split(",").map(Number).filter((id) => id > 0),
+  };
+}
+
+function platform(env: MiniAppEnv): Platform {
+  return { db: d1(env.DB), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes) };
+}
+
+export function d1(database: D1Database): Db {
+  const prepare = (sql: string, params?: Parameters<typeof positional>[1]) => {
+    const query = positional(sql, params);
+    return database.prepare(query.sql).bind(...query.values);
+  };
+  return {
+    all: async (sql, params) => (await prepare(sql, params).all()).results as never,
+    get: async (sql, params) => (await prepare(sql, params).first()) as never,
+    run: async (sql, params) => (await prepare(sql, params).run()).meta.changes,
+    batch: async (statements) =>
+      (await database.batch(statements.map(({ sql, params }) => prepare(sql, params)))).map((result) => result.meta.changes),
+  };
+}
+
+/** The parsed body, or undefined when it is too large or not JSON. */
+async function readJson(req: Request): Promise<unknown> {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return undefined;
+  const text = await req.text();
+  if (text.length > MAX_BODY_BYTES) return undefined;
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
+}
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

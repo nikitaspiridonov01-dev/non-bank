@@ -26,7 +26,6 @@ export interface SyncResult {
  * so it opens at once and this stays a cheap query.
  */
 export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
-  const canWrite = await visit(ctx);
   const { since, after } = parseCursor(input.cursor);
   const rows = await ctx.db.all<Omit<SplitRow, "lines"> & { has_lines: number; gone: number; changed: number }>(
     `SELECT s.id, s.kind, s.mode, s.title, s.emoji, s.category, s.note, s.currency, s.total, s.date, s.members,
@@ -50,7 +49,7 @@ export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
     else splits.push(toSplit(row));
   }
   return {
-    me: { id: ctx.me, name: ctx.user.first_name, canWrite },
+    me: { id: ctx.me, name: ctx.user.first_name, canWrite: ctx.canWrite },
     people: more ? [] : await listPeople(ctx),
     splits,
     gone: input.cursor === undefined ? [] : gone,
@@ -68,8 +67,8 @@ function parseCursor(cursor: unknown): { since: number; after: string } {
   return match[2] ? { since, after: match[2] } : { since: Math.max(since - OVERLAP_MS, 0), after: "~" };
 }
 
-/** Remembers the user and their current name. Returns whether the bot may write to them. */
-export async function visit(ctx: Context): Promise<boolean> {
+/** Remembers the user and their current name. One read, plus a write on the first visit of a day. */
+export async function visit(ctx: Context): Promise<void> {
   const name = [ctx.user.first_name, ctx.user.last_name].filter(Boolean).join(" ").trim().slice(0, 64) || "Someone";
   const lang = (ctx.user.language_code ?? "en").slice(0, 8);
   const allowed = ctx.user.allows_write_to_pm === true ? 1 : 0;
@@ -91,5 +90,5 @@ export async function visit(ctx: Context): Promise<boolean> {
     if (first) statements.push(ctx.count("users_active"));
     await ctx.db.batch(statements);
   }
-  return allowed === 1 || known?.can_write === 1;
+  ctx.canWrite = allowed === 1 || known?.can_write === 1;
 }

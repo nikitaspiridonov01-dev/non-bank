@@ -1,10 +1,9 @@
-import type { Member } from "@nonbank/core";
+import type { Member } from "../../core/src/index.ts";
 import { type Context, personUser } from "./context.ts";
 import { pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { ID, type Input, PERSON, matching } from "./input.ts";
 import type { SplitRow } from "./splits.ts";
-import { visit } from "./sync.ts";
 
 const LIFETIME = 30 * 86_400;
 /** A link that expires within this time is replaced by a fresh one. */
@@ -42,7 +41,6 @@ export interface InvitePreview {
 }
 
 export async function openInvite(ctx: Context, input: Input): Promise<InvitePreview> {
-  await visit(ctx);
   const { split, from } = await findInvite(ctx, input);
   const joined = await isIn(ctx, split.id);
   return {
@@ -59,7 +57,6 @@ export async function openInvite(ctx: Context, input: Input): Promise<InvitePrev
  * one who added them gets a message and can undo it.
  */
 export async function acceptInvite(ctx: Context, input: Input): Promise<{ split: string }> {
-  await visit(ctx);
   const { split } = await findInvite(ctx, input);
   if (await isIn(ctx, split.id)) return { split: split.id };
   const person = matching(input, "person", PERSON);

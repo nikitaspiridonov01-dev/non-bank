@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { balances, mergeMembers } from "@nonbank/core";
+import { balances, mergeMembers } from "../../core/src/index.ts";
 import { BotError } from "../src/index.ts";
 import { type User, World, code, splitOf } from "./world.ts";
 
@@ -41,6 +41,14 @@ describe("invites", () => {
     expect(await debts(anna)).toEqual({ Borya: { EUR: 2000, RSD: -500 } });
     expect(await debts(boris)).toEqual({ Anna: { EUR: -2000, RSD: 500 } });
     expect((await boris.call("invite_open", { token })).joined).toBe(true);
+  });
+
+  it("work before whoever sent them has ever synced", async () => {
+    const goran = world.user(77, "Goran");
+    const name = await goran.add("Vera");
+    await goran.split("split900", [[goran.id, 1000, 500], [name, 0, 500]]);
+    const { token } = await goran.call("invite_create", { split: "split900" });
+    expect(await world.user(78, "Vera").call("invite_open", { token })).toMatchObject({ from: "Goran", people: [{ id: name }] });
   });
 
   it("reuse a link for a while, and stop working when it is too old", async () => {

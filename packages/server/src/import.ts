@@ -1,11 +1,10 @@
-import { type Member, type SplitLine, isCurrency } from "@nonbank/core";
+import { type Member, type SplitLine, isCurrency } from "../../core/src/index.ts";
 import { type Context, personUser, userPerson } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { type Input, bad, list, matching, object, text } from "./input.ts";
 import { link } from "./invites.ts";
 import { MAX_NAME } from "./people.ts";
 import { readSplit } from "./splits.ts";
-import { visit } from "./sync.ts";
 
 /** Splits in one call. The app sends a long history in several. */
 const MAX_SPLITS = 40;
@@ -32,7 +31,6 @@ export interface ImportResult {
  * part in it: the old app gave it only to the participants.
  */
 export async function importIos(ctx: Context, input: Input): Promise<ImportResult> {
-  await visit(ctx);
   const iosId = /^[^\s"\\]{1,64}$/;
   const people = list(input, "people", 200).map((value, i) => {
     const person = object(value, `people.${i}`);

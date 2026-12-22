@@ -39,6 +39,8 @@ import {
 import { apnsConfigFromEnv, sendPush, sendBackgroundPush, sendPairingPush } from "./apns.ts";
 import { handleTestProviders } from "./test_providers.ts";
 import { isAdminRequest } from "./admin.ts";
+import { handleMiniApp, send as sendBotMessages, type MiniAppEnv } from "./miniapp.ts";
+import { initDataOf, verifyInitData } from "./telegram.ts";
 import {
   issueChallenge,
   verifyAttestation,
@@ -61,8 +63,7 @@ import type { ParseResponse, ProviderRequest } from "./types.ts";
 // Worker bindings declared in wrangler.toml. Provider API keys are
 // optional — a missing key just makes the corresponding provider skip
 // itself (auth_error) and the router falls through to the next one.
-export interface Env {
-  DB: D1Database;
+export interface Env extends MiniAppEnv {
   AI: Ai;
   ENV: string;
   PER_DEVICE_DAILY_LIMIT: string;
@@ -77,7 +78,6 @@ export interface Env {
   // put IP_HASH_SALT`. Absent → a static dev salt is used; never deploy
   // production without setting this.
   IP_HASH_SALT?: string;
-  LOG_LEVEL: string;
   // App Attest. `APP_ATTEST_APP_ID` is "<TeamID>.<BundleID>" (public,
   // in `[vars]`). `ATTEST_SECRET` signs the stateless challenge HMAC —
   // set via `wrangler secret put ATTEST_SECRET` (any 32+ random chars).
@@ -157,6 +157,9 @@ export default {
       return new Response(null, { status: 204, headers: cors });
     }
     try {
+      // Telegram Mini App and its bot; null for every other path.
+      const miniApp = await handleMiniApp(req, env, ctx);
+      if (miniApp) return withCors(miniApp, cors);
       if (url.pathname === "/v1/parse-receipt" && req.method === "POST") {
         return withCors(await handleParseReceipt(req, env), cors);
       }
@@ -327,6 +330,9 @@ export default {
     ctx: ExecutionContext,
   ): Promise<void> {
     const nowSec = Math.floor(Date.now() / 1000);
+    // Bot messages and reminders of the Mini App. Once it is live this needs
+    // a cron every minute, and the sweeps below a check of `_event.cron`.
+    ctx.waitUntil(sendBotMessages(env));
     ctx.waitUntil((async () => {
       try {
         const { deleted } = await sweepExpiredShareItems(env, nowSec);
@@ -836,12 +842,20 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
     );
   }
 
+  // The Mini App signs in with Telegram's init data, and the user it names
+  // takes the place of both the device id and App Attest.
+  const initData = initDataOf(req);
+  const telegram = initData && env.TELEGRAM_BOT_TOKEN
+    ? await verifyInitData(initData, env.TELEGRAM_BOT_TOKEN, nowSec)
+    : null;
+  if (initData && !telegram) return jsonResponse({ error: "unauthorized" }, 401);
+
   // App Attest gate — verify the request carries a valid Secure-Enclave
   // assertion from a registered key. Runs BEFORE the multipart parse +
   // LLM call so a forged/replayed request never reaches the expensive
   // path. In production this is required; on staging it's lenient
   // (missing attestation is allowed) so simulator dev keeps working.
-  const attGate = await gateAttestation(req, env, nowSec);
+  const attGate = telegram ? { ok: true as const } : await gateAttestation(req, env, nowSec);
   if (!attGate.ok) {
     logEvent(env, "warn", {
       route: "/v1/parse-receipt",
@@ -890,7 +904,9 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
     );
   }
 
-  const deviceId = (form.get("device_id") as string | null)?.trim();
+  const deviceId = telegram
+    ? `tg-${await hashIp(`telegram:${telegram.user.id}`, salt)}`
+    : (form.get("device_id") as string | null)?.trim();
   if (!deviceId || deviceId.length < 8 || deviceId.length > 128) {
     return jsonResponse(
       { error: "bad_request", detail: "missing or invalid device_id" },
@@ -1106,7 +1122,7 @@ function corsHeaders(): Record<string, string> {
   return {
     "access-control-allow-origin": "*",
     "access-control-allow-methods": "POST, GET, OPTIONS",
-    "access-control-allow-headers": "content-type",
+    "access-control-allow-headers": "content-type, authorization",
     "access-control-max-age": "86400",
   };
 }

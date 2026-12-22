@@ -1,6 +1,6 @@
 import {
   type LineKind, type Member, type SplitKind, type SplitLine, type SplitMode, checkSplit, isCurrency, mergeMembers,
-} from "@nonbank/core";
+} from "../../core/src/index.ts";
 import type { Context } from "./context.ts";
 import { type Statement, pick } from "./db.ts";
 import { ApiError } from "./errors.ts";

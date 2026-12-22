@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { importIos as readIos, balances, mergeMembers } from "@nonbank/core";
+import { importIos as readIos, balances, mergeMembers } from "../../core/src/index.ts";
 import { type User, World, code, splitOf } from "./world.ts";
 
 let world: World;

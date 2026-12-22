@@ -40,6 +40,12 @@ migrations_dir = "migrations"
 #   wrangler secret put IP_HASH_SALT          # any 32+ char random string
 #   wrangler secret put ADMIN_TOKEN           # OPTIONAL, 32+ chars: opens /v1/admin/*;
 #                                             # leave unset to keep those routes 404
+#
+# Telegram Mini App (src/miniapp.ts). Without the token its routes are 404:
+#   wrangler secret put TELEGRAM_BOT_TOKEN      # from @BotFather
+#   wrangler secret put TELEGRAM_WEBHOOK_SECRET # any 32+ of A-Z a-z 0-9 _ -, also given to setWebhook
+# and, in [vars], TELEGRAM_BOT_USERNAME (without the @) and
+# TELEGRAM_OWNER_IDS (comma-separated Telegram ids that may use /stats).
 [vars]
 ENV = "production"
 PER_DEVICE_DAILY_LIMIT = "60"

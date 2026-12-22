@@ -8,7 +8,7 @@ import { nudge } from "./nudge.ts";
 import { deletePerson, savePerson } from "./people.ts";
 import { saveReminders } from "./reminders.ts";
 import { getSplit, saveSplit, setDeleted } from "./splits.ts";
-import { sync } from "./sync.ts";
+import { sync, visit } from "./sync.ts";
 
 const METHODS = {
   sync,
@@ -35,5 +35,8 @@ export type Result<M extends Method> = Awaited<ReturnType<(typeof METHODS)[M]>>;
 /** Runs one method for a user Telegram has vouched for. */
 export async function call(platform: Platform, user: TelegramUser, method: string, input: unknown): Promise<unknown> {
   if (!Object.hasOwn(METHODS, method)) throw new ApiError("unknown_method", method);
-  return METHODS[method as Method](new Context(platform, user), object(input ?? {}));
+  const ctx = new Context(platform, user);
+  // First of all: messages, invites and history show the user's name.
+  await visit(ctx);
+  return METHODS[method as Method](ctx, object(input ?? {}));
 }

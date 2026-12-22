@@ -1,4 +1,4 @@
-import { randomId } from "@nonbank/core";
+import { randomId } from "../../core/src/index.ts";
 import type { Db, Statement } from "./db.ts";
 
 /** The person calling, as Telegram vouches for them. */
@@ -26,6 +26,8 @@ export class Context {
   /** Milliseconds; the same throughout the request. */
   readonly ms: number;
   readonly now: number;
+  /** Whether the bot may write to them; set by `visit`. */
+  canWrite = false;
   readonly #random: Platform["random"];
 
   constructor(platform: Platform, user: TelegramUser) {

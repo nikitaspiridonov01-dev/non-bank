@@ -1,4 +1,4 @@
-import { type ByCurrency, type Member, balances, mergeMembers } from "@nonbank/core";
+import { type ByCurrency, type Member, balances, mergeMembers } from "../../core/src/index.ts";
 import { type Context, personUser } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { type Input, PERSON, bad, matching } from "./input.ts";

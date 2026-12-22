@@ -1,4 +1,4 @@
-import { type Member, formatMoney } from "@nonbank/core";
+import { type Member, formatMoney } from "../../core/src/index.ts";
 import type { Change } from "./splits.ts";
 
 // What the bot writes. English for now: another language is another table

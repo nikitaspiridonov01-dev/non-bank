@@ -1,4 +1,4 @@
-import { compareIds } from "@nonbank/core";
+import { compareIds } from "../../core/src/index.ts";
 import { type Context, personUser, userPerson } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { PERSON, type Input, bad, matching, text } from "./input.ts";

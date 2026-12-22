@@ -83,11 +83,11 @@ struct LicensesView: View {
             // disclosure be accurate and complete, not that it use
             // engineering vocabulary.
             Section {
-                bullet("When you scan a receipt, the photo is sent to a small service we run on Cloudflare. That service passes it on to one of several AI providers (Google Gemini, Groq, OpenRouter, or Cloudflare's own AI) which reads the items on the receipt and sends them back.")
+                bullet("When you scan a receipt, the photo is sent to a small service we run on Cloudflare. That service passes it on to one of several AI providers (Google Gemini, Mistral, NVIDIA, SambaNova, OpenRouter, or Cloudflare's own AI) which reads the items on the receipt and sends them back.")
                 bullet("Before we send the photo, we remove the hidden info attached to it — including any location it was taken at. The service and the AI providers don't receive your name, your friends, or any other transactions.")
                 bullet("Along with the photo we send: a random anonymous ID created the first time you opened the app, your list of category names and emoji (so the AI can pick the right category), and your language/region setting.")
                 bullet("If none of the AI providers respond, scanning falls back to your iPhone's built-in text recognition — nothing leaves the phone.")
-                bullet("Neither our service nor the AI providers keep the receipt photo or the result after sending it back.")
+                bullet("Our service doesn't keep the receipt photo or the result after sending it back. The AI provider handles them under its own terms: it may keep them for a while and use them to improve its AI.")
             } header: {
                 Text("Receipt scanning")
             } footer: {

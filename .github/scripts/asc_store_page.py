@@ -21,7 +21,7 @@ import requests
 
 BASE = "https://api.appstoreconnect.apple.com/v1"
 BUNDLE_ID = os.environ.get("ASC_BUNDLE_ID", "nikitaspiridonov.non-bank")
-TARGET = os.environ.get("TARGET_VERSION", "1.0.11")
+TARGET = os.environ.get("TARGET_VERSION", "1.0.12")
 MODE = os.environ.get("MODE", "metadata")
 DRY = os.environ.get("DRY_RUN", "0") == "1"
 SECONDARY_CATEGORY = os.environ.get("SECONDARY_CATEGORY", "UTILITIES")
@@ -57,8 +57,9 @@ Non Bank is for people who want to understand their money and settle up with fri
 
 Got an idea, or something you'd love Non Bank to do? Write to nonbankapp@gmail.com — every suggestion shapes what comes next."""
 
-WHATS_NEW_EN = ("• Shared splits stay in sync: when a split by receipt items is edited so that one person "
-                "owes the whole amount, your friend now gets the updated item list too")
+WHATS_NEW_EN = ("• Receipts photographed in several parts are read more accurately: if the lines don't add up "
+                "to the total, the app checks the photos again and corrects the amount it misread\n"
+                "• A new split by receipt items now reaches your friend together with the item list")
 
 LOCALES = {
     "en-US": {
@@ -96,8 +97,9 @@ LOCALES = {
 • Экспорт в CSV или JSON в любой момент
 
 Идеи и пожелания: nonbankapp@gmail.com""",
-        "whatsNew": ("• Общие сплиты синхронизируются точнее: если после правки сплита по товарам всю сумму "
-                     "должен один человек, у друга теперь обновляется и список товаров"),
+        "whatsNew": ("• Чеки из нескольких фото распознаются точнее: если строки не сходятся с итогом, "
+                     "приложение перечитывает фото и исправляет неверно прочитанную сумму\n"
+                     "• Новый сплит по товарам теперь приходит другу сразу со списком товаров"),
     },
     "es-MX": {
         "name": "Non Bank: Gastos y Cuentas",
@@ -126,8 +128,9 @@ PRIVADO POR DISEÑO
 • Exporta todo en CSV o JSON cuando quieras
 
 ¿Ideas? Escríbenos a nonbankapp@gmail.com""",
-        "whatsNew": ("• Las divisiones compartidas se sincronizan mejor: si editas una división por artículos y una sola "
-                     "persona queda debiendo todo, tu amigo ahora también recibe la lista de artículos actualizada"),
+        "whatsNew": ("• Los tickets en varias fotos se leen con más precisión: si las líneas no suman el total, "
+                     "la app vuelve a revisar las fotos y corrige el importe mal leído\n"
+                     "• Una nueva división por artículos ahora le llega a tu amigo junto con la lista de artículos"),
     },
     "de-DE": {
         "name": "Non Bank: Ausgaben & Teilen",
@@ -156,8 +159,9 @@ PRIVAT BY DESIGN
 • Export als CSV oder JSON jederzeit
 
 Ideen? Schreib an nonbankapp@gmail.com""",
-        "whatsNew": ("• Geteilte Splits bleiben synchron: Wird ein Split nach Artikeln so bearbeitet, dass eine Person "
-                     "den ganzen Betrag schuldet, erhält dein Freund jetzt auch die aktualisierte Artikelliste"),
+        "whatsNew": ("• Belege auf mehreren Fotos werden genauer erfasst: Passen die Zeilen nicht zur Gesamtsumme, "
+                     "prüft die App die Fotos noch einmal und korrigiert den falsch gelesenen Betrag\n"
+                     "• Ein neuer Split nach Artikeln kommt jetzt zusammen mit der Artikelliste bei deinem Freund an"),
     },
     "fr-FR": {
         "name": "Non Bank: Dépenses & Partage",
@@ -186,8 +190,9 @@ PRIVÉ PAR CONCEPTION
 • Export CSV ou JSON à tout moment
 
 Des idées ? Écrivez à nonbankapp@gmail.com""",
-        "whatsNew": ("• Les partages restent synchronisés : quand un partage par articles est modifié et qu'une seule "
-                     "personne doit tout le montant, votre ami reçoit désormais aussi la liste d'articles à jour"),
+        "whatsNew": ("• Les tickets en plusieurs photos sont lus plus précisément : si les lignes ne correspondent pas "
+                     "au total, l'app relit les photos et corrige le montant mal lu\n"
+                     "• Un nouveau partage par articles arrive désormais chez votre ami avec la liste d'articles"),
     },
 }
 

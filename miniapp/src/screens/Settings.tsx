@@ -1,25 +1,41 @@
-import { type IosImport, NotAnIosBackup, importIos } from "@nonbank/core";
+import { BACKUP_APP, type Backup, type IosImport, NotABackup, NotAnIosBackup, importIos, readBackup } from "@nonbank/core";
 import { classifyKind } from "@nonbank/core/receipt";
 import { useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
+import { ApiFailure } from "../data/api.ts";
+import type { Store } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
-import { percent } from "../lib/format.ts";
+import { feed, table } from "../lib/feed.ts";
+import { fullDate, percent } from "../lib/format.ts";
 import { Header } from "../nav.tsx";
 import { haptic, requestWriteAccess } from "../telegram.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Row, Section, Sheet, Switch, Tap } from "../ui/kit.tsx";
+import { Button, Row, Section, Sheet, Switch, Tap } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
+import { categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
 import "./settings.css";
+
+/** Asks Telegram to let the bot write to the user, and remembers a yes. */
+async function allowWriting(store: Store): Promise<boolean> {
+  const allowed = await requestWriteAccess();
+  if (allowed) await store.setCanWrite(true);
+  return allowed;
+}
 
 export function Settings() {
   const store = useStore();
   const { me, settings, cloudUsed } = useApp((s) => s);
   const [choosing, setChoosing] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  /** Runs a change of a switch; what went wrong is said, not thrown. */
+  const change = (work: () => Promise<unknown>) => void work().catch((error) => toast(explain(error)));
+  // Two things have to agree before the bot writes: Telegram, and the user's own switch here.
+  const messages = me.canWrite && !me.muted;
   const setMessages = async (on: boolean) => {
-    const allowed = on && (await requestWriteAccess());
-    await store.setCanWrite(allowed).catch((error) => toast(explain(error)));
+    if (on && !me.canWrite && !(await allowWriting(store))) return;
+    await store.setMuted(!on);
   };
   return (
     <div className="layer">
@@ -31,13 +47,19 @@ export function Settings() {
             <Row left={<span className="tile"><Icon name="swap" /></span>} title={t.settings.currency} note={t.settings.currencyNote}
               right={<b className="settings-value">{settings.currency}</b>} onClick={() => setChoosing(true)} />
             <Row left={<span className="tile"><Icon name="send" /></span>} title={t.settings.messages} note={t.settings.messagesNote}
-              right={<Switch on={me.canWrite} label={t.settings.messages} onChange={(on) => void setMessages(on)} />} />
+              right={<Switch on={messages} label={t.settings.messages} onChange={(on) => change(() => setMessages(on))} />} />
             <Row left={<span className="tile"><Icon name="bell" /></span>} title={t.settings.remind}
-              right={<Switch on={settings.remind && me.canWrite} label={t.settings.remind} onChange={(on) => { void store.saveSettings({ remind: on }); if (on && !me.canWrite) void setMessages(true); }} />} />
+              right={<Switch on={settings.remind && messages} label={t.settings.remind}
+                onChange={(on) => change(() => Promise.all([store.saveSettings({ remind: on }), on && !messages ? setMessages(true) : null]))} />} />
           </div>
         </Section>
         <Section>
           <div className="list">
+            <Row left={<span className="tile"><Icon name="upload" /></span>} title={t.settings.export} note={t.settings.exportNote}
+              right={<Icon name="next" size={18} />} onClick={() => setExporting(true)} />
+            <Row left={<span className="tile"><Icon name="box" /></span>} title={t.settings.copies} note={t.settings.copiesNote}
+              right={<Switch on={settings.copies && me.canWrite} label={t.settings.copies}
+                onChange={(on) => change(() => Promise.all([store.saveSettings({ copies: on }), on && !me.canWrite ? allowWriting(store) : null]))} />} />
             <ImportRow />
             <Row left={<span className="tile"><Icon name="cloud" /></span>} title={t.settings.storage} note={t.settings.storageNote(percent(cloudUsed))}
               right={<span className="meter"><i style={{ width: `${Math.max(cloudUsed * 100, 3)}%` }} /></span>} />
@@ -45,28 +67,85 @@ export function Settings() {
         </Section>
       </div>
       <CurrencySheet open={choosing} value={settings.currency} onChoose={(currency) => void store.saveSettings({ currency })} onClose={() => setChoosing(false)} />
+      <ExportSheet open={exporting} onClose={() => setExporting(false)} />
     </div>
+  );
+}
+
+/** The user's data as a file that the bot sends to their chat: everything, or a table for a spreadsheet. */
+function ExportSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const store = useStore();
+  const [sending, setSending] = useState<"all" | "table" | null>(null);
+
+  const send = async (what: "all" | "table") => {
+    if (sending !== null) return;
+    const { expenses, repeats, splits, categories, me } = store.state;
+    const rows = table(feed(expenses, splits, me.id, categories, Math.floor(Date.now() / 1000)), categories, categoryTitle);
+    if (what === "table" ? rows.length === 0 : expenses.length + repeats.length + splits.length === 0) {
+      toast(t.settings.exportEmpty);
+      return;
+    }
+    const file = () => (what === "all" ? store.sendCopy() : store.sendTable(rows));
+    setSending(what);
+    try {
+      try {
+        await file();
+      } catch (error) {
+        // The bot may not write yet: Telegram asks, and with a yes the file goes after all.
+        if (!(error instanceof ApiFailure) || error.code !== "cant_write" || !(await allowWriting(store))) throw error;
+        await file();
+      }
+      haptic.success();
+      toast(t.settings.exported);
+      onClose();
+    } catch (error) {
+      haptic.error();
+      toast(error instanceof ApiFailure && error.code === "too_often" ? t.settings.oneAtATime : explain(error));
+    } finally {
+      setSending(null);
+    }
+  };
+  const mark = (what: "all" | "table") => (sending === what ? <span className="spinner" /> : <Icon name="next" size={18} />);
+  return (
+    <Sheet open={open} onClose={onClose} title={t.settings.export}>
+      <div className="settings-sheet">
+        <p className="leave-note">{t.settings.exportHow}</p>
+        <div className="list">
+          <Row left={<span className="tile"><Icon name="box" /></span>} title={t.settings.exportAll} note={t.settings.exportAllNote} right={mark("all")} onClick={() => void send("all")} />
+          <Row left={<span className="tile"><Icon name="table" /></span>} title={t.settings.exportTable} note={t.settings.exportTableNote} right={mark("table")} onClick={() => void send("table")} />
+        </div>
+      </div>
+    </Sheet>
   );
 }
 
 type Question = { title: string; people: { id: string; name: string }[]; answer: (person: string) => void };
 
-/** Reads the JSON export of the iPhone app and brings everything in it here. */
+/** Reads a copy made by Export, or the JSON export of the iPhone app, and brings what is in it here. */
 function ImportRow() {
   const store = useStore();
+  const me = useApp((s) => s.me);
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
+  const [copy, setCopy] = useState<Backup | null>(null);
+  const [restoring, setRestoring] = useState(false);
 
   const load = async (file: File) => {
     setProgress(0);
     try {
       let data: IosImport;
       try {
-        data = importIos(JSON.parse(await file.text()), { kindOf: classifyKind });
+        const value: unknown = JSON.parse(await file.text());
+        if (typeof value === "object" && value !== null && "app" in value && value.app === BACKUP_APP) {
+          // A copy replaces expenses that are here: the user sees what it is before it does.
+          setCopy(readBackup(value));
+          return;
+        }
+        data = importIos(value, { kindOf: classifyKind });
       } catch (error) {
         haptic.error();
-        toast(error instanceof NotAnIosBackup || error instanceof SyntaxError ? t.settings.notBackup : explain(error));
+        toast(error instanceof NotAnIosBackup || error instanceof NotABackup || error instanceof SyntaxError ? t.settings.notBackup : explain(error));
         return;
       }
       await store.importIos(data, (asked) => new Promise((resolve) => {
@@ -81,6 +160,20 @@ function ImportRow() {
       setProgress(null);
     }
   };
+  const restore = async (backup: Backup) => {
+    setRestoring(true);
+    try {
+      await store.restore(backup);
+      haptic.success();
+      toast(t.settings.restored(backup.expenses.length));
+      setCopy(null);
+    } catch (error) {
+      haptic.error();
+      toast(explain(error));
+    } finally {
+      setRestoring(false);
+    }
+  };
   return (
     <>
       <Row left={<span className="tile"><Icon name="file" /></span>} title={progress === null ? t.settings.import : t.settings.importing}
@@ -88,6 +181,18 @@ function ImportRow() {
         onClick={() => { if (progress === null) input.current?.click(); }} />
       <input ref={input} id="ios-backup" className="sr" type="file" accept=".json,application/json" tabIndex={-1} aria-hidden="true"
         onChange={(event) => { const [file] = event.target.files ?? []; event.target.value = ""; if (file) void load(file); }} />
+      <Sheet open={copy !== null} onClose={() => { if (!restoring) setCopy(null); }} title={t.settings.restore}>
+        {copy && (
+          <>
+            <p className="leave-note">{t.settings.restoreNote(copy.madeAt > 0 ? fullDate(copy.madeAt) : "", copy.expenses.length, copy.repeats.length)} {t.settings.restoreHow}</p>
+            {copy.me.id !== "" && copy.me.id !== me.id && <p className="leave-note">{t.settings.restoreOther(copy.me.name)}</p>}
+            <div className="leave-buttons">
+              <Button busy={restoring} onClick={() => void restore(copy)}>{t.settings.restoreYes}</Button>
+              <Button kind="quiet" disabled={restoring} onClick={() => setCopy(null)}>{t.cancel}</Button>
+            </div>
+          </>
+        )}
+      </Sheet>
       <Sheet open={question !== null} onClose={() => question?.answer(question.people[0]!.id)} title={t.settings.whoAreYou}>
         {question && (
           <>

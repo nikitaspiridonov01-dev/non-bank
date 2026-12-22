@@ -54,6 +54,16 @@ function setup(overrides: Partial<Env> = {}) {
 let telegram: { method: string; params: Record<string, any> }[];
 let answer: (method: string) => Response | Promise<Response>;
 
+/** What a call to the Bot API says, sent as JSON or, with a file in it, as a form. */
+async function paramsOf(body: unknown): Promise<Record<string, any>> {
+  if (typeof body === "string") return JSON.parse(body);
+  const params: Record<string, any> = {};
+  for (const [key, value] of body as unknown as Iterable<[string, string | File]>) {
+    params[key] = typeof value === "string" ? value : { name: value.name, type: value.type, text: await value.text() };
+  }
+  return params;
+}
+
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] });
   telegram = [];
@@ -61,7 +71,9 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const [, token, method] = /^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/.exec(url) ?? [];
     if (token !== TOKEN || !method) throw new Error(`unexpected request to ${url}`);
-    telegram.push({ method, params: JSON.parse(init.body as string) });
+    // A form names its own content type, with the line that divides its parts.
+    if (typeof init.body !== "string" && init.headers) throw new Error("a form was sent with headers of its own");
+    telegram.push({ method, params: await paramsOf(init.body) });
     return answer(method);
   });
 });
@@ -187,6 +199,84 @@ describe("POST /v2/<method>", () => {
     await off.settle();
     expect(telegram).toEqual([]);
     expect((await setup().fetch(new Request("https://non-bank.app/v2/sync"))).status).toBe(404);
+  });
+});
+
+describe("POST /v2/file_send", () => {
+  const ana = initData(1001, "Ana");
+  const FILE = '{"expenses":[{"title":"Стоматолог 4711 ☕"}]}\n';
+  const send = (app: ReturnType<typeof setup>, user: string, body: string | Uint8Array = FILE, query = "name=non-bank-2026-12-22.json&kind=export", headers: Record<string, string> = {}) =>
+    app.fetch(new Request(`https://non-bank.app/v2/file_send?${query}`, {
+      method: "POST", headers: { "content-type": "application/json", authorization: `tma ${user}`, ...headers }, body,
+    })).then(async (res) => ({ status: res.status, body: await res.json() as Record<string, any> }));
+
+  it("passes the file on to the user's own chat, as it came", async () => {
+    const app = setup();
+    expect(await send(app, ana)).toEqual({ status: 200, body: { result: {} } });
+    expect(telegram).toEqual([{
+      method: "sendDocument",
+      params: {
+        chat_id: "1001", caption: "📦 Your Non Bank data, as you asked.",
+        document: { name: "non-bank-2026-12-22.json", type: "application/json", text: FILE },
+      },
+    }]);
+    // The database has the user and a counter, and not a word of the file.
+    const tables = (app.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(({ name }) => name);
+    for (const table of tables) expect(JSON.stringify(app.raw.prepare(`SELECT * FROM "${table}"`).all())).not.toContain("4711");
+    expect(app.raw.prepare("SELECT event, n FROM stats WHERE event = 'exports'").all()).toEqual([{ event: "exports", n: 1 }]);
+  });
+
+  it("takes a table and the monthly copy, and bytes that aren't text at all", async () => {
+    const app = setup();
+    expect((await send(app, ana, "\uFEFFdate,title\r\n", "name=non-bank-2026-12-22.csv&kind=copy")).status).toBe(200);
+    expect(telegram[0]!.params).toMatchObject({ document: { name: "non-bank-2026-12-22.csv", type: "text/csv" } });
+    expect(telegram[0]!.params.caption).toContain("every month");
+    vi.setSystemTime((NOW + 20) * 1000);
+    expect((await send(app, initData(1001, "Ana", { auth_date: String(NOW + 10) }), new Uint8Array([0xff, 0xfe, 0x00, 0x80]))).status).toBe(200);
+    expect(telegram).toHaveLength(2);
+  });
+
+  it("refuses a file without a proper name or kind, an empty one and one too large", async () => {
+    const app = setup();
+    expect(await send(app, ana, FILE, "kind=export")).toMatchObject({ status: 400, body: { error: "bad_request", detail: "name" } });
+    expect(await send(app, ana, FILE, "name=..%2Fcopy.json&kind=export")).toMatchObject({ status: 400, body: { detail: "name" } });
+    expect(await send(app, ana, FILE, "name=copy.json&kind=all")).toMatchObject({ status: 400, body: { detail: "kind" } });
+    expect(await send(app, ana, "")).toMatchObject({ status: 400, body: { detail: "file" } });
+    expect(await send(app, ana, new Uint8Array(20_000_001))).toMatchObject({ status: 400, body: { detail: "body" } });
+    // Not read at all when it says how large it is.
+    expect(await send(app, ana, FILE, undefined, { "content-length": "20000001" })).toMatchObject({ status: 400, body: { detail: "body" } });
+    expect(telegram).toEqual([]);
+    expect((await send(app, "user=1")).status).toBe(401);
+  });
+
+  it("says so when the bot may not write to the user, or Telegram refuses", async () => {
+    const app = setup();
+    const quiet = sign({ user: JSON.stringify({ id: 1002, first_name: "Boris" }), auth_date: String(NOW - 10) });
+    expect(await send(app, quiet)).toEqual({ status: 403, body: { error: "cant_write", detail: "" } });
+    expect(telegram).toEqual([]);
+
+    answer = () => Response.json({ ok: false, error_code: 403, description: "Forbidden: bot was blocked by the user" }, { status: 403 });
+    expect(await send(app, ana)).toEqual({ status: 403, body: { error: "cant_write", detail: "" } });
+    answer = () => Response.json({ ok: true, result: { message_id: 1 } });
+    expect(await send(app, ana)).toMatchObject({ status: 429, body: { error: "too_often" } });
+  });
+
+  it("never puts the file into the log, even when Telegram fails", async () => {
+    const lines: string[] = [];
+    const errors = vi.spyOn(console, "error").mockImplementation((line: string) => void lines.push(line));
+    const infos = vi.spyOn(console, "log").mockImplementation((line: string) => void lines.push(line));
+    const app = setup({ LOG_LEVEL: "info" });
+    answer = () => new Response("<html>", { status: 502 });
+    expect(await send(app, ana)).toEqual({ status: 500, body: { error: "internal" } });
+    vi.setSystemTime((NOW + 20) * 1000);
+    answer = () => { throw new TypeError("fetch failed"); };
+    expect((await send(app, initData(1001, "Ana", { auth_date: String(NOW + 10) }))).status).toBe(500);
+    await app.settle();
+    errors.mockRestore();
+    infos.mockRestore();
+    expect(lines.length).toBeGreaterThanOrEqual(2);
+    expect(lines.join("\n")).not.toContain("4711");
+    expect(lines.join("\n")).not.toContain(TOKEN);
   });
 });
 

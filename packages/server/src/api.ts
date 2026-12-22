@@ -2,6 +2,8 @@ import { Context, type Platform, type TelegramUser } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { type Input, object } from "./input.ts";
 import { deleteMe, saveMe } from "./account.ts";
+import type { Bot } from "./bot.ts";
+import { sendFile } from "./files.ts";
 import { importIos } from "./import.ts";
 import { acceptInvite, createInvite, openInvite, unlinkPerson } from "./invites.ts";
 import { nudge } from "./nudge.ts";
@@ -27,15 +29,16 @@ const METHODS = {
   import_ios: importIos,
   me_save: saveMe,
   me_delete: deleteMe,
+  file_send: sendFile,
 } as const;
 
 export type Method = keyof typeof METHODS;
 export type Result<M extends Method> = Awaited<ReturnType<(typeof METHODS)[M]>>;
 
-/** Runs one method for a user Telegram has vouched for. */
-export async function call(platform: Platform, user: TelegramUser, method: string, input: unknown): Promise<unknown> {
+/** Runs one method for a user Telegram has vouched for. `bot` is for the one method that sends something at once. */
+export async function call(platform: Platform, user: TelegramUser, method: string, input: unknown, bot: Bot | null = null): Promise<unknown> {
   if (!Object.hasOwn(METHODS, method)) throw new ApiError("unknown_method", method);
-  const ctx = new Context(platform, user);
+  const ctx = new Context(platform, user, bot);
   // First of all: messages, invites and history show the user's name.
   await visit(ctx);
   return METHODS[method as Method](ctx, object(input ?? {}));

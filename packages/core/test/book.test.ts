@@ -68,10 +68,10 @@ describe("Book", () => {
 
   it("has settings with defaults", async () => {
     const book = await open(memory());
-    expect(book.settings()).toEqual({ currency: "USD", backupAt: 0, remind: true });
+    expect(book.settings()).toEqual({ currency: "USD", backupAt: 0, copies: true, remind: true });
     await book.saveSettings({ currency: "RSD" });
     await book.saveSettings({ backupAt: 5 });
-    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, remind: true });
+    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, copies: true, remind: true });
   });
 });
 

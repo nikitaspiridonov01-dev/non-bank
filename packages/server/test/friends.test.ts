@@ -232,6 +232,29 @@ describe("messages", () => {
     expect(await lines()).toHaveLength(1);
   });
 
+  it("stop for someone who turned them off, and stay off whatever Telegram allows", async () => {
+    await connect();
+    await world.messages();
+    await boris.call("me_save", { muted: true });
+    await anna.split("split002", [["u1", 100, 0], ["u2", 0, 100]]);
+    expect(await lines()).toEqual([]);
+    expect(world.rows("SELECT * FROM outbox")).toEqual([]);
+    // Telegram goes on saying that the bot may write. That is not what was turned off.
+    expect((await boris.call("sync")).me).toMatchObject({ canWrite: true, muted: true });
+    await world.update({ message: { from: boris.telegram, chat: { id: 2, type: "private" }, text: "/help" } });
+    await anna.split("split003", [["u1", 100, 0], ["u2", 0, 100]]);
+    expect(await lines()).toEqual([]);
+    // A file they ask for themselves still comes.
+    expect(await boris.call("file_send", { name: "copy.json", kind: "export", file: "{}" })).toEqual({});
+    expect(world.files).toHaveLength(1);
+
+    await boris.call("me_save", { muted: false });
+    expect((await boris.call("sync")).me).toMatchObject({ canWrite: true, muted: false });
+    await anna.split("split004", [["u1", 100, 0], ["u2", 0, 100]]);
+    // From here on, and nothing of what was missed.
+    expect(await lines()).toHaveLength(1);
+  });
+
   it("stop when the bot is blocked, and come back when it isn't", async () => {
     await connect();
     await world.messages();

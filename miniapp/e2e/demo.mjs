@@ -37,6 +37,14 @@ const save = async (app) => {
   await app.locator(".compose .keypad-done, .compose-bottom .button").click();
 };
 const share = (app, name) => step(app).locator(".share", { hasText: name }).locator(".share-row").click();
+/** A line of the settings by its title. */
+const setting = (app, title) => app.locator(".settings .row", { has: app.page().getByText(title, { exact: true }) });
+/** What is in the file the bot has just sent. */
+const sentFile = async (page, ending) => {
+  const file = page.locator(".note-card .note-file", { hasText: ending });
+  await file.waitFor();
+  return decodeURIComponent((await file.getAttribute("href")).split(",")[1]);
+};
 const drag = async (page, from, dx, dy = 0) => {
   const box = await from.boundingBox();
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -464,6 +472,35 @@ await run({
     });
     if (overflow > 0) throw new Error(`the total runs ${overflow}px into the button`);
     same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+    same(page.errors, [], "errors");
+  },
+
+  "the bot sends everything as a file, and a table for a spreadsheet": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Export").click();
+    await app.locator(".sheet .row", { hasText: "Everything" }).click();
+    await app.locator(".toast", { hasText: "The file is in your chat with the bot" }).waitFor();
+    const copy = JSON.parse(await sentFile(page, ".json"));
+    same([copy.app, copy.me.name, copy.expenses.length, copy.repeats.length > 0, copy.splits.length > 3], ["non-bank-telegram", "Alex", 25, true, true], "what the copy holds");
+    same(copy.splits.every(({ members }) => members.every(({ name }) => name !== "")), true, "everyone in the splits has a name");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+
+    // The same person, the same minute: one file at a time.
+    await setting(app, "Export").click();
+    await app.locator(".sheet .row", { hasText: "Table" }).click();
+    await app.locator(".toast", { hasText: "One file at a time" }).waitFor();
+
+    // Boris asks for his table.
+    await page.locator(".stage-people button:visible", { hasText: "Boris" }).click();
+    await app.locator(".home-page .row").first().waitFor();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Export").click();
+    await app.locator(".sheet .row", { hasText: "Table" }).click();
+    const lines = (await sentFile(page, ".csv")).trimEnd().split("\r\n");
+    same(lines[0], "\uFEFFdate,type,title,category,emoji,amount,currency,note", "the header of the table");
+    same(lines.length > 2, true, "and his shares under it");
+    same(lines.slice(1).every((line) => /^\d{4}-\d\d-\d\d \d\d:\d\d,(expense|income|split),/.test(line)), true, `every line is a date and a kind: ${lines[1]}`);
     same(page.errors, [], "errors");
   },
 

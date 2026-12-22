@@ -1,4 +1,5 @@
 import { randomId } from "../../core/src/index.ts";
+import type { Bot } from "./bot.ts";
 import type { Db, Statement } from "./db.ts";
 
 /** The person calling, as Telegram vouches for them. */
@@ -51,13 +52,18 @@ export class Context {
   readonly now: number;
   readonly bot: string;
   readonly site: string;
-  /** Whether the bot may write to them; set by `visit`. */
+  /** Whether Telegram lets the bot write to them; set by `visit`. */
   canWrite = false;
+  /** They turned the bot's messages off themselves; set by `visit`. A file they ask for still comes. */
+  muted = false;
+  /** For what has to reach the user at once and must not wait in the database: a file with their data. */
+  readonly telegram: Bot | null;
   readonly #random: Platform["random"];
 
-  constructor(platform: Platform, user: TelegramUser) {
+  constructor(platform: Platform, user: TelegramUser, telegram: Bot | null = null) {
     this.db = platform.db;
     this.user = user;
+    this.telegram = telegram;
     this.me = userPerson(user.id);
     this.ms = platform.now();
     this.now = Math.floor(this.ms / 1000);

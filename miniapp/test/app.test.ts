@@ -1,8 +1,8 @@
 // The app's store against the real server code, with several people at once.
 
-import { importIos } from "@nonbank/core";
+import { BACKUP_APP, importIos, readBackup } from "@nonbank/core";
 import { classifyKind } from "@nonbank/core/receipt";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Api, ApiFailure } from "../src/data/api.ts";
 import { Store } from "../src/data/store.ts";
 import { savedCc } from "../src/demo/cc.ts";
@@ -179,6 +179,183 @@ describe("personal expenses", () => {
     const again = new Store(services);
     await again.start();
     expect(again.state.expenses.find(({ id }) => id === "dentist1")).toMatchObject({ amount: 4500, note: "secret" });
+  });
+});
+
+describe("the bot's messages", () => {
+  it("stay off once the user turned them off, and reminders go with them", async () => {
+    const calls: [string, unknown][] = [];
+    const api = world.api(CAST.alex);
+    const spied = (async (method, input) => { calls.push([method, input]); return api(method, input); }) as Api;
+    const { cloud, local } = world.storage("alex");
+    const services = { api: spied, user: CAST.alex, cloud, local, fetch: async () => { throw new Error(); }, scan: async () => { throw new Error(); } };
+    const reminded = () => (calls.filter(([method]) => method === "reminders_save").at(-1)![1] as { reminders: unknown[] }).reminders;
+    const store = new Store(services);
+    await store.start();
+    await settle();
+    expect(store.state.me).toMatchObject({ canWrite: true, muted: false });
+    expect(reminded().length).toBeGreaterThan(0);
+
+    await store.setMuted(true);
+    expect(reminded()).toEqual([]);
+    // Telegram goes on saying the bot may write; the user's "no" is kept all the same.
+    const again = new Store(services);
+    await again.start();
+    await settle();
+    expect(again.state.me).toMatchObject({ canWrite: true, muted: true });
+    const boris = await open("boris");
+    await boris.payBack("u1003", "u1001", 100, "EUR");
+    await settle();
+    expect(messages).toEqual([]);
+
+    await again.setMuted(false);
+    expect(reminded().length).toBeGreaterThan(0);
+    await boris.payBack("u1003", "u1001", 100, "EUR");
+    await settle();
+    expect(messages).toMatchObject([{ to: "alex" }]);
+  });
+});
+
+describe("one's own data as a file", () => {
+  const files = () => messages.filter(({ file }) => file).map(({ to, html, file }) => ({ to, html, ...file! }));
+
+  it("goes to the chat in full, and comes back from the file into an empty account", async () => {
+    const alex = await open("alex");
+    await alex.saveSettings({ currency: "RSD" });
+    await alex.sendCopy();
+    const [sent, ...rest] = files();
+    expect(rest).toEqual([]);
+    expect(sent).toMatchObject({ to: "alex", type: "application/json", html: "📦 Your Non Bank data, as you asked." });
+    expect(sent!.name).toMatch(/^non-bank-\d{4}-\d\d-\d\d\.json$/);
+
+    const written = JSON.parse(sent!.text);
+    expect(written).toMatchObject({ app: BACKUP_APP, version: 1, me: { id: "u1001", name: "Alex" }, settings: { currency: "RSD" } });
+    expect(written.expenses).toHaveLength(alex.state.expenses.length);
+    expect(written.repeats).toHaveLength(alex.state.repeats.length);
+    // Splits are in it to read, with names next to the ids.
+    expect(written.splits).toHaveLength(alex.state.splits.length);
+    const dinner = written.splits.find(({ title }: { title: string }) => title === "Trattoria Gatto");
+    expect(dinner.members.map(({ name }: { name: string }) => name).sort()).toEqual(alex.state.splits.find(({ title }) => title === "Trattoria Gatto")!.members
+      .map(({ id }) => (id === "u1001" ? "Alex" : alex.state.people.find((person) => person.id === id)!.name)).sort());
+
+    // Dan has nothing of his own yet.
+    const dan = await open("dan");
+    expect(dan.state.expenses).toEqual([]);
+    await dan.restore(readBackup(written));
+    expect(dan.state.expenses).toEqual(alex.state.expenses);
+    expect(dan.state.repeats).toEqual(alex.state.repeats);
+    expect(dan.state.settings.currency).toBe("RSD");
+    // It is in his cloud, not only on the screen: another device of his has it too.
+    const again = await open("dan");
+    expect(again.state.expenses).toEqual(alex.state.expenses);
+    // His splits are what they were: a copy doesn't bring any.
+    expect(dan.state.splits).toEqual(again.state.splits);
+    expect(dan.state.splits.length).toBeLessThan(alex.state.splits.length);
+  });
+
+  it("is a table of what was spent, one line for an expense or a share of a split", async () => {
+    const alex = await open("alex");
+    await settle();
+    const { backupAt } = alex.state.settings;
+    await alex.sendTable([
+      { date: 1_797_000_000, type: "expense", title: "Coffee, two", category: "Food", emoji: "🍽️", amount: 450, currency: "EUR", note: "" },
+      { date: 1_797_000_060, type: "split", title: "=1+1", category: "Fun", emoji: "🍿", amount: 1200, currency: "RSD", note: "" },
+    ]);
+    const [sent] = files();
+    expect(sent).toMatchObject({ to: "alex", type: "text/csv" });
+    expect(sent!.name).toMatch(/^non-bank-\d{4}-\d\d-\d\d\.csv$/);
+    const lines = sent!.text.replace("\uFEFF", "").trimEnd().split("\r\n");
+    expect(lines[0]).toBe("date,type,title,category,emoji,amount,currency,note");
+    expect(lines[1]).toMatch(/^\d{4}-\d\d-\d\d \d\d:\d\d,expense,"Coffee, two",Food,🍽️,4\.5,EUR,$/);
+    expect(lines[2]).toMatch(/,split,'=1\+1,Fun,🍿,12,RSD,$/);
+    // A table is not a copy to bring things back from: the monthly one comes when it was due.
+    expect(alex.state.settings.backupAt).toBe(backupAt);
+  });
+
+  it("can't be asked for twice in a row", async () => {
+    const alex = await open("alex");
+    await alex.sendCopy();
+    await expect(alex.sendCopy()).rejects.toMatchObject({ code: "too_often" });
+    expect(files()).toHaveLength(1);
+  });
+});
+
+describe("the monthly copy", () => {
+  const DAY = 86_400_000;
+  const START = Date.UTC(2026, 11, 22, 12);
+  const copies = () => messages.filter(({ file }) => file).map(({ to, html, file }) => ({ to, caption: html, name: file!.name }));
+  const later = async (days: number, who: "alex" | "boris" | "dan" = "alex") => {
+    vi.setSystemTime(Date.now() + days * DAY);
+    const store = await open(who);
+    await settle();
+    return store;
+  };
+  beforeEach(() => void vi.useFakeTimers({ now: START, toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("comes thirty days after there is something to copy, and every thirty days from then on", async () => {
+    await later(0);
+    expect(copies()).toEqual([]);
+    await later(29);
+    expect(copies()).toEqual([]);
+    const alex = await later(1);
+    expect(copies()).toEqual([{ to: "alex", name: "non-bank-copy-2027-01-21.json", caption: expect.stringContaining("every month") }]);
+    expect(alex.state.settings.backupAt).toBe(Math.floor(Date.now() / 1000));
+
+    // Opening the app again, the same day or two weeks later, brings nothing new.
+    await later(0);
+    await later(14);
+    expect(copies()).toHaveLength(1);
+    await later(16);
+    expect(copies().map(({ name }) => name)).toEqual(["non-bank-copy-2027-01-21.json", "non-bank-copy-2027-02-20.json"]);
+  });
+
+  it("counts from a copy the user asked for themselves", async () => {
+    const alex = await later(0);
+    await later(20);
+    await alex.sendCopy();
+    expect(copies()).toHaveLength(1);
+    await later(29);
+    expect(copies()).toHaveLength(1);
+    await later(1);
+    expect(copies()).toHaveLength(2);
+  });
+
+  it("isn't sent to someone with nothing of their own, or who turned it off", async () => {
+    // Dan has splits, and no expenses of his own.
+    await later(0, "dan");
+    await later(60, "dan");
+    expect(copies()).toEqual([]);
+
+    const alex = await later(0);
+    await alex.saveSettings({ copies: false });
+    await later(45);
+    expect(copies()).toEqual([]);
+    // Turned on again: the wait is over long ago.
+    await (await open("alex")).saveSettings({ copies: true });
+    await later(0);
+    expect(copies()).toHaveLength(1);
+  });
+
+  it("waits for a connection, and for Telegram to let the bot write", async () => {
+    await later(0);
+    vi.setSystemTime(Date.now() + 31 * DAY);
+    const { store, network } = withSwitch();
+    network.on = false;
+    await store.start();
+    await settle();
+    expect(copies()).toEqual([]);
+    expect(store.state.settings.backupAt).toBe(Math.floor(START / 1000));
+    // Back in the foreground with a connection.
+    network.on = true;
+    await store.refresh();
+    await settle();
+    expect(copies()).toHaveLength(1);
+
+    // Messages turned off are another switch: a copy still comes.
+    await store.setMuted(true);
+    await later(30);
+    expect(copies()).toHaveLength(2);
   });
 });
 

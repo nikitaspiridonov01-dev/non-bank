@@ -28,6 +28,7 @@ export interface Pending {
   send_at: number;
   actor_name: string | null;
   can_write: number | null;
+  muted: number | null;
   /** The split as it is now. */
   title: string | null;
   emoji: string | null;

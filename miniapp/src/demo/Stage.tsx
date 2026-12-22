@@ -17,7 +17,8 @@ const TRY = [
   "Верните деньги Boris и переключитесь на него: бот прислал сообщение, и платёж можно отменить.",
   "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
   "Отправьте сплит (Send to friends) и откройте ссылку как Dan: он ещё не в приложении.",
-  "Начните с чистого листа, потом Settings → Import from the iPhone app: откройте свой экспорт из iOS и сверьте балансы. Файл остаётся в браузере.",
+  "Settings → Export: бот пришлёт файл со всеми данными или таблицу для Excel. Файл можно открыть прямо из сообщения.",
+  "Начните с чистого листа, потом Settings → Import: откройте свой экспорт из iOS и сверьте балансы. Файл остаётся в браузере.",
 ];
 
 type Note = BotMessage | { id: number; token: string };
@@ -119,6 +120,7 @@ export function Stage() {
                   <>
                     <small>{note.to === view.who ? "Бот пишет вам" : `Бот пишет: ${CAST[note.to].first_name}`}</small>
                     <p>{bold(note.html)}</p>
+                    {note.file && <a className="note-file" href={fileLink(note.file)} download={note.file.name}>📄 {note.file.name}<i>{size(note.file.text)}</i></a>}
                     <div>{note.buttons.map((button) => <button key={button.text} type="button" onClick={() => void press(note, button)}>{button.text}</button>)}</div>
                   </>
                 )}
@@ -135,6 +137,16 @@ export function Stage() {
 function bold(html: string): React.ReactNode[] {
   const plain = (text: string) => text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
   return html.split(/<b>(.*?)<\/b>/).map((part, i) => (i % 2 === 1 ? <b key={i}>{plain(part)}</b> : plain(part)));
+}
+
+/** A document from the bot, to save and look into: in Telegram it would be in the chat. */
+function fileLink({ type, text }: NonNullable<BotMessage["file"]>): string {
+  return `data:${type};charset=utf-8,${encodeURIComponent(text)}`;
+}
+
+function size(text: string): string {
+  const bytes = new Blob([text]).size;
+  return bytes < 1024 ? `${bytes} Б` : `${Math.round(bytes / 1024)} КБ`;
 }
 
 /** `?scan=staging` reads real photos with the staging server, to work on the scanner without a bot. */

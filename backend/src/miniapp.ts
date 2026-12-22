@@ -2,6 +2,8 @@
 //
 //   POST /v2/<method>   what the app calls; the user comes from Telegram's
 //                       signed init data, there are no other accounts
+//   POST /v2/file_send  the one call whose body is not JSON: a file for the
+//                       bot to pass on to the user's chat (see readFile)
 //   POST /tg/webhook    updates for the bot
 //
 // and, for people without Telegram, the page of a split (websplit.ts).
@@ -10,7 +12,7 @@
 // TELEGRAM_BOT_TOKEN is set.
 
 import {
-  ApiError, type Bot, type Db, type ErrorCode, type Platform, type Update,
+  ApiError, type Bot, type Db, type ErrorCode, MAX_FILE_SIZE, type Platform, type Update,
   call, deliver, handleUpdate, positional,
 } from "../../packages/server/src/index.ts";
 import { sameSecret } from "./admin.ts";
@@ -28,13 +30,16 @@ export interface MiniAppEnv {
   TELEGRAM_WEBHOOK_SECRET?: string;
   /** Comma-separated Telegram ids that may use /stats. */
   TELEGRAM_OWNER_IDS?: string;
+  /** Where the Bot API is, if not at Telegram: "http://127.0.0.1:8081" for a local Bot API server or a test. */
+  TELEGRAM_API_URL?: string;
 }
 
 /** A split with a 200-line receipt is about 30 KB; an import of 40 of them stays well below this. */
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
 const STATUS: Readonly<Record<ErrorCode, number>> = {
-  bad_request: 400, not_found: 404, conflict: 409, in_use: 409, invite_expired: 410, taken: 409, too_often: 429, unknown_method: 404,
+  bad_request: 400, not_found: 404, conflict: 409, in_use: 409, invite_expired: 410, taken: 409, too_often: 429, cant_write: 403,
+  unknown_method: 404,
 };
 
 /** The answer, or null when the path belongs to someone else. */
@@ -54,11 +59,11 @@ async function handleCall(
   const caller = raw ? await verifyInitData(raw, token, Math.floor(Date.now() / 1000)) : null;
   // The app reopens itself on this: that brings fresh init data.
   if (!caller) return json({ error: "unauthorized" }, 401);
-  const body = await readJson(req);
+  const body = await (method === "file_send" ? readFile(req) : readJson(req));
   if (body === undefined) return json({ error: "bad_request", detail: "body" }, 400);
 
   try {
-    const result = await call(platformOf(env, new URL(req.url).origin), caller.user, method, body);
+    const result = await call(platformOf(env, new URL(req.url).origin), caller.user, method, body, bot(env, token));
     // Changes may have left messages for others. The cron would send them
     // within a minute; this makes it a second.
     if (method !== "sync") ctx.waitUntil(send(env, token));
@@ -99,7 +104,7 @@ export async function send(env: MiniAppEnv, token = env.TELEGRAM_BOT_TOKEN): Pro
 
 function bot(env: MiniAppEnv, token: string): Bot {
   return {
-    call: botCaller(token),
+    call: botCaller(token, env.TELEGRAM_API_URL || undefined),
     owners: (env.TELEGRAM_OWNER_IDS ?? "").split(",").map(Number).filter((id) => id > 0),
   };
 }
@@ -137,6 +142,21 @@ async function readJson(req: Request): Promise<unknown> {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * A file for the user's chat: the body is the file itself, its name and
+ * kind are in the address. The bytes are handed on as they came: megabytes
+ * of somebody's expenses are not ours to read, and wrapping them into JSON
+ * and back would cost the time this Worker has for a request.
+ * Undefined when it is too large.
+ */
+async function readFile(req: Request): Promise<unknown> {
+  if (Number(req.headers.get("content-length") ?? 0) > MAX_FILE_SIZE) return undefined;
+  const { searchParams } = new URL(req.url);
+  const file = new Uint8Array(await req.arrayBuffer());
+  if (file.byteLength > MAX_FILE_SIZE) return undefined;
+  return { name: searchParams.get("name"), kind: searchParams.get("kind"), file };
 }
 
 function json(body: unknown, status = 200): Response {

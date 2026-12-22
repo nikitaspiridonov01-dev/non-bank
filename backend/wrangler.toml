@@ -44,6 +44,8 @@ migrations_dir = "migrations"
 #   wrangler secret put TELEGRAM_WEBHOOK_SECRET # any 32+ of A-Z a-z 0-9 _ -, also given to setWebhook
 # and, in [vars], TELEGRAM_BOT_USERNAME (without the @) and
 # TELEGRAM_OWNER_IDS (comma-separated Telegram ids that may use /stats).
+# TELEGRAM_API_URL is only for a Bot API that isn't Telegram's own (a local
+# Bot API server, or the stand-in of miniapp/e2e/live.mjs): leave it unset.
 [vars]
 ENV = "production"
 PER_DEVICE_DAILY_LIMIT = "60"

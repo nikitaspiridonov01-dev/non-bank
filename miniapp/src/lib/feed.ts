@@ -1,6 +1,6 @@
 // The user's own spending: personal expenses, and their share of splits.
 
-import { type Category, type Expense, type Minor, type Rates, type Repeat, convert, nextOccurrence } from "@nonbank/core";
+import { type Category, type Expense, type Minor, type Rates, type Repeat, type TableRow, convert, nextOccurrence } from "@nonbank/core";
 import type { Split } from "@nonbank/server";
 
 export interface Entry {
@@ -14,6 +14,7 @@ export interface Entry {
   income: boolean;
   amount: Minor;
   currency: string;
+  note: string;
 }
 
 /** Newest first; what is still ahead isn't in it. */
@@ -24,16 +25,30 @@ export function feed(
   const own = expenses.filter(({ date }) => date <= now).map((expense): Entry => ({
     id: expense.id, expense, date: expense.date, emoji: known.get(expense.category)?.emoji ?? "🙂",
     title: expense.title, category: expense.category, income: expense.income, amount: expense.amount, currency: expense.currency,
+    note: expense.note,
   }));
   const shares = splits.flatMap((split): Entry[] => {
     const amount = split.members.find((member) => member.id === me)?.owed ?? 0;
     if (split.kind !== "expense" || amount === 0 || split.date > now) return [];
     return [{
       id: split.id, expense: null, date: split.date, emoji: split.emoji, title: split.title, category: split.category,
-      income: false, amount, currency: split.currency,
+      income: false, amount, currency: split.currency, note: split.note,
     }];
   });
   return [...own, ...shares].sort((a, b) => b.date - a.date || (a.id < b.id ? 1 : -1));
+}
+
+/** The feed as lines of a spreadsheet. `titleOf` names a category in the user's language. */
+export function table(entries: readonly Entry[], categories: readonly Category[], titleOf: (category: Category) => string): TableRow[] {
+  const known = new Map(categories.map((category) => [category.id, category]));
+  return entries.map(({ expense, date, title, category, emoji, income, amount, currency, note }) => {
+    const kind = known.get(category);
+    return {
+      date, title, emoji, amount, currency, note,
+      type: expense === null ? "split" : income ? "income" : "expense",
+      category: kind ? titleOf(kind) : "",
+    };
+  });
 }
 
 export interface MonthTotals {

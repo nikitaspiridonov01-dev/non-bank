@@ -6,6 +6,7 @@ export * from "./repeat.ts";
 export * from "./recent.ts";
 export * from "./categories.ts";
 export * from "./book.ts";
+export * from "./backup.ts";
 export * from "./log.ts";
 export * from "./cc.ts";
 export * from "./id.ts";

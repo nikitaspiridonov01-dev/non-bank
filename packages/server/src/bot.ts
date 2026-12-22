@@ -9,6 +9,20 @@ import { visit } from "./sync.ts";
 /** A Bot API method call. Throws `BotError` when Telegram refuses. */
 export type CallBot = (method: string, params: Record<string, unknown>) => Promise<unknown>;
 
+/** A file made on the spot, as a parameter of a call: it is sent along with it, not kept anywhere. */
+export class Upload {
+  readonly name: string;
+  /** Its media type, like "text/csv". */
+  readonly type: string;
+  /** The text, or its bytes in UTF-8 as they came over the network: nothing here has to read them. */
+  readonly body: string | Uint8Array;
+  constructor(name: string, type: string, body: string | Uint8Array) {
+    this.name = name;
+    this.type = type;
+    this.body = body;
+  }
+}
+
 export class BotError extends Error {
   readonly code: number;
   /** Seconds to wait, when Telegram asks for it. */
@@ -39,7 +53,7 @@ export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise
   const { db } = platform;
   const now = Math.floor(platform.now() / 1000);
   const rows = await db.all<Pending>(
-    `SELECT o.key, o.user_id, o.kind, o.ref, o.attempts, o.send_at, a.name AS actor_name, r.can_write,
+    `SELECT o.key, o.user_id, o.kind, o.ref, o.attempts, o.send_at, a.name AS actor_name, r.can_write, r.muted,
             s.title, s.emoji, s.currency, s.total, s.members, s.deleted_at,
             (SELECT json_group_array(sp.person) FROM split_people sp
               WHERE sp.split_id = o.ref AND sp.user_id = o.user_id AND sp.gone = 0) AS mine,
@@ -56,7 +70,8 @@ export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise
 
   let sent = 0;
   for (const row of rows) {
-    const message = row.can_write === 1 ? render(row) : null;
+    // Not to someone Telegram doesn't let us write to, and not to someone who turned the messages off.
+    const message = row.can_write === 1 && row.muted !== 1 ? render(row) : null;
     // Taking the row first keeps two runs at the same time from sending it twice.
     const taken = await db.run(
       message

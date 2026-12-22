@@ -1,6 +1,6 @@
 // Telegram's side of the Mini App: who is calling, and calls to the Bot API.
 
-import { BotError, type CallBot, type TelegramUser } from "../../packages/server/src/index.ts";
+import { BotError, type CallBot, type TelegramUser, Upload } from "../../packages/server/src/index.ts";
 
 /** A Mini App left open keeps its first init data, so allow a day. */
 const MAX_AGE_SECONDS = 24 * 60 * 60;
@@ -58,16 +58,23 @@ export function initDataOf(req: Request): string | null {
   return match ? match[1]! : null;
 }
 
-/** Bot API over HTTPS. The token is part of the address, so addresses never reach a log or an error. */
-export function botCaller(token: string): CallBot {
+/** Telegram's own Bot API. */
+const BOT_API = "https://api.telegram.org";
+
+/**
+ * Bot API over HTTPS. The token is part of the address, so addresses never
+ * reach a log or an error. `api` is for a Bot API that isn't Telegram's own:
+ * a local Bot API server, or the stand-in of the browser checks.
+ */
+export function botCaller(token: string, api = BOT_API): CallBot {
   return async (method, params) => {
+    const withFile = Object.values(params).some((value) => value instanceof Upload);
     let response: Response;
     try {
-      response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(params),
-      });
+      response = await fetch(`${api}/bot${token}/${method}`, withFile
+        // No content type of our own: `fetch` writes it, with the line that divides the form's parts.
+        ? { method: "POST", body: form(params) }
+        : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(params) });
     } catch {
       throw new BotError(0, `${method}: no connection to Telegram`);
     }
@@ -76,4 +83,18 @@ export function botCaller(token: string): CallBot {
     if (body?.ok) return body.result;
     throw new BotError(response.status, `${method}: ${body?.description ?? "unexpected answer"}`, body?.parameters?.retry_after ?? null);
   };
+}
+
+/**
+ * A call with a file in it goes as a form (core.telegram.org/bots/api,
+ * "Sending files"): the file as it is, strings as they are, everything
+ * else as JSON.
+ */
+function form(params: Record<string, unknown>): FormData {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(params)) {
+    if (value instanceof Upload) data.append(key, new Blob([value.body], { type: value.type }), value.name);
+    else data.append(key, typeof value === "string" ? value : JSON.stringify(value));
+  }
+  return data;
 }

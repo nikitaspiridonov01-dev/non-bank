@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, call, deliver, handleUpdate, type Update } from "../src/index.ts";
+import { type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, Upload, call, deliver, handleUpdate, type Update } from "../src/index.ts";
 
-const SCHEMA = readFileSync(new URL("../../../backend/migrations/0010_miniapp.sql", import.meta.url), "utf8");
+const SCHEMA = ["0010_miniapp", "0011_miniapp_muted"]
+  .map((name) => readFileSync(new URL(`../../../backend/migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
 
 export interface Sent { to: number; text: string; buttons: { text: string; url?: string; callback_data?: string }[] }
+export interface SentFile { to: number; name: string; type: string; text: string; caption: string }
 
 /** A whole server in memory: database, clock, bot, and people who use it. */
 export class World {
@@ -12,6 +14,10 @@ export class World {
   ms = Date.UTC(2026, 11, 22, 12, 0, 0);
   queries = 0;
   sent: Sent[] = [];
+  /** Documents the bot sent. */
+  files: SentFile[] = [];
+  /** Every call to the bot, by method. */
+  calls: string[] = [];
   /** Makes the bot fail the next time: an error to throw. */
   refuse: BotError | null = null;
   /** Without transactions, like Telegram Serverless; stops after this many statements. */
@@ -54,10 +60,17 @@ export class World {
     this.bot = {
       owners: [1],
       call: async (method, params) => {
+        this.calls.push(method);
         if (this.refuse) {
           const error = this.refuse;
           this.refuse = null;
           throw error;
+        }
+        if (method === "sendDocument") {
+          const { name, type, body } = params.document as Upload;
+          const text = typeof body === "string" ? body : new TextDecoder().decode(body);
+          this.files.push({ to: params.chat_id as number, name, type, text, caption: params.caption as string });
+          return { message_id: this.files.length };
         }
         if (method !== "sendMessage") return true;
         const markup = params.reply_markup as { inline_keyboard: Sent["buttons"][] } | undefined;
@@ -103,7 +116,7 @@ export class User {
   }
 
   call<M extends Method>(method: M, input: Record<string, unknown> = {}): Promise<Result<M>> {
-    return call(this.world.platform, this.telegram, method, input) as Promise<Result<M>>;
+    return call(this.world.platform, this.telegram, method, input, this.world.bot) as Promise<Result<M>>;
   }
 
   /** Adds a friend by name. */

@@ -2,7 +2,7 @@
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
-import { type Bot, type Platform, type TelegramUser, ApiError, call, deliver, handleUpdate } from "@nonbank/server";
+import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, deliver, handleUpdate } from "@nonbank/server";
 import { type Api, ApiFailure } from "../data/api.ts";
 import { type Scanned, type Services, Store } from "../data/store.ts";
 import { Emitter } from "../lib/emitter.ts";
@@ -30,6 +30,8 @@ export interface BotMessage {
   /** Telegram HTML with only bold in it. */
   html: string;
   buttons: { text: string; url?: string; callback_data?: string }[];
+  /** A document that came with the message. */
+  file?: { name: string; type: string; text: string };
 }
 
 /** How long a request takes, so that the screens have to deal with it. */
@@ -53,7 +55,7 @@ export class World {
     this.#bot = {
       owners: [],
       call: async (method, params) => {
-        if (method === "sendMessage" && !this.#quiet) this.#show(params);
+        if ((method === "sendMessage" || method === "sendDocument") && !this.#quiet) this.#show(params);
         return true;
       },
     };
@@ -81,7 +83,7 @@ export class World {
       if (this.latency > 0) await wait(this.latency);
       try {
         // Through JSON, as over the network: neither side can change the other's objects.
-        const result = await call(this.#platform, user, method, JSON.parse(JSON.stringify(input)));
+        const result = await call(this.#platform, user, method, JSON.parse(JSON.stringify(input)), this.#bot);
         if (method !== "sync" && !this.#quiet) void this.#deliver();
         return JSON.parse(JSON.stringify(result)) as never;
       } catch (error) {
@@ -118,7 +120,11 @@ export class World {
     const who = (Object.keys(CAST) as (keyof typeof CAST)[]).find((name) => CAST[name].id === params.chat_id);
     if (!who || who === "mila") return;
     const markup = params.reply_markup as { inline_keyboard: BotMessage["buttons"][] } | undefined;
-    this.messages.emit({ id: ++this.#sent, to: who, html: String(params.text), buttons: markup?.inline_keyboard.flat() ?? [] });
+    const { document } = params;
+    this.messages.emit({
+      id: ++this.#sent, to: who, html: String(params.text ?? params.caption ?? ""), buttons: markup?.inline_keyboard.flat() ?? [],
+      ...(document instanceof Upload ? { file: { name: document.name, type: document.type, text: String(document.body) } } : {}),
+    });
   }
 
   newId(): string {

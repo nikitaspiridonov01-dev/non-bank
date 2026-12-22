@@ -19,6 +19,8 @@
 .note-card { padding: 12px 14px; border-radius: 22px; background: color-mix(in srgb, var(--card) 96%, transparent); color: var(--ink); box-shadow: 0 10px 34px rgb(40 20 60 / 0.28); font-size: 15px; pointer-events: auto; touch-action: none; }
 .note-card small { font-size: 13px; color: var(--ink-3); }
 .note-card p { margin-top: 2px; white-space: pre-line; }
+.note-file { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 10px; padding: 0 12px; border-radius: 13px; background: var(--fill); font: 550 14px/1.2 var(--display); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.note-file i { margin-left: auto; padding-left: 8px; font: 400 13px/1 var(--text); color: var(--ink-3); white-space: nowrap; }
 .note-card div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .note-card div:empty { display: none; }
 .note-card button { flex: 1; min-height: 38px; padding: 0 12px; border-radius: 13px; background: var(--accent-soft); font: 550 14px/1 var(--display); text-align: center; color: var(--ink); }

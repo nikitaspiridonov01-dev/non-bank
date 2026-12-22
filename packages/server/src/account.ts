@@ -3,10 +3,17 @@ import { pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import type { Input } from "./input.ts";
 
-/** What the user allowed since the last visit. */
+/**
+ * `canWrite`: what the user answered when Telegram asked whether the bot may
+ * write to them. `muted`: their own switch for the bot's messages, which
+ * stays as they set it whatever Telegram allows.
+ */
 export async function saveMe(ctx: Context, input: Input): Promise<Record<string, never>> {
   if (typeof input.canWrite === "boolean") {
     await ctx.db.run("UPDATE users SET can_write = :can WHERE id = :id", { can: input.canWrite ? 1 : 0, id: ctx.user.id });
+  }
+  if (typeof input.muted === "boolean") {
+    await ctx.db.run("UPDATE users SET muted = :muted WHERE id = :id", { muted: input.muted ? 1 : 0, id: ctx.user.id });
   }
   return {};
 }

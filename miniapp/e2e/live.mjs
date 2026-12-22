@@ -4,6 +4,7 @@
 
 import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -12,8 +13,36 @@ import { signedIn, standIn } from "./telegram.mjs";
 
 const TOKEN = "123456:local-test-token";
 const PORT = 8822;
+const BOT_API_PORT = 8823;
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 const BACKEND = fileURLToPath(new URL("../../backend/", import.meta.url));
+
+// The Bot API: a stand-in that remembers what the bot was asked to send.
+
+/** @type {{ method: string, params: Record<string, any> }[]} */
+const botCalls = [];
+const botApi = createServer(async (req, res) => {
+  const [, token, method] = /^\/bot([^/]+)\/(\w+)$/.exec(req.url ?? "") ?? [];
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const type = req.headers["content-type"] ?? "";
+  const sent = new Request("http://bot.test/", { method: "POST", headers: { "content-type": type }, body: Buffer.concat(chunks) });
+  let params = {};
+  if (type.startsWith("multipart/form-data")) {
+    // A call with a file in it comes as a form.
+    for (const [key, value] of await sent.formData()) {
+      params[key] = typeof value === "string" ? value : { name: value.name, type: value.type, text: await value.text() };
+    }
+  } else {
+    params = await sent.json();
+  }
+  const ok = token === TOKEN && Boolean(method);
+  if (ok) botCalls.push({ method, params });
+  res.writeHead(ok ? 200 : 404, { "content-type": "application/json" });
+  res.end(JSON.stringify(ok ? { ok: true, result: { message_id: botCalls.length } } : { ok: false, description: "Not Found" }));
+});
+await new Promise((resolve) => botApi.listen(BOT_API_PORT, "127.0.0.1", resolve));
+const documents = (chat) => botCalls.filter(({ method, params }) => method === "sendDocument" && params.chat_id === String(chat)).map(({ params }) => params);
 
 // The Worker
 
@@ -38,6 +67,7 @@ LOG_LEVEL = "error"
 TELEGRAM_BOT_TOKEN = "${TOKEN}"
 TELEGRAM_BOT_USERNAME = "test_bot"
 TELEGRAM_WEBHOOK_SECRET = "a-secret-only-for-this-local-test-00"
+TELEGRAM_API_URL = "http://127.0.0.1:${BOT_API_PORT}"
 `);
 const wrangler = [join(BACKEND, "node_modules/wrangler/bin/wrangler.js")];
 const options = { cwd: BACKEND, env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", "pipe", "pipe"] };
@@ -45,7 +75,10 @@ execFileSync("node", [...wrangler, "d1", "migrations", "apply", "e2e", "--local"
 const worker = spawn("node", [...wrangler, "dev", "--config", config, "--persist-to", folder, "--port", String(PORT), "--ip", "127.0.0.1"], { ...options, detached: true });
 let output = "";
 for (const stream of [worker.stdout, worker.stderr]) stream.on("data", (data) => { output += data; });
-const stop = () => { try { process.kill(-worker.pid); } catch { /* already gone */ } };
+const stop = () => {
+  botApi.close();
+  try { process.kill(-worker.pid); } catch { /* already gone */ }
+};
 process.on("exit", stop);
 
 const site = `http://127.0.0.1:${PORT}`;
@@ -65,6 +98,8 @@ const enter = (id, first_name, start, onCall, onRates = (route) => route.abort()
   },
 });
 const calls = (page) => page.evaluate(() => window.telegramCalls);
+/** A line of the settings by its title. */
+const setting = (page, title) => page.locator(".settings .row", { has: page.getByText(title, { exact: true }) });
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 /** The step in front: while one slides away, both are on the page. */
 const step = (page) => page.locator(".flow").last().locator(":scope > .layer").last();
@@ -173,6 +208,89 @@ await run({
     await page.getByText("My expenses").click();
     await becomes(text(page.locator(".expenses .row .money").first()), "$3.47", "there after a restart");
     same(bodies.some((body) => /347|3\.47/.test(body ?? "")), false, "the server never saw the amount");
+    same(page.errors, [], "errors");
+  },
+
+  "everything goes to the chat as a file, and comes back from it in another account": async () => {
+    const vera = await enter(6101, "Vera");
+    await vera.getByText("My expenses").click();
+    await vera.getByRole("button", { name: "Add", exact: true }).click();
+    await vera.keyboard.type("12.30");
+    await vera.locator(".compose-title").click();
+    await vera.locator("#expense-title").fill("Кофе, “два”");
+    await vera.getByRole("button", { name: "Done" }).click();
+    await vera.locator(".sheet").waitFor({ state: "detached" });
+    await vera.locator(".compose .keypad-done").click();
+    await becomes(text(vera.locator(".expenses .row .money").first()), "$12.30", "the expense is saved");
+
+    await vera.getByText("Splits").click();
+    await vera.getByRole("button", { name: "Settings" }).click();
+    await setting(vera, "Export").click();
+    await vera.locator(".sheet .row", { hasText: "Everything" }).click();
+    await vera.locator(".toast", { hasText: "The file is in your chat with the bot" }).waitFor();
+    // The bot had never written to her: Telegram asked first, and the file went after her yes.
+    same((await calls(vera)).filter(([name]) => name === "requestWriteAccess").length, 1, "Telegram asked whether the bot may write");
+    const [file, ...more] = documents(6101);
+    same(more, [], "one document");
+    same([/^non-bank-\d{4}-\d\d-\d\d\.json$/.test(file.document.name), file.document.type, file.caption],
+      [true, "application/json", "📦 Your Non Bank data, as you asked."], "the file and its caption");
+    const copy = JSON.parse(file.document.text);
+    same(copy.expenses.map(({ title, amount, currency }) => [title, amount, currency]), [["Кофе, “два”", 1230, "USD"]], "what the file holds");
+    same([copy.app, copy.me], ["non-bank-telegram", { id: "u6101", name: "Vera" }], "whose it is");
+
+    // The same moment, the other file: one at a time.
+    await setting(vera, "Export").click();
+    await vera.locator(".sheet .row", { hasText: "Table" }).click();
+    await vera.locator(".toast", { hasText: "One file at a time" }).waitFor();
+    same(documents(6101).length, 1, "the second one didn't go");
+
+    // Another account with an empty cloud: the file brings the expense there.
+    const nina = await enter(6102, "Nina");
+    await nina.getByRole("button", { name: "Settings" }).click();
+    await nina.locator("#ios-backup").setInputFiles({ name: file.document.name, mimeType: "application/json", buffer: Buffer.from(file.document.text) });
+    const sheet = nina.locator(".sheet", { hasText: "Bring this copy back?" });
+    await sheet.waitFor();
+    const note = await text(sheet)();
+    same([note.includes("1 expense."), note.includes("another Telegram account, Vera’s")], [true, true], `what she is asked: ${note}`);
+    await sheet.getByRole("button", { name: "Bring back" }).click();
+    await nina.locator(".toast", { hasText: "1 expense is back" }).waitFor();
+    await nina.evaluate(() => window.telegramBack());
+    await nina.getByText("My expenses").click();
+    await becomes(text(nina.locator(".expenses .row .money").first()), "$12.30", "Nina has the expense");
+    same([...vera.errors, ...nina.errors], [], "errors");
+  },
+
+  "a month later the copy comes by itself": async () => {
+    const page = await enter(6201, "Olga");
+    await page.getByText("My expenses").click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.keyboard.type("8");
+    await page.locator(".compose .keypad-done").click();
+    await becomes(text(page.locator(".expenses .row .money").first()), "$8", "the expense is saved");
+    // The bot may write to her: she turns the monthly copy off and on again, and Telegram asks.
+    await page.getByText("Splits").click();
+    await page.getByRole("button", { name: "Settings" }).click();
+    const copies = page.getByRole("switch", { name: "Monthly copy" });
+    same(await copies.getAttribute("aria-checked"), "false", "off until the bot may write");
+    await copies.click();
+    await becomes(() => copies.getAttribute("aria-checked"), "true", "on");
+    // She looks away and comes back, as anyone does: that is when the app counts its days from.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(() => page.evaluate(() => JSON.stringify(window.telegramStorage("cloud")).includes("backupAt")), true, "the wait began");
+    same(documents(6201), [], "nothing on the first day");
+
+    // Thirty-one days on, she opens the app again.
+    await page.clock.setFixedTime(Date.now() + 31 * 86_400_000);
+    await page.reload();
+    await becomes(async () => documents(6201).length, 1, "the copy came");
+    const [{ document, caption }] = documents(6201);
+    same([/^non-bank-copy-\d{4}-\d\d-\d\d\.json$/.test(document.name), caption.includes("every month")], [true, true], "named and explained as a copy");
+    same(JSON.parse(document.text).expenses.map(({ amount }) => amount), [800], "with her expense in it");
+    // And once: opening the app again the same day brings no second one.
+    await page.reload();
+    await becomes(text(page.locator(".hero-head h1")), "No debts yet", "open again");
+    await page.waitForTimeout(700);
+    same(documents(6201).length, 1, "one copy");
     same(page.errors, [], "errors");
   },
 

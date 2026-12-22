@@ -31,13 +31,15 @@ export interface Repeat {
 export interface Settings {
   /** Currency for totals. */
   currency: string;
-  /** Unix seconds of the last backup sent to the chat. */
+  /** Unix seconds of the last copy sent to the chat; before the first one, of the moment the wait for it began. */
   backupAt: number;
+  /** Whether a copy of everything personal comes to the chat with the bot once in a while. */
+  copies: boolean;
   /** Whether the bot writes when a planned or repeating expense is due. */
   remind: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, remind: true };
+export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true };
 
 /** Everything personal, on top of the synced log. */
 export class Book {
@@ -119,7 +121,10 @@ export class Book {
 
   /** Adds what repeating expenses have produced since the last time. */
   async catchUp(now: number): Promise<Expense[]> {
-    const { expenses, repeats } = dueExpenses(this.repeats(), now);
+    const { expenses: due, repeats } = dueExpenses(this.repeats(), now);
+    // One that is here already was added by another device, or came back with
+    // a repeat from a copy: it may have been edited since and is left as it is.
+    const expenses = due.filter(({ id }) => this.log.get(`e:${id}`) === undefined);
     if (repeats.length > 0) await Promise.all([this.save(...expenses), this.saveRepeat(...repeats)]);
     return expenses;
   }

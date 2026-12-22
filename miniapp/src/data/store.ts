@@ -1,7 +1,7 @@
 import {
-  Book, type ByCurrency, type Category, type CloudStore, CloudLog, type Expense, type Fetch, type ImportedExpense, type IosImport,
-  type LocalStore, type Member, type Minor, type Rates, type Repeat, type Settings, type SplitLine,
-  DEFAULT_SETTINGS, balances, fetchRates, mergeMembers, randomId, reminders,
+  type Backup, Book, type ByCurrency, COPY_DAYS, type Category, type CloudStore, CloudLog, type Expense, type Fetch, type ImportedExpense,
+  type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type Settings, type SplitLine, type TableRow,
+  DEFAULT_SETTINGS, balances, fetchRates, makeBackup, mergeMembers, randomId, reminders, restoreBackup, toCsv, writeBackup,
 } from "@nonbank/core";
 import type { Invite, InvitePreview, Person, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
@@ -16,7 +16,8 @@ export interface State {
   synced: boolean;
   /** Why the last sync failed. */
   trouble: FailureCode | null;
-  me: { id: string; name: string; canWrite: boolean };
+  /** `canWrite`: Telegram lets the bot write to the user. `muted`: they turned its messages off here. */
+  me: { id: string; name: string; canWrite: boolean; muted: boolean };
   /** Everyone but the user. */
   people: readonly Person[];
   /** Newest first, with everyone under their current id. */
@@ -71,6 +72,12 @@ const RATES_WAIT_MS = 1000;
 const IMPORT_BATCH = 40;
 
 const seconds = () => Math.floor(Date.now() / 1000);
+/** The day in the user's time zone, for the name of a file: "2026-12-22". */
+function dayStamp(unix: number): string {
+  const date = new Date(unix * 1000);
+  const two = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+}
 export const newId = (length = 16) => randomId(length, (bytes) => crypto.getRandomValues(bytes));
 
 /** Everything the screens show and everything they can do. */
@@ -87,13 +94,16 @@ export class Store {
   #book!: Book;
   #syncing: Promise<void> | null = null;
   #sentReminders = "";
+  /** The Telegram cloud answered in this session: what is on the screen is all there is. */
+  #cloudRead = false;
+  #copying = false;
 
   constructor(services: Services) {
     this.#services = services;
     this.#api = services.api;
     this.state = {
       ready: false, synced: false, trouble: null,
-      me: { id: `u${services.user.id}`, name: services.user.first_name, canWrite: false },
+      me: { id: `u${services.user.id}`, name: services.user.first_name, canWrite: false, muted: false },
       people: [], splits: [], debts: new Map(), rates: null,
       settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0,
     };
@@ -126,12 +136,14 @@ export class Store {
     // Totals don't jump if the rates are here first, but another service isn't worth a long wait.
     await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, RATES_WAIT_MS))]);
     this.#set({ ready: true });
+    void this.#copy();
     await fresh;
   }
 
   /** Everything that may have changed while the app was in the background. */
   async refresh(): Promise<void> {
     await Promise.all([this.sync(), this.#refreshPersonal(), this.refreshRates()]);
+    void this.#copy();
   }
 
   /** Brings in what others changed. Calls at the same time share one request. */
@@ -282,10 +294,25 @@ export class Store {
     return split;
   }
 
-  /** The user let the bot write, or took it back. */
+  /** What the user answered when Telegram asked whether the bot may write to them. */
   async setCanWrite(canWrite: boolean): Promise<void> {
     this.#set({ me: { ...this.state.me, canWrite } });
     await this.#api("me_save", { canWrite });
+    await this.#sendReminders();
+  }
+
+  /** The user's own switch for the bot's messages. Files they ask for come either way. */
+  async setMuted(muted: boolean): Promise<void> {
+    const before = this.state.me.muted;
+    this.#set({ me: { ...this.state.me, muted } });
+    try {
+      await this.#api("me_save", { muted });
+    } catch (error) {
+      this.#set({ me: { ...this.state.me, muted: before } });
+      throw error;
+    }
+    // Reminders are messages too: the server forgets them, or learns them again.
+    await this.#sendReminders();
   }
 
   // Personal
@@ -294,6 +321,7 @@ export class Store {
     this.#showPersonal();
     try {
       await this.#book.log.refresh();
+      this.#cloudRead = true;
       await this.#book.catchUp(seconds());
     } catch {
       // The cloud didn't answer: what this device remembers is on the screen.
@@ -323,7 +351,7 @@ export class Store {
   /** The server gets texts and moments, never amounts, and only when they change. */
   async #sendReminders(): Promise<void> {
     const { settings, expenses, repeats, categories, me } = this.state;
-    const list = settings.remind && me.canWrite ? reminders(expenses, repeats, categories, seconds()) : [];
+    const list = settings.remind && me.canWrite && !me.muted ? reminders(expenses, repeats, categories, seconds()) : [];
     const key = JSON.stringify(list);
     if (key === this.#sentReminders || (this.#sentReminders === "" && list.length === 0)) return;
     this.#sentReminders = key;
@@ -359,6 +387,71 @@ export class Store {
 
   saveSettings(changes: Partial<Settings>): Promise<void> {
     return this.#personal((book) => book.saveSettings(changes));
+  }
+
+  // Files
+
+  /**
+   * Everything of the user's as one file, sent to their chat by the bot.
+   * Throws `ApiFailure`: "cant_write" until they let the bot write to them.
+   */
+  async sendCopy(kind: "export" | "copy" = "export"): Promise<void> {
+    const now = seconds();
+    const name = `${kind === "copy" ? "non-bank-copy" : "non-bank"}-${dayStamp(now)}.json`;
+    await this.#api("file_send", { name, kind, file: writeBackup(this.backup(now)) });
+    // One is in the chat now, whoever asked for it: the next comes a month from here.
+    // The file was sent whatever becomes of this note; the cloud gets it with the next change.
+    await this.saveSettings({ backupAt: now }).catch(() => {});
+  }
+
+  /** The user's spending as a table for a spreadsheet, sent the same way. */
+  async sendTable(rows: readonly TableRow[]): Promise<void> {
+    await this.#api("file_send", { name: `non-bank-${dayStamp(seconds())}.csv`, kind: "export", file: toCsv(rows) });
+  }
+
+  /** What a copy holds: everything personal, and the splits with names, to read. */
+  backup(now = seconds()): Backup {
+    const { me, people, splits } = this.state;
+    const names = new Map(people.map(({ id, name }) => [id, name]));
+    names.set(me.id, me.name);
+    return makeBackup(this.#book, { id: me.id, name: me.name }, splits.map((split) => ({
+      id: split.id, kind: split.kind, mode: split.mode, title: split.title, emoji: split.emoji, category: split.category, note: split.note,
+      currency: split.currency, total: split.total, date: split.date,
+      members: split.members.map(({ id, paid, owed }) => ({ id, name: names.get(id) ?? "", paid, owed })),
+    })), now);
+  }
+
+  /** Brings back what a copy holds. Repeating expenses then add what came due since the copy was made. */
+  restore(backup: Backup): Promise<void> {
+    return this.#personal(async (book) => {
+      await restoreBackup(book, backup);
+      await book.catchUp(seconds());
+    }).then(() => this.#showPersonal());
+  }
+
+  /**
+   * Personal expenses live only in the user's Telegram cloud. So that they
+   * can be brought back if that is ever lost, a copy goes to the chat with
+   * the bot once in thirty days: when the app is opened, as nothing new
+   * appears while it is closed. The first one comes thirty days after there
+   * is something to copy, not on the first day.
+   */
+  async #copy(): Promise<void> {
+    const { settings, me, expenses, repeats, synced, trouble } = this.state;
+    // Only with everything read anew: an old picture of this device is not a copy worth keeping.
+    if (this.#copying || !this.#cloudRead || !synced || trouble !== null) return;
+    if (expenses.length + repeats.length === 0) return;
+    const now = seconds();
+    this.#copying = true;
+    try {
+      // The wait begins with the first expense, whether or not the bot may write yet.
+      if (settings.backupAt === 0) await this.saveSettings({ backupAt: now });
+      else if (settings.copies && me.canWrite && now - settings.backupAt >= COPY_DAYS * 86_400) await this.sendCopy("copy");
+    } catch {
+      // Not this time: the next opening tries again.
+    } finally {
+      this.#copying = false;
+    }
   }
 
   // The iPhone app

@@ -32,6 +32,11 @@ export function day(unix: number): string {
   return date(unix, { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
+/** "22 November 2026", whatever today is. */
+export function fullDate(unix: number): string {
+  return date(unix, { day: "numeric", month: "long", year: "numeric" });
+}
+
 export function dayAndTime(unix: number): string {
   return `${day(unix)}, ${date(unix, { hour: "2-digit", minute: "2-digit" })}`;
 }

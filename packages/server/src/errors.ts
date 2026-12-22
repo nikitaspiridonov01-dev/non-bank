@@ -10,6 +10,8 @@ export type ErrorCode =
   /** Somebody else has already said "that's me". */
   | "taken"
   | "too_often"
+  /** The bot may not write to this user: they have to allow it first. */
+  | "cant_write"
   | "unknown_method";
 
 /** Something the app has to handle. Anything else thrown is a bug. */

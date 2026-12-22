@@ -10,7 +10,8 @@ const OVERLAP_MS = 5000;
 const DAY = 86_400;
 
 export interface SyncResult {
-  me: { id: string; name: string; canWrite: boolean };
+  /** `canWrite`: Telegram lets the bot write to them. `muted`: they don't want its messages. */
+  me: { id: string; name: string; canWrite: boolean; muted: boolean };
   people: Person[];
   splits: Split[];
   /** Splits that were deleted or that the user is no longer part of. */
@@ -49,7 +50,7 @@ export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
     else splits.push(toSplit(row));
   }
   return {
-    me: { id: ctx.me, name: ctx.user.first_name, canWrite: ctx.canWrite },
+    me: { id: ctx.me, name: ctx.user.first_name, canWrite: ctx.canWrite, muted: ctx.muted },
     people: more ? [] : await listPeople(ctx),
     splits,
     gone: input.cursor === undefined ? [] : gone,
@@ -72,8 +73,8 @@ export async function visit(ctx: Context): Promise<void> {
   const name = [ctx.user.first_name, ctx.user.last_name].filter(Boolean).join(" ").trim().slice(0, 64) || "Someone";
   const lang = (ctx.user.language_code ?? "en").slice(0, 8);
   const allowed = ctx.user.allows_write_to_pm === true ? 1 : 0;
-  const known = await ctx.db.get<{ name: string; lang: string; can_write: number; seen_at: number }>(
-    "SELECT name, lang, can_write, seen_at FROM users WHERE id = :id",
+  const known = await ctx.db.get<{ name: string; lang: string; can_write: number; muted: number; seen_at: number }>(
+    "SELECT name, lang, can_write, muted, seen_at FROM users WHERE id = :id",
     { id: ctx.user.id },
   );
   const today = Math.floor(ctx.now / DAY);
@@ -91,4 +92,5 @@ export async function visit(ctx: Context): Promise<void> {
     await ctx.db.batch(statements);
   }
   ctx.canWrite = allowed === 1 || known?.can_write === 1;
+  ctx.muted = known?.muted === 1;
 }

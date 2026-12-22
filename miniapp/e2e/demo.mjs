@@ -496,6 +496,15 @@ await run({
     await app.locator("#category-title").fill("Fishing trips");
     await app.locator(".category-picture").click();
     same(await app.locator(".pictures button", { hasText: "🛒" }).isDisabled(), true, "a picture another category has can't be taken");
+    // Any emoji of the keyboard can be the picture, not only the ones offered. Letters are not one.
+    const before = await text(app.locator(".category-picture span"))();
+    await app.locator("#category-emoji").fill("fish");
+    same(await text(app.locator(".category-picture span"))(), before, "letters change nothing");
+    await app.locator("#category-emoji").fill("🧑‍🍳");
+    await becomes(text(app.locator(".category-picture span")), "🧑‍🍳", "an emoji typed by hand");
+    same(await app.locator(".pictures").count(), 0, "the choice closes once made");
+    await app.locator(".category-picture").click();
+    same(await text(app.locator(".pictures button").first())(), "🧑‍🍳", "it is first among the pictures now");
     await app.locator(".pictures button", { hasText: "🎣" }).click();
     await form.getByRole("button", { name: "Save" }).click();
     await becomes(() => app.locator(".sheet").count(), 0, "both sheets close");

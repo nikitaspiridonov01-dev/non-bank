@@ -311,6 +311,7 @@ export const en = {
     edit: "Category",
     name: "Name",
     picture: "Picture",
+    ownPicture: "Type any emoji, or pick one",
     taken: "There is a category with this name already",
     pictureTaken: "Another category has this picture. Pick a different one.",
     deleted: (title: string) => `“${title}” is removed`,

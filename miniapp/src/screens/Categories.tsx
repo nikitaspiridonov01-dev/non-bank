@@ -4,7 +4,7 @@ import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { Header } from "../nav.tsx";
 import { categoryTitle, nameTaken, namedCategory } from "../lib/categories.ts";
-import { PICTURES, freePicture } from "../lib/pictures.ts";
+import { PICTURES, freePicture, lastEmoji } from "../lib/pictures.ts";
 import { haptic } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Row, Sheet, Tap } from "../ui/kit.tsx";
@@ -102,6 +102,15 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
   const [title, setTitle] = useState(category ? categoryTitle(category) : "");
   // Two categories with one picture, as a file from elsewhere may bring them: the choice is open at once.
   const [picking, setPicking] = useState(() => taken.has(emoji));
+  /** What is in the field for an emoji of one's own while it isn't one yet. */
+  const [typed, setTyped] = useState("");
+  const type = (text: string) => {
+    const own = lastEmoji(text);
+    if (!own) return setTyped(text.slice(0, 12));
+    setEmoji(own);
+    setTyped("");
+    setPicking(false);
+  };
 
   const clash = nameTaken(categories, category, title);
   const ready = title.trim() !== "" && !clash && !taken.has(emoji);
@@ -137,11 +146,16 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
       {clash && <p className="category-warn">{t.category.taken}</p>}
       {!clash && taken.has(emoji) && <p className="category-warn">{t.category.pictureTaken}</p>}
       {picking && (
-        <div className="pictures" role="listbox" aria-label={t.category.picture}>
-          {pictures.map((picture) => (
-            <Tap key={picture} className={picture === emoji ? "on" : ""} feel="select" role="option" aria-selected={picture === emoji} disabled={taken.has(picture)}
-              onClick={() => { setEmoji(picture); setPicking(false); }}>{picture}</Tap>
-          ))}
+        <div className="pictures-box">
+          {/* Any emoji of the phone's keyboard will do: the ones below are only the likely ones. */}
+          <input id="category-emoji" value={typed} placeholder={t.category.ownPicture} aria-label={t.category.ownPicture} autoComplete="off" autoCapitalize="off"
+            autoCorrect="off" enterKeyHint="done" onChange={(event) => type(event.target.value)} />
+          <div className="pictures" role="listbox" aria-label={t.category.picture}>
+            {pictures.map((picture) => (
+              <Tap key={picture} className={picture === emoji ? "on" : ""} feel="select" role="option" aria-selected={picture === emoji} disabled={taken.has(picture)}
+                onClick={() => { setEmoji(picture); setTyped(""); setPicking(false); }}>{picture}</Tap>
+            ))}
+          </div>
         </div>
       )}
       <div className={category && category.id !== GENERAL ? "leave-buttons" : "category-buttons"}>

@@ -16,7 +16,9 @@
 .category-picture.on { box-shadow: 0 0 0 2px var(--accent); }
 .category-picture i { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .category-warn { padding: 0 4px; font-size: 14px; color: var(--danger); }
-.pictures { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 232px; padding: 6px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); overflow-y: auto; overscroll-behavior: contain; }
+.pictures-box { display: grid; gap: 2px; padding: 6px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); }
+.pictures-box input { height: 44px; padding: 0 12px; border-radius: 12px; background: var(--fill); font: 16px/1 var(--text); }
+.pictures { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 188px; padding-top: 4px; overflow-y: auto; overscroll-behavior: contain; }
 .pictures button { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; font-size: 24px; line-height: 1; }
 .pictures button.on { background: var(--field); }
 .pictures button:disabled { opacity: 0.22; }

@@ -38,6 +38,8 @@ migrations_dir = "migrations"
 #   wrangler secret put NVIDIA_API_KEY        # build.nvidia.com
 #   wrangler secret put HUGGINGFACE_API_KEY   # huggingface.co/settings/tokens
 #   wrangler secret put IP_HASH_SALT          # any 32+ char random string
+#   wrangler secret put ADMIN_TOKEN           # OPTIONAL, 32+ chars: opens /v1/admin/*;
+#                                             # leave unset to keep those routes 404
 [vars]
 ENV = "production"
 PER_DEVICE_DAILY_LIMIT = "60"

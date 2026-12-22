@@ -16,11 +16,11 @@
 // Cost / abuse model
 // ------------------
 // One call here = 8 real LLM invocations against 8 different
-// providers. Per-IP rate limit (reused from Phase 8) bounds the
-// damage. The endpoint is under `/v1/admin/` to discourage
-// accidental scraping but isn't authenticated otherwise — assume
-// someone who finds it can burn 1 call per ~432 seconds (200/day
-// IP cap) before the gate stops them.
+// providers, spent from the same shared free-tier quotas as real
+// scans. So the route is admin-only: `index.ts` routes a request here
+// only when it carries the `ADMIN_TOKEN` bearer token (see admin.ts),
+// and while that secret is unset nobody reaches it at all. The per-IP
+// daily quota below still applies on top.
 
 import { geminiProvider } from "./providers/gemini.ts";
 import { groqProvider } from "./providers/groq.ts";

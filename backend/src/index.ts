@@ -38,6 +38,7 @@ import {
 } from "./sync.ts";
 import { apnsConfigFromEnv, sendPush, sendBackgroundPush, sendPairingPush } from "./apns.ts";
 import { handleTestProviders } from "./test_providers.ts";
+import { isAdminRequest } from "./admin.ts";
 import {
   issueChallenge,
   verifyAttestation,
@@ -102,6 +103,10 @@ export interface Env {
   MIN_APP_VERSION?: string;
   LATEST_APP_VERSION?: string;
   APP_STORE_URL?: string;
+  // Bearer token for the `/v1/admin/*` routes (the provider probe). Set
+  // with `wrangler secret put ADMIN_TOKEN` (32+ random chars) only while the
+  // probe is needed; unset, those routes answer 404 to everyone. See admin.ts.
+  ADMIN_TOKEN?: string;
 }
 
 // Image preprocessing happens on iOS (resize + EXIF strip), so we just
@@ -177,14 +182,17 @@ export default {
       if (url.pathname === "/v1/quota" && req.method === "GET") {
         return withCors(await handleQuotaSnapshot(env), cors);
       }
-      if (url.pathname === "/v1/admin/accept-llama" && req.method === "POST") {
-        return withCors(await handleAcceptLlama(env), cors);
-      }
       // Probe every provider with the same image — used to verify
       // that all API keys are valid and reachable on a given env.
-      // Returns one row per provider with `ok` / latency / error,
-      // gated by the existing per-IP daily quota.
-      if (url.pathname === "/v1/admin/test-providers" && req.method === "POST") {
+      // Returns one row per provider with `ok` / latency / error.
+      // Admin-only: without the `ADMIN_TOKEN` bearer token (and while
+      // that secret is unset) the request falls through to the 404 below,
+      // like any unknown path. The per-IP daily quota still applies.
+      if (
+        url.pathname === "/v1/admin/test-providers" &&
+        req.method === "POST" &&
+        (await isAdminRequest(req, env.ADMIN_TOKEN))
+      ) {
         const ip = callerIp(req);
         const salt = env.IP_HASH_SALT ?? "non-bank-dev-salt";
         const ipHash = await hashIp(ip, salt);
@@ -1037,32 +1045,6 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
       );
     }
     throw e;
-  }
-}
-
-// One-time bootstrap: Cloudflare requires a `prompt: "agree"` call to the
-// Llama 3.2 Vision model before normal inference is allowed. The Workers AI
-// binding handles auth for us, so this hop is simpler than spinning up a
-// CF API token. Idempotent — calling it again after agreement is a no-op
-// (just returns whatever the model says to "agree").
-async function handleAcceptLlama(env: Env): Promise<Response> {
-  if (!env.AI) {
-    return jsonResponse({ error: "AI binding not configured" }, 500);
-  }
-  try {
-    const result = await env.AI.run(
-      "@cf/meta/llama-3.2-11b-vision-instruct",
-      { prompt: "agree" },
-    );
-    return jsonResponse({ ok: true, result });
-  } catch (e) {
-    return jsonResponse(
-      {
-        error: "agree call failed",
-        detail: e instanceof Error ? e.message : String(e),
-      },
-      500,
-    );
   }
 }
 

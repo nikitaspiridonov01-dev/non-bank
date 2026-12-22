@@ -348,7 +348,7 @@ docs/             этот план и чек-лист ботов
 | `ReceiptScanMerger` (несколько фото) | `core/receipt/photos` | готово |
 | `ReceiptReviewView.warning` | `core/receipt/warning` | готово |
 | `CloudReceiptParser`, `ImagePreprocessing` | `core/receipt/api`, `miniapp/src/receipt` | готово |
-| `FriendUsageRanking`, `RecentSplitUsage` | `core/recent` | логика готова, «недавние» ещё не на экране |
+| `FriendUsageRanking`, `RecentSplitUsage` | `core/recent` | готово: люди по частоте и недавние наборы на первом шаге сплита |
 | `CurrencyInfo`, `CurrencyService` | `core/currency`, `core/cc` | готово, источник CC |
 | Повторы и напоминания | `core/repeat`, `core/book` | готово |
 | `NonBankExport` (чтение файла из iOS) | `core/ios` | готово |

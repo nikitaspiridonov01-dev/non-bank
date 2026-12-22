@@ -141,7 +141,7 @@ await run({
     same(await text(app.locator(".compose-pills .chip"))(), "🍽️ Food", "the category is guessed");
     await app.locator(".who").click();
     await becomes(text(step(app).locator(".step-title")), "How to track this €90 expense?", "the first question");
-    await way(app, "Split by amount");
+    await way(app, "Split unevenly");
     await person(app, "Mila");
     await next(app);
     await page.keyboard.type("40");
@@ -186,7 +186,7 @@ await run({
   "shares that no longer add up lead back to the step that fixes them": async () => {
     const { page, app } = await alex();
     await add(app);
-    await way(app, "Split by amount");
+    await way(app, "Split unevenly");
     await person(app, "Boris");
     await next(app);
     // No amount yet: nothing to divide, so the shares wait.
@@ -207,6 +207,79 @@ await run({
     await page.keyboard.press("Backspace");
     await save(app);
     await becomes(text(app.locator(".debt")), "Boris You €20", "saved");
+    same(page.errors, [], "errors");
+  },
+
+  "shares as percent follow the total, and parts are a tap each": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await page.keyboard.type("120");
+    await title(app, "Cabin");
+    await app.locator(".who").click();
+    same(await text(step(app).locator(".ways-all .row", { hasText: "Split unevenly" }))(), "Split unevenly By amounts, percent or parts", "where percent and parts are");
+    await way(app, "Split unevenly");
+    await person(app, "Mila");
+    await person(app, "Boris");
+    await next(app);
+    same(await step(app).getByRole("radio", { name: "Amounts" }).getAttribute("aria-checked"), "true", "amounts first, as before");
+    await step(app).getByRole("radio", { name: "Percent" }).click();
+    await becomes(text(step(app).locator(".share-status")), "Enter up to 100%", "a hundred to hand out");
+    await page.keyboard.type("50");
+    await becomes(text(step(app).locator(".share.on")), "You €60 50% 50% left", "what the percent comes to, and what is left");
+    await page.keyboard.press("Enter");
+    same(await text(step(app).locator(".step-title"))(), "How much is each share?", "half a hundred is no answer");
+    await share(app, "Mila");
+    await page.keyboard.type("33.5");
+    await becomes(text(step(app).locator(".share.on")), "Mila €40.20 33.5% 16.5% left", "a percent with a fraction");
+    await page.keyboard.type("999");
+    same(await text(step(app).locator(".share.on .share-sum"))(), "33.59%", "two decimals and no more");
+    await page.keyboard.press("Backspace");
+    await share(app, "Boris");
+    await step(app).locator(".share-status.left").click();
+    await becomes(text(step(app).locator(".share.on")), "Boris €19.80 16.5% Adds up", "the rest is Boris's");
+    // The other two keep what was put into them: nothing among the amounts, one part each.
+    await step(app).getByRole("radio", { name: "Amounts" }).click();
+    await becomes(text(step(app).locator(".share-status")), "Enter up to €120", "nothing typed as amounts");
+    await step(app).getByRole("radio", { name: "Percent" }).click();
+    await becomes(text(step(app).locator(".share-status")), "Adds up", "the percents are still there");
+    await page.keyboard.press("Enter");
+    await person(app, "You");
+    await becomes(text(app.locator(".way-line")), "You paid, split by percent between 3 people", "back on the expense");
+    // A dearer cabin: the percents stay, so there is nothing to put right.
+    await page.keyboard.type("0");
+    await becomes(text(app.locator(".way-line")), "You paid, split by percent between 3 people", "the shares followed the total");
+    await app.locator(".way-line").click();
+    await becomes(text(step(app).locator(".share", { hasText: "Mila" })), "Mila €402 33.5%", "the same percent of the new total");
+    await step(app).getByRole("radio", { name: "Parts" }).click();
+    await becomes(text(step(app).locator(".parts-one")), "1 part is €400", "one part each to begin with");
+    await step(app).locator(".share", { hasText: "You" }).getByRole("button", { name: "One part more" }).click();
+    await becomes(text(step(app).locator(".shares-list")), "You €600 2 Mila €300 1 Boris €300 1", "two parts are twice one");
+    same(await text(step(app).locator(".parts-one"))(), "1 part is €300", "what a part costs");
+    await step(app).locator(".share", { hasText: "Boris" }).getByRole("button", { name: "One part fewer" }).click();
+    await becomes(text(step(app).locator(".shares-list")), "You €800 2 Mila €400 1 Boris €0 0", "no part, nothing to pay");
+    same(await step(app).locator(".share", { hasText: "Boris" }).getByRole("button", { name: "One part fewer" }).isDisabled(), true, "fewer than none there is not");
+    await step(app).getByRole("button", { name: "Reset all" }).click();
+    await becomes(text(step(app).locator(".parts-one")), "1 part is €400", "one each again");
+    await step(app).locator(".share", { hasText: "You" }).getByRole("button", { name: "One part more" }).click();
+    await next(app);
+    await person(app, "You");
+    await becomes(text(app.locator(".way-line")), "You paid, split by parts between 3 people", "by parts now");
+    await save(app);
+    await becomes(() => app.locator(".debt").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["Mila You €300", "Boris You €300"], "who owes what");
+    // What is kept is the amounts: that is what everyone agreed to.
+    same(await text(app.locator(".split-mode"))(), "Split by amounts between 3", "how it was divided");
+    // On the stage what the bot writes to the others lies over the top of the card for a while: away with it.
+    await page.locator(".note-card").first().waitFor();
+    for (let left = await page.locator(".note-card").count(); left > 0; left -= 1) {
+      await drag(page, page.locator(".note-card").first(), 0, -70);
+      await becomes(() => page.locator(".note-card").count(), left - 1, "pushed away");
+    }
+    await app.getByRole("button", { name: "Edit" }).last().click();
+    await app.locator(".way-line").click();
+    await becomes(text(step(app).locator(".shares-list")), "You €600 Adds up Mila €300 Boris €300", "the amounts, to change as amounts");
+    same(await step(app).getByRole("radio", { name: "Amounts" }).getAttribute("aria-checked"), "true", "amounts are what was saved");
     same(page.errors, [], "errors");
   },
 

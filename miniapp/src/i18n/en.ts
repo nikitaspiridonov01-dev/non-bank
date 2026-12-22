@@ -143,6 +143,8 @@ export const en = {
     ways: {
       equal: (paid: string, people: string) => `${paid}, split evenly between ${people}`,
       amounts: (paid: string, people: string) => `${paid}, split by amount between ${people}`,
+      percent: (paid: string, people: string) => `${paid}, split by percent between ${people}`,
+      parts: (paid: string, people: string) => `${paid}, split by parts between ${people}`,
       items: (paid: string, people: string) => `${paid}, split by items between ${people}`,
     },
     /** What is still missing, in place of the sentence above. */
@@ -176,7 +178,7 @@ export const en = {
       own: ["Pay for yourself", "Your own expense"],
       equal: ["Split evenly", "Split equally between everyone"],
       items: ["Split by items in receipt", "Each person pays for what they had"],
-      amounts: ["Split by amount", "Enter each person’s share"],
+      amounts: ["Split unevenly", "By amounts, percent or parts"],
       for: ["Pay for someone", "One person pays for another"],
     },
     itemsScan: "Scan a receipt to assign items",
@@ -192,6 +194,16 @@ export const en = {
       selected: (n: number) => many(n, { one: "# selected", other: "# selected" }),
     },
     shares: { title: "How much is each share?" },
+    /** The three ways to give the shares. */
+    units: { label: "Shares as", amounts: "Amounts", percent: "Percent", parts: "Parts" },
+    parts: {
+      count: (n: number) => many(n, { one: "# part", other: "# parts" }),
+      /** What a single part costs: the number that makes parts easy to read. */
+      one: (amount: string, exact: boolean) => (exact ? `1 part is ${amount}` : `1 part is about ${amount}`),
+      none: "Give someone a part",
+      more: "One part more",
+      fewer: "One part fewer",
+    },
     paid: { title: "How much did each pay?" },
     amounts: {
       upTo: (total: string) => `Enter up to ${total}`,

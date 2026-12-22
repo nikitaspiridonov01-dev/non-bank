@@ -45,3 +45,11 @@ export function typedParts(text: string, currency: string, locale: string): { be
     after: parts.slice(at + 1).map((part) => part.value).join(""),
   };
 }
+
+/** A percent as far as it is typed, the way the language writes one: "12.5%", "12,5 %". */
+export function typedPercent(text: string, locale: string): string {
+  const [whole = "", fraction] = text.split(".");
+  const point = new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
+  return new Intl.NumberFormat(locale, { style: "percent" }).formatToParts((Number(whole) || 0) / 100)
+    .map((part) => (part.type === "integer" && fraction !== undefined ? part.value + point + fraction : part.value)).join("");
+}

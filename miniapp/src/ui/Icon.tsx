@@ -1,6 +1,7 @@
 // The app's own icons: 24×24, two-pixel lines with round ends.
 const PATHS = {
   plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
   back: "M14.5 5l-7 7 7 7",
   next: "M9.5 5l7 7-7 7",
   down: "M6 9.5l6 6 6-6",

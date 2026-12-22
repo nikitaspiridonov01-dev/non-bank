@@ -81,7 +81,7 @@ export function Flow({ draft, start, friends = [], printed: firstPrinted, still 
     return withPeople({ ...from, mode, paid: way === "own" ? me : from.paid }, people);
   };
   const choose = (way: Way) => {
-    if (way === "own") return done({ ...work, mode: "equal", people: [me], owed: {}, paid: me, lines: work.lines.map((line) => ({ ...line, assignees: [] })) });
+    if (way === "own") return done({ ...work, mode: "equal", people: [me], owed: {}, weights: undefined, paid: me, lines: work.lines.map((line) => ({ ...line, assignees: [] })) });
     if (way === "for") return go({ name: "forPayer" });
     // By items there is nothing to hand out before there is a receipt.
     if (way === "items" && work.lines.length === 0) return go({ name: "scan", then: "split" });
@@ -150,10 +150,12 @@ export function Flow({ draft, start, friends = [], printed: firstPrinted, still 
         );
       case "shares":
         return (
-          <AmountsStep title={t.flow.shares.title} people={work.people} total={total} currency={currency} first={work.owed} listening={here}
-            onConfirm={(typed) => {
+          <AmountsStep title={t.flow.shares.title} people={work.people} total={total} currency={currency} first={work.owed} weights={work.weights ?? null}
+            listening={here}
+            onConfirm={(typed, _, weights) => {
               // Everyone gets a number, zero included: a share left open would be filled in for them.
-              const next = { ...work, owed: Object.fromEntries(work.people.map((id) => [id, typed[id] || "0"])) };
+              // With percent or parts the amounts come from those, and what was typed as amounts only waits.
+              const next = { ...work, owed: weights ? typed : Object.fromEntries(work.people.map((id) => [id, typed[id] || "0"])), weights };
               if (fixing) return done(next);
               setWork(next);
               go(...payerSteps(next, total));
@@ -203,7 +205,7 @@ export function Flow({ draft, start, friends = [], printed: firstPrinted, still 
       case "forOther":
         return (
           <One title={t.flow.for.other} note={t.flow.for.otherNote} without={place.payer} picked={payingFor(work)?.other}
-            onPick={(other) => done({ ...withPeople(work, [other]), mode: "equal", owed: {}, paid: place.payer })} />
+            onPick={(other) => done({ ...withPeople(work, [other]), mode: "equal", owed: {}, weights: undefined, paid: place.payer })} />
         );
     }
   };

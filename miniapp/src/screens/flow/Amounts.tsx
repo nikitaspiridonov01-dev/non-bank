@@ -1,52 +1,79 @@
 import { type Minor, minorDigits } from "@nonbank/core";
 import { animate, useIsPresent } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import type { Typed } from "../../lib/draft.ts";
 import { money } from "../../lib/format.ts";
-import { type Key, press, typedAmount, typedParts, typing } from "../../lib/typed.ts";
+import { type Key, press, typedAmount, typedParts, typedPercent, typing } from "../../lib/typed.ts";
+import { type Unit, type Weights, MAX_PARTS, WHOLE, onePart, partsOf, percentOf, pressPercent, typingPercent, weighted } from "../../lib/weights.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatar } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Keypad, Money, Sheet, Tap, useShake } from "../../ui/kit.tsx";
+import { Button, Keypad, Money, Segmented, Sheet, Tap, useShake } from "../../ui/kit.tsx";
 import { Step } from "./Step.tsx";
+
+/** How shares are given: as amounts, or in a unit that works the amounts out. */
+type How = "amounts" | Unit;
+const HOWS: readonly How[] = ["amounts", "percent", "parts"];
 
 /**
  * An amount for each person, typed one row at a time until they add up to
  * the total. Nothing is filled in beforehand: numbers that are already
  * there look like the app's answer and get confirmed unread.
+ *
+ * Shares can be given as percent or as parts as well. Each of the three
+ * keeps what was put into it; the one on the screen is the answer.
  */
-export function AmountsStep({ title, people, total, currency, first, exceed = false, listening = true, onConfirm }: {
+export function AmountsStep({ title, people, total, currency, first, weights, exceed = false, listening = true, onConfirm }: {
   title: string; people: readonly string[]; total: Minor; currency: string;
   /** The keys of a computer are for this step. */
   listening?: boolean;
   /** What was typed the last time. */
   first: Typed;
+  /** Percent and parts are on offer, with what was given in one of them the last time. Left out, it is amounts only: what was paid is never a percent. */
+  weights?: Weights | null;
   /** More than the total may become the total: what people have paid is a fact. */
   exceed?: boolean;
-  onConfirm: (typed: Record<string, string>, total: Minor) => void;
+  onConfirm: (typed: Record<string, string>, total: Minor, weights?: Weights) => void;
 }) {
   const state = useApp((s) => s);
+  const [how, setHow] = useState<How>(weights?.unit ?? "amounts");
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(people.map((id) => [id, first[id] === "0" ? "" : (first[id] ?? "")])));
+  const [percents, setPercents] = useState<Record<string, string>>(() => (weights?.unit === "percent" ? Object.fromEntries(people.map((id) => [id, weights.of[id] ?? ""])) : {}));
+  /** Everyone has one part until they are given more or fewer. */
+  const [parts, setParts] = useState<Record<string, number>>(() => (weights?.unit === "parts" ? Object.fromEntries(people.map((id) => [id, partsOf(weights.of[id])])) : {}));
   const [active, setActive] = useState(people[0] ?? "");
   const [asking, setAsking] = useState(false);
   const [shaking, shake] = useShake();
   const here = useIsPresent();
 
-  const amount = (id: string) => typedAmount(typed[id] ?? "", currency);
-  const sum = people.reduce((acc, id) => acc + amount(id), 0);
-  const left = total - sum;
+  // Amounts and percents are typed the same way, towards the total or towards a hundred.
+  const byPercent = how === "percent";
+  const texts = byPercent ? percents : typed;
+  const setTexts = byPercent ? setPercents : setTyped;
+  /** In cents, or in hundredths of a percent. */
+  const value = (id: string) => (byPercent ? percentOf(percents[id]) : typedAmount(typed[id] ?? "", currency));
+  const show = (n: number) => (byPercent ? typedPercent(typingPercent(n) || "0", t.locale) : money(n, currency));
+  const goal = byPercent ? WHOLE : total;
+  const sum = people.reduce((acc, id) => acc + value(id), 0);
+  const left = goal - sum;
   const even = left === 0 && sum > 0;
   const over = left < 0;
   // Once everything is handed out, an empty row has nothing to take.
-  const closed = (id: string) => left <= 0 && amount(id) === 0 && id !== active;
+  const closed = (id: string) => left <= 0 && value(id) === 0 && id !== active;
+
+  const count = (id: string) => parts[id] ?? 1;
+  const given: Weights | null = how === "amounts" ? null
+    : { unit: how, of: how === "percent" ? percents : Object.fromEntries(people.map((id) => [id, String(count(id))])) };
+  const amounts = given && weighted(given, people, total);
+  const part = how === "parts" && given ? onePart(given, people, total) : null;
 
   const key = (k: Key) => {
-    const text = typed[active] ?? "";
-    const next = press(text, k, currency);
+    const text = texts[active] ?? "";
+    const next = byPercent ? pressPercent(text, k) : press(text, k, currency);
     if (next === text) return k === "back" ? undefined : shake();
-    setTyped({ ...typed, [active]: next });
+    setTexts({ ...texts, [active]: next });
   };
   const pick = (id: string) => {
     if (closed(id)) return shake();
@@ -54,39 +81,65 @@ export function AmountsStep({ title, people, total, currency, first, exceed = fa
     setActive(id);
   };
   const confirm = () => {
-    if (even) return onConfirm(typed, total);
-    if (over && exceed) return setAsking(true);
+    if (how === "parts") return part && given ? onConfirm(typed, total, given) : shake();
+    if (even) return onConfirm(typed, total, given ?? undefined);
+    if (over && exceed && !byPercent) return setAsking(true);
     shake();
   };
 
-  const status = sum === 0 ? <span className="share-status">{t.flow.amounts.upTo(money(total, currency))}</span>
-    : over ? <span className="share-status over">{t.flow.amounts.over(money(-left, currency))}</span>
+  const status = sum === 0 ? <span className="share-status">{t.flow.amounts.upTo(show(goal))}</span>
+    : over ? <span className="share-status over">{t.flow.amounts.over(show(-left))}</span>
     : even ? <span className="share-status even"><Icon name="check" size={14} />{t.flow.amounts.even}</span>
     : (
-      <Tap className="share-status left" feel="select" onClick={() => setTyped({ ...typed, [active]: typing(amount(active) + left, currency) })}>
-        {t.flow.amounts.left(money(left, currency))}<Icon name="plus" size={14} />
+      <Tap className="share-status left" feel="select"
+        onClick={() => setTexts({ ...texts, [active]: byPercent ? typingPercent(value(active) + left) : typing(value(active) + left, currency) })}>
+        {t.flow.amounts.left(show(left))}<Icon name="plus" size={14} />
       </Tap>
     );
+  const under = (id: string) => amounts && <Money amount={amounts.get(id) ?? 0} currency={currency} />;
 
   return (
     <Step className="shares" title={title} top={<Money amount={total} currency={currency} />}
-      footer={
+      footer={how === "parts" ? (
         <>
           <div className="shares-tools">
-            <Tap className="link" disabled={sum === 0} onClick={() => setTyped({})}>{t.flow.amounts.reset}</Tap>
-            <Tap className="shares-back" aria-label={t.erase} disabled={!typed[active]} feel={null} onClick={() => key("back")}><Icon name="backspace" size={26} /></Tap>
+            <Tap className="link" disabled={people.every((id) => count(id) === 1)} onClick={() => setParts({})}>{t.flow.amounts.reset}</Tap>
+            <span className={part ? "parts-one" : "parts-one none"} aria-live="polite">{part ? t.flow.parts.one(money(part.amount, currency), part.exact) : t.flow.parts.none}</span>
           </div>
-          <Keypad onKey={key} decimals={minorDigits(currency) > 0} onDone={confirm} ready={even || (over && exceed)} done={t.flow.confirm} active={listening && here && !asking} />
+          <Button disabled={!part} onClick={confirm}>{t.flow.confirm}</Button>
         </>
-      }>
-      <div className="shares-list" role="radiogroup">
-        {people.map((id) => (
-          <Share key={id} id={id} name={nameOf(state, id)} on={id === active} off={closed(id)} amount={amount(id)} text={typed[id] ?? ""} currency={currency}
-            even={even} shaking={id === active ? shaking : 0} onPick={() => pick(id)}>
-            {id === active && status}
-          </Share>
-        ))}
-      </div>
+      ) : (
+        <>
+          <div className="shares-tools">
+            <Tap className="link" disabled={sum === 0} onClick={() => setTexts({})}>{t.flow.amounts.reset}</Tap>
+            <Tap className="shares-back" aria-label={t.erase} disabled={!texts[active]} feel={null} onClick={() => key("back")}><Icon name="backspace" size={26} /></Tap>
+          </div>
+          <Keypad onKey={key} decimals={byPercent || minorDigits(currency) > 0} onDone={confirm} ready={even || (over && exceed && !byPercent)} done={t.flow.confirm}
+            active={listening && here && !asking} />
+        </>
+      )}>
+      {weights !== undefined && (
+        <Segmented<How> label={t.flow.units.label} value={how} onChange={setHow} options={HOWS.map((unit) => ({ value: unit, label: t.flow.units[unit] }))} />
+      )}
+      {how === "parts" ? (
+        <div className="shares-list">
+          {people.map((id) => (
+            <Parts key={id} id={id} name={nameOf(state, id)} count={count(id)} under={under(id)}
+              onCount={(next) => setParts({ ...parts, [id]: next })} />
+          ))}
+        </div>
+      ) : (
+        <div className="shares-list" role="radiogroup">
+          {people.map((id) => (
+            <Share key={id} id={id} name={nameOf(state, id)} on={id === active} off={closed(id)} even={even && value(id) > 0}
+              shaking={id === active ? shaking : 0} label={show(value(id))} under={under(id)} onPick={() => pick(id)}
+              sum={byPercent ? (id === active ? typedPercent(percents[id] || "0", t.locale) : show(value(id)))
+                : id === active ? <Typing text={typed[id] ?? ""} currency={currency} /> : <Money amount={value(id)} currency={currency} />}>
+              {id === active && status}
+            </Share>
+          ))}
+        </div>
+      )}
       <Sheet open={asking} onClose={() => setAsking(false)} title={t.flow.amounts.exceeds}>
         <p className="leave-note">{t.flow.amounts.exceedsNote(money(-left, currency), money(total, currency), money(sum, currency))}</p>
         <div className="sheet-buttons">
@@ -98,25 +151,60 @@ export function AmountsStep({ title, people, total, currency, first, exceed = fa
   );
 }
 
-function Share({ id, name, on, off, amount, text, currency, even, shaking, onPick, children }: {
-  id: string; name: string; on: boolean; off: boolean; amount: Minor; text: string; currency: string; even: boolean; shaking: number;
-  onPick: () => void; children: React.ReactNode;
-}) {
-  const sum = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (shaking > 0 && on && sum.current) animate(sum.current, { x: [0, -8, 7, -5, 3, 0] }, { duration: 0.32 });
-  }, [shaking, on]);
+/** An amount as far as it is typed, with the zeros still to come in grey. */
+function Typing({ text, currency }: { text: string; currency: string }) {
   const parts = typedParts(text, currency, t.locale);
+  return <>{parts.before}{parts.typed}<i>{parts.ghost}</i>{parts.after}</>;
+}
+
+/** One person's row to type into. With percent, what it comes to stands under the name. */
+function Share({ id, name, on, off, even, shaking, label, sum, under, onPick, children }: {
+  id: string; name: string; on: boolean; off: boolean; even: boolean; shaking: number;
+  /** The value in words, for a screen reader. */
+  label: string;
+  sum: ReactNode; under: ReactNode; onPick: () => void; children: ReactNode;
+}) {
+  const value = useRef<HTMLSpanElement>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const was = useRef(on);
+  useEffect(() => {
+    if (shaking > 0 && on && value.current) animate(value.current, { x: [0, -8, 7, -5, 3, 0] }, { duration: 0.32 });
+  }, [shaking, on]);
+  // A row tapped at the edge of a long list comes into view whole, with the line under it that says what is left.
+  useEffect(() => {
+    const list = row.current?.closest(".scroll");
+    if (on && !was.current && row.current && list) {
+      const [mine, around] = [row.current.getBoundingClientRect(), list.getBoundingClientRect()];
+      const by = mine.bottom > around.bottom ? mine.bottom - around.bottom + 8 : mine.top < around.top ? mine.top - around.top - 8 : 0;
+      if (by !== 0) list.scrollBy({ top: by, behavior: "smooth" });
+    }
+    was.current = on;
+  }, [on]);
   return (
-    <div className={`share${on ? " on" : ""}${off ? " off" : ""}${even && amount > 0 ? " even" : ""}`}>
-      <Tap className="share-row" role="radio" aria-checked={on} aria-label={`${name}: ${money(amount, currency)}`} feel={null} whileTap={{ scale: 0.985 }} onClick={onPick}>
+    <div ref={row} className={`share${on ? " on" : ""}${off ? " off" : ""}${even ? " even" : ""}`}>
+      <Tap className="share-row" role="radio" aria-checked={on} aria-label={`${name}: ${label}`} feel={null} whileTap={{ scale: 0.985 }} onClick={onPick}>
         <Avatar id={id} size={36} />
-        <span className="share-name">{name}</span>
-        <span className="share-sum" ref={sum}>
-          {on ? <>{parts.before}{parts.typed}<i>{parts.ghost}</i>{parts.after}</> : <Money amount={amount} currency={currency} />}
-        </span>
+        <span className="share-who"><span className="share-name">{name}</span>{under && <small>{under}</small>}</span>
+        <span className="share-sum" ref={value}>{sum}</span>
       </Tap>
       {children}
+    </div>
+  );
+}
+
+/** One person's number of parts: a tap more, a tap fewer. Nothing is typed. */
+function Parts({ id, name, count, under, onCount }: { id: string; name: string; count: number; under: ReactNode; onCount: (count: number) => void }) {
+  return (
+    <div className={count > 0 ? "share parts" : "share parts none"}>
+      <div className="share-row">
+        <Avatar id={id} size={36} />
+        <span className="share-who"><span className="share-name">{name}</span><small>{under}</small></span>
+        <span className="stepper" role="group" aria-label={`${name}: ${t.flow.parts.count(count)}`}>
+          <Tap aria-label={t.flow.parts.fewer} disabled={count === 0} feel="select" onClick={() => onCount(count - 1)}><Icon name="minus" size={20} /></Tap>
+          <b>{count}</b>
+          <Tap aria-label={t.flow.parts.more} disabled={count === MAX_PARTS} feel="select" onClick={() => onCount(count + 1)}><Icon name="plus" size={20} /></Tap>
+        </span>
+      </div>
     </div>
   );
 }

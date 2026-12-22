@@ -11,7 +11,7 @@ import {
 import type { Start } from "../lib/flow.ts";
 import { day, money } from "../lib/format.ts";
 import { guess } from "../lib/guess.ts";
-import { type Key, press, typedParts, typing } from "../lib/typed.ts";
+import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, haptic, inTelegram, requestWriteAccess } from "../telegram.ts";
 import { Avatars } from "../ui/Cat.tsx";
@@ -216,12 +216,14 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
       case "people": return t.compose.problems.people;
       case "unassigned": return t.compose.problems.unassigned(unassigned(draft.lines, draft.people).length);
       case "owed_unset": return t.compose.problems.owedUnset;
-      case "owed_left": case "owed_over": return t.compose.problems.owed(money(total, currency));
+      case "owed_left": case "owed_over": return t.compose.problems.owed(draft.weights?.unit === "percent" ? typedPercent("100", t.locale) : money(total, currency));
       case "paid_unset": return t.compose.problems.paidUnset;
       case "paid_left": case "paid_over": return t.compose.problems.paid(money(total, currency));
     }
     if (way === "for" && pair) return t.compose.paidFor(name(pair.payer), pair.other === me ? t.toYou : name(pair.other));
-    return way === "own" || way === "for" ? "" : t.compose.ways[way](paidBy, t.people(draft.people.length));
+    if (way === "own" || way === "for") return "";
+    // Shares given as percent or as parts are named that way until the split is saved with its amounts.
+    return t.compose.ways[way === "amounts" ? (draft.weights?.unit ?? way) : way](paidBy, t.people(draft.people.length));
   };
   const parts = typedParts(locked ? typing(total, currency) : draft.total, currency, t.locale);
   const emoji = mine ? (kind?.emoji ?? draft.emoji) : draft.emoji;

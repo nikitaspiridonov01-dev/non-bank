@@ -6,6 +6,7 @@ import {
 } from "@nonbank/core";
 import type { Split, SplitData } from "@nonbank/server";
 import { typedAmount, typing } from "./typed.ts";
+import { type Weights, weighted, weightsLeft, weightsUnset } from "./weights.ts";
 
 /** Typed amounts by person. People who aren't here share what is left. */
 export type Typed = Readonly<Record<string, string>>;
@@ -25,6 +26,8 @@ export interface Draft {
   people: readonly string[];
   /** For "amounts". */
   owed: Typed;
+  /** For "amounts", when the shares were given as percent or as parts instead: the amounts follow the total. */
+  weights?: Weights | undefined;
   /** One person, or how much each of several put in. */
   paid: string | Typed;
   lines: readonly SplitLine[];
@@ -95,6 +98,7 @@ function fillIn(typed: Typed, people: readonly string[], total: Minor, currency:
 export function draftShares(draft: Draft): Map<string, Minor> {
   if (draft.mode === "equal") return equalShares(draftTotal(draft), draft.people);
   if (draft.mode === "items") return itemShares(draft.lines, draft.people);
+  if (draft.weights) return weighted(draft.weights, draft.people, draftTotal(draft));
   return fillIn(draft.owed, draft.people, draftTotal(draft), draft.currency).amounts;
 }
 
@@ -110,6 +114,8 @@ export function draftPaid(draft: Draft): Map<string, Minor> {
 export function draftLeft(draft: Draft, side: "owed" | "paid"): Minor {
   const typed = side === "owed" ? draft.owed : draft.paid;
   if (typeof typed === "string" || (side === "owed" && draft.mode !== "amounts")) return 0;
+  // Percent and parts are short of a hundred, not of a sum: the sign is what counts here.
+  if (side === "owed" && draft.weights) return Math.sign(weightsLeft(draft.weights, draft.people)) * draftTotal(draft);
   return fillIn(typed, side === "owed" ? draft.people : Object.keys(typed), draftTotal(draft), draft.currency).left;
 }
 
@@ -119,7 +125,7 @@ export function draftProblem(draft: Draft): Problem | null {
   if (draft.people.length === 0) return "people";
   if (draft.mode === "items" && unassigned(draft.lines, draft.people).length > 0) return "unassigned";
   // Nobody has typed a share yet: equal ones would not be "by amount".
-  if (draft.mode === "amounts" && draft.people.every((id) => !draft.owed[id])) return "owed_unset";
+  if (draft.mode === "amounts" && (draft.weights ? weightsUnset(draft.weights, draft.people) : draft.people.every((id) => !draft.owed[id]))) return "owed_unset";
   const owed = draftLeft(draft, "owed");
   if (owed !== 0) return owed > 0 ? "owed_left" : "owed_over";
   if (typeof draft.paid !== "string" && Object.keys(draft.paid).length > 1 && Object.values(draft.paid).every((text) => !text)) return "paid_unset";
@@ -133,6 +139,7 @@ export function withPeople(draft: Draft, people: readonly string[]): Draft {
   return {
     ...draft, people,
     owed: Object.fromEntries(Object.entries(draft.owed).filter(([id]) => people.includes(id))),
+    weights: draft.weights && { ...draft.weights, of: Object.fromEntries(Object.entries(draft.weights.of).filter(([id]) => people.includes(id))) },
     lines: draft.lines.map((line) => ({ ...line, assignees: line.assignees.filter((id) => people.includes(id)) })),
   };
 }

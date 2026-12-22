@@ -7,16 +7,17 @@ export const browser = await chromium.launch(process.env.CHROMIUM ? { executable
 
 let failed = 0;
 
-/** Runs every check on a page of its own, all at the same time, and exits with 1 if any fails. */
+/** Runs every check on a page of its own, all at the same time, and exits with 1 if any fails. ONLY=words runs those with the words in their name. */
 export async function run(checks) {
-  await Promise.all(Object.entries(checks).map(async ([name, check]) => {
+  const wanted = Object.entries(checks).filter(([name]) => name.includes(process.env.ONLY ?? ""));
+  await Promise.all(wanted.map(async ([name, check]) => {
     const started = Date.now();
     try {
       await check();
       console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
     } catch (error) {
       failed += 1;
-      console.log(`FAIL  ${name}\n${String(error.stack ?? error).split("\n").slice(0, 8).join("\n")}`);
+      console.log(`FAIL  ${name}\n${String(error.stack ?? error).split("\n").slice(0, process.env.ONLY ? 60 : 8).join("\n")}`);
     }
   }));
 }

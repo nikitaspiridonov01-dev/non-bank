@@ -1,8 +1,16 @@
-import { type Minor, formatMoney } from "@nonbank/core";
+import { type Minor, type Rates, formatMoney, rate } from "@nonbank/core";
 import { t } from "../i18n/index.ts";
 
 export function money(amount: Minor, currency: string, sign?: "auto" | "always" | "never"): string {
   return formatMoney(amount, currency, { locale: t.locale, sign });
+}
+
+/** ["1 EUR", "117.81 RSD"], turned so that one buys at least one of the other. */
+export function marketRate(from: string, to: string, rates: Rates | null): [one: string, other: string] | null {
+  const value = rate(from, to, rates);
+  if (value === null) return null;
+  const [one, other, units] = value < 1 ? [to, from, 1 / value] : [from, to, value];
+  return [`1 ${one}`, `${new Intl.NumberFormat(t.locale, { maximumFractionDigits: units < 10 ? 4 : 2 }).format(units)} ${other}`];
 }
 
 const date = (unix: number, options: Intl.DateTimeFormatOptions) =>

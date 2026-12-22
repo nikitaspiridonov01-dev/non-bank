@@ -12,7 +12,7 @@ const { TELEGRAM_BOT_TOKEN: token, TELEGRAM_WEBHOOK_SECRET: secret } = process.e
 // Up to 512 characters, in an empty chat with the bot; up to 120 on its page.
 const DESCRIPTION = [
   "Split bills with friends: equally, by amounts, or item by item from a photo of the receipt.",
-  "Non Bank remembers who owes whom in any currency and shows the cheapest way to pay back.",
+  "Non Bank remembers who owes whom, in any currency, and converts at the market rate.",
   "",
   "Your own expenses stay in your Telegram cloud: only you see them.",
 ].join("\n");

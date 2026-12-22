@@ -62,6 +62,27 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a debt shows what it is in another currency, at the market rate": async () => {
+    const { page, app } = await alex();
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Boris" }).click();
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await app.getByRole("button", { name: "Pay in another currency" }).click();
+    await app.locator("#currency-search").fill("belize");
+    await becomes(text(app.locator(".currencies")), "No market rate for BZD", "a currency CC doesn't know");
+    await app.locator("#currency-search").fill("GBP");
+    await app.locator(".currencies .row").click();
+    await becomes(text(app.locator(".other-choose")), "🇬🇧 GBP ≈ £13.51", "the debt in pounds");
+    same(await text(app.locator(".other-rate"))(), "Market rate: 1 GBP = 1.1951 EUR", "the rate behind it");
+    await app.locator(".chip", { hasText: "RSD" }).click();
+    await becomes(text(app.locator(".other-choose")), "🇬🇧 GBP ≈ £8.52", "the other debt in pounds");
+    await app.locator(".other-choose").click();
+    await app.locator("#currency-search").fill("RSD");
+    await app.locator(".currencies .row").click();
+    await becomes(text(app.locator(".other-choose")), "Pay in another currency", "its own currency takes the choice back");
+    same(await app.locator(".settle a").count(), 0, "no links to other services");
+    same(page.errors, [], "errors");
+  },
+
   "a split by amounts, with two payers, is saved and edited": async () => {
     const { page, app } = await alex();
     await add(app, "Split");
@@ -194,7 +215,7 @@ await run({
     await app.locator("#currency-search").fill("VND");
     await app.locator(".currencies .row").first().click();
     await app.getByRole("button", { name: "Back", exact: true }).click();
-    await becomes(text(app.locator(".hero h1 .sr").first()), "≈₫1,892,030", "the total in dong");
+    await becomes(text(app.locator(".hero h1 .sr").first()), "≈₫1,891,918", "the total in dong");
     const overflow = await app.locator(".hero-head").first().evaluate((head) => {
       const [title, button] = [head.querySelector(".rolling > span:last-child"), head.querySelector("button")];
       return title.getBoundingClientRect().right - button.getBoundingClientRect().left;

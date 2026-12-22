@@ -1,3 +1,4 @@
 .search { flex: none; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; border-radius: 16px; background: var(--fill); color: var(--ink-3); }
 .search input { flex: 1; color: var(--ink); }
 .currencies { margin: 8px -14px 0; }
+.currencies > p { padding: 28px 20px; text-align: center; color: var(--ink-3); }

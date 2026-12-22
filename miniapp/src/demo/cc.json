@@ -1,314 +1,135 @@
 {
- "updated_at": "2026-12-22T13:32:28.270Z",
+ "base": "USD",
+ "updated_at": "2026-12-22T17:17:28.736Z",
  "rates": {
-  "EUR": 0.93468426,
-  "GBP": 0.78097417,
-  "RSD": 110.09344,
-  "JPY": 162.55232,
-  "CHF": 0.86505667,
-  "CNY": 6.7065167,
-  "AUD": 1.5377147,
-  "CAD": 1.436339,
-  "TRY": 51.467551,
-  "RUB": 82.501358,
-  "AED": 3.6726667,
-  "BRL": 5.6645933,
-  "INR": 92.811988,
-  "KRW": 1338.4236,
-  "MXN": 19.961479,
-  "NOK": 9.932138,
-  "PLN": 4.1413425,
-  "THB": 34.070583,
-  "VND": 26105.626,
-  "KZT": 463.17735,
+  "AED": 3.67265,
+  "AFN": 67.12465,
+  "ALL": 83.673879,
+  "AMD": 357.623,
+  "ANG": 1.79,
+  "AOA": 915.25,
+  "ARS": 1629.352,
+  "AUD": 1.539017,
+  "AWG": 1.8,
+  "AZN": 1.7,
+  "BAM": 1.82788,
+  "BBD": 2,
+  "BDT": 125.1113,
+  "BHD": 0.376958,
+  "BIF": 3008.4369,
+  "BMD": 1,
+  "BND": 1.3004625,
+  "BOB": 11.732281,
+  "BRL": 5.6696567,
+  "BSD": 1,
+  "BTN": 92.732017,
+  "BWP": 14.475934,
+  "BYN": 3.016602,
+  "CAD": 1.4348027,
+  "CDF": 2317.2529,
+  "CHF": 0.86405333,
+  "CLP": 1018.2067,
+  "CNY": 6.7070733,
+  "COP": 3478.5689,
+  "CRC": 442.5711,
+  "CVE": 103.05276,
+  "CZK": 22.859182,
+  "DJF": 177.76899,
+  "DKK": 6.986951,
+  "DOP": 60.874068,
+  "DZD": 140.10526,
+  "EGP": 53.81935,
+  "ETB": 163.3029,
+  "EUR": 0.93476733,
+  "FJD": 2.320235,
+  "GBP": 0.78216354,
   "GEL": 2.5836,
-  "AMD": 357.37405,
-  "UAH": 45.111416,
-  "CZK": 22.83252,
-  "DKK": 6.9846267,
-  "HUF": 342.5029,
-  "NZD": 1.855786,
-  "RON": 5.000175,
-  "SEK": 10.512351,
-  "ZAR": 17.839267,
-  "BAM": 1.82764,
-  "ALL": 83.68638,
-  "KWD": 0.31185633,
-  "ISK": 127.1475
- },
- "quotes": {
-  "EUR/RSD": [
-   {
-    "id": "paysend",
-    "name": "Paysend",
-    "fee_pct": 4.22,
-    "estimate": false,
-    "url": "/go/paysend?from=EUR&to=RSD&src=api"
-   }
-  ],
-  "EUR/GBP": [
-   {
-    "id": "etherfi",
-    "name": "Ether.fi",
-    "fee_pct": 0.35,
-    "estimate": true,
-    "url": "/go/etherfi?from=EUR&to=GBP&src=api"
-   },
-   {
-    "id": "plasmaone",
-    "name": "Plasma One",
-    "fee_pct": 1.2,
-    "estimate": true,
-    "url": "/go/plasmaone?from=EUR&to=GBP&src=api"
-   },
-   {
-    "id": "jeton",
-    "name": "Jeton",
-    "fee_pct": 4.45,
-    "estimate": true,
-    "url": "/go/jeton?from=EUR&to=GBP&src=api"
-   },
-   {
-    "id": "kraken",
-    "name": "Kraken",
-    "fee_pct": 4.87,
-    "estimate": false,
-    "url": "/go/kraken?from=EUR&to=GBP&src=api"
-   }
-  ],
-  "EUR/USD": [
-   {
-    "id": "jupiter",
-    "name": "Jupiter",
-    "fee_pct": 0.03,
-    "estimate": false,
-    "url": "/go/jupiter?from=EUR&to=USD&src=api",
-    "attribution": "Jupiter Ultra · Powered by Jupiter"
-   },
-   {
-    "id": "uniswap",
-    "name": "Uniswap",
-    "fee_pct": 0.07,
-    "estimate": false,
-    "url": "/go/uniswap?from=EUR&to=USD&src=api"
-   },
-   {
-    "id": "etherfi",
-    "name": "Ether.fi",
-    "fee_pct": 0.08,
-    "estimate": false,
-    "url": "/go/etherfi?from=EUR&to=USD&src=api"
-   },
-   {
-    "id": "tuyo",
-    "name": "Tuyo",
-    "fee_pct": 0.12,
-    "estimate": false,
-    "url": "/go/tuyo?from=EUR&to=USD&src=api"
-   }
-  ],
-  "EUR/PLN": [
-   {
-    "id": "etherfi",
-    "name": "Ether.fi",
-    "fee_pct": 0.35,
-    "estimate": true,
-    "url": "/go/etherfi?from=EUR&to=PLN&src=api"
-   },
-   {
-    "id": "paysend",
-    "name": "Paysend",
-    "fee_pct": 4.22,
-    "estimate": false,
-    "url": "/go/paysend?from=EUR&to=PLN&src=api"
-   }
-  ],
-  "EUR/TRY": [
-   {
-    "id": "paysend",
-    "name": "Paysend",
-    "fee_pct": 4.89,
-    "estimate": false,
-    "url": "/go/paysend?from=EUR&to=TRY&src=api"
-   },
-   {
-    "id": "jupiter",
-    "name": "Jupiter",
-    "fee_pct": 5.35,
-    "estimate": true,
-    "url": "/go/jupiter?from=EUR&to=TRY&src=api",
-    "attribution": "Jupiter Ultra · Powered by Jupiter"
-   },
-   {
-    "id": "telegram_defi",
-    "name": "Walt DeFi",
-    "fee_pct": 6.79,
-    "estimate": true,
-    "url": "/go/telegram_defi?from=EUR&to=TRY&src=api"
-   }
-  ],
-  "EUR/GEL": [
-   {
-    "id": "paysend",
-    "name": "Paysend",
-    "fee_pct": 5.18,
-    "estimate": false,
-    "url": "/go/paysend?from=EUR&to=GEL&src=api"
-   }
-  ],
-  "RSD/EUR": [
-   {
-    "id": "paysend",
-    "name": "Paysend",
-    "fee_pct": 4.24,
-    "estimate": false,
-    "url": "/go/paysend?from=RSD&to=EUR&src=api"
-   },
-   {
-    "id": "telegram_wallet",
-    "name": "Walt",
-    "fee_pct": 6.52,
-    "estimate": false,
-    "url": "/go/telegram_wallet?from=RSD&to=EUR&src=api"
-   },
-   {
-    "id": "kucoin",
-    "name": "KuCoin",
-    "fee_pct": 9.05,
-    "estimate": false,
-    "url": "/go/kucoin?from=RSD&to=EUR&src=api"
-   }
-  ],
-  "GBP/EUR": [
-   {
-    "id": "kraken",
-    "name": "Kraken",
-    "fee_pct": 0.2,
-    "estimate": false,
-    "url": "/go/kraken?from=GBP&to=EUR&src=api"
-   },
-   {
-    "id": "plasmaone",
-    "name": "Plasma One",
-    "fee_pct": 1.77,
-    "estimate": true,
-    "url": "/go/plasmaone?from=GBP&to=EUR&src=api"
-   },
-   {
-    "id": "jeton",
-    "name": "Jeton",
-    "fee_pct": 2,
-    "estimate": true,
-    "url": "/go/jeton?from=GBP&to=EUR&src=api"
-   },
-   {
-    "id": "uniswap",
-    "name": "Uniswap",
-    "fee_pct": 2.04,
-    "estimate": true,
-    "url": "/go/uniswap?from=GBP&to=EUR&src=api"
-   }
-  ],
-  "USD/EUR": [
-   {
-    "id": "jupiter",
-    "name": "Jupiter",
-    "fee_pct": 0.03,
-    "estimate": false,
-    "url": "/go/jupiter?from=USD&to=EUR&src=api",
-    "attribution": "Jupiter Ultra · Powered by Jupiter"
-   },
-   {
-    "id": "uniswap",
-    "name": "Uniswap",
-    "fee_pct": 0.07,
-    "estimate": false,
-    "url": "/go/uniswap?from=USD&to=EUR&src=api"
-   },
-   {
-    "id": "tuyo",
-    "name": "Tuyo",
-    "fee_pct": 0.12,
-    "estimate": false,
-    "url": "/go/tuyo?from=USD&to=EUR&src=api"
-   },
-   {
-    "id": "etherfi",
-    "name": "Ether.fi",
-    "fee_pct": 0.15,
-    "estimate": false,
-    "url": "/go/etherfi?from=USD&to=EUR&src=api"
-   }
-  ],
-  "USD/RSD": [],
-  "GBP/RSD": [
-   {
-    "id": "paysend",
-    "name": "Paysend",
-    "fee_pct": 2.92,
-    "estimate": false,
-    "url": "/go/paysend?from=GBP&to=RSD&src=api"
-   }
-  ],
-  "GBP/USD": [
-   {
-    "id": "telegram_defi",
-    "name": "Walt DeFi",
-    "fee_pct": 0.15,
-    "estimate": false,
-    "url": "/go/telegram_defi?from=GBP&to=USD&src=api"
-   },
-   {
-    "id": "kraken",
-    "name": "Kraken",
-    "fee_pct": 0.2,
-    "estimate": false,
-    "url": "/go/kraken?from=GBP&to=USD&src=api"
-   },
-   {
-    "id": "plasmaone",
-    "name": "Plasma One",
-    "fee_pct": 0.78,
-    "estimate": false,
-    "url": "/go/plasmaone?from=GBP&to=USD&src=api"
-   },
-   {
-    "id": "uniswap",
-    "name": "Uniswap",
-    "fee_pct": 1.99,
-    "estimate": true,
-    "url": "/go/uniswap?from=GBP&to=USD&src=api"
-   }
-  ],
-  "USD/GBP": [
-   {
-    "id": "etherfi",
-    "name": "Ether.fi",
-    "fee_pct": 0.35,
-    "estimate": true,
-    "url": "/go/etherfi?from=USD&to=GBP&src=api"
-   },
-   {
-    "id": "plasmaone",
-    "name": "Plasma One",
-    "fee_pct": 1,
-    "estimate": true,
-    "url": "/go/plasmaone?from=USD&to=GBP&src=api"
-   },
-   {
-    "id": "paysend",
-    "name": "Paysend",
-    "fee_pct": 4.1,
-    "estimate": false,
-    "url": "/go/paysend?from=USD&to=GBP&src=api"
-   },
-   {
-    "id": "telegram_defi",
-    "name": "Walt DeFi",
-    "fee_pct": 4.64,
-    "estimate": true,
-    "url": "/go/telegram_defi?from=USD&to=GBP&src=api"
-   }
-  ]
+  "GHS": 12.004528,
+  "GMD": 74.32,
+  "GNF": 8961.3313,
+  "GTQ": 7.653809,
+  "GYD": 209.39421,
+  "HKD": 7.8334883,
+  "HNL": 26.872689,
+  "HTG": 131.26263,
+  "HUF": 343.47817,
+  "IDR": 18411.383,
+  "ILS": 3.3381025,
+  "INR": 92.749217,
+  "IQD": 1515.5219,
+  "ISK": 127.1125,
+  "JMD": 158.53248,
+  "JOD": 0.709,
+  "JPY": 162.593,
+  "KES": 130.307,
+  "KGS": 87.45,
+  "KHR": 4072.3433,
+  "KMF": 459.84404,
+  "KRW": 1337.8768,
+  "KWD": 0.310582,
+  "KYD": 0.8332205,
+  "KZT": 462.99002,
+  "LAK": 22614.842,
+  "LBP": 89512.103,
+  "LKR": 333.36377,
+  "LSL": 17.81171,
+  "LYD": 6.546769,
+  "MAD": 10.319988,
+  "MDL": 18.768197,
+  "MGA": 4585.1641,
+  "MKD": 57.519011,
+  "MNT": 5.250722,
+  "MOP": 8.0670465,
+  "MUR": 47.420001,
+  "MVR": 15.43,
+  "MWK": 1733.5279,
+  "MXN": 19.953049,
+  "MYR": 4.17548,
+  "MZN": 63.83,
+  "NAD": 17.81171,
+  "NGN": 1398.42,
+  "NIO": 36.790881,
+  "NOK": 9.9298073,
+  "NPR": 148.38304,
+  "NZD": 1.8577093,
+  "OMR": 0.3846385,
+  "PAB": 1,
+  "PEN": 3.4829417,
+  "PGK": 4.533712,
+  "PHP": 64.258002,
+  "PKR": 276.16959,
+  "PLN": 4.152601,
+  "PYG": 6239.0569,
+  "QAR": 3.6544035,
+  "RON": 4.999475,
+  "RSD": 110.12562,
+  "RUB": 82.670404,
+  "SAR": 3.7586685,
+  "SCR": 14.431577,
+  "SEK": 10.520449,
+  "SGD": 1.30091,
+  "SLE": 23.595437,
+  "SZL": 17.812551,
+  "THB": 34.071618,
+  "TJS": 9.270956,
+  "TMT": 3.5042805,
+  "TND": 3.0966055,
+  "TRY": 51.46585,
+  "TTD": 6.791543,
+  "TWD": 33.124934,
+  "TZS": 2790.924,
+  "UAH": 45.111782,
+  "UGX": 4335.287,
+  "USD": 1,
+  "UYU": 41.455367,
+  "UZS": 12046.673,
+  "VES": 944.79411,
+  "VND": 26105.626,
+  "XAF": 613.12198,
+  "XCD": 2.701275,
+  "XOF": 613.74698,
+  "XPF": 111.54855,
+  "ZAR": 17.831026,
+  "ZMW": 22.352798
  }
 }

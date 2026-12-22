@@ -23,7 +23,6 @@ interface WebApp {
   disableVerticalSwipes(): void;
   enableClosingConfirmation(): void;
   disableClosingConfirmation(): void;
-  openLink(url: string): void;
   openTelegramLink(url: string): void;
   shareMessage(id: string, done: (sent: boolean) => void): void;
   requestWriteAccess(done: (granted: boolean) => void): void;
@@ -143,13 +142,6 @@ export const haptic = {
 };
 
 // Links and messages
-
-/** For links to other sites: inside Telegram they open in the phone's browser. */
-export function openOutside(event: { preventDefault(): void; currentTarget: HTMLAnchorElement }): void {
-  if (!inTelegram) return;
-  event.preventDefault();
-  app!.openLink(event.currentTarget.href);
-}
 
 /** Lets the user pick a chat for a link with a text next to it. */
 export function shareLink(url: string, text: string): void {

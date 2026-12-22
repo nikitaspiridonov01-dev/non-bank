@@ -75,7 +75,7 @@
 Они в коде, менять их в BotFather не нужно: следующий запуск вернёт то, что в `backend/scripts/bot.mjs`.
 
 - **О боте** (профиль): Split bills with friends and see who owes whom, in any currency.
-- **Описание** (пустой чат): Split bills with friends: equally, by amounts, or item by item from a photo of the receipt. Non Bank remembers who owes whom in any currency and shows the cheapest way to pay back. Your own expenses stay in your Telegram cloud: only you see them.
+- **Описание** (пустой чат): Split bills with friends: equally, by amounts, or item by item from a photo of the receipt. Non Bank remembers who owes whom, in any currency, and converts at the market rate. Your own expenses stay in your Telegram cloud: only you see them.
 - **Команды:** `/start` — Open Non Bank, `/help` — How it works. Команда `/stats` работает только у владельца и в списке не показана.
 - **Сообщения** о сплитах, оплатах и напоминаниях: `packages/server/src/messages.ts`.
 

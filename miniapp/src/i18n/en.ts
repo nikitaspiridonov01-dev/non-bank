@@ -26,6 +26,7 @@ export const en = {
   yesterday: "Yesterday",
   tomorrow: "Tomorrow",
   approximately: "≈",
+  nothingFound: "Nothing found",
   people: (n: number) => many(n, { one: "# person", other: "# people" }),
 
   tabs: { splits: "Splits", expenses: "My expenses" },
@@ -184,13 +185,7 @@ export const en = {
     got: (who: string) => `${who} paid you back`,
     note: "It counts at once. The other side gets a message and can cancel it.",
     otherCurrency: "Pay in another currency",
-    rate: (from: string, to: string) => `${from} = ${to}`,
-    cheapest: "Cheapest ways to send it",
-    arrives: (amount: string) => `${amount} arrives`,
-    fee: (percent: string) => `costs ${percent}`,
-    estimate: "estimate",
-    noOffers: "No transfer service we compare covers this pair.",
-    by: "Compared by CC at the market rate",
+    rate: (one: string, other: string) => `Market rate: ${one} = ${other}`,
   },
 
   expenses: {
@@ -202,7 +197,6 @@ export const en = {
     all: "All",
     empty: "Nothing here yet",
     emptyNote: "Your own spending stays in your Telegram cloud. Only you see it.",
-    nothingFound: "Nothing found",
     deleted: "Expense deleted",
     inDays: (n: number) => many(n, { one: "in # day", other: "in # days" }),
     noRate: (codes: string) => `Without ${codes}: no rate`,
@@ -254,6 +248,7 @@ export const en = {
     storage: "Telegram cloud",
     storageNote: (percent: string) => `${percent} used by your expenses`,
     searchCurrency: "Search currencies",
+    noRate: (codes: string) => `No market rate for ${codes}`,
   },
 
   invite: {

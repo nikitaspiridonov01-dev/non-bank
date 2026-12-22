@@ -3,8 +3,9 @@ import { type Minor, toMajor, toMinor } from "./money.ts";
 
 /**
  * Client for CC (https://ccvia.app/developers): market rates, and what a
- * transfer through each service costs. No key; 30 requests a minute and
- * 1,000 a day per address, so rates are cached for hours by the caller.
+ * transfer through each service costs. The app uses only the rates for now.
+ * No key; 30 requests a minute and 1,000 a day per address, so rates are
+ * cached for hours by the caller.
  */
 export const CC_API = "https://currency-backend.currency-backend.workers.dev/v1";
 

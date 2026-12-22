@@ -1,7 +1,7 @@
 import {
   Book, type ByCurrency, type Category, type CloudStore, CloudLog, type Expense, type Fetch, type ImportedExpense, type IosImport,
-  type LocalStore, type Member, type Minor, type Rates, type Repeat, type Settings, type SplitLine, type TransferQuote,
-  DEFAULT_SETTINGS, balances, fetchQuote, fetchRates, mergeMembers, randomId, reminders,
+  type LocalStore, type Member, type Minor, type Rates, type Repeat, type Settings, type SplitLine,
+  DEFAULT_SETTINGS, balances, fetchRates, mergeMembers, randomId, reminders,
 } from "@nonbank/core";
 import type { InvitePreview, Person, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
@@ -416,10 +416,6 @@ export class Store {
 
   get onShare(): ((token: string) => void) | undefined {
     return this.#services.onShare;
-  }
-
-  quote(amount: number, from: string, to: string): Promise<TransferQuote> {
-    return fetchQuote(this.#services.fetch, amount, from, to);
   }
 
   // Memory of this device

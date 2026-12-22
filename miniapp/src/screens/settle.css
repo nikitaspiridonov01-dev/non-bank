@@ -19,8 +19,4 @@
 .other-choose { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 14px; border-radius: 18px; background: var(--fill); }
 .other-choose span { flex: 1; }
 .other-choose b { font: 600 15px/1 var(--display); }
-.offers { margin-top: 12px; }
-.offers > p { margin: 0 4px 8px; font-size: 14px; color: var(--ink-2); }
-.offers > .offers-by { margin: 8px 4px 0; color: var(--ink-3); font-size: 13px; }
-.offers .row { min-height: 56px; }
-.offers .list > * + *::before { left: 14px; }
+.other-rate { margin: 8px 14px 0; font-size: 14px; color: var(--ink-3); }

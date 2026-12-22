@@ -106,7 +106,7 @@ export function Expenses({ onEdit }: { onEdit: (what: Editing) => void }) {
           )}
         </div>
         {days.length === 0 ? (
-          <Empty picture={<Cat id={me.id} size={70} asleep />} title={words ? t.expenses.nothingFound : t.expenses.empty} note={words ? "" : t.expenses.emptyNote} />
+          <Empty picture={<Cat id={me.id} size={70} asleep />} title={words ? t.nothingFound : t.expenses.empty} note={words ? "" : t.expenses.emptyNote} />
         ) : days.map(([title, ofDay]) => (
           <div key={title}>
             <h3 className="day">{title}</h3>

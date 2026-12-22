@@ -1,11 +1,11 @@
-import { type TransferQuote, convert, currencyFlag, formatMoney } from "@nonbank/core";
+import { convert, currencyFlag, rate } from "@nonbank/core";
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { money, percent } from "../lib/format.ts";
+import { marketRate, money } from "../lib/format.ts";
 import { type Key, press, typedAmount, typedParts, typing } from "../lib/typed.ts";
-import { haptic, openOutside } from "../telegram.ts";
+import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -166,58 +166,28 @@ function Coin() {
   );
 }
 
-/** The same sum in the currency the other side wants, and what sending it costs. */
+/** The same sum in the currency the other side wants, at the market rate. */
 function OtherCurrency({ amount, from, to, onChoose }: { amount: number; from: string; to: string | null; onChoose: (currency: string) => void }) {
-  const store = useStore();
   const rates = useApp((s) => s.rates);
   const [choosing, setChoosing] = useState(false);
-  const [quote, setQuote] = useState<{ key: string; value: TransferQuote | null } | null>(null);
-  const key = `${amount}${from}${to}`;
-  useEffect(() => {
-    if (!to || to === from) return;
-    let current = true;
-    // Typing changes the amount with every key: ask when it stops.
-    const timer = setTimeout(() => {
-      store.quote(amount, from, to).then((value) => current && setQuote({ key, value }), () => current && setQuote({ key, value: null }));
-    }, 350);
-    return () => { current = false; clearTimeout(timer); };
-  }, [store, amount, from, to, key]);
-  const converted = useMemo(() => (to ? convert(amount, from, to, rates) : null), [amount, from, to, rates]);
-  const offers = quote?.key === key ? quote.value?.offers : undefined;
+  // No rates yet, or a rare currency that has none.
+  if (!rates || rate(from, rates.base, rates) === null) return null;
+  const chosen = to && to !== from && rate(from, to, rates) !== null ? to : null;
 
   return (
-    <div className="other">
+    <div>
       <Tap className="other-choose" onClick={() => setChoosing(true)}>
         <Icon name="swap" size={20} />
-        <span>{to ? `${currencyFlag(to)} ${to}` : t.settle.otherCurrency}</span>
-        {converted !== null && <b>{t.approximately} {formatMoney(converted, to!, { locale: t.locale })}</b>}
+        <span>{chosen ? `${currencyFlag(chosen)} ${chosen}` : t.settle.otherCurrency}</span>
+        {chosen && <b>{t.approximately} {money(convert(amount, from, chosen, rates)!, chosen)}</b>}
         <Icon name="next" size={18} />
       </Tap>
-      {offers && (
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="offers">
-          {offers.length === 0 ? <p>{t.settle.noOffers}</p> : (
-            <>
-              <p>{t.settle.cheapest}</p>
-              <ul className="list">
-                {offers.slice(0, 3).map((offer) => (
-                  <li key={offer.id}>
-                    <a className="row" href={offer.url} target="_blank" rel="noopener" onClick={openOutside}>
-                      <span className="row-text">
-                        <span className="row-title">{offer.name}</span>
-                        <span className="row-note">{t.settle.fee(percent(offer.feePercent / 100))}{offer.estimate && `, ${t.settle.estimate}`}</span>
-                      </span>
-                      <span className="row-right"><b className="money">{money(offer.received, to!)}</b></span>
-                      <Icon name="next" size={18} />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              <p className="offers-by">{t.settle.by}</p>
-            </>
-          )}
-        </motion.div>
+      {chosen && (
+        <motion.p key={chosen} className="other-rate" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>
+          {t.settle.rate(...marketRate(from, chosen, rates)!)}
+        </motion.p>
       )}
-      <CurrencySheet open={choosing} value={to} onClose={() => setChoosing(false)} onChoose={onChoose} />
+      <CurrencySheet open={choosing} value={chosen ?? from} from={from} onClose={() => setChoosing(false)} onChoose={onChoose} />
     </div>
   );
 }

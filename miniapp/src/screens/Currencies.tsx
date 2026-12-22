@@ -1,4 +1,4 @@
-import { CURRENCIES, currencyFlag, currencyName } from "@nonbank/core";
+import { CURRENCIES, currencyFlag, currencyName, rate } from "@nonbank/core";
 import { useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { useApp } from "../data/view.ts";
@@ -6,26 +6,30 @@ import { Icon } from "../ui/Icon.tsx";
 import { Sheet, Tap } from "../ui/kit.tsx";
 import "./currencies.css";
 
-/** Every currency, with the ones the user already deals with on top. */
-export function CurrencySheet({ open, value, onChoose, onClose }: {
-  open: boolean; value: string | null; onChoose: (currency: string) => void; onClose: () => void;
+/**
+ * Every currency, with the ones the user already deals with on top. With
+ * `from`, only those it has a market rate to.
+ */
+export function CurrencySheet({ open, value, from, onChoose, onClose }: {
+  open: boolean; value: string; from?: string; onChoose: (currency: string) => void; onClose: () => void;
 }) {
   return (
     <Sheet open={open} onClose={onClose} tall title={t.settings.currencies}>
-      {open && <Currencies value={value} onChoose={(code) => { onChoose(code); onClose(); }} />}
+      {open && <Currencies value={value} from={from} onChoose={(code) => { onChoose(code); onClose(); }} />}
     </Sheet>
   );
 }
 
-function Currencies({ value, onChoose }: { value: string | null; onChoose: (currency: string) => void }) {
-  const { settings, splits, expenses } = useApp((s) => s);
+function Currencies({ value, from, onChoose }: { value: string; from?: string; onChoose: (currency: string) => void }) {
+  const { settings, splits, expenses, rates } = useApp((s) => s);
   const [search, setSearch] = useState("");
   const all = useMemo(() => {
     const used = new Set([settings.currency, ...splits.map((s) => s.currency), ...expenses.map((e) => e.currency), "EUR", "USD"]);
     return [...used, ...CURRENCIES.filter((code) => !used.has(code))].map((code) => ({ code, name: currencyName(code, t.locale) }));
   }, [settings.currency, splits, expenses]);
   const wanted = search.trim().toLowerCase();
-  const shown = wanted ? all.filter(({ code, name }) => code.toLowerCase().startsWith(wanted) || name.toLowerCase().includes(wanted)) : all;
+  const found = all.filter(({ code, name }) => code.toLowerCase().startsWith(wanted) || name.toLowerCase().includes(wanted));
+  const shown = from ? found.filter(({ code }) => rate(from, code, rates) !== null) : found;
   return (
     <>
       <label className="search">
@@ -40,6 +44,7 @@ function Currencies({ value, onChoose }: { value: string | null; onChoose: (curr
             {code === value && <Icon name="check" size={20} />}
           </Tap>
         ))}
+        {shown.length === 0 && <p>{found.length > 0 ? t.settings.noRate(found.map(({ code }) => code).join(", ")) : t.nothingFound}</p>}
       </div>
     </>
   );

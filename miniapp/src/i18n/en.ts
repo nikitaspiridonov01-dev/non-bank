@@ -46,6 +46,7 @@ export const en = {
     emptyTitle: "Split your first bill",
     emptyNote: "Dinner, a taxi, a weekend house: add what was paid, and everyone sees their share.",
     offline: "No connection. Showing what this device remembers.",
+    notLoaded: "Couldn’t load your splits",
   },
 
   split: {
@@ -175,6 +176,8 @@ export const en = {
 
   settle: {
     title: "Settle up",
+    iPay: "I pay",
+    theyPay: (who: string) => `${who} pays`,
     slidePay: (who: string) => `Slide to pay ${who}`,
     slideGot: (who: string) => `Slide when ${who} has paid`,
     paid: (who: string) => `You paid ${who} back`,

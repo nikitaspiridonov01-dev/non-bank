@@ -99,10 +99,23 @@ describe("without a connection", () => {
     next.network.on = false;
     await next.store.start();
     expect(debts(next.store)).toEqual(before);
-    expect(next.store.state).toMatchObject({ ready: true, offline: true });
+    expect(next.store.state).toMatchObject({ ready: true, synced: true, trouble: "offline" });
     next.network.on = true;
     await next.store.sync();
-    expect(next.store.state.offline).toBe(false);
+    expect(next.store.state.trouble).toBeNull();
+  });
+});
+
+describe("the first start without a connection", () => {
+  it("doesn't pretend there is nothing", async () => {
+    const { store, network } = withSwitch();
+    network.on = false;
+    await store.start();
+    expect(store.state).toMatchObject({ ready: true, synced: false, trouble: "offline" });
+    network.on = true;
+    await store.sync();
+    expect(store.state).toMatchObject({ synced: true, trouble: null });
+    expect(store.state.splits).not.toHaveLength(0);
   });
 });
 

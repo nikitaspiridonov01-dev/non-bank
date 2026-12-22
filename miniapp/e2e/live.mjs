@@ -56,8 +56,9 @@ for (let i = 0; ; i++) {
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
 
-const enter = (id, first_name, start) => open(url, {
+const enter = (id, first_name, start, onCall) => open(url, {
   before: async (page) => {
+    if (onCall) await page.route("**/v2/**", onCall);
     await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
     await page.route("https://currency-backend.**", (route) => route.abort());
     await page.addInitScript(standIn, signedIn(TOKEN, { id, first_name, language_code: "en" }, start));
@@ -125,6 +126,16 @@ await run({
     await page.getByText("My expenses").click();
     await becomes(text(page.locator(".expenses .row .money").first()), "$3.47", "there after a restart");
     same(bodies.some((body) => /347|3\.47/.test(body ?? "")), false, "the server never saw the amount");
+    same(page.errors, [], "errors");
+  },
+
+  "a first start without a connection offers to try again": async () => {
+    let cut = true;
+    const page = await enter(7001, "Goran", undefined, (route) => (cut ? route.abort() : route.continue()));
+    await page.getByText("Couldn’t load your splits").waitFor();
+    cut = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await becomes(text(page.locator(".hero-head h1")), "No debts yet", "loaded");
     same(page.errors, [], "errors");
   },
 

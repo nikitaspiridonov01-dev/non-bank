@@ -186,6 +186,24 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a long total fits a narrow phone": async () => {
+    const { page, app } = await alex();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await app.getByRole("button", { name: "Settings" }).click();
+    await app.getByText("Main currency").click();
+    await app.locator("#currency-search").fill("VND");
+    await app.locator(".currencies .row").first().click();
+    await app.getByRole("button", { name: "Back", exact: true }).click();
+    await becomes(text(app.locator(".hero h1 .sr").first()), "≈₫1,892,030", "the total in dong");
+    const overflow = await app.locator(".hero-head").first().evaluate((head) => {
+      const [title, button] = [head.querySelector(".rolling > span:last-child"), head.querySelector("button")];
+      return title.getBoundingClientRect().right - button.getBoundingClientRect().left;
+    });
+    if (overflow > 0) throw new Error(`the total runs ${overflow}px into the button`);
+    same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+    same(page.errors, [], "errors");
+  },
+
   "a friend opens the link and becomes one of the cats": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();

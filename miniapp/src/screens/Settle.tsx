@@ -9,7 +9,7 @@ import { haptic, openOutside } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Keypad, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
+import { Keypad, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
 import "./settle.css";
@@ -36,7 +36,9 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
   const [paidIn, setPaidIn] = useState<string | null>(null);
 
   const name = nameOf(state, person);
-  const iPay = owed <= 0;
+  // With nothing owed either side may be paying ahead.
+  const [ahead, setAhead] = useState<"me" | "them">("me");
+  const iPay = owed === 0 ? ahead === "me" : owed < 0;
   const [from, to] = iPay ? [state.me.id, person] : [person, state.me.id];
   const amount = typedAmount(text, currency);
 
@@ -69,6 +71,10 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
             </Tap>
           ))}
         </div>
+      )}
+      {debts.length === 0 && (
+        <Segmented label={t.settle.title} value={ahead} onChange={setAhead}
+          options={[{ value: "me", label: t.settle.iPay }, { value: "them", label: t.settle.theyPay(name) }]} />
       )}
       <Tap className="settle-amount" feel={null} aria-label={t.edit} onClick={() => setEditing((on) => !on)}>
         <TypedAmount parts={typedParts(text, currency, t.locale)} currency={currency} shaking={shaking} />

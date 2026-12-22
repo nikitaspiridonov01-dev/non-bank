@@ -5,6 +5,7 @@ import { httpApi } from "./data/api.ts";
 import { Store } from "./data/store.ts";
 import { setLanguage } from "./i18n/index.ts";
 import { scanner } from "./receipt/scanner.ts";
+import { within } from "./lib/within.ts";
 import { Outside } from "./screens/Outside.tsx";
 import { cloudStore, deviceStore, inTelegram, initData, language, startParam } from "./telegram.ts";
 import "./styles/base.css";
@@ -23,9 +24,9 @@ if (__DEMO__ && !inTelegram) {
     user: window.Telegram!.WebApp!.initDataUnsafe.user!,
     cloud: cloudStore(),
     local: deviceStore(),
-    fetch: (url) => fetch(url, { signal: AbortSignal.timeout(10_000) }),
+    fetch: (url) => fetch(url, { signal: within(10_000) }),
     scan: scanner((body) => fetch("/v1/parse-receipt", {
-      method: "POST", headers: { authorization: `tma ${initData}` }, body, signal: AbortSignal.timeout(75_000),
+      method: "POST", headers: { authorization: `tma ${initData}` }, body, signal: within(75_000),
     })),
   });
   root.render(<StrictMode><App store={store} start={startParam()} /></StrictMode>);

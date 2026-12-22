@@ -9,7 +9,7 @@ import { useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Empty, IconButton, Money, Rolling, Row, Section, Swipe, Tap } from "../ui/kit.tsx";
+import { Empty, IconButton, Money, Rolling, Row, Section, Swipe, Tap, fit } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import { categoryTitle } from "./Categories.tsx";
 import "./expenses.css";
@@ -34,7 +34,12 @@ export function Expenses({ onEdit }: { onEdit: (what: Editing) => void }) {
   const entries = useMemo(() => feed(expenses, splits, me.id, categories, now), [expenses, splits, me.id, categories, now]);
   const ofMonth = entries.filter(({ date }) => date * 1000 >= first.getTime() && date * 1000 < after.getTime());
   const totals = monthTotals(ofMonth, length, settings.currency, rates);
+  const spent = (totals.about ? t.approximately : "") + money(totals.spent, settings.currency);
   const next = planned(expenses, repeats, now);
+  const titleOf = (entry: Entry) => {
+    const kind = categories.find((c) => c.id === entry.category);
+    return entry.title || (kind ? categoryTitle(kind) : t.tabs.expenses);
+  };
 
   const words = search.trim().toLowerCase();
   const shown = words
@@ -56,7 +61,7 @@ export function Expenses({ onEdit }: { onEdit: (what: Editing) => void }) {
         <header>
           <div>
             <p>{t.expenses.spent(monthName(first.getTime() / 1000))}</p>
-            <h1><Rolling text={(totals.about ? t.approximately : "") + money(totals.spent, settings.currency)} /></h1>
+            <h1 style={{ fontSize: fit(spent, 42) }}><Rolling text={spent} /></h1>
           </div>
           <IconButton icon="back" label={monthName(first.getTime() / 1000 - 86_400)} onClick={() => turn(1)} />
           <IconButton icon="next" label={t.today} disabled={back === 0} onClick={() => turn(-1)} />
@@ -121,11 +126,6 @@ export function Expenses({ onEdit }: { onEdit: (what: Editing) => void }) {
       </Section>
     </div>
   );
-
-  function titleOf(entry: Entry): string {
-    const kind = categories.find((c) => c.id === entry.category);
-    return entry.title || (kind ? categoryTitle(kind) : t.tabs.expenses);
-  }
 }
 
 function Line({ entry, title, onClick }: { entry: Entry; title: string; onClick: () => void }) {

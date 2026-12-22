@@ -3,7 +3,7 @@
 import { type ByCurrency, type Minor, convert, inCurrency } from "@nonbank/core";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
-import { ApiFailure } from "./api.ts";
+import { ApiFailure, type FailureCode } from "./api.ts";
 import type { Split, State, Store } from "./store.ts";
 
 export const StoreContext = createContext<Store | null>(null);
@@ -60,7 +60,10 @@ export function payers(split: Pick<Split, "members">): string[] {
 
 /** A sentence for an error a screen can't do anything about. */
 export function explain(error: unknown): string {
-  const code = error instanceof ApiFailure ? error.code : "internal";
+  return sentence(error instanceof ApiFailure ? error.code : "internal");
+}
+
+export function sentence(code: FailureCode): string {
   if (code === "offline") return t.errors.offline;
   if (code === "unauthorized") return t.errors.unauthorized;
   if (code === "conflict") return t.split.conflict;

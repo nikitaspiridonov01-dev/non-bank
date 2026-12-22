@@ -67,6 +67,11 @@ export function Money({ amount, currency, sign, className = "" }: {
   );
 }
 
+/** A size at which a large amount stays on one line of a narrow phone. */
+export function fit(text: string, size: number): number {
+  return Math.round(Math.min(size, size * (9.5 / text.length) + 4));
+}
+
 /** Text whose digits roll to their new values. */
 export function Rolling({ text }: { text: string }) {
   const chars = [...text];

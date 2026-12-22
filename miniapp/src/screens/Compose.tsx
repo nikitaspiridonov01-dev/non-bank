@@ -34,7 +34,8 @@ export function Compose({ split, people, scan = false }: { split?: string; peopl
   useEffect(() => {
     if (split) store.details(split).then(setDetails, (error) => toast(explain(error)));
   }, [store, split]);
-  if (split) return details && <Composer key={details.version} draft={fromSplit(details, details.lines)} saved={details} />;
+  if (split && !details) return <div className="layer"><Header title={t.compose.edit} /></div>;
+  if (details) return <Composer key={details.version} draft={fromSplit(details, details.lines)} saved={details} />;
   return (
     <Composer scan={scan} draft={{
       title: "", emoji: "🧾", category: "general", note: "", currency, date: null, mode: "equal", total: "",

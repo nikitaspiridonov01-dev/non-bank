@@ -29,12 +29,14 @@ export function App({ store, start }: { store: Store; start: string | null }) {
 
   useEffect(() => {
     void store.start().then(ready);
-    const news = () => { if (document.visibilityState === "visible") void store.sync(); };
-    const timer = setInterval(news, SYNC_EVERY_MS);
-    document.addEventListener("visibilitychange", news);
+    const visible = () => document.visibilityState === "visible";
+    const timer = setInterval(() => { if (visible()) void store.sync(); }, SYNC_EVERY_MS);
+    // Back from another chat, or from another device.
+    const back = () => { if (visible()) void store.refresh(); };
+    document.addEventListener("visibilitychange", back);
     return () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", news);
+      document.removeEventListener("visibilitychange", back);
     };
   }, [store]);
 

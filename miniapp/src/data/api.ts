@@ -1,4 +1,5 @@
 import type { ErrorCode, Method, Result } from "@nonbank/server";
+import { within } from "../lib/within.ts";
 
 export type FailureCode = ErrorCode | "offline" | "unauthorized" | "internal";
 
@@ -27,7 +28,7 @@ export function httpApi(initData: string): Api {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `tma ${initData}` },
         body: JSON.stringify(input),
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: within(TIMEOUT_MS),
       });
     } catch {
       throw new ApiFailure("offline");

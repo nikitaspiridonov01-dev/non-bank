@@ -5,15 +5,17 @@ import {
 } from "@nonbank/core";
 import type { InvitePreview, Person, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
-import { type Api, ApiFailure } from "./api.ts";
+import { type Api, ApiFailure, type FailureCode } from "./api.ts";
 
 export type { InvitePreview, Person, Split, SplitData, SplitDetails };
 
 export interface State {
   /** False until there is something to show: from this device or from the server. */
   ready: boolean;
-  /** The last request didn't get through. */
-  offline: boolean;
+  /** Splits are known: from the server or, at first, from this device. */
+  synced: boolean;
+  /** Why the last sync failed. */
+  trouble: FailureCode | null;
   me: { id: string; name: string; canWrite: boolean };
   /** Everyone but the user. */
   people: readonly Person[];
@@ -89,7 +91,7 @@ export class Store {
     this.#services = services;
     this.#api = services.api;
     this.state = {
-      ready: false, offline: false,
+      ready: false, synced: false, trouble: null,
       me: { id: `u${services.user.id}`, name: services.user.first_name, canWrite: false },
       people: [], splits: [], debts: new Map(), rates: null,
       settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0,
@@ -116,10 +118,15 @@ export class Store {
       this.#cursor = cached.cursor;
       this.#showPersonal();
       this.#showSplits();
-      this.#set({ ready: true });
+      this.#set({ ready: true, synced: true });
     }
-    await Promise.all([this.sync(), this.#refreshPersonal(), this.refreshRates()]);
+    await this.refresh();
     this.#set({ ready: true });
+  }
+
+  /** Everything that may have changed while the app was in the background. */
+  async refresh(): Promise<void> {
+    await Promise.all([this.sync(), this.#refreshPersonal(), this.refreshRates()]);
   }
 
   /** Brings in what others changed. Calls at the same time share one request. */
@@ -138,12 +145,12 @@ export class Store {
         this.#cursor = page.cursor;
       } while (page.more);
       this.#people = page.people;
-      this.#set({ me: page.me, offline: false });
+      this.#set({ me: page.me, synced: true, trouble: null });
       this.#showSplits();
       await this.#cache("splits", { cursor: this.#cursor, people: this.#people, splits: [...this.#splits.values()] } satisfies Cache);
     } catch (error) {
       if (!(error instanceof ApiFailure)) throw error;
-      this.#set({ offline: true });
+      this.#set({ trouble: error.code });
     }
   }
 

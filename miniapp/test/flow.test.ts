@@ -38,9 +38,12 @@ describe("what an expense is", () => {
     const lines = [line("a", 700, []), line("s", 70, [], { kind: "fee" })];
     expect(draftTotal(draft({ total: "3", lines }))).toBe(770);
     expect(draftTotal(draft({ people: ["me"], total: "", lines }))).toBe(770);
-    // Without the receipt the amount it came to stays.
-    expect(withLines(draft({ mode: "items", total: "", lines }), [])).toMatchObject({ total: "7.7", mode: "equal", lines: [] });
-    expect(withLines(draft({ mode: "amounts", lines }), lines).mode).toBe("amounts");
+    // Without the receipt the amount it came to stays, as if it had been typed.
+    const bare = withLines(draft({ total: "", lines }), []);
+    expect([bare.total, bare.lines, draftTotal(bare)]).toEqual(["7.7", [], 770]);
+    // Taking the lines away once more changes nothing, and new ones count again.
+    expect(withLines(bare, []).total).toBe("7.7");
+    expect(draftTotal(withLines(bare, [line("b", 300, [])]))).toBe(300);
   });
 
   it("forgets the shares and the lines of people who left", () => {

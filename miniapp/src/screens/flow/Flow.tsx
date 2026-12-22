@@ -96,7 +96,8 @@ export function Flow({ draft, start, friends = [], printed: firstPrinted, still 
   };
 
   const keepReceipt = (then: "split" | "done") => {
-    const receipt = withLines(work, work.lines);
+    // Without a receipt there is nothing to share by items.
+    const receipt: Draft = work.lines.length === 0 && work.mode === "items" ? { ...work, mode: "equal" } : work;
     const shop = scanned?.store ?? "";
     // A receipt names the expense unless the user already has.
     const named: Partial<Draft> = receipt.title || !scanned ? {}
@@ -136,7 +137,7 @@ export function Flow({ draft, start, friends = [], printed: firstPrinted, still 
         return (
           <ReceiptStep lines={work.lines} currency={currency} printed={printed} needed={place.then === "split"}
             next={place.then === "split" ? t.flow.next : t.done}
-            onChange={(lines) => setWork({ ...work, lines })} onNext={() => keepReceipt(place.then)} />
+            onChange={(lines) => setWork(withLines(work, lines))} onNext={() => keepReceipt(place.then)} />
         );
       case "people":
         return (

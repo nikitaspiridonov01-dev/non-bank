@@ -137,10 +137,10 @@ export function withPeople(draft: Draft, people: readonly string[]): Draft {
   };
 }
 
-/** Without its receipt a draft keeps the amount the receipt came to. */
+/** New lines for the receipt. When the last one goes, the amount they came to stays as if it had been typed. */
 export function withLines(draft: Draft, lines: readonly SplitLine[]): Draft {
-  if (lines.length > 0) return { ...draft, lines };
-  return { ...draft, lines, total: typing(draftTotal(draft), draft.currency), mode: draft.mode === "items" ? "equal" : draft.mode };
+  if (lines.length > 0 || draft.lines.length === 0) return { ...draft, lines };
+  return { ...draft, lines, total: typing(draftTotal(draft), draft.currency) };
 }
 
 export function toSplit(draft: Draft, now: number): { data: SplitData; lines: SplitLine[] } {

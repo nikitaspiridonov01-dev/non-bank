@@ -369,8 +369,13 @@ await run({
     await becomes(text(app.locator(".compose-bottom .button")), "Add €79.65", "the receipt's total, still the user's own");
     same(await text(app.locator(".compose-receipt"))(), "The amount comes from the receipt 7 items, tap to edit", "where the amount is from");
     same(await app.locator(".compose .keypad").count(), 0, "nothing to type");
+    await app.locator(".compose-receipt").click();
+    await app.getByRole("button", { name: "Remove the receipt" }).click();
+    await becomes(() => step(app).locator(".paper-line").count(), 0, "no lines left");
+    await next(app);
+    await becomes(() => app.locator(".compose .keypad").count(), 1, "without the receipt the amount is typed again");
     await save(app);
-    // The dinner of the story is in the list too, as the user's share of a split; this one can be swiped away.
+    // What the receipt came to stayed as the amount. The dinner of the story is in the list too, as the user's share of a split; this one can be swiped away.
     await becomes(text(app.locator(".expenses .swipe .row", { hasText: "Trattoria Gatto" })), "🍽️ Trattoria Gatto €79.65", "saved as an expense");
     same(page.errors, [], "errors");
   },

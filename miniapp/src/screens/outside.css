@@ -1,0 +1,5 @@
+.outside { position: relative; display: grid; place-content: center; justify-items: center; gap: 10px; height: 100%; padding: 24px; background: linear-gradient(var(--field), var(--field-2)); color: var(--on-field); text-align: center; }
+.outside > :not(.sky) { position: relative; }
+.outside h1 { margin-top: 18px; font: 650 30px/1.15 var(--display); }
+.outside p { max-width: 32ch; color: var(--on-field-2); }
+.outside .button { width: auto; margin-top: 14px; }

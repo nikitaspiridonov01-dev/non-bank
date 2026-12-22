@@ -98,13 +98,14 @@ export async function send(env: MiniAppEnv, token = env.TELEGRAM_BOT_TOKEN): Pro
 function bot(env: MiniAppEnv, token: string): Bot {
   return {
     call: botCaller(token),
-    username: env.TELEGRAM_BOT_USERNAME ?? "",
     owners: (env.TELEGRAM_OWNER_IDS ?? "").split(",").map(Number).filter((id) => id > 0),
   };
 }
 
 function platform(env: MiniAppEnv): Platform {
-  return { db: d1(env.DB), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes) };
+  return {
+    db: d1(env.DB), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes), bot: env.TELEGRAM_BOT_USERNAME ?? "",
+  };
 }
 
 export function d1(database: D1Database): Db {

@@ -1,4 +1,4 @@
-import { type Platform, type TelegramUser, Context } from "./context.ts";
+import { type Platform, type TelegramUser, Context, appLink } from "./context.ts";
 import { type Button, type Pending, escape, render } from "./messages.ts";
 import { ApiError } from "./errors.ts";
 import { queueReminders } from "./reminders.ts";
@@ -23,8 +23,6 @@ export class BotError extends Error {
 
 export interface Bot {
   call: CallBot;
-  /** Without the @. */
-  username: string;
   /** Telegram ids that may ask for /stats. */
   owners: readonly number[];
 }
@@ -74,7 +72,7 @@ export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise
         text: message.text,
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
-        ...(message.buttons.length > 0 ? { reply_markup: keyboard(bot, message.buttons) } : {}),
+        ...(message.buttons.length > 0 ? { reply_markup: keyboard(platform, message.buttons) } : {}),
       });
       sent += 1;
       await db.run("DELETE FROM outbox WHERE key = :key AND attempts = :attempts", done);
@@ -99,19 +97,14 @@ export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise
   return sent;
 }
 
-function keyboard(bot: Bot, buttons: readonly Button[]): unknown {
+function keyboard({ bot }: Platform, buttons: readonly Button[]): unknown {
   return {
     inline_keyboard: buttons.map((button) => [
       button.action
         ? { text: button.text, callback_data: button.action }
-        : { text: button.text, url: appLink(bot.username, button.open) },
+        : { text: button.text, url: appLink(bot, button.open) },
     ]),
   };
-}
-
-/** Opens the Mini App, at a place if one is given. */
-export function appLink(username: string, start = "home"): string {
-  return `https://t.me/${username}?startapp=${encodeURIComponent(start)}`;
 }
 
 /** The parts of a Telegram update the bot answers to. */
@@ -139,7 +132,7 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
   const say = (text: string, buttons: Button[] = [{ text: "Open Non Bank", open: "home" }]) =>
     bot.call("sendMessage", {
       chat_id: message.chat.id, text, parse_mode: "HTML",
-      ...(buttons.length > 0 ? { reply_markup: keyboard(bot, buttons) } : {}),
+      ...(buttons.length > 0 ? { reply_markup: keyboard(platform, buttons) } : {}),
     });
 
   if (command === "/start") {

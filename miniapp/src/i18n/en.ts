@@ -264,6 +264,13 @@ export const en = {
     all: "Everyone in this split already has an owner",
   },
 
+  /** Someone opened the app's address in an ordinary browser. */
+  outside: {
+    title: "Non Bank lives in Telegram",
+    note: "Open it from the bot there: Telegram tells the app who you are.",
+    site: "About Non Bank",
+  },
+
   errors: {
     offline: "No connection. Try again in a moment.",
     internal: "Something went wrong on our side. Try again.",

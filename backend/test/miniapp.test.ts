@@ -47,7 +47,7 @@ function setup(overrides: Partial<Env> = {}) {
     webhook: (update: unknown, secret = WEBHOOK) => worker.fetch(new Request("https://non-bank.app/tg/webhook", {
       method: "POST", headers: { "x-telegram-bot-api-secret-token": secret }, body: JSON.stringify(update),
     }), env, ctx),
-    cron: () => worker.scheduled({} as ScheduledEvent, env, ctx),
+    cron: (cron = "* * * * *") => worker.scheduled({ cron } as ScheduledEvent, env, ctx),
   };
 }
 
@@ -249,6 +249,18 @@ describe("the bot", () => {
     answer = () => Response.json({ ok: true, result: {} });
     expect(await run(3780)).toEqual(["🏠 Rent is due today."]);
     expect(await run(3840)).toEqual([]);
+  });
+
+  it("runs the daily cleaning only once a day, not with every minute's messages", async () => {
+    const app = setup();
+    app.raw.exec("INSERT INTO share_items (share_id, payload, payload_size, created_at, expires_at, last_opened_at) VALUES ('old', 'x', 1, 0, 1, 0)");
+    const left = () => (app.raw.prepare("SELECT count(*) AS n FROM share_items").get() as { n: number }).n;
+    await app.cron();
+    await app.settle();
+    expect(left()).toBe(1);
+    await app.cron("10 4 * * *");
+    await app.settle();
+    expect(left()).toBe(0);
   });
 
   it("never puts the token into the log", async () => {

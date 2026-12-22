@@ -10,12 +10,6 @@ name: backend-deploy
 #   CLOUDFLARE_ACCOUNT_ID — the account id from the Cloudflare dashboard
 
 on:
-  # Bootstrap: a workflow is only dispatchable once it exists on the default
-  # branch. Until then, a push to this file on the feature branch runs it.
-  # Remove this trigger after the first merge to main (bootstrap re-run #5).
-  push:
-    branches: [claude/nifty-babbage-srmr16]
-    paths: [.github/workflows/backend-deploy.yml]
   workflow_dispatch:
     inputs:
       env:
@@ -37,6 +31,11 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --no-audit --no-fund
+      # Staging serves the Mini App too (`[env.staging.assets]` in wrangler.toml).
+      - name: Build the Mini App
+        if: github.event.inputs.env == 'staging'
+        working-directory: .
+        run: npm ci --no-audit --no-fund && npm run build -w miniapp
       - name: Test
         run: npm test
       - name: Check the Cloudflare token (prints its permissions, never the token)

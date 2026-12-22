@@ -54,9 +54,10 @@ describe("invites", () => {
   it("reuse a link for a while, and stop working when it is too old", async () => {
     const person = await anna.add("Borya");
     await anna.split("split001", [["u1", 100, 0], [person, 0, 100]]);
-    const { token } = await anna.call("invite_create", { split: "split001" });
+    const { token, url } = await anna.call("invite_create", { split: "split001" });
+    expect(url).toBe(`https://t.me/test_bot?startapp=i_${token}`);
     world.wait(86_400);
-    expect((await anna.call("invite_create", { split: "split001" })).token).toBe(token);
+    expect(await anna.call("invite_create", { split: "split001" })).toEqual({ token, url });
     world.wait(25 * 86_400);
     expect((await anna.call("invite_create", { split: "split001" })).token).not.toBe(token);
     world.wait(5 * 86_400);

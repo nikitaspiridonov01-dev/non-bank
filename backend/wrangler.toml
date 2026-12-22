@@ -161,6 +161,14 @@ APP_ATTEST_REQUIRED = "0"
 
 # Mirrors prod's daily share-items sweep so staging exercises the
 # same code path on every push — keeps the cron handler from rotting
-# between deploys.
+# between deploys. The second one sends the Mini App's reminders and
+# messages (src/miniapp.ts); without a bot token it does nothing.
 [env.staging.triggers]
-crons = ["10 4 * * *"]
+crons = ["10 4 * * *", "* * * * *"]
+
+# The Mini App at /app/, built from miniapp/ (`npm run build -w miniapp` in
+# the repository root). These files are answered without the Worker, so they
+# don't count towards its daily requests. Production gets the same two lines
+# as `[assets]`, and the second cron, when the Mini App goes public.
+[env.staging.assets]
+directory = "../miniapp/dist"

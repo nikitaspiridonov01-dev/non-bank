@@ -149,6 +149,9 @@ export async function hashIp(ip: string, salt: string): Promise<string> {
     .slice(0, 16);
 }
 
+/** The cron of the Mini App's bot, see wrangler.toml. */
+const EVERY_MINUTE = "* * * * *";
+
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
@@ -325,14 +328,15 @@ export default {
   /// Wrap each task in its own try/catch so one failure can't skip
   /// the others when more cron jobs land here.
   async scheduled(
-    _event: ScheduledEvent,
+    event: ScheduledEvent,
     env: Env,
     ctx: ExecutionContext,
   ): Promise<void> {
     const nowSec = Math.floor(Date.now() / 1000);
-    // Bot messages and reminders of the Mini App. Once it is live this needs
-    // a cron every minute, and the sweeps below a check of `_event.cron`.
+    // Bot messages and reminders of the Mini App. The sweeps below don't
+    // need to run every minute with them.
     ctx.waitUntil(sendBotMessages(env));
+    if (event.cron === EVERY_MINUTE) return;
     ctx.waitUntil((async () => {
       try {
         const { deleted } = await sweepExpiredShareItems(env, nowSec);

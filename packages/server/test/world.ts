@@ -50,9 +50,8 @@ export class World {
         }
       },
     };
-    this.platform = { db: this.db, now: () => this.ms, random: (bytes) => crypto.getRandomValues(bytes) };
+    this.platform = { db: this.db, now: () => this.ms, random: (bytes) => crypto.getRandomValues(bytes), bot: "test_bot" };
     this.bot = {
-      username: "test_bot",
       owners: [1],
       call: async (method, params) => {
         if (this.refuse) {

@@ -15,6 +15,13 @@ export interface Platform {
   /** Milliseconds since 1970. */
   now: () => number;
   random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array;
+  /** The bot's username without the @, for links to the app. */
+  bot: string;
+}
+
+/** Opens the Mini App, at a place if one is given. */
+export function appLink(bot: string, start = "home"): string {
+  return `https://t.me/${bot}?startapp=${encodeURIComponent(start)}`;
 }
 
 /** One request: who is asking, when, and the way to the database. */
@@ -26,6 +33,7 @@ export class Context {
   /** Milliseconds; the same throughout the request. */
   readonly ms: number;
   readonly now: number;
+  readonly bot: string;
   /** Whether the bot may write to them; set by `visit`. */
   canWrite = false;
   readonly #random: Platform["random"];
@@ -36,6 +44,7 @@ export class Context {
     this.me = userPerson(user.id);
     this.ms = platform.now();
     this.now = Math.floor(this.ms / 1000);
+    this.bot = platform.bot;
     this.#random = platform.random;
   }
 

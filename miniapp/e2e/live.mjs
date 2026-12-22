@@ -3,10 +3,9 @@
 // dependencies of backend/ as well.
 
 import { execFileSync, spawn } from "node:child_process";
-import { createReadStream, existsSync, mkdtempSync, writeFileSync } from "node:fs";
-import { createServer, request } from "node:http";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { becomes, finish, open, run, same } from "./browser.mjs";
 import { signedIn, standIn } from "./telegram.mjs";
@@ -30,6 +29,8 @@ binding = "DB"
 database_name = "e2e"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "${BACKEND}migrations"
+[assets]
+directory = "${DIST}"
 [vars]
 ENV = "e2e"
 PER_DEVICE_DAILY_LIMIT = "60"
@@ -47,23 +48,10 @@ for (const stream of [worker.stdout, worker.stderr]) stream.on("data", (data) =>
 const stop = () => { try { process.kill(-worker.pid); } catch { /* already gone */ } };
 process.on("exit", stop);
 
-// One address for the app and the API, as on non-bank.app
-
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
-const server = createServer((req, res) => {
-  const { pathname } = new URL(req.url, "http://localhost");
-  if (pathname.startsWith("/app/")) {
-    const file = join(DIST, pathname === "/app/" ? "index.html" : pathname.slice(5));
-    if (!file.startsWith(DIST) || !existsSync(file)) return res.writeHead(404).end();
-    return createReadStream(file).pipe(res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }));
-  }
-  const upstream = request({ host: "127.0.0.1", port: PORT, path: req.url, method: req.method, headers: req.headers }, (answer) => answer.pipe(res.writeHead(answer.statusCode, answer.headers)));
-  upstream.on("error", () => res.writeHead(502).end());
-  req.pipe(upstream);
-}).listen(0);
-const url = `http://127.0.0.1:${server.address().port}/app/`;
+const site = `http://127.0.0.1:${PORT}`;
+const url = `${site}/app/`;
 for (let i = 0; ; i++) {
-  if (await fetch(`http://127.0.0.1:${PORT}/v1/health`).then((r) => r.ok, () => false)) break;
+  if (await fetch(`${site}/v1/health`).then((r) => r.ok, () => false)) break;
   if (i > 120) throw new Error(`The Worker didn't start:\n${output}`);
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
@@ -140,13 +128,22 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "the Worker serves the app next to the site": async () => {
+    const page = await fetch(url);
+    same([page.status, page.headers.get("cache-control")], [200, "no-cache"], "the page is always checked for a new version");
+    const [script] = /\/app\/assets\/index-[\w-]+\.js/.exec(await page.text());
+    same((await fetch(site + script)).headers.get("cache-control"), "public, max-age=31536000, immutable", "files with a hash are kept");
+    same((await fetch(`${site}/app`, { redirect: "manual" })).status, 307, "/app leads to /app/");
+    same(/<title>[^<]*Non Bank/.test(await (await fetch(site)).text()), true, "the landing page is where it was");
+    same((await fetch(`${site}/app/nothing.js`)).status, 404, "no other files");
+  },
+
   "nobody gets in without Telegram's signature": async () => {
     const forged = signedIn("999:another-bot", { id: 5001, first_name: "Alex" });
-    const answer = await fetch(new URL("/v2/sync", url), { method: "POST", headers: { authorization: `tma ${forged.initData}` }, body: "{}" });
+    const answer = await fetch(`${site}/v2/sync`, { method: "POST", headers: { authorization: `tma ${forged.initData}` }, body: "{}" });
     same([answer.status, await answer.json()], [401, { error: "unauthorized" }], "a forged sign-in");
   },
 });
 
-server.close();
 stop();
 await finish();

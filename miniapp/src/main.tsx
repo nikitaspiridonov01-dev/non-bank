@@ -5,6 +5,7 @@ import { httpApi } from "./data/api.ts";
 import { Store } from "./data/store.ts";
 import { setLanguage } from "./i18n/index.ts";
 import { scanner } from "./receipt/scanner.ts";
+import { Outside } from "./screens/Outside.tsx";
 import { cloudStore, deviceStore, inTelegram, initData, language, startParam } from "./telegram.ts";
 import "./styles/base.css";
 
@@ -14,6 +15,8 @@ await setLanguage(language);
 if (__DEMO__ && !inTelegram) {
   const { Stage } = await import("./demo/Stage.tsx");
   root.render(<StrictMode><Stage /></StrictMode>);
+} else if (!inTelegram) {
+  root.render(<StrictMode><Outside /></StrictMode>);
 } else {
   const store = new Store({
     api: httpApi(initData),

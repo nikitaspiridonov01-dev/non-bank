@@ -253,9 +253,9 @@ export class Store {
     await this.#api("nudge", { person });
   }
 
-  /** A token that lets someone see a split and say which of its people they are. */
-  async invite(split: string): Promise<string> {
-    return (await this.#api("invite_create", { split })).token;
+  /** A link that lets someone see a split and say which of its people they are. */
+  invite(split: string): Promise<{ token: string; url: string }> {
+    return this.#api("invite_create", { split });
   }
 
   openInvite(token: string): Promise<InvitePreview> {

@@ -28,7 +28,7 @@ export function App({ store, start }: { store: Store; start: string | null }) {
   }, [shade]);
 
   useEffect(() => {
-    void store.start().then(ready);
+    void store.start();
     const visible = () => document.visibilityState === "visible";
     const timer = setInterval(() => { if (visible()) void store.sync(); }, SYNC_EVERY_MS);
     // Back from another chat, or from another device.
@@ -59,6 +59,7 @@ export function App({ store, start }: { store: Store; start: string | null }) {
 /** Nothing for the first moment: an empty app would look like lost data. */
 function Ready({ children }: { children: React.ReactNode }) {
   const isReady = useApp((state) => state.ready);
+  useEffect(() => { if (isReady) ready(); }, [isReady]);
   return isReady ? children : null;
 }
 

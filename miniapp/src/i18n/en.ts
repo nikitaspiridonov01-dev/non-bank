@@ -27,6 +27,7 @@ export const en = {
   tomorrow: "Tomorrow",
   approximately: "≈",
   nothingFound: "Nothing found",
+  notCounted: (codes: string) => `${codes} not counted: no market rate`,
   people: (n: number) => many(n, { one: "# person", other: "# people" }),
 
   tabs: { splits: "Splits", expenses: "My expenses" },
@@ -199,7 +200,6 @@ export const en = {
     emptyNote: "Your own spending stays in your Telegram cloud. Only you see it.",
     deleted: "Expense deleted",
     inDays: (n: number) => many(n, { one: "in # day", other: "in # days" }),
-    noRate: (codes: string) => `Without ${codes}: no rate`,
   },
 
   expense: {

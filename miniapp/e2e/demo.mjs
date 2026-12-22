@@ -83,6 +83,29 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a debt in a currency without a rate keeps its direction, and the total says it is left out": async () => {
+    const { page, app } = await alex();
+    await add(app, "Split");
+    await page.waitForTimeout(500);
+    await page.keyboard.type("50");
+    await app.locator(".compose-under .chip").first().click();
+    await app.locator("#currency-search").fill("belize");
+    await app.locator(".currencies .row").click();
+    await app.locator(".strip-one", { hasText: "Mila" }).getByRole("button").first().click();
+    await app.locator(".chip.small", { hasText: "You paid" }).click();
+    await app.locator(".payer", { hasText: "Mila" }).click();
+    await app.locator("#split-title").fill("Reef trip");
+    await app.locator("#split-title").blur();
+    await app.locator(".compose-bottom .button").click();
+    await becomes(text(app.locator(".debt")), "You Mila BZD 25", "the split is saved");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(text(app.locator(".hero h1 .sr").first()), "≈€67.74", "the total");
+    same(await text(app.locator(".hero-head p").last())(), "BZD not counted: no market rate", "what is not in it");
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Mila" }).click();
+    await becomes(text(app.locator(".friend-head")), "Mila owes you €75.77 You owe Mila BZD 25", "both ways");
+    same(page.errors, [], "errors");
+  },
+
   "a split by amounts, with two payers, is saved and edited": async () => {
     const { page, app } = await alex();
     await add(app, "Split");

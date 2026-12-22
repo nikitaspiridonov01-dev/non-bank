@@ -68,7 +68,7 @@ export function Expenses({ onEdit }: { onEdit: (what: Editing) => void }) {
         </header>
         <Days key={back} totals={totals.days} currency={settings.currency} first={first} today={back === 0 ? today.getDate() : null} />
         {(totals.earned > 0 || totals.missing.length > 0) && (
-          <p className="month-note">{[totals.earned > 0 && t.expenses.earned(money(totals.earned, settings.currency)), totals.missing.length > 0 && t.expenses.noRate(totals.missing.join(", "))].filter(Boolean).join(" · ")}</p>
+          <p className="month-note">{[totals.earned > 0 && t.expenses.earned(money(totals.earned, settings.currency)), totals.missing.length > 0 && t.notCounted(totals.missing.join(", "))].filter(Boolean).join(" · ")}</p>
         )}
       </div>
 

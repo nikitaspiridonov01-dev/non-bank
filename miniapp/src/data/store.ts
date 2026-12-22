@@ -67,6 +67,7 @@ export interface ScanHints {
 export type Scan = (photos: readonly File[], hints: ScanHints) => Promise<Scanned>;
 
 const RATES_MAX_AGE = 6 * 3600;
+const RATES_WAIT_MS = 1000;
 const IMPORT_BATCH = 40;
 
 const seconds = () => Math.floor(Date.now() / 1000);
@@ -120,8 +121,12 @@ export class Store {
       this.#showSplits();
       this.#set({ ready: true, synced: true });
     }
-    await this.refresh();
+    const fresh = this.refreshRates();
+    await Promise.all([this.sync(), this.#refreshPersonal()]);
+    // Totals don't jump if the rates are here first, but another service isn't worth a long wait.
+    await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, RATES_WAIT_MS))]);
     this.#set({ ready: true });
+    await fresh;
   }
 
   /** Everything that may have changed while the app was in the background. */

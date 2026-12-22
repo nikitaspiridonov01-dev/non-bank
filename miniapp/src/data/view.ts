@@ -1,6 +1,6 @@
 // What screens read from the state.
 
-import { type ByCurrency, type Minor, convert, inCurrency } from "@nonbank/core";
+import { type ByCurrency, type Minor, convert, inCurrency, rate } from "@nonbank/core";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
 import { ApiFailure, type FailureCode } from "./api.ts";
@@ -25,32 +25,40 @@ export function nameOf(state: Pick<State, "me" | "people">, id: string): string 
   return state.people.find((person) => person.id === id)?.name ?? t.someone;
 }
 
-/** A sum of several currencies in the main one. */
-export interface Total {
-  amount: Minor;
-  /** Something had to be converted: show "≈". */
-  about: boolean;
-  /** Currencies left out because there is no rate. */
-  missing: string[];
-}
-
-export function totalOf(sums: ByCurrency, { settings, rates }: Pick<State, "settings" | "rates">): Total {
-  const { currency } = settings;
-  return { ...inCurrency(sums, currency, rates), about: Object.keys(sums).some((code) => code !== currency) };
-}
-
 /** Currencies of a balance, the one with the most money in it first. */
 export function byValue(sums: ByCurrency, state: Pick<State, "settings" | "rates">): [currency: string, amount: Minor][] {
   const value = (currency: string, amount: Minor) => Math.abs(convert(amount, currency, state.settings.currency, state.rates) ?? 0);
   return Object.entries(sums).sort(([a, x], [b, y]) => value(b, y) - value(a, x));
 }
 
-/** Everyone with an open debt, the largest first, with the sum in the main currency. */
-export function openDebts(state: Pick<State, "debts" | "settings" | "rates">): { id: string; sums: ByCurrency; total: Total }[] {
-  return [...state.debts]
-    .filter(([, sums]) => Object.keys(sums).length > 0)
-    .map(([id, sums]) => ({ id, sums, total: totalOf(sums, state) }))
-    .sort((a, b) => Math.abs(b.total.amount) - Math.abs(a.total.amount) || (a.id < b.id ? -1 : 1));
+/** Every open debt and what they come to. */
+export interface Overview {
+  /** The main currency, or one the debts are in when none of them can be converted to it. */
+  currency: string;
+  /** Everyone with an open debt, the largest first. */
+  open: { id: string; sums: ByCurrency; amount: Minor }[];
+  /** Negative when the user owes more than they get back. */
+  net: Minor;
+  /** Something had to be converted: show "≈". */
+  about: boolean;
+  /** Currencies left out because there is no rate. */
+  missing: string[];
+}
+
+export function overview({ debts, settings, rates }: Pick<State, "debts" | "settings" | "rates">): Overview {
+  const all = [...debts].filter(([, sums]) => Object.keys(sums).length > 0);
+  const codes = [...new Set(all.flatMap(([, sums]) => Object.keys(sums)))];
+  const known = codes.length === 0 || codes.some((code) => rate(code, settings.currency, rates) !== null);
+  const currency = known ? settings.currency : codes[0]!;
+  const missing = codes.filter((code) => rate(code, currency, rates) === null);
+  const open = all
+    .map(([id, sums]) => ({ id, sums, amount: inCurrency(sums, currency, rates).amount }))
+    .sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount) || (a.id < b.id ? -1 : 1));
+  return {
+    currency, open, missing,
+    net: open.reduce((sum, { amount }) => sum + amount, 0),
+    about: codes.some((code) => code !== currency && !missing.includes(code)),
+  };
 }
 
 /** Who paid for a split, by the size of what they put in. */

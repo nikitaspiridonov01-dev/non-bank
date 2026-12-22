@@ -1,9 +1,9 @@
 import { between } from "@nonbank/core";
 import { animate, motion, useMotionValue } from "motion/react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { ApiFailure } from "../data/api.ts";
-import { byValue, explain, nameOf, totalOf, useApp, useStore } from "../data/view.ts";
+import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { day } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
@@ -26,9 +26,12 @@ export function FriendScreen({ id }: { id: string }) {
 
   const name = nameOf(state, id);
   const me = state.me.id;
-  const sums = state.debts.get(id) ?? {};
-  const total = totalOf(sums, state);
-  const open = Object.keys(sums).length > 0;
+  const sums = byValue(state.debts.get(id) ?? {}, state);
+  // The two ways stay apart: which one is larger may take a rate that isn't there.
+  const ways = [
+    { title: t.friend.owesYou(name), sums: sums.filter(([, amount]) => amount > 0) },
+    { title: t.friend.youOwe(name), sums: sums.filter(([, amount]) => amount < 0) },
+  ].filter((way) => way.sums.length > 0).sort((a, b) => sums.indexOf(a.sums[0]!) - sums.indexOf(b.sums[0]!));
   const together = state.splits.filter((split) => split.members.some((m) => m.id === id));
 
   const remind = async () => {
@@ -50,21 +53,24 @@ export function FriendScreen({ id }: { id: string }) {
             <IconButton icon="edit" label={t.friend.rename} onClick={() => setRenaming(true)} />
           </Header>
           <div className="friend-head">
-            <p>{!open ? t.friend.settled : total.amount >= 0 ? t.friend.owesYou(name) : t.friend.youOwe(name)}</p>
-            {open && byValue(sums, state).map(([currency, amount]) => (
-              <b key={currency}><Money amount={Math.abs(amount)} currency={currency} sign={Object.keys(sums).length > 1 && Math.sign(amount) !== Math.sign(total.amount) ? "always" : "auto"} /></b>
+            {ways.length === 0 && <p>{t.friend.settled}</p>}
+            {ways.map(({ title, sums }) => (
+              <Fragment key={title}>
+                <p>{title}</p>
+                {sums.map(([currency, amount]) => <b key={currency}><Money amount={Math.abs(amount)} currency={currency} /></b>)}
+              </Fragment>
             ))}
           </div>
           <motion.button type="button" className="friend-cat" aria-label={name} style={{ y: jump }} initial={{ x: 90, opacity: 0 }} animate={{ x: 0, opacity: 1 }}
             transition={{ type: "spring", stiffness: 160, damping: 17 }}
             onClick={() => { haptic.tap(); void animate(jump, [0, -44, 0, -14, 0], { duration: 0.7, ease: "easeOut" }); }}>
-            <Cat id={id} size={90} asleep={!open} />
+            <Cat id={id} size={90} asleep={ways.length === 0} />
           </motion.button>
         </div>
         <div className="split-page">
           <div className="friend-actions">
             <Button icon="check" onClick={() => setSettling(true)}>{t.friend.settle}</Button>
-            {!isGrey(id) && total.amount > 0 && <Button kind="quiet" icon="bell" onClick={() => void remind()}>{t.friend.remind}</Button>}
+            {!isGrey(id) && sums.some(([, amount]) => amount > 0) && <Button kind="quiet" icon="bell" onClick={() => void remind()}>{t.friend.remind}</Button>}
           </div>
           {isGrey(id) && together[0] && (
             <div className="friend-invite">

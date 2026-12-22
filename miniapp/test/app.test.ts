@@ -2,9 +2,10 @@
 
 import { importIos } from "@nonbank/core";
 import { classifyKind } from "@nonbank/core/receipt";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { type Api, ApiFailure } from "../src/data/api.ts";
 import { Store } from "../src/data/store.ts";
+import { savedCc } from "../src/demo/cc.ts";
 import { fill } from "../src/demo/story.ts";
 import { type BotMessage, CAST, World } from "../src/demo/world.ts";
 
@@ -116,6 +117,23 @@ describe("the first start without a connection", () => {
     await store.sync();
     expect(store.state).toMatchObject({ synced: true, trouble: null });
     expect(store.state.splits).not.toHaveLength(0);
+  });
+});
+
+describe("rates that don't come", () => {
+  it("don't keep the app from opening, and are used when they do", async () => {
+    let answer = (_: Awaited<ReturnType<typeof savedCc>>) => {};
+    const store = new Store({
+      api: world.api(CAST.alex), user: CAST.alex, ...world.storage("alex"), scan: async () => { throw new Error(); },
+      fetch: () => new Promise((resolve) => { answer = resolve; }),
+    });
+    const started = store.start();
+    await vi.waitFor(() => expect(store.state.ready).toBe(true), 3000);
+    expect(store.state).toMatchObject({ synced: true, rates: null });
+    expect(debts(store).Boris).toEqual({ EUR: -1615, RSD: -120_000 });
+    answer(await savedCc(""));
+    await started;
+    expect(store.state.rates?.base).toBe("USD");
   });
 });
 

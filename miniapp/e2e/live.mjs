@@ -56,11 +56,11 @@ for (let i = 0; ; i++) {
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
 
-const enter = (id, first_name, start, onCall) => open(url, {
+const enter = (id, first_name, start, onCall, onRates = (route) => route.abort()) => open(url, {
   before: async (page) => {
     if (onCall) await page.route("**/v2/**", onCall);
     await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
-    await page.route("https://currency-backend.**", (route) => route.abort());
+    await page.route(/^https:\/\/currency-backend\./, onRates);
     await page.addInitScript(standIn, signedIn(TOKEN, { id, first_name, language_code: "en" }, start));
   },
 });
@@ -136,6 +136,18 @@ await run({
     cut = false;
     await page.getByRole("button", { name: "Try again" }).click();
     await becomes(text(page.locator(".hero-head h1")), "No debts yet", "loaded");
+    same(page.errors, [], "errors");
+  },
+
+  "the app opens in full while the service with the rates is silent": async () => {
+    const asked = [];
+    const started = Date.now();
+    const page = await enter(7002, "Sasha", undefined, undefined, (route) => { asked.push(new URL(route.request().url()).pathname); });
+    await becomes(text(page.locator(".hero-head h1")), "No debts yet", "the first screen");
+    await becomes(async () => (await calls(page)).some(([name]) => name === "expand"), true, "in full height");
+    // The app gives up on the rates after 10 seconds: it didn't wait for that.
+    same(Date.now() - started < 8000, true, "soon");
+    same(asked, ["/v1/rates"], "what it asked for");
     same(page.errors, [], "errors");
   },
 

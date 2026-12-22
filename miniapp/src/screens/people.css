@@ -1,4 +1,4 @@
-.strip { display: flex; gap: 2px; margin: 0 -16px; padding: 12px 14px 4px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.strip { display: flex; gap: 2px; margin: 0 -16px; padding: 12px 14px 4px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding: 0 14px; }
 .strip::-webkit-scrollbar { display: none; }
 .strip-one { flex: none; display: grid; justify-items: center; align-content: start; gap: 4px; width: 76px; min-height: 112px; scroll-snap-align: start; }
 .strip-one > button:first-child { display: grid; justify-items: center; gap: 6px; width: 100%; padding-top: 14px; }

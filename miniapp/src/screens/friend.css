@@ -2,7 +2,8 @@
 .friend-head { position: relative; padding: 4px 20px 0; }
 .friend-head p { color: var(--on-field-2); }
 .friend-head b { display: block; font: 650 38px/1.15 var(--display); letter-spacing: -0.02em; }
-.friend-head b + b { font-size: 24px; }
+.friend-head p ~ p { margin-top: 8px; }
+.friend-head b + b, .friend-head p ~ p ~ b { font-size: 24px; }
 .friend-head .money { font: inherit; }
 .friend-cat { position: relative; align-self: flex-end; margin: auto 34px 0 0; }
 .friend-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; padding: 0 16px; }

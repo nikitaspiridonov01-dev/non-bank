@@ -1,6 +1,6 @@
 import { type SplitLine, categoryByTitle, isCurrency, toMinor } from "@nonbank/core";
 import {
-  type ParsedReceipt, type ScanOperations, type ScanResult, ReceiptReadError, decodeResponse, itemKind, lineTotal, mergePhotos, requestFields, scanReceipt,
+  type ParsedReceipt, type ScanOperations, ReceiptReadError, decodeResponse, itemKind, lineTotal, requestFields, scanPhotos,
 } from "@nonbank/core/receipt";
 import type { Scan, ScanHints, Scanned } from "../data/store.ts";
 import { type Picture, downscaled, jpeg, openPhoto, tallBands } from "./picture.ts";
@@ -31,18 +31,11 @@ export function scanner(upload: Upload): Scan {
       downscaled,
     };
 
-    const results: ScanResult[] = [];
-    let failure: unknown = null;
-    for (const photo of photos) {
-      try {
-        results.push(await scanReceipt(await openPhoto(photo), operations, { wholeReceipt: photos.length === 1 }));
-      } catch (error) {
-        failure ??= error;
-      }
-    }
+    const opened = await Promise.allSettled(photos.map(openPhoto));
+    const pictures = opened.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []));
     // One unreadable photo of three still leaves a receipt worth looking at.
-    if (results.length === 0) throw failure;
-    return toLines(mergePhotos(results).receipt, hints);
+    if (pictures.length === 0) throw opened.find((result) => result.status === "rejected")?.reason;
+    return toLines((await scanPhotos(pictures, operations)).receipt, hints);
   };
 }
 

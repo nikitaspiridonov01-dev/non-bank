@@ -1,13 +1,14 @@
-// Reading one photo of a receipt: when it goes to the server whole, when in
-// bands, and when it is worth another read. Every extra request is paid only
-// by a receipt whose items don't add up to its printed total.
+// Reading a receipt from one photo or several: when a photo goes to the server
+// whole, when in bands, and when it is worth another read. Every extra request
+// is paid only by a receipt whose items don't add up to its printed total.
 
 import { type ReceiptRead, ReceiptReadError } from "./api.ts";
 import { joinBands } from "./bands.ts";
 import { cleanReceipt } from "./clean.ts";
 import { BAND_ENLARGEMENT, ENLARGED_BAND_MAX_SIDE } from "./geometry.ts";
-import { type NewId, type ParsedReceipt, headerOf, newItemId } from "./items.ts";
-import { correctedTotal, repaired, secondReadSettles } from "./reconcile.ts";
+import { type NewId, type ParsedReceipt, headerOf, itemsTotal, lineTotal, newItemId } from "./items.ts";
+import { mergePhotos } from "./photos.ts";
+import { correctedTotal, fixedByQuantity, repaired, secondReadSettles } from "./reconcile.ts";
 import { type Confidence, ROUNDING, closerToTotal, missesTotal, totalGap, totalsMatch } from "./total.ts";
 
 export interface ReadOptions {
@@ -39,6 +40,8 @@ export interface ScanOperations<Image> {
 export interface ScanOptions {
   /** False for each photo of several: the total is on one of them, the items on all. */
   readonly wholeReceipt?: boolean;
+  /** Provider that must not answer. */
+  readonly exclude?: string;
   readonly newId?: NewId;
 }
 
@@ -65,22 +68,90 @@ export interface ScanResult {
 export async function scanReceipt<Image>(
   photo: Image,
   operations: ScanOperations<Image>,
-  { wholeReceipt = true, newId = newItemId }: ScanOptions = {},
+  { wholeReceipt = true, exclude, newId = newItemId }: ScanOptions = {},
 ): Promise<ScanResult> {
   const bands = await operations.tallBands(photo, 1);
   if (bands) {
-    const tiled = await readInBands(operations, photo, bands);
+    const tiled = wholeReceipt ? await readInBands(operations, photo, bands) : await readBands(operations, bands, { exclude }, null);
     if (tiled) return { ...tiled, layout: "tiled" };
   }
   const small = await operations.downscaled(photo);
   let whole: ScanResult;
   try {
-    whole = await readWhole(operations, small, wholeReceipt);
+    whole = await readWhole(operations, small, wholeReceipt, exclude);
   } catch (error) {
     throw error instanceof ReceiptReadError ? error : new ReceiptReadError("unexpected", { cause: error });
   }
   if (bands || !wholeReceipt || !missesTotal(whole.receipt)) return whole;
   return readAgain(operations, photo, small, whole, newId);
+}
+
+/**
+ * Reads one receipt from several photos of it, top to bottom or screen by
+ * screen. Each is read on its own; whether they were read right only shows
+ * when they are put together and compared with the total, which is on one of
+ * them. If it doesn't fit, the photos are read again by other providers, one
+ * at a time, until some combination of the reads does.
+ *
+ * Rejects when no photo can be read. One that can't is tried once more; the
+ * others still make a receipt worth looking at.
+ */
+export async function scanPhotos<Image>(
+  photos: readonly Image[],
+  operations: ScanOperations<Image>,
+  { newId = newItemId }: Pick<ScanOptions, "newId"> = {},
+): Promise<ScanResult> {
+  if (photos.length === 1) return scanReceipt(photos[0]!, operations, { newId });
+  const read = (index: number, exclude?: string) =>
+    scanReceipt(photos[index]!, operations, { wholeReceipt: false, exclude, newId });
+
+  let failure: unknown = new RangeError("Nothing to read");
+  const reads: (ScanResult | null)[] = [];
+  for (const index of photos.keys()) {
+    reads.push(await read(index).catch((error: unknown) => {
+      if (reads.every((other) => other !== null)) failure = error;
+      return null;
+    }));
+  }
+  for (const index of photos.keys()) reads[index] ??= await orNull(() => read(index));
+  const together = (choice: readonly (ScanResult | null)[]) => {
+    const known = choice.filter((result) => result !== null);
+    return known.length === 0 ? null : checked(mergePhotos(known));
+  };
+  const first = together(reads);
+  if (first === null) throw failure;
+  if (!missesTotal(first.receipt)) return first;
+
+  const others: (ScanResult | null)[] = photos.map(() => null);
+  for (const index of byDoubt(reads, first.receipt)) {
+    others[index] = await orNull(() => read(index, reads[index]?.provider));
+    if (others[index] === null) continue;
+    // The new read of this photo with every choice of reads for the rest, as they are first.
+    const choices = reads.reduce<(ScanResult | null)[][]>((all, own, i) => {
+      const options = i === index ? [others[i]!] : others[i] ? [own, others[i]!] : [own];
+      return options.flatMap((option) => all.map((choice) => [...choice, option]));
+    }, [[]]);
+    for (const choice of choices) {
+      const settled = settledBy(first, together(choice)!, newId);
+      if (settled) return { ...settled, passes: 2 };
+    }
+  }
+  return { ...first, passes: 2 };
+}
+
+/** The photos to read again, first the one whose lines could explain the gap: a line that is there twice, or was counted once. */
+function byDoubt(reads: readonly (ScanResult | null)[], { items, totalAmount }: ParsedReceipt): number[] {
+  const gap = Math.abs((totalAmount ?? 0) - itemsTotal(items));
+  const explains = (result: ScanResult | null) => result === null
+    || result.receipt.items.some((item) => [1, 2, 3].some((times) => Math.abs(Math.abs(lineTotal(item)) * times - gap) <= ROUNDING));
+  const all = [...reads.keys()];
+  return [...all.filter((i) => explains(reads[i]!)), ...all.filter((i) => !explains(reads[i]!))];
+}
+
+/** The result, with a line put right that its own quantity contradicts, if that is what the total was missing. */
+function checked(result: ScanResult): ScanResult {
+  const receipt = fixedByQuantity(result.receipt);
+  return receipt === null ? result : { ...result, receipt, confidence: "high" };
 }
 
 /**
@@ -127,14 +198,15 @@ async function secondOpinion<Image>(
 ): Promise<ScanResult> {
   const passes = 2;
   const second = await orNull(() => readWhole(operations, image, true, first.provider));
-  if (!second) return { ...first, passes };
-  if (secondReadSettles(second.receipt, first.receipt)) return { ...second, passes };
+  return { ...(second && settledBy(first, second, newId) || first), passes };
+}
+
+/** What two reads of a receipt come to when together they add up to its total; null when they don't. */
+function settledBy(first: ScanResult, second: ScanResult, newId: NewId): ScanResult | null {
+  if (secondReadSettles(second.receipt, first.receipt)) return second;
   const totalAmount = correctedTotal(first.receipt, second.receipt);
-  if (totalAmount !== null) {
-    return { ...first, receipt: { ...first.receipt, totalAmount }, confidence: "high", passes };
-  }
-  const fixed = repairedResult(first, second, newId) ?? repairedResult(second, first, newId);
-  return { ...(fixed ?? first), passes };
+  if (totalAmount !== null) return { ...first, receipt: { ...first.receipt, totalAmount }, confidence: "high" };
+  return repairedResult(first, second, newId) ?? repairedResult(second, first, newId);
 }
 
 function repairedResult(result: ScanResult, other: ScanResult, newId: NewId): ScanResult | null {
@@ -149,7 +221,8 @@ async function readWhole<Image>(
   exclude?: string,
 ): Promise<ScanResult> {
   const read = await operations.read(image, { exclude });
-  return resultOf([read], cleanReceipt(read.receipt, totalIsChecksum));
+  const result = resultOf([read], cleanReceipt(read.receipt, totalIsChecksum));
+  return totalIsChecksum ? checked(result) : result;
 }
 
 /**
@@ -163,15 +236,18 @@ async function readInBands<Image>(
   bands: readonly Image[],
   knownTotal: number | null = null,
 ): Promise<ScanResult | null> {
-  const first = await readBands(operations, bands, {}, knownTotal);
+  const read = async (images: readonly Image[], options: ReadOptions) => {
+    const result = await readBands(operations, images, options, knownTotal);
+    return result && checked(result);
+  };
+  const first = await read(bands, {});
   if (!first || !missesTotal(first.receipt)) return first;
 
   const enlarged = await operations.tallBands(image, BAND_ENLARGEMENT);
-  const second = enlarged
-    && await readBands(operations, enlarged, { maxSide: ENLARGED_BAND_MAX_SIDE }, knownTotal);
+  const second = enlarged && await read(enlarged, { maxSide: ENLARGED_BAND_MAX_SIDE });
   if (second && !missesTotal(second.receipt)) return { ...second, passes: 2 };
 
-  const third = await readBands(operations, bands, { exclude: first.provider }, knownTotal);
+  const third = await read(bands, { exclude: first.provider });
   return { ...(third && !missesTotal(third.receipt) ? third : first), passes: 3 };
 }
 

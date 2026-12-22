@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { makeItem, totalsMatch } from "../../src/receipt/index.ts";
-import { correctedTotal, repaired, secondReadSettles } from "../../src/receipt/reconcile.ts";
+import { type ReceiptItem, makeItem, totalsMatch } from "../../src/receipt/index.ts";
+import { correctedTotal, fixedByQuantity, repaired, secondReadSettles } from "../../src/receipt/reconcile.ts";
 import { closerToTotal, totalGap } from "../../src/receipt/total.ts";
 import { DM_LINES, DM_TOTAL } from "./dmReceipt.ts";
 import { type Row, item, names, receipt, sum, totalsOnly } from "./helpers.ts";
+import { MAXI_BOTTOM, MAXI_TOP, MAXI_TOTAL, maxiLines } from "./maxiReceipt.ts";
 
 /** A read with these amounts; the names don't matter. */
 const read = (amounts: number[], total: number | null, currency: string | null = "RSD") =>
@@ -188,16 +189,96 @@ describe("a missed line is put back from another read", () => {
     expect(repaired(rows([milk], null), rows([milk, ["Hleb", 10]], 159.99))).toBeNull();
   });
 
-  it("not when it is the read's own line at another price: that is a misread digit", () => {
-    expect(repaired(
+  it("not next to the read's own line at another price: that line gets the other amount", () => {
+    const fixed = repaired(
       rows([milk, ["Jogurt 1kg", 119.99]], 329.98),
       rows([milk, ["Jogurt 1kg", 60], yoghurt], 329.98),
-    )).toBeNull();
+    );
+    expect(fixed!.items.map(({ name, total }) => [name, total])).toEqual([milk, yoghurt]);
   });
 
   it("not when different lines would do; identical ones are one answer", () => {
     expect(repaired(rows([milk], 179.99), rows([milk, ["Hleb beli", 30], ["Kifla", 30]], 179.99))).toBeNull();
     const gum: Row = ["Orbit WHITE SPEARMINT 14g/KOM", 80.1];
     expect(repaired(rows([gum], 160.2), rows([gum, gum, gum], 160.2))!.items).toHaveLength(2);
+  });
+});
+
+describe("a wrong amount is put right from another read", () => {
+  const amounts = (lines: readonly ReceiptItem[]) => lines.map(({ total }) => total);
+  const maxi = (misread: Parameters<typeof maxiLines>[1]) =>
+    receipt([...maxiLines(MAXI_TOP), ...maxiLines(MAXI_BOTTOM, misread)], MAXI_TOTAL);
+  const printed = amounts(maxi({}).items);
+
+  it("even when that read has another line wrong", () => {
+    const first = maxi({ "Jagoda 250g": { quantity: 1, total: 329.99 } });
+    const second = maxi({ "Kafa tradicionalna Jacobs 200g": { quantity: 1, total: 459.99 } });
+    const fixed = repaired(first, second)!;
+    expect(amounts(fixed.items)).toEqual(printed);
+    expect(fixed.items[25]).toMatchObject({ id: first.items[25]!.id, name: "Jagoda 250g", quantity: 2, price: 329.99 });
+    expect(amounts(repaired(second, first)!.items)).toEqual(printed);
+  });
+
+  it("whose names are different, by the place in the list", () => {
+    const first = receipt(totalsOnly([["Mleko", 149.99], ["HLEB BELI", 98.99], ["Jogurt", 179.99]]), 419.97);
+    const second = receipt(totalsOnly([["Mleko", 149.99], ["Vekna 500 g", 89.99], ["Jogurt", 197.99]]), 419.97);
+    const fixed = repaired(first, second)!;
+    expect(names(fixed.items)).toEqual(names(first.items));
+    expect(amounts(fixed.items)).toEqual([149.99, 89.99, 179.99]);
+  });
+
+  it("for up to three lines at once", () => {
+    const lines = (...totals: number[]) => receipt(totals.map((total, i) => item(`Product number ${i}`, total)), 1500);
+    expect(amounts(repaired(lines(100, 201, 303, 405, 500), lines(100, 200, 300, 400, 999))!.items))
+      .toEqual([100, 200, 300, 400, 500]);
+    expect(repaired(lines(101, 203, 307, 415, 500), lines(100, 200, 300, 400, 999))).toBeNull();
+  });
+
+  it("not when correcting either of two lines would do", () => {
+    const lines = (...totals: number[]) => receipt(totals.map((total, i) => item(`Product number ${i}`, total)), 330);
+    expect(repaired(lines(110, 220, 10), lines(100, 210, 25))).toBeNull();
+  });
+});
+
+describe("a unit price taken for the amount is put right by the quantity", () => {
+  const maxi = (misread: Parameters<typeof maxiLines>[1], total: number | null = MAXI_TOTAL) =>
+    receipt([...maxiLines(MAXI_TOP), ...maxiLines(MAXI_BOTTOM, misread)], total);
+  const strawberries = { "Jagoda 250g": { total: 329.99 } };
+
+  it("when the receipt adds up with it", () => {
+    const read = maxi(strawberries);
+    const fixed = fixedByQuantity(read)!;
+    expect(sum(fixed.items)).toBeCloseTo(MAXI_TOTAL, 3);
+    expect(fixed.items[25]).toEqual({ ...read.items[25], total: 659.98 });
+    expect(fixed.items.filter((line, i) => line !== read.items[i])).toHaveLength(1);
+  });
+
+  it("also when the line came without its unit price, like all the others", () => {
+    const read = maxi({ "Jagoda 250g": { total: 329.99, price: null }, "Kafa tradicionalna Jacobs 200g": { price: null },
+      "Sargarepa domaca": { price: null }, "Limun Mayer": { price: null } });
+    expect(fixedByQuantity(read)!.items[25]).toMatchObject({ quantity: 2, price: 329.99, total: 659.98 });
+  });
+
+  it("on two lines", () => {
+    const fixed = fixedByQuantity(maxi({ ...strawberries, "Kafa tradicionalna Jacobs 200g": { total: 459.99 } }))!;
+    expect(fixed.items.filter(({ quantity }) => quantity === 2).map(({ total }) => total)).toEqual([919.98, 659.98]);
+  });
+
+  it("and only then", () => {
+    expect(fixedByQuantity(maxi({}))).toBeNull();
+    expect(fixedByQuantity(maxi(strawberries, null))).toBeNull();
+    // Something else is wrong as well.
+    expect(fixedByQuantity(maxi({ ...strawberries, "Pomelo komad": { total: 119.99 } }))).toBeNull();
+    // Either line would close the gap.
+    const twice = [1, 2].map((i) => makeItem({ name: `Item ${i}`, quantity: 2, price: 100, total: 100 }));
+    expect(fixedByQuantity(receipt(twice, 300))).toBeNull();
+    expect(sum(fixedByQuantity(receipt(twice, 400))!.items)).toBe(400);
+  });
+
+  it("among many lines with a quantity, when a single one explains the gap", () => {
+    const lines = Array.from({ length: 30 }, (_, i) =>
+      makeItem({ name: `Item ${i}`, quantity: 2, total: 100 + i * 1.37 * (i % 3 + 1) }));
+    const wrong = lines.map((line, i) => (i === 7 ? { ...line, total: line.total! / 2 } : line));
+    expect(sum(fixedByQuantity(receipt(wrong, sum(lines)))!.items)).toBeCloseTo(sum(lines), 3);
   });
 });

@@ -1,20 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
-  type ReadOptions, type ReceiptRead, type ScanOperations, type ScanOptions, ReceiptReadError, decodeResponse,
-  scanReceipt, totalsMatch,
+  type ReadOptions, type ReceiptItem, type ReceiptRead, type ScanOperations, type ScanOptions, type ScanResult,
+  ReceiptReadError, decodeResponse, scanPhotos, scanReceipt, totalsMatch,
 } from "../../src/receipt/index.ts";
 import { DM_LINES, DM_SECOND_READ, DM_TOTAL } from "./dmReceipt.ts";
 import { type Row, ids, names, sum } from "./helpers.ts";
+import { MAXI_BOTTOM, MAXI_TOP, MAXI_TOTAL, maxiLines } from "./maxiReceipt.ts";
+
+type Line = Pick<ReceiptItem, "name" | "quantity" | "price" | "total">;
 
 /** The server's answer to one read. */
-const answer = (provider: string, rows: readonly Row[], totalAmount: number | null, poolRemaining = 500): ReceiptRead =>
+const reply = (provider: string, items: readonly Line[], totalAmount: number | null, poolRemaining = 500): ReceiptRead =>
   decodeResponse(200, JSON.stringify({
     receipt: {
-      storeName: "Maxi", date: "2026-12-15", currency: "RSD", totalAmount, suggestedCategory: null, language: "sr",
-      items: rows.map(([name, total]) => ({ name, quantity: null, price: null, total })),
+      storeName: "Maxi", date: "2026-12-15", currency: "RSD", totalAmount, suggestedCategory: null, language: "sr", items,
     },
     provider, pool_remaining: poolRemaining, pool_low: poolRemaining < 20, attempted_providers_count: 1,
   }));
+
+/** One with nothing but the amounts. */
+const answer = (provider: string, rows: readonly Row[], totalAmount: number | null, poolRemaining = 500): ReceiptRead =>
+  reply(provider, rows.map(([name, total]) => ({ name, quantity: null, price: null, total })), totalAmount, poolRemaining);
 
 /** Images are names here: "photo", "photo small", "photo 1/2" for a band, "photo 1/2 ×1.6" for an enlarged one. */
 interface Photo {
@@ -24,11 +30,11 @@ interface Photo {
   strip?: boolean;
 }
 
-/** Scans "photo" with a server that gives `answers` in turn and fails on null and once they run out. */
-async function scan(
+/** Scans with a server that gives `answers` in turn and fails on null and once they run out. */
+async function run(
   answers: (ReceiptRead | null)[],
-  { bands = {}, strip = false }: Photo = {},
-  options?: ScanOptions,
+  { bands = {}, strip = false }: Photo,
+  start: (operations: ScanOperations<string>) => Promise<ScanResult>,
 ) {
   const requests: ({ image: string } & ReadOptions)[] = [];
   const operations: ScanOperations<string> = {
@@ -46,10 +52,13 @@ async function scan(
     framed: () => (strip ? "strip" : null),
     downscaled: (image) => `${image} small`,
   };
-  const outcome = await scanReceipt("photo", operations, options).catch((error: unknown) => error);
-  const result = outcome instanceof Error ? null : outcome as Awaited<ReturnType<typeof scanReceipt>>;
+  const outcome = await start(operations).catch((error: unknown) => error);
+  const result = outcome instanceof Error ? null : outcome as ScanResult;
   return { result: result!, items: names(result?.receipt.items ?? []), error: outcome, requests };
 }
+
+const scan = (answers: (ReceiptRead | null)[], photo: Photo = {}, options?: ScanOptions) =>
+  run(answers, photo, (operations) => scanReceipt("photo", operations, options));
 
 const milk: Row = ["Mleko 1L", 149.99];
 const bread: Row = ["Hleb beli", 89.99];
@@ -111,6 +120,16 @@ describe("a photo that isn't tall", () => {
     const { items, requests } = await scan(
       [answer("gemini", [milk, yoghurt], total)], { strip: true }, { wholeReceipt: false });
     expect(items).toEqual(["Mleko 1L", "Jogurt 1kg"]);
+    expect(requests).toHaveLength(1);
+  });
+
+  it("isn't read again when a line's own quantity explains the gap", async () => {
+    const { result, requests } = await scan([reply("gemini", [
+      { name: "Mleko 1L", quantity: 1, price: 149.99, total: 149.99 },
+      { name: "Jagoda 250g", quantity: 2, price: 329.99, total: 329.99 },
+    ], 809.97)]);
+    expect(result.receipt.items[1]).toMatchObject({ quantity: 2, price: 329.99, total: 659.98 });
+    expect(result).toMatchObject({ passes: 1, confidence: "high" });
     expect(requests).toHaveLength(1);
   });
 
@@ -300,5 +319,105 @@ describe("a photo the server can't read", () => {
     await expect(scanReceipt("photo", failing)).rejects.toMatchObject({
       name: "ReceiptReadError", reason: "unexpected", cause,
     });
+  });
+});
+
+describe("a receipt on two photos", () => {
+  const both = (answers: (ReceiptRead | null)[], photo: Photo = {}) =>
+    run(answers, photo, (operations) => scanPhotos(["top", "bottom"], operations));
+  const top = (provider = "gemini") => reply(provider, maxiLines(MAXI_TOP), null);
+  const bottom = (provider: string, misread?: Parameters<typeof maxiLines>[1], totalAmount = MAXI_TOTAL) =>
+    reply(provider, maxiLines(MAXI_BOTTOM, misread), totalAmount);
+  /** The unit price of two taken for the amount, and nothing on the line that tells. */
+  const strawberries = { "Jagoda 250g": { quantity: null, price: null, total: 329.99 } };
+  const printed = [...MAXI_TOP, ...MAXI_BOTTOM].map(([, , , total]) => total);
+  const amounts = (result: ScanResult) => result.receipt.items.map(({ total: amount }) => amount);
+
+  it("takes one read of each when they add up", async () => {
+    const { result, requests } = await both([top(), bottom("gemini")]);
+    expect(amounts(result)).toEqual(printed);
+    expect(result.receipt.totalAmount).toBeCloseTo(MAXI_TOTAL, 3);
+    expect(result).toMatchObject({ passes: 1, confidence: "high" });
+    expect(requests).toEqual([{ image: "top small" }, { image: "bottom small" }]);
+  });
+
+  it("also when a line's own quantity explains the gap", async () => {
+    const { result, requests } = await both([top(), bottom("gemini", { "Jagoda 250g": { total: 329.99 } })]);
+    expect(amounts(result)).toEqual(printed);
+    expect(result).toMatchObject({ passes: 1, confidence: "high" });
+    expect(requests).toHaveLength(2);
+  });
+
+  it("reads again the photo that has a line of the missing amount", async () => {
+    const { result, requests } = await both([top(), bottom("gemini", strawberries), bottom("mistral")]);
+    expect(amounts(result)).toEqual(printed);
+    expect(totalsMatch(result.receipt)).toBe(true);
+    expect(result).toMatchObject({ passes: 2, confidence: "high" });
+    expect(requests.slice(2)).toEqual([{ image: "bottom small", exclude: "gemini" }]);
+  });
+
+  it("puts the amount right when the other read is off somewhere else", async () => {
+    const { result, requests } = await both([
+      top(), bottom("gemini", strawberries), bottom("mistral", { "Kafa tradicionalna Jacobs 200g": { quantity: 1, total: 459.99 } }),
+    ]);
+    expect(amounts(result)).toEqual(printed);
+    expect(result).toMatchObject({ passes: 2, confidence: "high" });
+    expect(requests).toHaveLength(3);
+  });
+
+  it("reads the other photo again too when the first one doesn't settle it", async () => {
+    const { result, requests } = await both([
+      reply("gemini", maxiLines(MAXI_TOP).filter(({ name }) => name !== "Brokoli cvet 400g"), null), bottom("gemini"),
+      top("mistral"),
+    ]);
+    expect(amounts(result)).toEqual(printed);
+    expect(requests.map(({ image }) => image)).toEqual(["top small", "bottom small", "top small"]);
+
+    // Off on both: neither new read is enough alone.
+    const { result: second, requests: four } = await both([
+      reply("gemini", maxiLines(MAXI_TOP, { "Brokoli cvet 400g": { quantity: 1, price: 339.99, total: 339.99 } }), null),
+      bottom("gemini", strawberries), top("mistral"), bottom("mistral"),
+    ]);
+    expect(amounts(second)).toEqual(printed);
+    expect(four.slice(2)).toEqual([{ image: "top small", exclude: "gemini" }, { image: "bottom small", exclude: "gemini" }]);
+  });
+
+  it("gets its total from the second read when only that was misread", async () => {
+    const { result } = await both([top(), bottom("gemini", {}, 6925.99), top("mistral"), bottom("mistral")]);
+    expect(amounts(result)).toEqual(printed);
+    expect(result.receipt.totalAmount).toBeCloseTo(MAXI_TOTAL, 3);
+  });
+
+  it("stays as it was read first when nothing adds up", async () => {
+    const wrong = { ...strawberries, "Pomelo komad": { quantity: 1, price: 119.99, total: 119.99 } };
+    const { result, requests } = await both([top(), bottom("gemini", wrong), top("mistral"), bottom("mistral", wrong)]);
+    expect(sum(result.receipt.items)).toBeCloseTo(MAXI_TOTAL - 389.99, 3);
+    expect(totalsMatch(result.receipt)).toBe(false);
+    expect(result).toMatchObject({ provider: "gemini", passes: 2, confidence: "medium" });
+    expect(requests).toHaveLength(4);
+  });
+
+  it("tries a photo that failed once more", async () => {
+    const { result, requests } = await both([null, bottom("gemini"), top()]);
+    expect(amounts(result)).toEqual(printed);
+    expect(result.passes).toBe(1);
+    expect(requests.map(({ image }) => image)).toEqual(["top small", "bottom small", "top small"]);
+  });
+
+  it("is what one photo has when the other can't be read, and an error when none can", async () => {
+    const { result } = await both([top(), null, null]);
+    expect(names(result.receipt.items)).toEqual(MAXI_TOP.map(([name]) => name));
+    expect((await both([])).error).toMatchObject({ name: "ReceiptReadError", reason: "providersUnavailable" });
+  });
+
+  it("reads a tall photo in bands, once: only together do they have to add up", async () => {
+    const lines = maxiLines(MAXI_TOP);
+    const { result, requests } = await both([
+      reply("gemini", lines.slice(0, 8), null), reply("gemini", lines.slice(7), null), bottom("gemini"),
+    ], { bands: { top: 2 } });
+    expect(amounts(result)).toEqual(printed);
+    expect(requests).toEqual([
+      { image: "top 1/2", band: true }, { image: "top 2/2", band: true }, { image: "bottom small" },
+    ]);
   });
 });

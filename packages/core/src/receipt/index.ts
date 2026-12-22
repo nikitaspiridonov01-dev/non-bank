@@ -13,7 +13,7 @@ export {
 } from "./geometry.ts";
 export {
   type Layout, type ReadOptions, type ScanOperations, type ScanOptions, type ScanResult,
-  scanReceipt,
+  scanPhotos, scanReceipt,
 } from "./scan.ts";
 export { mergePhotos } from "./photos.ts";
 export { type Confidence, totalsMatch } from "./total.ts";

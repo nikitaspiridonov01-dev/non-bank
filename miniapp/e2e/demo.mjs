@@ -546,6 +546,47 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a name of one's own, and an account deleted for good": async () => {
+    const { page, app } = await alex();
+    const as = async (who) => {
+      await page.locator(".stage-people button:visible", { hasText: who }).click();
+      await app.locator(".home-page").first().waitFor();
+    };
+    await app.getByRole("button", { name: "Settings" }).click();
+    await app.locator(".settings-name").click();
+    await app.locator("#my-name").fill("Sasha");
+    await app.locator(".name-form").getByRole("button", { name: "Save" }).click();
+    await becomes(text(app.locator(".settings-name")), "Sasha", "the name in the settings");
+    // Boris sees his friend under the new name.
+    await as("Boris");
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Sasha" }).waitFor();
+    same(await app.locator(".home-page .list").first().locator(".row", { hasText: "Alex" }).count(), 0, "and no longer as Alex");
+
+    await as("Alex");
+    await app.getByRole("button", { name: "Settings" }).click();
+    await becomes(text(app.locator(".settings-name")), "Sasha", "the name is kept");
+    await setting(app, "Delete account").click();
+    const sheet = app.locator(".sheet", { hasText: "Delete everything?" });
+    same((await text(sheet)()).includes("This can’t be undone"), true, "it says what will happen");
+    // Cancel is a way out.
+    await sheet.getByRole("button", { name: "Cancel" }).click();
+    await sheet.waitFor({ state: "detached" });
+    await setting(app, "Delete account").click();
+    await sheet.getByRole("button", { name: "Delete", exact: true }).click();
+    await app.getByText("Everything is deleted").waitFor();
+    same(await app.locator(".tabbar").count(), 0, "nothing else is on the screen");
+
+    // Boris keeps what was between them, under the name his friend had.
+    await as("Boris");
+    await becomes(async () => (await debt(app, "Sasha")()).includes("€16.15"), true, "the debt is still there");
+    // Alex comes back to a clean page, under the name from Telegram.
+    await as("Alex");
+    await becomes(text(app.locator(".hero-head h1").first()), "No debts yet", "a first visit");
+    await app.getByText("My expenses").click();
+    same(await app.locator(".expenses .swipe").count(), 0, "no expenses of his own");
+    same(page.errors, [], "errors");
+  },
+
   "the bot sends everything as a file, and a table for a spreadsheet": async () => {
     const { page, app } = await alex();
     await app.getByRole("button", { name: "Settings" }).click();

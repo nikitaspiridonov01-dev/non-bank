@@ -211,6 +211,26 @@ export class CloudLog {
     await this.#saveLocal();
   }
 
+  /**
+   * Removes everything: the logs of every device from the cloud, and what
+   * this device remembers. For deleting an account. A device that is open
+   * elsewhere finds the cloud empty the next time it looks.
+   */
+  erase(): Promise<void> {
+    return this.#exclusive(async () => {
+      const keys = await this.#cloud.keys();
+      // The lists of pieces first: without its list a log is there for nobody, whatever is left of the pieces.
+      const ordered = [...keys.filter((key) => key.startsWith("m_")), ...keys.filter((key) => !key.startsWith("m_"))];
+      for (let i = 0; i < ordered.length; i += BATCH) await this.#cloud.remove(ordered.slice(i, i + BATCH));
+      const pieces = [...this.#logs].flatMap(([device, log]) => log.chunks.map((_, i) => `t_${device}_${i}`));
+      this.#logs = new Map();
+      this.#pending = [];
+      this.#synced = true;
+      this.#rebuild();
+      await this.#save([...pieces.map((key): [string, string] => [key, ""]), ["index", ""], ["pending", ""]]);
+    });
+  }
+
   #exclusive<T>(work: () => Promise<T>): Promise<T> {
     const result = this.#turn.then(work);
     this.#turn = result.catch(() => undefined);

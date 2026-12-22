@@ -24,6 +24,8 @@ interface WebApp {
   enableClosingConfirmation(): void;
   disableClosingConfirmation(): void;
   openTelegramLink(url: string): void;
+  openLink(url: string): void;
+  close(): void;
   shareMessage(id: string, done: (sent: boolean) => void): void;
   requestWriteAccess(done: (granted: boolean) => void): void;
   onEvent(event: string, handler: () => void): void;
@@ -176,6 +178,17 @@ export async function copyLink(url: string, text: string): Promise<"shared" | "c
     field.remove();
   }
   return "copied";
+}
+
+/** Opens a page of the web outside the app. */
+export function openPage(url: string): void {
+  if (inTelegram && app!.isVersionAtLeast("6.1")) app!.openLink(url);
+  else window.open(url, "_blank", "noopener");
+}
+
+/** Closes the app. A plain browser has nothing to close: the page stays. */
+export function closeApp(): void {
+  since("6.0", (tg) => tg.close());
 }
 
 /** Asks to let the bot write to the user. */

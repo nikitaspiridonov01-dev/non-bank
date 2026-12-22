@@ -1,21 +1,35 @@
-import type { Context } from "./context.ts";
+import { type Context, telegramName } from "./context.ts";
 import { pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
-import type { Input } from "./input.ts";
+import { type Input, text } from "./input.ts";
+
+/** As long as a name the user gives a friend. */
+const MAX_NAME = 35;
 
 /**
- * `canWrite`: what the user answered when Telegram asked whether the bot may
- * write to them. `muted`: their own switch for the bot's messages, which
- * stays as they set it whatever Telegram allows.
+ * What the user chose about themselves; only what is given changes.
+ * - `canWrite`: what they answered when Telegram asked whether the bot may
+ *   write to them.
+ * - `muted`: their own switch for the bot's messages, which stays as they
+ *   set it whatever Telegram allows.
+ * - `name`: what friends see them as, in splits and in the bot's messages.
+ *   Empty: the name from Telegram again.
+ * Answers with the name as it is now.
  */
-export async function saveMe(ctx: Context, input: Input): Promise<Record<string, never>> {
+export async function saveMe(ctx: Context, input: Input): Promise<{ name: string; named: boolean }> {
   if (typeof input.canWrite === "boolean") {
     await ctx.db.run("UPDATE users SET can_write = :can WHERE id = :id", { can: input.canWrite ? 1 : 0, id: ctx.user.id });
   }
   if (typeof input.muted === "boolean") {
     await ctx.db.run("UPDATE users SET muted = :muted WHERE id = :id", { muted: input.muted ? 1 : 0, id: ctx.user.id });
   }
-  return {};
+  if (input.name !== undefined) {
+    const own = text(input, "name", MAX_NAME, { empty: true });
+    ctx.name = own || telegramName(ctx.user);
+    ctx.named = own !== "";
+    await ctx.db.run("UPDATE users SET name = :name, named = :named WHERE id = :id", { name: ctx.name, named: ctx.named ? 1 : 0, id: ctx.user.id });
+  }
+  return { name: ctx.name, named: ctx.named };
 }
 
 /**

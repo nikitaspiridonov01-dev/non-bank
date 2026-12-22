@@ -46,7 +46,7 @@ export async function listPeople(ctx: Context): Promise<Person[]> {
     const id = row.user_id === null ? row.id : userPerson(row.user_id);
     if (id === ctx.me) {
       // Someone's contact that turned out to be this user: their old splits name it.
-      const self = people.get(id) ?? { id, name: ctx.user.first_name, telegram: true, own: false, aliases: [], rank: 0 };
+      const self = people.get(id) ?? { id, name: ctx.name, telegram: true, own: false, aliases: [], rank: 0 };
       if (row.id !== id) self.aliases.push(row.id);
       people.set(id, self);
       continue;

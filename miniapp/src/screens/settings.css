@@ -7,3 +7,10 @@
 .settings-value { font: 600 16px/1 var(--display); color: var(--ink-2); }
 .meter { width: 64px; height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
 .meter i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.settings-name { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 14px; color: var(--ink-3); }
+.settings-name b { color: var(--ink); }
+.settings .row.danger .row-title, .settings .row.danger .tile { color: var(--danger); }
+.name-form { display: grid; gap: 12px; }
+.name-form input { height: 56px; padding: 0 16px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font: 550 18px/1 var(--display); }
+.name-form .leave-note { padding-bottom: 4px; }
+.leave-note.warn { color: var(--danger); }

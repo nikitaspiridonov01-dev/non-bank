@@ -52,6 +52,10 @@ export class Context {
   readonly now: number;
   readonly bot: string;
   readonly site: string;
+  /** What friends see them as: the name from Telegram, or the one they chose; set by `visit`. */
+  name = "";
+  /** They chose that name themselves; set by `visit`. */
+  named = false;
   /** Whether Telegram lets the bot write to them; set by `visit`. */
   canWrite = false;
   /** They turned the bot's messages off themselves; set by `visit`. A file they ask for still comes. */
@@ -90,6 +94,11 @@ export class Context {
     );
     return changed > 0;
   }
+}
+
+/** The name Telegram has for someone, as we show it to their friends. */
+export function telegramName(user: TelegramUser): string {
+  return [user.first_name, user.last_name].filter(Boolean).join(" ").trim().slice(0, 64) || "Someone";
 }
 
 export function userPerson(id: number): string {

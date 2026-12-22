@@ -53,6 +53,7 @@ export function standIn({ initData, user, start }) {
       setHeaderColor: note("setHeaderColor"), setBackgroundColor: note("setBackgroundColor"), setBottomBarColor: note("setBottomBarColor"),
       enableClosingConfirmation: note("enableClosingConfirmation"), disableClosingConfirmation: note("disableClosingConfirmation"),
       openTelegramLink: note("openTelegramLink"), requestWriteAccess: note("requestWriteAccess"),
+      openLink: note("openLink"), close: note("close"),
       onEvent: silent, offEvent: silent,
       BackButton: { show: note("back.show"), hide: note("back.hide"), onClick: (handler) => { window.telegramBack = handler; } },
       SettingsButton: { show: note("settings.show"), onClick: silent },

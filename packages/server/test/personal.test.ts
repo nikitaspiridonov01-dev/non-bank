@@ -183,6 +183,71 @@ describe("deleting an account", () => {
   });
 });
 
+describe("the user's own name", () => {
+  it("is the one from Telegram until they choose another", async () => {
+    const anna = world.user(1, "Anna", { last_name: "Petrova" });
+    expect((await anna.call("sync")).me).toMatchObject({ name: "Anna Petrova", named: false });
+    // Telegram's name follows Telegram.
+    const married = world.user(1, "Anna", { last_name: "Ivanova" });
+    expect((await married.call("sync")).me).toMatchObject({ name: "Anna Ivanova", named: false });
+
+    expect(await married.call("me_save", { name: "  Anya\n" })).toEqual({ name: "Anya", named: true });
+    expect((await married.call("sync")).me).toMatchObject({ name: "Anya", named: true });
+    // Whatever Telegram calls her from now on, and whatever else she saves.
+    expect((await anna.call("sync")).me.name).toBe("Anya");
+    expect(await anna.call("me_save", { muted: true })).toEqual({ name: "Anya", named: true });
+    world.wait(86_400);
+    expect((await world.user(1, "Annushka").call("sync")).me).toMatchObject({ name: "Anya", named: true, muted: true });
+
+    // Emptied: Telegram's again, as it is today.
+    expect(await anna.call("me_save", { name: "" })).toEqual({ name: "Anna Petrova", named: false });
+    expect((await married.call("sync")).me).toMatchObject({ name: "Anna Ivanova", named: false });
+    expect(world.rows("SELECT name, named FROM users")).toEqual([{ name: "Anna Ivanova", named: 0 }]);
+  });
+
+  it("is what friends see in their lists and in the bot's messages", async () => {
+    await anna.call("sync");
+    const person = await anna.add("Borya");
+    await anna.split("shared00", [["u1", 3000, 1000], [person, 0, 2000]]);
+    await boris.join((await anna.call("invite_create", { split: "shared00" })).token);
+    await world.messages();
+    // Everyone in a user's splits, themselves included.
+    const seenBy = async (user: User) => Object.fromEntries((await user.everything()).people.map(({ id, name }) => [id, name]));
+    expect(await seenBy(boris)).toEqual({ u1: "Anna", u2: "Boris" });
+
+    await anna.call("me_save", { name: "Anya" });
+    await boris.call("me_save", { name: "Boris the Great" });
+    expect(await seenBy(boris)).toEqual({ u1: "Anya", u2: "Boris the Great" });
+    // Anna gave him a name of her own, and that is the one she goes on seeing.
+    expect(await seenBy(anna)).toEqual({ u1: "Anya", u2: "Borya" });
+    await anna.split("split002", [["u1", 4500, 2250], ["u2", 0, 2250]], { title: "Taxi" });
+    await boris.call("split_save", { id: "payback1", base: 0, split: splitOf(world, [["u2", 2250, 0], ["u1", 0, 2250]], { kind: "payback" }) });
+    const texts = (await world.messages()).map(({ to, text }) => `${to}: ${text.split("\n")[0]}`);
+    expect(texts).toEqual([
+      "2: 🍕 <b>Anya</b> added you to “Taxi”, €45 in total.",
+      "1: 💸 <b>Boris the Great</b> paid you back €22.50.",
+    ]);
+  });
+
+  it("is a short line of text", async () => {
+    await anna.call("sync");
+    expect(await code(anna.call("me_save", { name: "x".repeat(36) }))).toBe("bad_request: name");
+    expect(await code(anna.call("me_save", { name: 5 }))).toBe("bad_request: name");
+    expect(await code(anna.call("me_save", { name: null }))).toBe("bad_request: name");
+    expect(await anna.call("me_save", { name: "x".repeat(35) })).toEqual({ name: "x".repeat(35), named: true });
+    // Only spaces is no name: Telegram's again.
+    expect(await anna.call("me_save", { name: "   " })).toEqual({ name: "Anna", named: false });
+    expect(await anna.call("me_save", { name: "<b>Anna</b> & co" })).toEqual({ name: "<b>Anna</b> & co", named: true });
+    const person = await anna.add("Borya");
+    await anna.split("shared00", [["u1", 3000, 1000], [person, 0, 2000]]);
+    await boris.join((await anna.call("invite_create", { split: "shared00" })).token);
+    await world.messages();
+    await anna.split("split002", [["u1", 100, 0], ["u2", 0, 100]]);
+    // In a message it is text, whatever is in it.
+    expect((await world.messages())[0]!.text).toContain("<b>&lt;b&gt;Anna&lt;/b&gt; &amp; co</b> added you");
+  });
+});
+
 describe("the bot", () => {
   const write = (user: User, text: string) =>
     world.update({ message: { from: user.telegram, chat: { id: user.telegram.id, type: "private" }, text } });

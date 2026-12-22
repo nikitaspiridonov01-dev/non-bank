@@ -183,3 +183,4 @@ input:focus { outline: none; }
   .compose .keypad > button { height: 41px; }
   .coin-row { padding-top: 14px; }
 }
+.farewell { display: grid; place-items: center; padding: 0 28px; }

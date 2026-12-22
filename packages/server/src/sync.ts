@@ -1,4 +1,4 @@
-import type { Context } from "./context.ts";
+import { type Context, telegramName } from "./context.ts";
 import type { Statement } from "./db.ts";
 import { type Input, bad } from "./input.ts";
 import { type Person, listPeople } from "./people.ts";
@@ -10,8 +10,12 @@ const OVERLAP_MS = 5000;
 const DAY = 86_400;
 
 export interface SyncResult {
-  /** `canWrite`: Telegram lets the bot write to them. `muted`: they don't want its messages. */
-  me: { id: string; name: string; canWrite: boolean; muted: boolean };
+  /**
+   * `name`: what friends see them as. `named`: they chose it themselves,
+   * it no longer follows Telegram. `canWrite`: Telegram lets the bot write
+   * to them. `muted`: they don't want its messages.
+   */
+  me: { id: string; name: string; named: boolean; canWrite: boolean; muted: boolean };
   people: Person[];
   splits: Split[];
   /** Splits that were deleted or that the user is no longer part of. */
@@ -50,7 +54,7 @@ export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
     else splits.push(toSplit(row));
   }
   return {
-    me: { id: ctx.me, name: ctx.user.first_name, canWrite: ctx.canWrite, muted: ctx.muted },
+    me: { id: ctx.me, name: ctx.name, named: ctx.named, canWrite: ctx.canWrite, muted: ctx.muted },
     people: more ? [] : await listPeople(ctx),
     splits,
     gone: input.cursor === undefined ? [] : gone,
@@ -70,27 +74,30 @@ function parseCursor(cursor: unknown): { since: number; after: string } {
 
 /** Remembers the user and their current name. One read, plus a write on the first visit of a day. */
 export async function visit(ctx: Context): Promise<void> {
-  const name = [ctx.user.first_name, ctx.user.last_name].filter(Boolean).join(" ").trim().slice(0, 64) || "Someone";
   const lang = (ctx.user.language_code ?? "en").slice(0, 8);
   const allowed = ctx.user.allows_write_to_pm === true ? 1 : 0;
-  const known = await ctx.db.get<{ name: string; lang: string; can_write: number; muted: number; seen_at: number }>(
-    "SELECT name, lang, can_write, muted, seen_at FROM users WHERE id = :id",
+  const known = await ctx.db.get<{ name: string; named: number; lang: string; can_write: number; muted: number; seen_at: number }>(
+    "SELECT name, named, lang, can_write, muted, seen_at FROM users WHERE id = :id",
     { id: ctx.user.id },
   );
+  // A name they chose themselves stays; Telegram's follows Telegram.
+  const name = known?.named === 1 ? known.name : telegramName(ctx.user);
   const today = Math.floor(ctx.now / DAY);
   const first = !known || Math.floor(known.seen_at / DAY) < today;
   const same = known && known.name === name && known.lang === lang && known.can_write >= allowed;
   if (first || !same) {
     const statements: Statement[] = [{
       sql: `INSERT INTO users (id, name, lang, can_write, created_at, seen_at) VALUES (:id, :name, :lang, :allowed, :now, :now)
-            ON CONFLICT (id) DO UPDATE SET name = excluded.name, lang = excluded.lang, seen_at = excluded.seen_at,
-              can_write = max(users.can_write, excluded.can_write)`,
+            ON CONFLICT (id) DO UPDATE SET name = CASE WHEN users.named = 1 THEN users.name ELSE excluded.name END,
+              lang = excluded.lang, seen_at = excluded.seen_at, can_write = max(users.can_write, excluded.can_write)`,
       params: { id: ctx.user.id, name, lang, allowed, now: ctx.now },
     }];
     if (!known) statements.push(ctx.count("users_new"));
     if (first) statements.push(ctx.count("users_active"));
     await ctx.db.batch(statements);
   }
+  ctx.name = name;
+  ctx.named = known?.named === 1;
   ctx.canWrite = allowed === 1 || known?.can_write === 1;
   ctx.muted = known?.muted === 1;
 }

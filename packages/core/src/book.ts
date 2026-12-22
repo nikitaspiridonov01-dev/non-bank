@@ -124,6 +124,11 @@ export class Book {
     return this.log.put([["s:settings", { ...this.log.get<Partial<Settings>>("s:settings"), ...changes }]]);
   }
 
+  /** Removes everything personal, from the cloud and from this device. */
+  erase(): Promise<void> {
+    return this.log.erase();
+  }
+
   /** Adds what repeating expenses have produced since the last time. */
   async catchUp(now: number): Promise<Expense[]> {
     const { expenses: due, repeats } = dueExpenses(this.repeats(), now);

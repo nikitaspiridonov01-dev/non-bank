@@ -317,6 +317,23 @@ export const en = {
     note: (general: string) => `Expenses of a removed category stay, and count as “${general}”.`,
   },
 
+  account: {
+    name: "Your name",
+    nameHint: "As in Telegram",
+    nameNote: "Friends see it in splits and in the bot’s messages. Leave it empty to go by your name in Telegram.",
+    support: "Help and support",
+    supportNote: "Questions, ideas, something broken",
+    delete: "Delete account",
+    deleteTitle: "Delete everything?",
+    deleteOwn: "Your own expenses, categories and settings are removed from your Telegram cloud.",
+    deleteSplits: "Splits that only you can see are deleted. In splits with other people your name stays, so that they still see who owed what, but it is no longer tied to your Telegram.",
+    deleteFiles: "Files the bot has sent you stay in your chat with it. This can’t be undone.",
+    deleteYes: "Delete",
+    deleteHalf: "Your splits are deleted, but your Telegram cloud didn’t answer. Try once more to remove your own expenses too.",
+    gone: "Everything is deleted",
+    goneNote: "Thank you for trying Non Bank. Open the app again whenever you like: it starts from a clean page.",
+  },
+
   settings: {
     title: "Settings",
     currency: "Main currency",

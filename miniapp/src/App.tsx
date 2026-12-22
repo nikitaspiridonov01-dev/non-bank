@@ -2,6 +2,7 @@ import { MotionConfig } from "motion/react";
 import { useEffect, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
+import { t } from "./i18n/index.ts";
 import { Navigation, type Route, type Tab, useNav } from "./nav.tsx";
 import { CategoriesScreen } from "./screens/Categories.tsx";
 import { Compose } from "./screens/Compose.tsx";
@@ -13,6 +14,8 @@ import { Settings } from "./screens/Settings.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { TabBar } from "./screens/TabBar.tsx";
 import { onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
+import { Cat } from "./ui/Cat.tsx";
+import { Empty } from "./ui/kit.tsx";
 import { Toasts } from "./ui/toast.tsx";
 
 /** While the app is on the screen, news from others come in this often. */
@@ -60,7 +63,11 @@ export function App({ store, start }: { store: Store; start: string | null }) {
 /** Nothing for the first moment: an empty app would look like lost data. */
 function Ready({ children }: { children: React.ReactNode }) {
   const isReady = useApp((state) => state.ready);
+  const gone = useApp((state) => state.gone);
+  const me = useApp((state) => state.me.id);
   useEffect(() => { if (isReady) ready(); }, [isReady]);
+  // After the account is deleted there is one thing left to say. Telegram closes the app; a browser shows this.
+  if (gone) return <div className="layer farewell"><Empty picture={<Cat id={me} size={84} asleep />} title={t.account.gone} note={t.account.goneNote} /></div>;
   return isReady ? children : null;
 }
 

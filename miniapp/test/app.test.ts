@@ -183,6 +183,104 @@ describe("personal expenses", () => {
   });
 });
 
+describe("the account", () => {
+  /** Alex's store, and what it asked the server for. */
+  const watched = () => {
+    const calls: string[] = [];
+    const api = world.api(CAST.alex);
+    const spied = (async (method, input) => { calls.push(method); return api(method, input); }) as Api;
+    const { cloud, local } = world.storage("alex");
+    const store = new Store({ api: spied, user: CAST.alex, cloud, local, fetch: async () => { throw new Error(); }, scan: async () => { throw new Error(); } });
+    return { store, calls, cloud, local };
+  };
+
+  it("goes by a name of the user's choice, which friends see as well", async () => {
+    const [alex, boris] = [await open("alex"), await open("boris")];
+    expect(alex.state.me).toMatchObject({ name: "Alex", named: false });
+    const alexFor = (store: Store) => store.state.people.find(({ id }) => id === "u1001")?.name;
+    expect(alexFor(boris)).toBe("Alex");
+
+    await alex.rename("Sasha");
+    expect(alex.state.me).toMatchObject({ name: "Sasha", named: true });
+    await boris.sync();
+    expect(alexFor(boris)).toBe("Sasha");
+    await alex.payBack("u1001", "u1003", 1615, "EUR");
+    await settle();
+    expect(messages).toMatchObject([{ to: "boris", html: "💸 <b>Sasha</b> paid you back €16.15." }]);
+    // It is kept: the next start has it, whatever Telegram says.
+    expect((await open("alex")).state.me).toMatchObject({ name: "Sasha", named: true });
+
+    await alex.rename("");
+    expect(alex.state.me).toMatchObject({ name: "Alex", named: false });
+    await boris.sync();
+    expect(alexFor(boris)).toBe("Alex");
+    await expect(alex.rename("x".repeat(36))).rejects.toMatchObject({ code: "bad_request" });
+    expect(alex.state.me.name).toBe("Alex");
+  });
+
+  it("is deleted on the server, in the Telegram cloud and on the device, and friends keep their numbers", async () => {
+    const boris = await open("boris");
+    const owed = debts(boris).Alex;
+    const { store: alex, calls, cloud, local } = watched();
+    await alex.start();
+    await settle();
+    expect((await cloud.keys()).length).toBeGreaterThan(2);
+    expect(await local.get("u1001.splits")).toContain("Trattoria Gatto");
+
+    await alex.deleteAccount();
+    expect(alex.state).toMatchObject({ gone: true, splits: [], people: [], expenses: [], repeats: [] });
+    expect([...alex.state.debts]).toEqual([]);
+    expect(await cloud.keys()).toEqual([]);
+    expect(await local.get("u1001.splits")).toBe("");
+    // From here on nothing is asked of the server: any request would start a new account.
+    calls.length = 0;
+    await alex.sync();
+    await alex.refresh();
+    await settle();
+    expect(calls).toEqual([]);
+
+    // Boris still sees what was between them, under Alex's name, which is nobody's Telegram now.
+    await boris.sync();
+    expect(debts(boris).Alex).toEqual(owed);
+    expect(boris.state.people.find(({ name }) => name === "Alex")).toMatchObject({ telegram: false });
+    // Coming back is a first visit.
+    const again = await open("alex");
+    expect(again.state).toMatchObject({ gone: false, splits: [], expenses: [], repeats: [] });
+  });
+
+  it("can be finished later when the Telegram cloud didn't answer", async () => {
+    const { store: alex, cloud } = watched();
+    await alex.start();
+    const remove = cloud.remove;
+    cloud.remove = async () => { throw new Error("NETWORK"); };
+    const failure = await alex.deleteAccount().catch((error: unknown) => error);
+    // Not an answer of the server: that part is done.
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).not.toBeInstanceOf(ApiFailure);
+    expect(alex.state.gone).toBe(false);
+    expect((await cloud.keys()).length).toBeGreaterThan(0);
+
+    cloud.remove = remove;
+    await alex.deleteAccount();
+    expect(alex.state.gone).toBe(true);
+    expect(await cloud.keys()).toEqual([]);
+  });
+
+  it("stays as it is when the server can't be reached", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    // The first start notes in the cloud when the wait for a copy began.
+    await settle();
+    const { cloud } = world.storage("alex");
+    const keys = (await cloud.keys()).length;
+    network.on = false;
+    await expect(store.deleteAccount()).rejects.toMatchObject({ code: "offline" });
+    expect(store.state.gone).toBe(false);
+    expect((await cloud.keys()).length).toBe(keys);
+    expect(store.state.expenses.length).toBeGreaterThan(0);
+  });
+});
+
 describe("categories of one's own", () => {
   it("live in the cloud, and what was spent in a removed one counts as General", async () => {
     const alex = await open("alex");

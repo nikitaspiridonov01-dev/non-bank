@@ -36,7 +36,8 @@ export function Home() {
         <Sky />
         <div className="hero-head">
           <div>
-            <p>{newcomer || !synced ? t.home.hello(me.name) : open.length === 0 ? t.home.squareNote : net >= 0 ? t.home.getBack : t.home.owe}</p>
+            {/* By the first name, as friends do; a name the user chose is said in full. */}
+            <p>{newcomer || !synced ? t.home.hello(me.named ? me.name : me.name.split(" ")[0]!) : open.length === 0 ? t.home.squareNote : net >= 0 ? t.home.getBack : t.home.owe}</p>
             {!synced ? <h1>{t.appName}</h1> : newcomer ? <h1>{t.home.nothingYet}</h1> : open.length === 0 ? <h1>{t.home.square}</h1>
               : <h1 style={{ fontSize: fit(total, 42) }}><Rolling text={total} /></h1>}
             {missing.length > 0 && <p>{t.notCounted(missing.join(", "))}</p>}

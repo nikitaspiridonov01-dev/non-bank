@@ -8,7 +8,7 @@ import { explain, useApp, useStore } from "../data/view.ts";
 import { feed, table } from "../lib/feed.ts";
 import { fullDate, percent } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
-import { haptic, requestWriteAccess } from "../telegram.ts";
+import { closeApp, haptic, openPage, requestWriteAccess } from "../telegram.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Row, Section, Sheet, Switch, Tap } from "../ui/kit.tsx";
@@ -30,6 +30,8 @@ export function Settings() {
   const { me, settings, cloudUsed } = useApp((s) => s);
   const [choosing, setChoosing] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   /** Runs a change of a switch; what went wrong is said, not thrown. */
   const change = (work: () => Promise<unknown>) => void work().catch((error) => toast(explain(error)));
   // Two things have to agree before the bot writes: Telegram, and the user's own switch here.
@@ -42,7 +44,10 @@ export function Settings() {
     <div className="layer">
       <Header title={t.settings.title} />
       <div className="scroll settings">
-        <div className="settings-me"><Cat id={me.id} size={70} /><b>{me.name}</b></div>
+        <div className="settings-me">
+          <Cat id={me.id} size={70} />
+          <Tap className="settings-name" aria-label={t.account.name} onClick={() => setNaming(true)}><b>{me.name}</b><Icon name="edit" size={16} /></Tap>
+        </div>
         <Section>
           <div className="list">
             <Row left={<span className="tile"><Icon name="swap" /></span>} title={t.settings.currency} note={t.settings.currencyNote}
@@ -68,10 +73,95 @@ export function Settings() {
               right={<span className="meter"><i style={{ width: `${Math.max(cloudUsed * 100, 3)}%` }} /></span>} />
           </div>
         </Section>
+        <Section>
+          <div className="list">
+            <Row left={<span className="tile"><Icon name="help" /></span>} title={t.account.support} note={t.account.supportNote}
+              right={<Icon name="next" size={18} />} onClick={() => openPage(SUPPORT)} />
+            <Row className="danger" left={<span className="tile"><Icon name="trash" /></span>} title={t.account.delete} onClick={() => setDeleting(true)} />
+          </div>
+        </Section>
       </div>
       <CurrencySheet open={choosing} value={settings.currency} onChoose={(currency) => void store.saveSettings({ currency })} onClose={() => setChoosing(false)} />
       <ExportSheet open={exporting} onClose={() => setExporting(false)} />
+      <Sheet open={naming} onClose={() => setNaming(false)} title={t.account.name}>
+        <NameForm onClose={() => setNaming(false)} />
+      </Sheet>
+      <DeleteSheet open={deleting} onClose={() => setDeleting(false)} />
     </div>
+  );
+}
+
+/** The site's page with the address to write to. */
+const SUPPORT = "https://non-bank.app/support";
+
+/** The name friends see. Empty means the one from Telegram. */
+function NameForm({ onClose }: { onClose: () => void }) {
+  const store = useStore();
+  const me = useApp((s) => s.me);
+  // Telegram's own name isn't typed in: the field is empty while that is the one in use.
+  const [name, setName] = useState(me.named ? me.name : "");
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      await store.rename(name.trim());
+      haptic.success();
+      onClose();
+    } catch (error) {
+      haptic.error();
+      toast(explain(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <form className="settings-sheet name-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <input id="my-name" value={name} maxLength={35} placeholder={me.named ? t.account.nameHint : me.name} autoComplete="off" autoFocus enterKeyHint="done"
+        onChange={(event) => setName(event.target.value)} />
+      <p className="leave-note">{t.account.nameNote}</p>
+      <Button submit busy={saving}>{t.save}</Button>
+    </form>
+  );
+}
+
+/** Says what goes and what stays, and deletes the account after a clear yes. */
+function DeleteSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const store = useStore();
+  const [busy, setBusy] = useState(false);
+  const [half, setHalf] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await store.deleteAccount();
+      haptic.success();
+      // Telegram closes the app; in a browser the last screen says what happened.
+      closeApp();
+    } catch (error) {
+      haptic.error();
+      // The server said yes, and then the Telegram cloud didn't answer.
+      if (!(error instanceof ApiFailure)) setHalf(true);
+      else toast(explain(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet open={open} onClose={() => { if (!busy) onClose(); }} title={t.account.deleteTitle}>
+      <div className="settings-sheet">
+        {half ? <p className="leave-note warn">{t.account.deleteHalf}</p> : (
+          <>
+            <p className="leave-note">{t.account.deleteOwn}</p>
+            <p className="leave-note">{t.account.deleteSplits}</p>
+            <p className="leave-note">{t.account.deleteFiles}</p>
+          </>
+        )}
+        <div className="leave-buttons">
+          <Button kind="danger" busy={busy} onClick={() => void remove()}>{t.account.deleteYes}</Button>
+          <Button disabled={busy} onClick={onClose}>{t.cancel}</Button>
+        </div>
+      </div>
+    </Sheet>
   );
 }
 

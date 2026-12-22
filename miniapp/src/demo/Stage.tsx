@@ -19,6 +19,7 @@ const TRY = [
   "Отправьте сплит (Send to friends) и откройте ссылку как Dan: он ещё не в приложении.",
   "Новая трата → категория → New: своя категория с картинкой. Переименовать или удалить её можно в Settings → Categories.",
   "Settings → Export: бот пришлёт файл со всеми данными или таблицу для Excel. Файл можно открыть прямо из сообщения.",
+  "Settings → нажмите на имя и назовитесь иначе: Boris увидит новое имя. Внизу настроек можно удалить аккаунт и зайти заново.",
   "Начните с чистого листа, потом Settings → Import: откройте свой экспорт из iOS и сверьте балансы. Файл остаётся в браузере.",
 ];
 
@@ -53,6 +54,8 @@ export function Stage() {
   }, [notes]);
 
   const look = (who: Who, start: string | null = null) => {
+    // Someone whose account was deleted comes back as on a first visit.
+    if (stores.current.get(who)?.state.gone) stores.current.delete(who);
     setNotes([]);
     setHelp(false);
     setView((now) => ({ who, start, visit: now.visit + 1 }));

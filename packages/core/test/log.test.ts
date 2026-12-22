@@ -420,6 +420,52 @@ describe("limits", () => {
     expect(log.unsent).toBe(1);
   });
 
+  it("erases everything, for every device and from this one's memory", async () => {
+    const local = new FakeLocal();
+    const phone = await start("phone", local);
+    await phone.put(Array.from({ length: 150 }, (_, i) => [`e:${i}`, "x".repeat(60)] as const));
+    const laptopLocal = new FakeLocal();
+    const laptop = await start("laptop", laptopLocal);
+    await laptop.put([["s:settings", { currency: "EUR" }]]);
+    await phone.refresh();
+    expect(cloud.data.size).toBeGreaterThan(4);
+
+    await phone.erase();
+    expect([...cloud.data.keys()]).toEqual([]);
+    expect(contents(phone)).toEqual({});
+    expect([phone.usage, phone.unsent]).toEqual([0, 0]);
+    // Nothing of it is left on the device: the next start has nothing to show.
+    expect([...local.data.values()].filter((value) => value !== "")).toEqual([]);
+    expect(contents(await start("phone", local))).toEqual({});
+
+    // The other device still shows what it had, until it looks at the cloud.
+    expect(Object.keys(contents(laptop))).toHaveLength(151);
+    await laptop.refresh();
+    expect(contents(laptop)).toEqual({});
+    expect(contents(await start("laptop", laptopLocal))).toEqual({});
+
+    // Life goes on from nothing.
+    await phone.put([["e:new", 1]]);
+    await laptop.refresh();
+    expect(contents(laptop)).toEqual({ "e:new": 1 });
+  });
+
+  it("can be erased again when the first time stopped halfway", async () => {
+    const phone = await start("phone");
+    await phone.put(Array.from({ length: 150 }, (_, i) => [`e:${i}`, "x".repeat(60)] as const));
+    const remove = cloud.remove.bind(cloud);
+    // The connection breaks after the first key is gone.
+    cloud.remove = async (keys) => { await remove(keys.slice(0, 1)); throw new Error("NETWORK"); };
+    await expect(phone.erase()).rejects.toThrow("NETWORK");
+    // The list of pieces went first: nobody sees the log any more, though pieces are left.
+    expect(cloud.data.size).toBeGreaterThan(0);
+    expect(contents(await start("tablet"))).toEqual({});
+    cloud.remove = remove;
+    await phone.erase();
+    expect(cloud.data.size).toBe(0);
+    expect(contents(phone)).toEqual({});
+  });
+
   it("takes only simple device tags, because they become part of the keys", () => {
     expect(() => device("Phone 1")).toThrow(TypeError);
   });

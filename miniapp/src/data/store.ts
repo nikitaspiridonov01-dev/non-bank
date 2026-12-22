@@ -16,8 +16,13 @@ export interface State {
   synced: boolean;
   /** Why the last sync failed. */
   trouble: FailureCode | null;
-  /** `canWrite`: Telegram lets the bot write to the user. `muted`: they turned its messages off here. */
-  me: { id: string; name: string; canWrite: boolean; muted: boolean };
+  /** The account was deleted: there is nothing to show, and nothing more is asked of the server. */
+  gone: boolean;
+  /**
+   * `name`: what friends see the user as. `named`: they chose it here, it is not the one from Telegram.
+   * `canWrite`: Telegram lets the bot write to the user. `muted`: they turned its messages off here.
+   */
+  me: { id: string; name: string; named: boolean; canWrite: boolean; muted: boolean };
   /** Everyone but the user. */
   people: readonly Person[];
   /** Newest first, with everyone under their current id. */
@@ -102,8 +107,8 @@ export class Store {
     this.#services = services;
     this.#api = services.api;
     this.state = {
-      ready: false, synced: false, trouble: null,
-      me: { id: `u${services.user.id}`, name: services.user.first_name, canWrite: false, muted: false },
+      ready: false, synced: false, trouble: null, gone: false,
+      me: { id: `u${services.user.id}`, name: services.user.first_name, named: false, canWrite: false, muted: false },
       people: [], splits: [], debts: new Map(), rates: null,
       settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0,
     };
@@ -142,12 +147,15 @@ export class Store {
 
   /** Everything that may have changed while the app was in the background. */
   async refresh(): Promise<void> {
+    if (this.state.gone) return;
     await Promise.all([this.sync(), this.#refreshPersonal(), this.refreshRates()]);
     void this.#copy();
   }
 
   /** Brings in what others changed. Calls at the same time share one request. */
   sync(): Promise<void> {
+    // After the account is deleted any request would start a new one.
+    if (this.state.gone) return Promise.resolve();
     this.#syncing ??= this.#sync().finally(() => { this.#syncing = null; });
     return this.#syncing;
   }
@@ -301,6 +309,34 @@ export class Store {
     await this.#sendReminders();
   }
 
+  /** The name friends see, in splits and in the bot's messages. Empty: the one from Telegram again. */
+  async rename(name: string): Promise<void> {
+    const { name: now, named } = await this.#api("me_save", { name });
+    this.#set({ me: { ...this.state.me, name: now, named } });
+  }
+
+  /**
+   * Deletes everything about the user: on the server, in their Telegram
+   * cloud and on this device. The server goes first: that part is seen by
+   * other people, and it happens in full or not at all. If the cloud then
+   * can't be reached, this throws, and asking again finishes the job.
+   */
+  async deleteAccount(): Promise<void> {
+    await this.#api("me_delete", { confirm: true });
+    await this.#book.erase();
+    // What this device kept of the splits for a fast start.
+    await this.#services.local.set(`${this.state.me.id}.splits`, "");
+    this.#splits = new Map();
+    this.#people = [];
+    this.#cursor = undefined;
+    this.#details = new Map();
+    this.#sentReminders = "";
+    this.#set({
+      gone: true, people: [], splits: [], debts: new Map(), settings: DEFAULT_SETTINGS, categories: this.#book.categories(),
+      expenses: [], repeats: [], cloudUsed: 0,
+    });
+  }
+
   /** The user's own switch for the bot's messages. Files they ask for come either way. */
   async setMuted(muted: boolean): Promise<void> {
     const before = this.state.me.muted;
@@ -350,6 +386,7 @@ export class Store {
 
   /** The server gets texts and moments, never amounts, and only when they change. */
   async #sendReminders(): Promise<void> {
+    if (this.state.gone) return;
     const { settings, expenses, repeats, categories, me } = this.state;
     const list = settings.remind && me.canWrite && !me.muted ? reminders(expenses, repeats, categories, seconds()) : [];
     const key = JSON.stringify(list);
@@ -449,7 +486,7 @@ export class Store {
   async #copy(): Promise<void> {
     const { settings, me, expenses, repeats, synced, trouble } = this.state;
     // Only with everything read anew: an old picture of this device is not a copy worth keeping.
-    if (this.#copying || !this.#cloudRead || !synced || trouble !== null) return;
+    if (this.#copying || !this.#cloudRead || !synced || trouble !== null || this.state.gone) return;
     if (expenses.length + repeats.length === 0) return;
     const now = seconds();
     this.#copying = true;

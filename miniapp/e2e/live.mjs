@@ -260,6 +260,48 @@ await run({
     same([...vera.errors, ...nina.errors], [], "errors");
   },
 
+  "a name of one's own, the way to support, and an account deleted for good": async () => {
+    const page = await enter(6301, "Petra");
+    await split(page, "Mila", "30", "Lunch");
+    await becomes(text(page.locator(".debt")), "Mila You $15", "a split of hers");
+    await page.evaluate(() => window.telegramBack());
+    await page.getByText("My expenses").click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.keyboard.type("5");
+    await page.locator(".compose .keypad-done").click();
+    await becomes(async () => Object.keys(await page.evaluate(() => window.telegramStorage("cloud"))).length >= 2, true, "an expense of her own, in the cloud");
+
+    await page.getByText("Splits").click();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.locator(".settings-name").click();
+    await page.locator("#my-name").fill("Pet");
+    await page.locator(".name-form").getByRole("button", { name: "Save" }).click();
+    await becomes(text(page.locator(".settings-name")), "Pet", "the name she chose");
+    await page.reload();
+    await page.getByRole("button", { name: "Settings" }).click();
+    await becomes(text(page.locator(".settings-name")), "Pet", "kept by the server");
+
+    await setting(page, "Help and support").click();
+    same((await calls(page)).find(([name]) => name === "openLink"), ["openLink", "https://non-bank.app/support"], "support is the site's page");
+
+    await setting(page, "Delete account").click();
+    await page.locator(".sheet", { hasText: "Delete everything?" }).getByRole("button", { name: "Delete", exact: true }).click();
+    await becomes(async () => (await calls(page)).some(([name]) => name === "close"), true, "Telegram is asked to close the app");
+    await page.getByText("Everything is deleted").waitFor();
+    same(await page.evaluate(() => Object.keys(window.telegramStorage("cloud"))), [], "nothing is left in the Telegram cloud");
+    same(await page.evaluate(() => Object.values(window.telegramStorage("device")).some((value) => String(value).includes("Lunch"))), false, "nor on the device");
+
+    // The server has forgotten her: opening the app again is a first visit, under the name from Telegram.
+    await page.reload();
+    await becomes(text(page.locator(".hero-head h1")), "No debts yet", "no splits");
+    await page.getByRole("button", { name: "Settings" }).click();
+    await becomes(text(page.locator(".settings-name")), "Petra", "the name from Telegram");
+    await page.evaluate(() => window.telegramBack());
+    await page.getByText("My expenses").click();
+    same(await page.locator(".expenses .swipe").count(), 0, "no expenses");
+    same(page.errors, [], "errors");
+  },
+
   "a month later the copy comes by itself": async () => {
     const page = await enter(6201, "Olga");
     await page.getByText("My expenses").click();

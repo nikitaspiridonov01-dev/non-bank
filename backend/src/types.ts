@@ -42,22 +42,18 @@ export interface ParseResponse {
   attempted_providers_count: number;
 }
 
-// Provider id is just a tag the router and iOS read back as a string;
-// adding to this union extends the routing pool. The order below mirrors
-// `router.ts`'s `QUALITY_RANK` — newer providers (mistral/sambanova/
-// nvidia/huggingface) sit in the middle of the quality ladder between
-// gemini at the top and openrouter as the last-resort cushion.
+// A tag that the app gets back as a string and may send in `exclude_provider`.
+// Who is asked first is in router.ts.
 export type ProviderId =
   | "gemini"
+  | "gemini_lite"
   | "gemini_flash"
   | "gemini_old"
-  | "groq"
   | "cloudflare"
   | "openrouter"
   | "mistral"
   | "sambanova"
-  | "nvidia"
-  | "huggingface";
+  | "nvidia";
 
 // Inputs forwarded to a provider adapter. Image is raw bytes (the Worker
 // accepts multipart/form-data, decodes once, then hands the same bytes to

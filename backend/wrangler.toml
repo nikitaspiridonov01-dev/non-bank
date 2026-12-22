@@ -31,12 +31,10 @@ migrations_dir = "migrations"
 
 # Public env (non-secret). Secret API keys are added via:
 #   wrangler secret put GEMINI_API_KEY        # Google AI Studio
-#   wrangler secret put GROQ_API_KEY          # console.groq.com
 #   wrangler secret put OPENROUTER_API_KEY    # openrouter.ai
 #   wrangler secret put MISTRAL_API_KEY       # console.mistral.ai
 #   wrangler secret put SAMBANOVA_API_KEY     # cloud.sambanova.ai
 #   wrangler secret put NVIDIA_API_KEY        # build.nvidia.com
-#   wrangler secret put HUGGINGFACE_API_KEY   # huggingface.co/settings/tokens
 #   wrangler secret put IP_HASH_SALT          # any 32+ char random string
 #   wrangler secret put ADMIN_TOKEN           # OPTIONAL, 32+ chars: opens /v1/admin/*;
 #                                             # leave unset to keep those routes 404

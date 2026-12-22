@@ -1,9 +1,7 @@
 import { contradictsItself, settledBy } from "./lines.ts";
 import type { Provider, ProviderEnv } from "./providers/base.ts";
 import { cloudflareProvider } from "./providers/cloudflare.ts";
-import { geminiFlashProvider, geminiOldProvider, geminiProvider } from "./providers/gemini.ts";
-import { groqProvider } from "./providers/groq.ts";
-import { huggingfaceProvider } from "./providers/huggingface.ts";
+import { geminiFlashProvider, geminiLiteProvider, geminiOldProvider, geminiProvider } from "./providers/gemini.ts";
 import { mistralProvider } from "./providers/mistral.ts";
 import { nvidiaProvider } from "./providers/nvidia.ts";
 import { openrouterProvider } from "./providers/openrouter.ts";
@@ -12,22 +10,34 @@ import { type ProviderQuotaRow, loadProviderQuotas, recordError, recordSuccess }
 import { type ParsedReceipt, type ProviderId, type ProviderRequest, ProviderError } from "./types.ts";
 
 /**
- * Every provider, the best reader first. One further down answers when those
- * above it are out of requests for the day, resting after errors, or excluded
- * by the caller.
+ * Every provider, the best and quickest first. One further down answers when
+ * those above it are out of requests for the day, overloaded, resting after
+ * errors, or excluded by the caller.
+ *
+ * Not here: Groq, whose free tier takes 7,000 tokens a minute, less than one
+ * request; and Hugging Face, which wants a card.
  */
 export const PROVIDERS: readonly Provider[] = [
   geminiProvider,
-  geminiFlashProvider,
+  geminiLiteProvider,
   mistralProvider,
   geminiOldProvider,
-  sambanovaProvider,
-  nvidiaProvider,
-  openrouterProvider,
   cloudflareProvider,
-  groqProvider,
-  huggingfaceProvider,
+  openrouterProvider,
+  nvidiaProvider,
+  sambanovaProvider,
+  geminiFlashProvider,
 ];
+
+/** Who is asked first when one read isn't enough: a larger model that has few free requests. */
+const SECOND_LOOK: ProviderId = "gemini_flash";
+
+// The iOS app gives up on a request after 30 seconds. Within that a slow
+// provider must leave time for another one.
+const ANSWER_WITHIN_MS = 27_000;
+const PROVIDER_WITHIN_MS = 18_000;
+/** Less than this isn't worth asking for. */
+const SHORTEST_MS = 4_000;
 
 // A provider rests for this long after a row of errors: no hammering one that
 // is down, and no waiting for it on every scan.
@@ -64,8 +74,9 @@ export interface RouteOptions {
   // an empty item list is a valid answer once EMPTY_BAND_AGREEMENT models
   // agree on it.
   band?: boolean;
-  // Another set of providers; tests only.
+  // Another set of providers, another deadline; tests only.
   providers?: readonly Provider[];
+  withinMs?: number;
 }
 
 /**
@@ -88,21 +99,22 @@ export async function route(
 ): Promise<RouteResult> {
   const all = options.providers ?? PROVIDERS;
   const quotas = new Map((await loadProviderQuotas(env.DB, nowSec)).map((row) => [row.provider, row]));
-  const awake = orAll(all.filter((provider) => isAvailable(provider, quotas.get(provider.id), nowSec)), all);
-  const candidates = orAll(awake.filter(({ id }) => !excludeProviders?.has(id)), awake);
+  // Better one that is resting than one the caller doesn't want.
+  const wanted = orAll(all.filter(({ id }) => !excludeProviders?.has(id)), all);
+  const candidates = orAll(wanted.filter((provider) => isAvailable(provider, quotas.get(provider.id), nowSec)), wanted);
+  // With someone excluded this is itself a second look.
+  const queue = excludeProviders?.size ? secondLookFirst(candidates) : [...candidates];
 
   const tried: Attempt[] = [];
-  const queue = [...candidates];
-  const answer = await nextAnswer(queue, tried, req, env, nowSec, options.band ?? false);
+  const ask = { req, env, nowSec, band: options.band ?? false, until: Date.now() + (options.withinMs ?? ANSWER_WITHIN_MS) };
+  const answer = await nextAnswer(queue, tried, ask);
   if (answer === null) throw new RouterExhaustedError(tried);
 
   let { receipt } = answer;
-  if (receipt.items.some(contradictsItself) && queue.length > 0) {
-    const failed = [...tried];
-    const second = await nextAnswer(queue, tried, req, env, nowSec, options.band ?? false);
+  if (receipt.items.some(contradictsItself)) {
+    // What the check goes through isn't part of how the answer was found.
+    const second = await nextAnswer(secondLookFirst(queue), [], ask);
     if (second) receipt = settledBy(receipt, second.receipt);
-    // What the check went through isn't part of how the answer was found.
-    tried.splice(0, tried.length, ...failed);
   }
 
   const remaining = poolRemaining(all, quotas, answer.provider);
@@ -116,6 +128,17 @@ export async function route(
 }
 
 const orAll = <T>(some: readonly T[], all: readonly T[]) => (some.length > 0 ? some : all);
+const secondLookFirst = (providers: readonly Provider[]) =>
+  [...providers].sort((a, b) => Number(b.id === SECOND_LOOK) - Number(a.id === SECOND_LOOK));
+
+interface Ask {
+  req: ProviderRequest;
+  env: ProviderEnv & { DB: D1Database };
+  nowSec: number;
+  band: boolean;
+  /** Milliseconds of the clock at which an answer comes too late. */
+  until: number;
+}
 
 interface Answer {
   provider: ProviderId;
@@ -125,17 +148,12 @@ interface Answer {
 }
 
 /** Takes providers off the queue until one of them answers; null when none does. */
-async function nextAnswer(
-  queue: Provider[],
-  tried: Attempt[],
-  req: ProviderRequest,
-  env: ProviderEnv & { DB: D1Database },
-  nowSec: number,
-  band: boolean,
-): Promise<Answer | null> {
+async function nextAnswer(queue: Provider[], tried: Attempt[], { req, env, nowSec, band, until }: Ask): Promise<Answer | null> {
   const emptyBands: (Answer & { attempt: Attempt })[] = [];
   let badImages = 0;
   while (queue.length > 0 && emptyBands.length < EMPTY_BAND_AGREEMENT && badImages < BAD_IMAGE_AGREEMENT) {
+    const left = until - Date.now();
+    if (left < SHORTEST_MS) break;
     const provider = queue.shift()!;
     const failed = (error: string) => {
       const attempt = { provider: provider.id, error };
@@ -143,7 +161,7 @@ async function nextAnswer(
       return attempt;
     };
     try {
-      const { receipt } = await provider.parse(req, env);
+      const { receipt } = await within(Math.min(left, PROVIDER_WITHIN_MS), (signal) => provider.parse(req, env, signal));
       if (receipt.items.length > 0) {
         await recordSuccess(env.DB, provider.id, nowSec);
         return { provider: provider.id, receipt };
@@ -177,6 +195,25 @@ async function nextAnswer(
   // it, from the better model.
   const totalAmount = emptyBands.find(({ receipt }) => receipt.totalAmount !== null)?.receipt.totalAmount ?? null;
   return { ...last, receipt: { ...last.receipt, totalAmount } };
+}
+
+/** Rejects when `run` takes longer, and tells it to stop. */
+async function within<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      run(controller.signal),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`no answer in ${Math.round(ms / 1000)} s`));
+          controller.abort();
+        }, ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export class RouterExhaustedError extends Error {

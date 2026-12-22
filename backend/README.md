@@ -65,19 +65,7 @@ npm run db:migrate:remote
 
 > **Privacy heads-up:** the free tier sends your data to Google for model training. Mention this in your app's privacy disclosure.
 
-### 4. Groq Cloud
-
-1. Go to https://console.groq.com/keys
-2. Sign up (Google / GitHub login works).
-3. Click **"Create API Key"**, name it `non-bank-receipts`.
-4. Copy the key (it's shown once — save it now).
-5. Save as Worker secret:
-
-   ```bash
-   npx wrangler secret put GROQ_API_KEY
-   ```
-
-### 5. OpenRouter
+### 4. OpenRouter
 
 1. Go to https://openrouter.ai/settings/keys
 2. Sign up (Google login works, no card needed for free models).
@@ -91,11 +79,11 @@ npm run db:migrate:remote
 
 > Free tier on OpenRouter is 50 RPD across the whole pool of users. This is the lowest-priority provider; the router only hits it when the others are exhausted or erroring.
 
-### 6. Cloudflare Workers AI (no API key needed)
+### 5. Cloudflare Workers AI (no API key needed)
 
 This one runs on the same Worker via the `[ai]` binding in `wrangler.toml`. Cloudflare gives you 10,000 free neurons/day automatically — nothing to configure.
 
-### 7. Deploy
+### 6. Deploy
 
 ```bash
 npm run deploy

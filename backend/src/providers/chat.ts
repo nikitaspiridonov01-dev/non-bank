@@ -9,7 +9,7 @@ import { type Provider, type ProviderEnv, coerceReceipt, extractJSON, refusal } 
 export interface ChatSettings {
   readonly id: ProviderId;
   readonly endpoint: string;
-  /** Asked in this order: the next one when a model is gone or busy. */
+  /** Asked in this order: the next one when a model is gone, busy or down. */
   readonly models: readonly string[];
   readonly dailyLimit: number;
   readonly key: (env: ProviderEnv) => string | undefined;
@@ -22,9 +22,10 @@ export interface ChatSettings {
 export const MAX_OUTPUT_TOKENS = 8192;
 
 export function chatProvider({ id, endpoint, models, dailyLimit, key, body, headers }: ChatSettings): Provider {
-  const ask = async (model: string, req: ProviderRequest, secret: string): Promise<ProviderResult> => {
+  const ask = async (model: string, req: ProviderRequest, secret: string, signal?: AbortSignal): Promise<ProviderResult> => {
     const res = await fetch(endpoint, {
       method: "POST",
+      signal,
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}`, ...headers },
       body: JSON.stringify({ model, messages: receiptMessages(req), temperature: 0.1, max_tokens: MAX_OUTPUT_TOKENS, ...body }),
     });
@@ -35,16 +36,16 @@ export function chatProvider({ id, endpoint, models, dailyLimit, key, body, head
   return {
     id,
     dailyLimit,
-    async parse(req, env) {
+    async parse(req, env, signal) {
       const secret = key(env);
       if (!secret) throw new ProviderError(id, "auth_error", "no API key is set");
       const [first, ...others] = req.model ? [req.model] : models;
       try {
-        return await ask(first, req, secret);
+        return await ask(first, req, secret, signal);
       } catch (error) {
-        const next = error instanceof ProviderError && (error.kind === "model_gone" || error.kind === "rate_limited") ? others[0] : undefined;
+        const next = error instanceof ProviderError && ["model_gone", "rate_limited", "upstream_error"].includes(error.kind) ? others[0] : undefined;
         if (next === undefined) throw error;
-        return await ask(next, req, secret);
+        return await ask(next, req, secret, signal);
       }
     },
   };

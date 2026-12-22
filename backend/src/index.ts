@@ -90,12 +90,10 @@ export interface Env extends MiniAppEnv {
   ATTEST_SECRET?: string;
   APP_ATTEST_REQUIRED?: string;
   GEMINI_API_KEY?: string;
-  GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   MISTRAL_API_KEY?: string;
   SAMBANOVA_API_KEY?: string;
   NVIDIA_API_KEY?: string;
-  HUGGINGFACE_API_KEY?: string;
   // App-update gate policy. iOS fetches GET /v1/app-version on launch and
   // compares its own CFBundleShortVersionString:
   //   running < MIN_APP_VERSION    → forced ("critical") update
@@ -1061,14 +1059,16 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
         latency_ms: Date.now() - startMs,
         status: 503,
         msg: "all_providers_unavailable",
-        attempts: e.attempts.map((a) => a.provider),
+        attempts: e.attempts.map((a) => a.error.slice(0, 200)),
       });
-      // Tell iOS to fall back to local OCR. Include a per-attempt summary
-      // for the in-app debug viewer (no PII — just provider names + status).
+      // Tell iOS to fall back to local OCR, and why each provider failed. In
+      // full only on staging: what providers say has our account ids and
+      // pieces of keys in it.
+      const reason = (error: string) => (env.ENV === "staging" ? error : /^\[\w+\] \w+/.exec(error)?.[0] ?? "failed");
       return jsonResponse(
         {
           error: "all_providers_unavailable",
-          attempts: e.attempts,
+          attempts: e.attempts.map((a) => ({ provider: a.provider, error: reason(a.error) })),
         },
         503,
       );

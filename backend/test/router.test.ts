@@ -3,12 +3,12 @@ import { coerceReceipt, extractJSON } from "../src/providers/base.ts";
 
 describe("extractJSON", () => {
   it("parses bare JSON", () => {
-    const out = extractJSON('{"foo":1}', "groq");
+    const out = extractJSON('{"foo":1}', "cloudflare");
     expect(out).toEqual({ foo: 1 });
   });
 
   it("strips ```json fences", () => {
-    const out = extractJSON("```json\n{\"foo\":2}\n```", "groq");
+    const out = extractJSON("```json\n{\"foo\":2}\n```", "cloudflare");
     expect(out).toEqual({ foo: 2 });
   });
 
@@ -21,7 +21,7 @@ describe("extractJSON", () => {
   });
 
   it("throws bad_response on garbage", () => {
-    expect(() => extractJSON("totally not json", "groq")).toThrow(
+    expect(() => extractJSON("totally not json", "cloudflare")).toThrow(
       /could not extract JSON/,
     );
   });
@@ -85,7 +85,7 @@ describe("coerceReceipt", () => {
           { name: "Loyalty discount", total: -0.5 },
         ],
       },
-      "groq",
+      "cloudflare",
     );
     expect(out.items).toHaveLength(2);
     expect(out.items[1].total).toBe(-0.5);
@@ -114,7 +114,7 @@ describe("coerceReceipt", () => {
           { name: "Salad", total: -1490 },
         ],
       },
-      "groq",
+      "cloudflare",
     );
     expect(out.items.every((i) => (i.total ?? 0) > 0)).toBe(true);
   });
@@ -137,8 +137,8 @@ describe("coerceReceipt", () => {
   });
 
   it("throws bad_response on non-object root", () => {
-    expect(() => coerceReceipt("hello", "groq")).toThrow();
-    expect(() => coerceReceipt([], "groq")).toThrow();
+    expect(() => coerceReceipt("hello", "cloudflare")).toThrow();
+    expect(() => coerceReceipt([], "cloudflare")).toThrow();
   });
 
   it("treats missing optional fields as null", () => {

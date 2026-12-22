@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { route, RouterExhaustedError } from "../src/router.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PROVIDERS, route, RouterExhaustedError } from "../src/router.ts";
 import type { Provider } from "../src/providers/base.ts";
 import type { ParsedReceipt, ProviderId } from "../src/types.ts";
 import { ProviderError } from "../src/types.ts";
@@ -51,7 +51,7 @@ describe("route — band mode (one slice of a tall receipt)", () => {
     const { providers, calls } = stubs({
       gemini: receipt(0, 4564.4),
       mistral: receipt(0),
-      groq: receipt(3),
+      cloudflare: receipt(3),
       nvidia: receipt(3),
     });
     const out = await route(req, env(db), NOW, undefined, { band: true, providers });
@@ -67,7 +67,7 @@ describe("route — band mode (one slice of a tall receipt)", () => {
 
   it("takes a second model's items over the first model's empty answer", async () => {
     const db = database();
-    const { providers, calls } = stubs({ gemini: receipt(0), mistral: receipt(4), groq: receipt(2) });
+    const { providers, calls } = stubs({ gemini: receipt(0), mistral: receipt(4), cloudflare: receipt(2) });
     const out = await route(req, env(db), NOW, undefined, { band: true, providers });
     expect(calls).toEqual(["gemini", "mistral"]);
     expect(out.receipt.items).toHaveLength(4);
@@ -79,12 +79,12 @@ describe("route — band mode (one slice of a tall receipt)", () => {
     const { providers, calls } = stubs({
       gemini: receipt(0),
       mistral: new Error("upstream 500"),
-      groq: receipt(0),
+      cloudflare: receipt(0),
     });
     const out = await route(req, env(db), NOW, undefined, { band: true, providers });
-    expect(calls).toEqual(["gemini", "mistral", "groq"]);
+    expect(calls).toEqual(["gemini", "mistral", "cloudflare"]);
     expect(out.receipt.items).toHaveLength(0);
-    expect(out.provider).toBe("groq");
+    expect(out.provider).toBe("cloudflare");
     expect(out.triedProviders.map((t) => t.provider)).toEqual(["gemini", "mistral"]);
     expect(db.errors("mistral")).toBe(1);
   });
@@ -111,9 +111,9 @@ describe("route — band mode (one slice of a tall receipt)", () => {
 describe("route — whole receipts (no band flag) are unchanged", () => {
   it("treats an empty answer as a misread and walks the whole pool", async () => {
     const db = database();
-    const { providers, calls } = stubs({ gemini: receipt(0), mistral: receipt(0), groq: receipt(0) });
+    const { providers, calls } = stubs({ gemini: receipt(0), mistral: receipt(0), cloudflare: receipt(0) });
     await expect(route(req, env(db), NOW, undefined, { providers })).rejects.toBeInstanceOf(RouterExhaustedError);
-    expect(calls).toEqual(["gemini", "mistral", "groq"]);
+    expect(calls).toEqual(["gemini", "mistral", "cloudflare"]);
     expect(db.errors("gemini")).toBe(1);
   });
 
@@ -148,14 +148,14 @@ describe("route — who is asked", () => {
 
   it("goes past a model that was retired, and past one provider that dislikes the request", async () => {
     const db = database();
-    const { providers, calls } = stubs({ gemini: gone, huggingface: refused("huggingface"), openrouter: receipt(2) });
+    const { providers, calls } = stubs({ gemini: gone, sambanova: refused("sambanova"), openrouter: receipt(2) });
     const out = await route(req, env(db), NOW, undefined, { providers });
-    expect(calls).toEqual(["gemini", "huggingface", "openrouter"]);
+    expect(calls).toEqual(["gemini", "sambanova", "openrouter"]);
     expect(out.provider).toBe("openrouter");
   });
 
   it("stops when two providers say the image itself is bad", async () => {
-    const { providers, calls } = stubs({ gemini: refused("gemini"), mistral: refused("mistral"), groq: receipt(2) });
+    const { providers, calls } = stubs({ gemini: refused("gemini"), mistral: refused("mistral"), cloudflare: receipt(2) });
     await expect(route(req, env(database()), NOW, undefined, { providers })).rejects.toBeInstanceOf(RouterExhaustedError);
     expect(calls).toEqual(["gemini", "mistral"]);
   });
@@ -171,6 +171,15 @@ describe("route — who is asked", () => {
     const alone = stubs({ gemini: new Error("503") });
     await expect(route(req, env(db), NOW + 61, undefined, { providers: alone.providers })).rejects.toBeInstanceOf(RouterExhaustedError);
     expect(alone.calls).toEqual(["gemini"]);
+  });
+
+  it("asks a resting provider rather than one the app excludes", async () => {
+    const db = database();
+    const { providers, calls } = stubs({ gemini: receipt(2), mistral: new Error("503") });
+    for (let i = 0; i < 4; i++) {
+      await expect(route(req, env(db), NOW, new Set(["gemini"]), { providers })).rejects.toBeInstanceOf(RouterExhaustedError);
+    }
+    expect(calls).toEqual(Array(4).fill("mistral"));
   });
 
   it("leaves out whom the app excludes, unless that is everyone", async () => {
@@ -190,7 +199,7 @@ describe("route — a line whose own numbers disagree", () => {
   const right = line("Jagoda 250g", 2, 329.99, 659.98);
 
   it("is read once more by the next provider", async () => {
-    const { providers, calls } = stubs({ gemini: read(yogurt, wrong), mistral: read(yogurt, right), groq: receipt(1) });
+    const { providers, calls } = stubs({ gemini: read(yogurt, wrong), mistral: read(yogurt, right), cloudflare: receipt(1) });
     const out = await route(req, env(database()), NOW, undefined, { providers });
     expect(calls).toEqual(["gemini", "mistral"]);
     expect(out.receipt.items).toEqual([yogurt, { ...right, name: "Jagoda 250g/KOM" }]);
@@ -224,3 +233,56 @@ describe("route — a line whose own numbers disagree", () => {
     expect(calls).toEqual(["gemini"]);
   });
 });
+
+describe("route — an app that waits half a minute", () => {
+  const slow = (id: ProviderId, asked: ProviderId[]): Provider => ({
+    id, dailyLimit: 100,
+    parse: (_req, _env, signal) => new Promise((_, reject) => {
+      asked.push(id);
+      signal?.addEventListener("abort", () => reject(new Error("aborted")));
+    }),
+  });
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("gets the next provider's answer when the first one hangs", async () => {
+    const { providers, calls } = stubs({ mistral: receipt(2) });
+    const answer = route(req, env(database()), NOW, undefined, { providers: [slow("gemini", calls), ...providers] });
+    await vi.advanceTimersByTimeAsync(18_000);
+    expect(await answer).toMatchObject({ provider: "mistral", triedProviders: [{ provider: "gemini", error: expect.stringContaining("no answer in 18 s") }] });
+  });
+
+  it("isn't kept waiting by everyone in turn", async () => {
+    const asked: ProviderId[] = [];
+    const answer = route(req, env(database()), NOW, undefined, { providers: [slow("gemini", asked), slow("mistral", asked), slow("openrouter", asked)] });
+    const failure = expect(answer).rejects.toBeInstanceOf(RouterExhaustedError);
+    await vi.advanceTimersByTimeAsync(27_000);
+    await failure;
+    expect(asked).toEqual(["gemini", "mistral"]);
+  });
+
+  it("doesn't wait for a second look at a line longer than for the answer", async () => {
+    const { providers, calls } = stubs({ gemini: { ...receipt(0), items: [{ name: "Jagoda", quantity: 2, price: 329.99, total: 329.99 }] } });
+    const answer = route(req, env(database()), NOW, undefined, { providers: [...providers, slow("mistral", calls), slow("openrouter", calls)] });
+    await vi.advanceTimersByTimeAsync(27_000);
+    expect((await answer).receipt.items[0].total).toBe(329.99);
+    expect(calls).toEqual(["gemini", "mistral", "openrouter"]);
+  });
+});
+
+describe("the providers of the app", () => {
+  it("keep the model with few free requests for second looks", async () => {
+    expect(PROVIDERS[0].id).toBe("gemini");
+    expect(PROVIDERS.at(-1)!.id).toBe("gemini_flash");
+    const asked: ProviderId[] = [];
+    const providers = PROVIDERS.map(({ id, dailyLimit }): Provider => ({ id, dailyLimit, parse: async () => { asked.push(id); return { receipt: receipt(1) }; } }));
+    await route(req, env(database()), NOW, undefined, { providers });
+    await route(req, env(database()), NOW, new Set(["gemini"]), { providers });
+    expect(asked).toEqual(["gemini", "gemini_flash"]);
+  });
+
+  it("each have an id of their own", () => {
+    expect(new Set(PROVIDERS.map(({ id }) => id)).size).toBe(PROVIDERS.length);
+  });
+});
+

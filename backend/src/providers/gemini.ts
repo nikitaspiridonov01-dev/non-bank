@@ -5,9 +5,10 @@ import { type Provider, coerceReceipt, refusal } from "./base.ts";
 import { MAX_OUTPUT_TOKENS } from "./chat.ts";
 
 // Google's Gemini, the best readers of receipts here. The free limits are per
-// model, a few requests a minute and from 20 to some hundreds a day, and
-// change without notice; AI Studio shows them. So each model is a provider of
-// its own: when one has used up its day, the next one answers.
+// model and change without notice (in December 2026: 500 requests a day for
+// 3.5 and 3.1 Flash-Lite, 20 for the rest; AI Studio shows them). So each
+// model is a provider of its own: when one has used up its day or is
+// overloaded, the next one answers.
 
 interface GeminiSettings {
   readonly id: ProviderId;
@@ -20,10 +21,11 @@ function gemini({ id, model, dailyLimit, generation }: GeminiSettings): Provider
   return {
     id,
     dailyLimit,
-    async parse(req, env) {
+    async parse(req, env, signal) {
       if (!env.GEMINI_API_KEY) throw new ProviderError(id, "auth_error", "GEMINI_API_KEY is not set");
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${req.model ?? model}:generateContent`, {
         method: "POST",
+        signal,
         headers: { "Content-Type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: receiptSystemPrompt(req) }] },
@@ -57,15 +59,18 @@ function gemini({ id, model, dailyLimit, generation }: GeminiSettings): Provider
   };
 }
 
-export const geminiProvider = gemini({ id: "gemini", model: "gemini-3.5-flash-lite", dailyLimit: 1000 });
+export const geminiProvider = gemini({ id: "gemini", model: "gemini-3.5-flash-lite", dailyLimit: 500 });
 
-/** A larger model: slower, and another pair of eyes when a receipt doesn't add up. */
+/** Until May 2027, when Google turns it off. */
+export const geminiLiteProvider = gemini({ id: "gemini_lite", model: "gemini-3.1-flash-lite", dailyLimit: 500 });
+
+/** A larger model with few free requests, for receipts that need a second look. */
 export const geminiFlashProvider = gemini({
-  id: "gemini_flash", model: "gemini-3.8-flash", dailyLimit: 1000,
+  id: "gemini_flash", model: "gemini-3-flash-preview", dailyLimit: 20,
   generation: { thinkingConfig: { thinkingLevel: "low" }, maxOutputTokens: 2 * MAX_OUTPUT_TOKENS },
 });
 
-/** The model of the first versions, on the 20 requests a day it has left. */
+/** The model of the first versions. */
 export const geminiOldProvider = gemini({
-  id: "gemini_old", model: "gemini-2.5-flash-lite", dailyLimit: 1000, generation: { temperature: 0.1 },
+  id: "gemini_old", model: "gemini-2.5-flash-lite", dailyLimit: 20, generation: { temperature: 0.1 },
 });

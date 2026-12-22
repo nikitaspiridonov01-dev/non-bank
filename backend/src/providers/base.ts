@@ -7,9 +7,10 @@ import { ProviderError } from "../types.ts";
 
 export interface Provider {
   readonly id: ProviderId;
-  // Soft daily limit — used by router to compute remaining quota ratio.
+  // How many requests a day we make at most.
   readonly dailyLimit: number;
-  parse(req: ProviderRequest, env: ProviderEnv): Promise<ProviderResult>;
+  /** `signal` says when an answer is no longer of use. */
+  parse(req: ProviderRequest, env: ProviderEnv, signal?: AbortSignal): Promise<ProviderResult>;
 }
 
 // Subset of the Worker's Env that providers actually need. Keeps the
@@ -19,12 +20,10 @@ export interface Provider {
 // commands) and registered in `router.ts` / the DB seed.
 export interface ProviderEnv {
   GEMINI_API_KEY?: string;
-  GROQ_API_KEY?: string;
   OPENROUTER_API_KEY?: string;
   MISTRAL_API_KEY?: string;
   SAMBANOVA_API_KEY?: string;
   NVIDIA_API_KEY?: string;
-  HUGGINGFACE_API_KEY?: string;
   AI?: Ai; // Cloudflare Workers AI binding (typed by @cloudflare/workers-types)
 }
 

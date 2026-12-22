@@ -1,0 +1,112 @@
+import type { SplitLine } from "@nonbank/core";
+import { describe, expect, it } from "vitest";
+import { type Draft, draftProblem, draftTotal, draftWay, involved, isOwn, payingFor, withLines, withPeople } from "../src/lib/draft.ts";
+import { type Start, afterPeople, firstSteps, payerSteps, stepKey } from "../src/lib/flow.ts";
+
+const draft = (changes: Partial<Draft> = {}): Draft => ({
+  title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", date: 1000, mode: "equal", total: "10",
+  people: ["me", "ana", "bo"], owed: {}, paid: "me", lines: [], ...changes,
+});
+const line = (id: string, amount: number, assignees: string[], more: Partial<SplitLine> = {}): SplitLine =>
+  ({ id, name: id, amount, kind: "item", assignees, ...more });
+const own = draft({ people: ["me"] });
+const path = (d: Draft, start: Start) => firstSteps(d, "me", draftTotal(d), start).map(stepKey).join(" › ");
+
+describe("what an expense is", () => {
+  it("is the user's own while nobody else is in it", () => {
+    expect([isOwn(own, "me"), draftWay(own, "me")]).toEqual([true, "own"]);
+    // Someone else paid for the user: that is owed, so it is a split.
+    expect(draftWay(draft({ people: ["me"], paid: "ana" }), "me")).toBe("for");
+    expect(draftWay(draft({ people: ["me"], paid: { me: "5", ana: "5" } }), "me")).toBe("equal");
+    expect(draftWay(draft(), "me")).toBe("equal");
+  });
+
+  it("is paying for someone when one person owes all of it to another", () => {
+    const lent = draft({ people: ["ana"] });
+    expect([payingFor(lent), draftWay(lent, "me")]).toEqual([{ payer: "me", other: "ana" }, "for"]);
+    expect(payingFor(draft({ people: ["ana"], paid: "ana" }))).toBeNull();
+    // With a receipt it stays a split by items: the lines say what the other person had.
+    expect(draftWay(draft({ people: ["ana"], mode: "items", lines: [line("a", 500, ["ana"])] }), "me")).toBe("items");
+  });
+
+  it("names everyone with a part in it, the user first", () => {
+    expect(involved(draft({ people: ["ana", "me"], paid: "bo" }), "me")).toEqual(["me", "ana", "bo"]);
+    expect(involved(draft({ people: ["ana"], paid: { bo: "4", ana: "6" } }), "me")).toEqual(["ana", "bo"]);
+  });
+
+  it("takes its total from a receipt, however it is split", () => {
+    const lines = [line("a", 700, []), line("s", 70, [], { kind: "fee" })];
+    expect(draftTotal(draft({ total: "3", lines }))).toBe(770);
+    expect(draftTotal(draft({ people: ["me"], total: "", lines }))).toBe(770);
+    // Without the receipt the amount it came to stays.
+    expect(withLines(draft({ mode: "items", total: "", lines }), [])).toMatchObject({ total: "7.7", mode: "equal", lines: [] });
+    expect(withLines(draft({ mode: "amounts", lines }), lines).mode).toBe("amounts");
+  });
+
+  it("forgets the shares and the lines of people who left", () => {
+    const before = draft({ mode: "amounts", owed: { me: "4", ana: "3", bo: "3" }, lines: [line("a", 500, ["ana", "bo"])] });
+    expect(withPeople(before, ["me", "bo"])).toMatchObject({ people: ["me", "bo"], owed: { me: "4", bo: "3" }, lines: [{ assignees: ["bo"] }] });
+  });
+});
+
+describe("what keeps an expense from being saved", () => {
+  it("is shares nobody has typed, or amounts paid that nobody has typed", () => {
+    expect(draftProblem(draft({ mode: "amounts" }))).toBe("owed_unset");
+    expect(draftProblem(draft({ mode: "amounts", owed: { me: "0", ana: "10", bo: "0" } }))).toBeNull();
+    expect(draftProblem(draft({ paid: { me: "", ana: "" } }))).toBe("paid_unset");
+    // One of them typed: the other one paid the rest.
+    expect(draftProblem(draft({ paid: { me: "7", ana: "" } }))).toBeNull();
+  });
+
+  it("is shares that stopped adding up when the total changed", () => {
+    const shared = draft({ mode: "amounts", owed: { me: "4", ana: "3", bo: "3" } });
+    expect(draftProblem(shared)).toBeNull();
+    expect(draftProblem({ ...shared, total: "12" })).toBe("owed_left");
+    expect(draftProblem({ ...shared, total: "9" })).toBe("owed_over");
+  });
+});
+
+describe("the steps", () => {
+  const lines = [line("a", 600, []), line("b", 300, [])];
+
+  it("start with the choice of a way", () => {
+    expect(path(own, "ways")).toBe("ways");
+    expect(path(own, "focus")).toBe("ways");
+  });
+
+  it("open at what the way is about, with the earlier questions behind", () => {
+    expect(path(draft(), "focus")).toBe("ways › people");
+    expect(path(draft({ mode: "amounts", owed: { me: "10" } }), "focus")).toBe("ways › people › shares");
+    expect(path(draft({ people: ["ana"] }), "focus")).toBe("ways › forPayer");
+    // By items without a receipt there is nothing to hand out yet.
+    expect(path(draft({ mode: "items" }), "focus")).toBe("ways › scan");
+    expect(path(draft({ mode: "items", lines }), "focus")).toBe("ways › people › items0");
+    const given = [line("a", 600, ["me"]), line("b", 300, ["ana", "bo"])];
+    expect(path(draft({ mode: "items", lines: given }), "focus")).toBe("ways › people › items0 › items1 › items2 › review");
+  });
+
+  it("open at what is missing", () => {
+    expect(path(draft({ mode: "amounts", owed: { me: "4" }, total: "12" }), "owed_left")).toBe("ways › people › shares");
+    expect(path(draft({ paid: { me: "4", ana: "4" } }), "paid_left")).toBe("ways › people › payer › paid");
+    expect(path(draft({ mode: "amounts", owed: { me: "10" }, paid: { me: "", ana: "" } }), "paid_unset")).toBe("ways › people › shares › payer › paid");
+    // One line without an owner: the last person can take it, nobody is asked again.
+    const almost = [line("a", 600, ["me"]), line("b", 300, [])];
+    expect(path(draft({ mode: "items", lines: almost }), "unassigned")).toBe("ways › people › items0 › items1 › items2");
+    expect(path(draft(), "people")).toBe("ways › people");
+  });
+
+  it("deal with a receipt alone when that is all that was asked", () => {
+    expect([path(own, "scan"), path(draft({ lines }), "receipt")]).toEqual(["scan", "receipt"]);
+  });
+
+  it("go on from the people to what the way needs, and end with who paid", () => {
+    const next = (d: Draft) => afterPeople(d, draftTotal(d)).map(stepKey);
+    expect(next(draft())).toEqual(["payer"]);
+    expect(next(draft({ mode: "amounts" }))).toEqual(["shares"]);
+    expect(next(draft({ mode: "items", lines }))).toEqual(["items0"]);
+    // Nothing to divide yet: the shares are asked for when there is an amount.
+    expect(next(draft({ mode: "amounts", total: "" }))).toEqual(["payer"]);
+    expect(payerSteps(draft({ paid: { me: "4", ana: "6" } }), 1000).map(stepKey)).toEqual(["payer", "paid"]);
+    expect(payerSteps(draft({ paid: { me: "", ana: "" } }), 0).map(stepKey)).toEqual(["payer"]);
+  });
+});

@@ -18,10 +18,25 @@ async function alex() {
 }
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 const debt = (app, name) => text(app.locator(".home-page .list").first().locator(".row", { hasText: name }));
-const add = async (app, what) => {
-  await app.getByRole("button", { name: "Add", exact: true }).click();
-  await app.locator(".create-choices button", { hasText: what }).click();
+/** The plus between the tabs. Among the splits it asks at once how to share the expense. */
+const add = (app) => app.getByRole("button", { name: "Add", exact: true }).click();
+/** The step in front: while one slides away, both are on the page. */
+const step = (app) => app.locator(".flow > .layer").last();
+const way = (app, name) => step(app).locator(".ways-all .row", { hasText: name }).click();
+const person = (app, name) => step(app).locator(".roster .row", { hasText: name }).click();
+const next = (app) => step(app).locator(".step-foot .button").click();
+const title = async (app, text) => {
+  await app.locator(".compose-title").click();
+  await app.locator("#expense-title").fill(text);
+  await app.getByRole("button", { name: "Done" }).click();
 };
+/** The key that saves, once nothing lies over the keys. */
+const save = async (app) => {
+  await app.locator(".flow").waitFor({ state: "detached" });
+  await app.locator(".sheet").waitFor({ state: "detached" });
+  await app.locator(".compose .keypad-done, .compose-bottom .button").click();
+};
+const share = (app, name) => step(app).locator(".share", { hasText: name }).locator(".share-row").click();
 const drag = async (page, from, dx, dy = 0) => {
   const box = await from.boundingBox();
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
@@ -85,18 +100,18 @@ await run({
 
   "a debt in a currency without a rate keeps its direction, and the total says it is left out": async () => {
     const { page, app } = await alex();
-    await add(app, "Split");
-    await page.waitForTimeout(500);
+    await add(app);
+    await way(app, "Split evenly");
+    await person(app, "Mila");
+    await next(app);
+    await person(app, "Mila");
+    await becomes(text(app.locator(".way-line")), "Mila paid, split evenly between 2 people", "how it is shared");
     await page.keyboard.type("50");
-    await app.locator(".compose-under .chip").first().click();
+    await app.locator(".typed-currency").click();
     await app.locator("#currency-search").fill("belize");
     await app.locator(".currencies .row").click();
-    await app.locator(".strip-one", { hasText: "Mila" }).getByRole("button").first().click();
-    await app.locator(".chip.small", { hasText: "You paid" }).click();
-    await app.locator(".payer", { hasText: "Mila" }).click();
-    await app.locator("#split-title").fill("Reef trip");
-    await app.locator("#split-title").blur();
-    await app.locator(".compose-bottom .button").click();
+    await title(app, "Reef trip");
+    await save(app);
     await becomes(text(app.locator(".debt")), "You Mila BZD 25", "the split is saved");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await becomes(text(app.locator(".hero h1 .sr").first()), "≈€67.74", "the total");
@@ -108,40 +123,87 @@ await run({
 
   "a split by amounts, with two payers, is saved and edited": async () => {
     const { page, app } = await alex();
-    await add(app, "Split");
-    await page.waitForTimeout(500);
+    await add(app);
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await app.locator(".who").click();
+    same(await app.locator(".flow").count(), 0, "the amount comes first");
     await page.keyboard.type("90");
-    await app.locator("#split-title").fill("Sushi night");
-    await app.locator("#split-title").blur();
-    same(await app.locator(".compose-title .tile").innerText(), "🍣", "the picture is guessed");
-    await app.locator(".strip-one", { hasText: "Mila" }).getByRole("button").first().click();
-    await app.locator(".strip-one", { hasText: "Mila" }).locator(".strip-amount").click();
-    await page.keyboard.type("50");
-    await becomes(text(app.locator(".strip-one", { hasText: "You" })), "You €40", "the rest is the user's");
-    await app.locator(".chip.small", { hasText: "You paid" }).click();
-    await app.getByRole("button", { name: "Several people" }).click();
-    await page.waitForTimeout(500);
-    for (let i = 0; i < 2; i++) await page.keyboard.press("Backspace");
+    await title(app, "Sushi night");
+    same(await text(app.locator(".compose-pills .chip"))(), "🍽️ Food", "the category is guessed");
+    await app.locator(".who").click();
+    await becomes(text(step(app).locator(".step-title")), "How to track this €90 expense?", "the first question");
+    await way(app, "Split by amount");
+    await person(app, "Mila");
+    await next(app);
+    await page.keyboard.type("40");
+    await becomes(text(step(app).locator(".share-status")), "€50 left", "what is still to share");
+    await share(app, "Mila");
+    await step(app).locator(".share-status.left").click();
+    await becomes(text(step(app).locator(".share-status")), "Adds up", "the rest is Mila's");
+    await page.keyboard.press("Enter");
+    await app.getByRole("button", { name: "Someone else, or several people" }).click();
+    await person(app, "Mila");
+    await next(app);
     await page.keyboard.type("60");
-    await becomes(text(app.locator(".compose .strip").first().locator(".strip-one", { hasText: "Mila" })), "Mila €30", "Mila paid the rest");
-    await app.locator(".compose-bottom .button").click();
+    await share(app, "Mila");
+    await page.keyboard.type("35");
+    await becomes(text(step(app).locator(".share-status")), "€5 too much", "more than the expense");
+    await page.keyboard.press("Enter");
+    await app.getByRole("button", { name: "Go back and edit" }).click();
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("0");
+    await page.keyboard.press("Enter");
+    await becomes(text(app.locator(".way-line")), "2 people paid, split by amount between 2 people", "back on the expense");
+    same(await text(app.locator(".compose-pills .chip"))(), "🍣 Food", "a split has a picture of its own");
+    await save(app);
     await becomes(text(app.locator(".debt")), "Mila You €20", "who owes whom");
     await app.getByRole("button", { name: "Edit" }).last().click();
-    await app.locator("#split-title").fill("Ramen night");
-    await app.locator(".compose-bottom .button").click();
+    await title(app, "Ramen night");
+    await save(app);
     await becomes(text(app.locator(".split-head h1").last()), "Ramen night", "the new name");
     await becomes(text(app.locator(".history li").first()), "You changed it Name: Sushi night → Ramen night Today, " + (await app.locator(".history small").first().innerText()).split(", ")[1], "history");
     same(page.errors, [], "errors");
   },
 
-  "leaving a half-typed split asks first": async () => {
+  "shares that no longer add up lead back to the step that fixes them": async () => {
     const { page, app } = await alex();
-    await add(app, "Split");
-    await page.waitForTimeout(500);
+    await add(app);
+    await way(app, "Split by amount");
+    await person(app, "Boris");
+    await next(app);
+    // No amount yet: nothing to divide, so the shares wait.
+    await becomes(text(step(app).locator(".step-title")), "Who paid", "straight to who paid");
+    await person(app, "You");
+    await page.keyboard.type("30");
+    await becomes(text(app.locator(".way-line")), "Set each person’s share", "what is missing");
+    await page.keyboard.press("Enter");
+    await becomes(text(step(app).locator(".step-title")), "How much is each share?", "saving leads there");
+    await page.keyboard.type("10");
+    await share(app, "Boris");
+    await step(app).locator(".share-status.left").click();
+    await page.keyboard.press("Enter");
+    // Who paid is known already: putting the shares right is all that was asked.
+    await becomes(text(app.locator(".way-line")), "You paid, split by amount between 2 people", "ready");
+    await page.keyboard.type("0");
+    await becomes(text(app.locator(".way-line")), "Shares don’t add up to €300", "the total changed under the shares");
+    await page.keyboard.press("Backspace");
+    await save(app);
+    await becomes(text(app.locator(".debt")), "Boris You €20", "saved");
+    same(page.errors, [], "errors");
+  },
+
+  "leaving a half-typed expense asks first": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(() => app.locator(".flow").count(), 0, "the question is gone, the expense is still there");
+    same(await app.locator(".compose").count(), 1, "the expense");
     await app.getByRole("button", { name: "Back", exact: true }).click();
     await becomes(() => app.locator(".compose").count(), 0, "nothing typed: gone at once");
-    await add(app, "Split");
-    await page.waitForTimeout(500);
+    await add(app);
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
     await page.keyboard.type("5");
     await app.getByRole("button", { name: "Back", exact: true }).click();
     await app.getByRole("button", { name: "Keep editing" }).click();
@@ -152,32 +214,88 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "a scanned receipt is handed out by dragging, tapping and to everyone": async () => {
+  "a scanned receipt is handed out person by person": async () => {
     const { page, app } = await alex();
-    await add(app, "Scan a receipt");
+    await add(app);
+    same(await text(app.locator(".ways-all .row", { hasText: "Split by items" }))(), "Split by items in receipt Scan a receipt to assign items", "no receipt yet");
+    await way(app, "Split by items in receipt");
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
     await app.locator(".paper-line").first().waitFor();
-    await page.waitForTimeout(600);
-    await app.locator(".dock-one.add").click();
-    await app.locator(".people .row", { hasText: "Boris" }).click();
-    await app.getByRole("button", { name: "Done" }).click();
-    await page.waitForTimeout(500);
-    const grip = await app.locator(".paper-grip").first().boundingBox();
-    const cat = await app.locator(".dock-one", { hasText: "Boris" }).boundingBox();
-    await page.mouse.move(grip.x + 15, grip.y + 20);
-    await page.mouse.down();
-    await page.mouse.move(cat.x + 30, cat.y + 30, { steps: 10 });
-    await page.mouse.up();
-    // €9 of €9: the service charge goes with it.
-    await becomes(text(app.locator(".dock-one", { hasText: "Boris" })), "Boris €16.65", "Boris has the pizza and all of the service so far");
-    await app.locator(".dock-one", { hasText: "You" }).click();
-    await app.locator(".paper-name", { hasText: "Diavola" }).click();
-    await becomes(text(app.locator(".assign-left")), "6 lines left", "two are done");
-    await app.locator(".dock-one.all").click();
-    await app.locator(".dock .button").click();
-    await becomes(text(app.locator(".compose-bottom .button")), "Split €84.15", "everything has an owner");
-    await app.locator(".compose-bottom .button").click();
+    await becomes(text(app.locator(".paper-total")), "Total €84.15", "what was read");
+    await next(app);
+    await person(app, "Boris");
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Which items did you have?", "the user first");
+    same(await text(step(app).locator(".step-head p"))(), "Step 1 of 2", "where in the walk");
+    await step(app).locator(".pick-main", { hasText: "Margherita" }).click();
+    await step(app).locator(".pick-main", { hasText: "Diavola" }).click();
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Which items did Boris have?", "then Boris");
+    await step(app).locator(".pick-main", { hasText: "Margherita" }).click();
+    await becomes(text(app.locator(".items-orphans")), "6 items still have no owner", "nobody has the rest");
+    same(await step(app).locator(".step-foot .button").isDisabled(), true, "no way on with items left over");
+    same(await step(app).locator(".pick.orphan").count(), 6, "they are marked");
+    await step(app).locator(".step-tools .link").click();
+    await next(app);
+    // Two pizzas shared with Boris, who had a part of everything; the service follows the items.
+    await becomes(text(app.locator(".review .row").first()), "You 2 items · 13% €11.28", "the user's share");
+    await becomes(text(app.locator(".review .row").last()), "Boris 8 items · 87% €72.87", "Boris's share");
+    await app.locator(".review .row").first().click();
+    await becomes(text(app.locator(".breakdown")), "Margherita 1 of 2 €4.50 Diavola 1 of 2 €5.75 Service 10% €1.03 Total €11.28", "what it is made of");
+    await page.keyboard.press("Escape");
+    await next(app);
+    await person(app, "You");
+    await becomes(text(app.locator(".way-line")), "You paid, split by items between 2 people", "back on the expense");
+    same(await text(app.locator(".compose-title"))(), "Trattoria Gatto", "the receipt names it");
+    await becomes(text(app.locator(".compose-bottom .button")), "Split €84.15", "the amount is the receipt's");
+    await save(app);
     await becomes(() => app.locator(".podium-place").count(), 2, "saved");
+    same(page.errors, [], "errors");
+  },
+
+  "a receipt can be corrected, and a line without an owner asks for one": async () => {
+    const { page, app } = await alex();
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.getByRole("button", { name: "Edit" }).click();
+    await becomes(text(app.locator(".way-line")), "You paid, split by items between 4 people", "how it is shared now");
+    await app.locator(".compose-receipt").click();
+    await app.locator(".paper-add").click();
+    await app.locator("#line-name").fill("Espresso");
+    await app.locator("#line-name").blur();
+    await page.keyboard.type("2.5");
+    await app.locator(".sheet").getByRole("button", { name: "Save" }).click();
+    await becomes(text(app.locator(".paper-total")), "Total €86.65", "the receipt with one more line");
+    await next(app);
+    await becomes(text(app.locator(".way-line")), "1 item has no owner yet", "what keeps it from being saved");
+    await save(app);
+    // The last person of the walk: whoever is still without an owner can be taken here.
+    await becomes(text(step(app).locator(".step-head p")), "Step 4 of 4", "where saving leads");
+    await step(app).locator(".pick.orphan .pick-main").click();
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Review the split", "the shares once more");
+    await next(app);
+    await becomes(text(app.locator(".way-line")), "You paid, split by items between 4 people", "nothing is missing");
+    await save(app);
+    await becomes(async () => (await text(app.locator(".split-head p").last())()).split(" · ")[0], "€86.65", "saved with the new total");
+    same(page.errors, [], "errors");
+  },
+
+  "paying for someone is a split of two, and one's own expense can become it": async () => {
+    const { page, app } = await alex();
+    await app.getByText("My expenses").click();
+    await add(app);
+    same(await app.locator(".flow").count(), 0, "among one's own expenses nothing is asked");
+    await page.keyboard.type("30");
+    await title(app, "Ticket for Mila");
+    await app.locator(".who").click();
+    await way(app, "Pay for someone");
+    await person(app, "You");
+    await becomes(text(step(app).locator(".step-title")), "Who is it for", "the second question");
+    same(await step(app).locator(".roster .row", { hasText: "You" }).count(), 0, "not for oneself");
+    await person(app, "Mila");
+    await becomes(text(app.locator(".way-line")), "You paid for Mila", "who owes it");
+    await save(app);
+    await becomes(text(app.locator(".debt")), "Mila You €30", "Mila owes all of it");
     same(page.errors, [], "errors");
   },
 
@@ -195,12 +313,11 @@ await run({
 
   "expenses: added, found, repeated, deleted and brought back": async () => {
     const { page, app } = await alex();
-    await add(app, "Expense");
-    await page.waitForTimeout(500);
+    await app.getByText("My expenses").click();
+    await add(app);
     await page.keyboard.type("7.25");
-    await app.locator("#expense-title").fill("Taxi home");
-    await app.locator("#expense-title").blur();
-    await app.locator(".expense .button").last().click();
+    await title(app, "Taxi home");
+    await save(app);
     const row = app.locator(".expenses .row", { hasText: "Taxi home" });
     await becomes(text(row), "🚗 Taxi home €7.25", "in the list, with a guessed category");
     await app.getByRole("button", { name: "Search" }).click();
@@ -211,10 +328,31 @@ await run({
     await becomes(() => row.count(), 0, "deleted");
     await app.getByRole("button", { name: "Undo" }).click();
     await becomes(() => row.count(), 1, "back");
+    await row.click();
+    await becomes(text(app.locator(".compose-title")), "Taxi home", "it opens to be changed");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("9");
+    await save(app);
+    await becomes(text(row), "🚗 Taxi home €7.29", "changed");
     await app.locator(".plan", { hasText: "Rent" }).click();
-    await page.waitForTimeout(500);
-    await app.locator(".sheet .icon-button").click();
+    await becomes(text(app.locator(".compose-date")), "Monthly on the 1st", "the rule on its own day");
+    await app.getByRole("button", { name: "Delete" }).click();
     await becomes(() => app.locator(".plan").count(), 1, "the repeat is gone");
+    same(page.errors, [], "errors");
+  },
+
+  "an expense that repeats is set up in the date sheet": async () => {
+    const { page, app } = await alex();
+    await app.getByText("My expenses").click();
+    await add(app);
+    await page.keyboard.type("12");
+    await title(app, "Gym");
+    await app.locator(".compose-date .chip").click();
+    await app.locator(".repeat .chip", { hasText: "Monthly" }).click();
+    await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
+    same((await text(app.locator(".compose-date"))()).startsWith("Monthly on the "), true, "the date says how often");
+    await save(app);
+    await becomes(() => app.locator(".plan").count(), 3, "it is coming up");
     same(page.errors, [], "errors");
   },
 

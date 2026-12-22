@@ -81,7 +81,7 @@ export function FriendScreen({ id }: { id: string }) {
           <Section title={t.friend.together}>
             {together.length === 0 ? (
               <Empty picture={<Cat id={me} size={60} />} title={t.friend.nothing} note="">
-                <Button kind="quiet" icon="plus" onClick={() => nav.open({ name: "compose", people: [id] })}>{t.compose.new}</Button>
+                <Button kind="quiet" icon="plus" onClick={() => nav.open({ name: "compose", people: [id], flow: true })}>{t.compose.new}</Button>
               </Empty>
             ) : (
               <div className="list">

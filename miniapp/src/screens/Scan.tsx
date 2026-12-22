@@ -6,23 +6,18 @@ import { useStore } from "../data/view.ts";
 import { money } from "../lib/format.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
-import { Button, Sheet } from "../ui/kit.tsx";
+import { Button } from "../ui/kit.tsx";
 import "./scan.css";
 
 const MAX_PHOTOS = 3;
 /** The reading is shown at least this long: a flash would look like a glitch. */
 const AT_LEAST_MS = 1600;
 
-/** Photos of a receipt in, its lines out. */
-export function ScanSheet({ open, onScanned, onClose }: { open: boolean; onScanned: (result: Scanned) => void; onClose: () => void }) {
-  return (
-    <Sheet open={open} onClose={onClose} title={t.scan.title}>
-      {open && <Scanner onScanned={onScanned} />}
-    </Sheet>
-  );
-}
-
-function Scanner({ onScanned }: { onScanned: (result: Scanned) => void }) {
+/**
+ * Photos of a receipt in, its lines out. `more` is another way to go on,
+ * shown while there is still a choice.
+ */
+export function Scanner({ onScanned, more }: { onScanned: (result: Scanned) => void; more?: React.ReactNode }) {
   const store = useStore();
   const [reading, setReading] = useState<{ photos: File[] } | "sample" | null>(null);
   const [found, setFound] = useState<Scanned | null>(null);
@@ -75,7 +70,7 @@ function Scanner({ onScanned }: { onScanned: (result: Scanned) => void }) {
           <Pick id="scan-camera" icon="camera" capture onChange={choose}>{t.scan.camera}</Pick>
           <Pick id="scan-gallery" icon="image" quiet onChange={choose}>{t.scan.gallery}</Pick>
           {store.sample && <Button kind="quiet" icon="receipt" onClick={() => void read([])}>{t.scan.sample}</Button>}
-          <p className="scan-note">{t.scan.note}</p>
+          {more}
         </motion.div>
       )}
     </AnimatePresence>

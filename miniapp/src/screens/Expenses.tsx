@@ -14,12 +14,11 @@ import { toast } from "../ui/toast.tsx";
 import { categoryTitle } from "./Categories.tsx";
 import "./expenses.css";
 
-export type Editing = { expense?: Expense; repeat?: Repeat };
-
 /** The user's own spending, a month at a time. */
-export function Expenses({ onEdit }: { onEdit: (what: Editing) => void }) {
+export function Expenses() {
   const store = useStore();
   const nav = useNav();
+  const onEdit = (what: { expense?: Expense; repeat?: Repeat }) => nav.open({ name: "compose", ...what });
   const { expenses, splits, repeats, categories, settings, rates, me } = useApp((s) => s);
   const [back, setBack] = useState(0);
   const [searching, setSearching] = useState(false);

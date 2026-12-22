@@ -1,5 +1,5 @@
-// A split while it is being put together. Amounts stay as typed text until
-// it is saved.
+// An expense while it is being put together: the user's own, or a split
+// with other people. Amounts stay as typed text until it is saved.
 
 import {
   type Minor, type SplitLine, type SplitMode, allocate, equalShares, itemShares, linesTotal, splitEvenly, unassigned,
@@ -19,8 +19,9 @@ export interface Draft {
   /** Unix seconds, or null for the moment of saving. */
   date: number | null;
   mode: SplitMode;
-  /** Typed total. By items it is the sum of the lines instead. */
+  /** Typed total. With a receipt it is the sum of its lines instead. */
   total: string;
+  /** Everyone with a share. The user alone, paying for themselves, is not a split at all. */
   people: readonly string[];
   /** For "amounts". */
   owed: Typed;
@@ -29,10 +30,46 @@ export interface Draft {
   lines: readonly SplitLine[];
 }
 
-export type Problem = "amount" | "people" | "unassigned" | "owed_left" | "owed_over" | "paid_left" | "paid_over";
+export type Problem =
+  | "amount" | "people" | "unassigned"
+  | "owed_unset" | "owed_left" | "owed_over"
+  | "paid_unset" | "paid_left" | "paid_over";
 
+/** How an expense is shared, as the screens name it: the stored mode plus the two shapes that need no arithmetic. */
+export type Way = "own" | "for" | SplitMode;
+
+/** A receipt fixes the total, however it is split. */
 export function draftTotal(draft: Draft): Minor {
-  return draft.mode === "items" ? linesTotal(draft.lines) : typedAmount(draft.total, draft.currency);
+  return draft.lines.length > 0 ? linesTotal(draft.lines) : typedAmount(draft.total, draft.currency);
+}
+
+/** The user paid for themselves and nobody else is in it. */
+export function isOwn(draft: Draft, me: string): boolean {
+  return draft.paid === me && draft.people.length === 1 && draft.people[0] === me;
+}
+
+/** One person paid all of it for one other person. */
+export function payingFor(draft: Draft): { payer: string; other: string } | null {
+  const [other, ...rest] = draft.people;
+  if (typeof draft.paid !== "string" || other === undefined || rest.length > 0 || other === draft.paid) return null;
+  return { payer: draft.paid, other };
+}
+
+export function draftWay(draft: Draft, me: string): Way {
+  if (isOwn(draft, me)) return "own";
+  // By items it stays a receipt: the lines say what the other person had.
+  if (draft.mode !== "items" && payingFor(draft)) return "for";
+  return draft.mode;
+}
+
+export function draftPayers(draft: Draft): string[] {
+  return typeof draft.paid === "string" ? [draft.paid] : Object.keys(draft.paid);
+}
+
+/** Everyone with a part in it: the user first, then those with a share, then those who only paid. */
+export function involved(draft: Draft, me: string): string[] {
+  const all = [...new Set([...draft.people, ...draftPayers(draft)])];
+  return all.includes(me) ? [me, ...all.filter((id) => id !== me)] : all;
 }
 
 /** What was typed, and the rest equally between everyone else. `left` is what nobody has. */
@@ -81,11 +118,29 @@ export function draftProblem(draft: Draft): Problem | null {
   if (draftTotal(draft) <= 0) return "amount";
   if (draft.people.length === 0) return "people";
   if (draft.mode === "items" && unassigned(draft.lines, draft.people).length > 0) return "unassigned";
+  // Nobody has typed a share yet: equal ones would not be "by amount".
+  if (draft.mode === "amounts" && draft.people.every((id) => !draft.owed[id])) return "owed_unset";
   const owed = draftLeft(draft, "owed");
   if (owed !== 0) return owed > 0 ? "owed_left" : "owed_over";
+  if (typeof draft.paid !== "string" && Object.keys(draft.paid).length > 1 && Object.values(draft.paid).every((text) => !text)) return "paid_unset";
   const paid = draftLeft(draft, "paid");
   if (paid !== 0) return paid > 0 ? "paid_left" : "paid_over";
   return null;
+}
+
+/** People who left take their shares and their lines with them. */
+export function withPeople(draft: Draft, people: readonly string[]): Draft {
+  return {
+    ...draft, people,
+    owed: Object.fromEntries(Object.entries(draft.owed).filter(([id]) => people.includes(id))),
+    lines: draft.lines.map((line) => ({ ...line, assignees: line.assignees.filter((id) => people.includes(id)) })),
+  };
+}
+
+/** Without its receipt a draft keeps the amount the receipt came to. */
+export function withLines(draft: Draft, lines: readonly SplitLine[]): Draft {
+  if (lines.length > 0) return { ...draft, lines };
+  return { ...draft, lines, total: typing(draftTotal(draft), draft.currency), mode: draft.mode === "items" ? "equal" : draft.mode };
 }
 
 export function toSplit(draft: Draft, now: number): { data: SplitData; lines: SplitLine[] } {

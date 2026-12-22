@@ -41,12 +41,12 @@ function Editor({ line, currency, onSave, onDelete }: {
       });
     }}>
       <div className="line-name">
-        <input id="line-name" value={name} maxLength={160} placeholder={t.assign.line.name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+        <input id="line-name" value={name} maxLength={160} placeholder={t.receipt.line.name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
         {line && <IconButton icon="trash" label={t.delete} onClick={() => onDelete(line.id)} />}
       </div>
       <TypedAmount parts={typedParts(text, currency, t.locale)} currency={currency} shaking={shaking} />
-      <Segmented<LineKind> label={t.assign.line.name} value={kind} onChange={setKind} options={[
-        { value: "item", label: t.assign.line.item },
+      <Segmented<LineKind> label={t.receipt.line.name} value={kind} onChange={setKind} options={[
+        { value: "item", label: t.receipt.line.item },
         { value: "fee", label: t.split.service.fee }, { value: "tip", label: t.split.service.tip }, { value: "discount", label: t.split.service.discount },
       ]} />
       <Keypad onKey={key} />

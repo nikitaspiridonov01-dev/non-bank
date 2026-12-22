@@ -9,3 +9,7 @@
 .calendar-days button.today { color: var(--accent); }
 .calendar-days button.on { background: var(--accent); color: var(--on-accent); }
 :root[data-shade="dark"] .calendar-days button.today:not(.on) { color: var(--on-field-2); }
+.repeat { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); margin-top: 8px; }
+.repeat .chips { align-items: center; margin: 0 -16px; padding: 2px 16px; }
+.repeat-icon { flex: none; display: grid; color: var(--ink-3); }
+.repeat-remind { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--ink-2); }

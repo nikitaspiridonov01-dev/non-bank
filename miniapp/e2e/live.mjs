@@ -66,21 +66,30 @@ const enter = (id, first_name, start, onCall, onRates = (route) => route.abort()
 });
 const calls = (page) => page.evaluate(() => window.telegramCalls);
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
+/** The step in front: while one slides away, both are on the page. */
+const step = (page) => page.locator(".flow > .layer").last();
+/** A first split with a friend who is typed in on the way: evenly, paid by the user. */
+const split = async (page, friend, amount, title) => {
+  await page.getByRole("button", { name: "New split" }).click();
+  await step(page).locator(".ways-all .row", { hasText: "Split evenly" }).click();
+  await step(page).locator("#new-person").fill(friend);
+  await step(page).locator(".new-person button").click();
+  await step(page).locator(".roster .row.on", { hasText: friend }).waitFor();
+  await step(page).locator(".step-foot .button").click();
+  await step(page).locator(".roster .row", { hasText: "You" }).click();
+  await page.locator(".flow").waitFor({ state: "detached" });
+  await page.keyboard.type(amount);
+  await page.locator(".compose-title").click();
+  await page.locator("#expense-title").fill(title);
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.locator(".sheet").waitFor({ state: "detached" });
+  await page.locator(".compose .keypad-done").click();
+};
 
 await run({
   "two people split a taxi and settle it": async () => {
     const alex = await enter(5001, "Alex");
-    await alex.getByRole("button", { name: "New split" }).click();
-    await alex.locator(".strip-one button").last().click();
-    await alex.locator("#new-person").fill("Dan");
-    await alex.locator(".new-person button").click();
-    await alex.locator(".check.on").nth(1).waitFor();
-    await alex.getByRole("button", { name: "Done" }).click();
-    await alex.waitForTimeout(500);
-    await alex.keyboard.type("48.50");
-    await alex.locator("#split-title").fill("Taxi");
-    await alex.locator("#split-title").blur();
-    await alex.locator(".compose-bottom .button").click();
+    await split(alex, "Dan", "48.50", "Taxi");
     await becomes(text(alex.locator(".debt")), "Dan You $24.25", "the split is saved");
 
     const names = (await calls(alex)).map(([name]) => name);
@@ -114,17 +123,7 @@ await run({
   "a friend without Telegram sees their share in a browser and marks it as paid": async () => {
     const alex = await enter(5101, "Alex");
     await alex.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    await alex.getByRole("button", { name: "New split" }).click();
-    await alex.locator(".strip-one button").last().click();
-    await alex.locator("#new-person").fill("Mila");
-    await alex.locator(".new-person button").click();
-    await alex.locator(".check.on").nth(1).waitFor();
-    await alex.getByRole("button", { name: "Done" }).click();
-    await alex.waitForTimeout(500);
-    await alex.keyboard.type("30");
-    await alex.locator("#split-title").fill("Lunch");
-    await alex.locator("#split-title").blur();
-    await alex.locator(".compose-bottom .button").click();
+    await split(alex, "Mila", "30", "Lunch");
     await becomes(text(alex.locator(".debt")), "Mila You $15", "the split is saved");
 
     await alex.getByRole("button", { name: "No Telegram? Link for a browser" }).click();
@@ -164,10 +163,9 @@ await run({
     page.on("request", (sent) => { if (sent.url().includes("/v2/")) bodies.push(sent.postData()); });
     await page.getByText("My expenses").click();
     await page.getByRole("button", { name: "Add", exact: true }).click();
-    await page.locator(".create-choices button").last().click();
-    await page.waitForTimeout(500);
+    same(await page.locator(".flow").count(), 0, "among one's own expenses nothing is asked");
     await page.keyboard.type("3.47");
-    await page.locator(".expense .button").last().click();
+    await page.locator(".compose .keypad-done").click();
     await becomes(() => page.evaluate(() => Object.keys(window.telegramStorage("cloud")).length), 2, "written to the cloud");
     await page.reload();
     await page.getByText("My expenses").click();

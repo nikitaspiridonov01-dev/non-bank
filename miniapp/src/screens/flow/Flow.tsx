@@ -1,0 +1,303 @@
+import { type Minor, type Setup, recentSetups } from "@nonbank/core";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
+import type { Scanned } from "../../data/store.ts";
+import { nameOf, useApp } from "../../data/view.ts";
+import { t } from "../../i18n/index.ts";
+import { useBack } from "../../lib/back.ts";
+import { type Draft, type Way, draftPayers, draftTotal, draftWay, involved, isOwn, payingFor, withLines, withPeople } from "../../lib/draft.ts";
+import { type Start, type Step as Place, afterPeople, firstSteps, payerSteps, stepKey } from "../../lib/flow.ts";
+import { list, money } from "../../lib/format.ts";
+import { guess } from "../../lib/guess.ts";
+import { typedAmount, typing } from "../../lib/typed.ts";
+import { haptic } from "../../telegram.ts";
+import { Avatar, Avatars } from "../../ui/Cat.tsx";
+import { Icon, type IconName } from "../../ui/Icon.tsx";
+import { Button, Row, Tap, spring } from "../../ui/kit.tsx";
+import { AddFriend, Roster, useRanked } from "../People.tsx";
+import { AmountsStep } from "./Amounts.tsx";
+import { ItemsStep, ReviewStep } from "./Items.tsx";
+import { ReceiptStep, ScanStep } from "./Receipt.tsx";
+import { Step } from "./Step.tsx";
+import "./flow.css";
+
+/** A step comes in from the side it lies on: forward from the right, back from the left. */
+const slide = {
+  enter: (forward: boolean) => ({ x: forward ? "100%" : "-26%", opacity: forward ? 1 : 0.4, zIndex: forward ? 1 : 0 }),
+  rest: { x: "0%", opacity: 1, zIndex: 0 },
+  exit: (forward: boolean) => ({ x: forward ? "-26%" : "100%", opacity: forward ? 0.4 : 1, zIndex: forward ? 0 : 1 }),
+};
+
+/**
+ * Who an expense is shared with, asked one step at a time. The run works on
+ * a copy: leaving it halfway leaves the expense as it was. Only a receipt
+ * that was read and checked stays, because reading it took a while.
+ */
+export function Flow({ draft, start, friends = [], printed: firstPrinted, still = false, onReceipt, onDone, onClose }: {
+  draft: Draft; start: Start;
+  /** Who is in from the beginning: the split was started on their page. */
+  friends?: readonly string[];
+  printed: Minor | null;
+  /** Already in place when the screen under it arrives. */
+  still?: boolean;
+  onReceipt: (changes: Partial<Draft>, printed: Minor | null) => void;
+  onDone: (draft: Draft) => void;
+  onClose: () => void;
+}) {
+  const state = useApp((s) => s);
+  const me = state.me.id;
+  const [work, setWork] = useState(draft);
+  const [path, setPath] = useState(() => firstSteps(draft, me, draftTotal(draft), start));
+  const [scanned, setScanned] = useState<Scanned | null>(null);
+  const [printed, setPrinted] = useState(firstPrinted);
+  /** What a new photo replaced, in case the user turns back from it. */
+  const beforeScan = useRef<Pick<Draft, "lines" | "currency"> | null>(null);
+  const forward = useRef(true);
+  const here = useIsPresent();
+  /** The run was opened to put one thing right: it ends as soon as that is done, who paid isn't asked again. */
+  const fixing = start !== "ways" && start !== "focus" && start !== "scan" && start !== "receipt";
+  const place = path[path.length - 1]!;
+  const total = draftTotal(work);
+  const { currency } = work;
+
+  const go = (...steps: Place[]) => { forward.current = true; setPath((now) => [...now, ...steps]); };
+  const jump = (steps: Place[]) => { forward.current = true; setPath(steps); };
+  const back = () => {
+    if (path.length === 1) return onClose();
+    if (place.name === "receipt" && beforeScan.current) {
+      setWork({ ...work, ...beforeScan.current });
+      beforeScan.current = null;
+    }
+    forward.current = false;
+    setPath((now) => now.slice(0, -1));
+  };
+  useBack(true, back);
+  const done = (final: Draft) => { haptic.thud(); onDone(final); };
+
+  /** A split starts with the user and whoever it was begun with. */
+  const asSplit = (from: Draft, mode: Draft["mode"]): Draft => {
+    const way = draftWay(from, me);
+    const people = way === "own" ? [me, ...friends] : way === "for" ? involved(from, me) : from.people;
+    return withPeople({ ...from, mode, paid: way === "own" ? me : from.paid }, people);
+  };
+  const choose = (way: Way) => {
+    if (way === "own") return done({ ...work, mode: "equal", people: [me], owed: {}, paid: me, lines: work.lines.map((line) => ({ ...line, assignees: [] })) });
+    if (way === "for") return go({ name: "forPayer" });
+    // By items there is nothing to hand out before there is a receipt.
+    if (way === "items" && work.lines.length === 0) return go({ name: "scan", then: "split" });
+    setWork(asSplit(work, way));
+    go({ name: "people" });
+  };
+  const reuse = ({ mode, people }: Setup) => {
+    const next = withPeople({ ...work, mode: mode === "items" && work.lines.length === 0 ? work.mode : mode, paid: isOwn(work, me) ? me : work.paid }, people);
+    setWork(next);
+    if (mode === "items" && work.lines.length === 0) return go({ name: "scan", then: "split" });
+    jump([{ name: "ways" }, { name: "people" }, ...afterPeople(next, draftTotal(next))]);
+  };
+
+  const keepReceipt = (then: "split" | "done") => {
+    const receipt = withLines(work, work.lines);
+    const shop = scanned?.store ?? "";
+    // A receipt names the expense unless the user already has.
+    const named: Partial<Draft> = receipt.title || !scanned ? {}
+      : { title: shop, ...(guess(shop) ?? { emoji: scanned.category?.emoji ?? receipt.emoji, category: scanned.category?.id ?? receipt.category }) };
+    const changes: Partial<Draft> = { lines: receipt.lines, currency: receipt.currency, total: receipt.total, mode: receipt.mode, ...named };
+    beforeScan.current = null;
+    onReceipt(changes, printed);
+    const next = { ...receipt, ...named };
+    if (then === "done") return done(next);
+    const chosen = !isOwn(next, me);
+    const split = asSplit(next, "items");
+    setWork(split);
+    // With the people already known the walk through them starts at once; they stay one step back.
+    jump([{ name: "ways" }, { name: "people" }, ...(chosen ? afterPeople(split, draftTotal(split)) : [])]);
+  };
+
+  const screen = () => {
+    switch (place.name) {
+      case "ways":
+        return <Ways work={work} total={total} onChoose={choose} onReuse={reuse} />;
+      case "scan":
+        return (
+          <ScanStep
+            onScanned={(result) => {
+              beforeScan.current = { lines: work.lines, currency };
+              setScanned(result);
+              setPrinted(result.total);
+              setWork({ ...work, lines: result.lines, currency: result.currency });
+              go({ name: "receipt", then: place.then });
+            }}
+            onType={() => go({ name: "receipt", then: place.then })} />
+        );
+      case "receipt":
+        return (
+          <ReceiptStep lines={work.lines} currency={currency} printed={printed} needed={place.then === "split"}
+            next={place.then === "split" ? t.flow.next : t.done}
+            onChange={(lines) => setWork({ ...work, lines })} onNext={() => keepReceipt(place.then)} />
+        );
+      case "people":
+        return (
+          <People title={t.flow.people.title} note={t.flow.people.note} hint={t.flow.people.hint} first={work.people}
+            onNext={(people) => {
+              const next = withPeople(work, people);
+              setWork(next);
+              go(...afterPeople(next, draftTotal(next)));
+            }} />
+        );
+      case "shares":
+        return (
+          <AmountsStep title={t.flow.shares.title} people={work.people} total={total} currency={currency} first={work.owed} listening={here}
+            onConfirm={(typed) => {
+              // Everyone gets a number, zero included: a share left open would be filled in for them.
+              const next = { ...work, owed: Object.fromEntries(work.people.map((id) => [id, typed[id] || "0"])) };
+              if (fixing) return done(next);
+              setWork(next);
+              go(...payerSteps(next, total));
+            }} />
+        );
+      case "items":
+        return (
+          <ItemsStep lines={work.lines} people={work.people} at={place.at} currency={currency}
+            onChange={(lines) => setWork({ ...work, lines })}
+            onNext={() => go(place.at + 1 < work.people.length ? { name: "items", at: place.at + 1 } : { name: "review" })} />
+        );
+      case "review":
+        return <ReviewStep lines={work.lines} people={work.people} currency={currency} onConfirm={() => (fixing ? done(work) : go(...payerSteps(work, total)))} />;
+      case "payer":
+        return (
+          <Step title={t.flow.payer.title} note={t.flow.payer.note}>
+            <Roster single ids={[...new Set([me, ...work.people, ...(typeof work.paid === "string" ? [work.paid] : [])])]}
+              picked={typeof work.paid === "string" ? [work.paid] : []} onPick={(id) => done({ ...work, paid: id })} />
+            <Tap className="link step-more" onClick={() => go({ name: "payers" })}><Icon name="people" size={18} />{t.flow.payer.more}</Tap>
+          </Step>
+        );
+      case "payers":
+        return (
+          <People title={t.flow.payers.title} note={t.flow.payers.note} first={draftPayers(work)}
+            onNext={(ids) => {
+              if (ids.length === 1) return done({ ...work, paid: ids[0]! });
+              const before = typeof work.paid === "string" ? {} : work.paid;
+              const next = { ...work, paid: Object.fromEntries(ids.map((id) => [id, before[id] ?? ""])) };
+              // Without a total there is nothing to divide yet: the expense asks for it later.
+              if (total === 0) return done(next);
+              setWork(next);
+              go({ name: "paid" });
+            }} />
+        );
+      case "paid":
+        return (
+          <AmountsStep title={t.flow.paid.title} people={draftPayers(work)} total={total} currency={currency} listening={here}
+            first={typeof work.paid === "string" ? {} : work.paid} exceed={work.lines.length === 0}
+            onConfirm={(typed, sum) => {
+              const paid = Object.fromEntries(Object.entries(typed).filter(([, text]) => typedAmount(text, currency) > 0));
+              const [only, ...more] = Object.keys(paid);
+              done({ ...work, paid: only !== undefined && more.length === 0 ? only : paid, ...(sum === total ? {} : { total: typing(sum, currency) }) });
+            }} />
+        );
+      case "forPayer":
+        return <One title={t.flow.for.payer} note={t.flow.for.payerNote} picked={payingFor(work)?.payer} onPick={(payer) => go({ name: "forOther", payer })} />;
+      case "forOther":
+        return (
+          <One title={t.flow.for.other} note={t.flow.for.otherNote} without={place.payer} picked={payingFor(work)?.other}
+            onPick={(other) => done({ ...withPeople(work, [other]), mode: "equal", owed: {}, paid: place.payer })} />
+        );
+    }
+  };
+
+  return (
+    <motion.div className="layer flow" inert={!here} initial={still ? false : { y: "100%" }} animate={{ y: "0%" }} exit={{ y: "100%" }} transition={spring.soft}>
+      <AnimatePresence initial={false} custom={forward.current}>
+        <motion.div key={stepKey(place)} className="layer" custom={forward.current} variants={slide} initial="enter" animate="rest" exit="exit"
+          transition={{ ...spring.soft, stiffness: 380, damping: 38, zIndex: { duration: 0 } }}>
+          <Front>{screen()}</Front>
+        </motion.div>
+      </AnimatePresence>
+    </motion.div>
+  );
+}
+
+/** A step on its way out no longer answers: a second tap meant for it would count twice. */
+function Front({ children }: { children: ReactNode }) {
+  return <div className="layer" inert={!useIsPresent()}>{children}</div>;
+}
+
+const WAYS: readonly Way[] = ["own", "equal", "items", "amounts", "for"];
+const ICONS: Readonly<Record<Exclude<Way, "own">, IconName>> = { equal: "equal", items: "receipt", amounts: "hash", for: "arrow" };
+
+/** Paying for oneself is the user's own cat; the ways of sharing have a sign each. */
+function WayTile({ way, me }: { way: Way; me: string }) {
+  return way === "own" ? <Avatar id={me} /> : <span className={`tile way ${way}`}><Icon name={ICONS[way]} /></span>;
+}
+
+/** The first question: is it the user's own, or shared, and how. */
+function Ways({ work, total, onChoose, onReuse }: { work: Draft; total: Minor; onChoose: (way: Way) => void; onReuse: (setup: Setup) => void }) {
+  const state = useApp((s) => s);
+  const me = state.me.id;
+  const current = draftWay(work, me);
+  const recent = useMemo(() => {
+    const past = state.splits.filter((split) => split.kind === "expense").map((split) => ({
+      mode: split.mode, date: split.date, createdAt: split.createdAt,
+      people: split.members.filter((member) => member.owed > 0 || member.paid === 0).map((member) => member.id),
+    }));
+    return recentSetups(past, new Set([me, ...state.people.map(({ id }) => id)]), Math.floor(Date.now() / 1000));
+  }, [state.splits, state.people, me]);
+  const names = (people: readonly string[]) => list([...people].sort((a, b) => Number(b === me) - Number(a === me)).map((id) => (id === me ? t.toYou : nameOf(state, id))));
+  return (
+    <Step className="ways" title={total > 0 ? t.flow.howMuch(money(total, work.currency)) : t.flow.how}>
+      {recent.length > 0 && (
+        <>
+          <h2 className="step-label">{t.flow.recent}</h2>
+          <div className="list ways-recent">
+            {recent.map((setup) => (
+              <Row key={`${setup.mode}${setup.people.join()}`} left={<WayTile way={setup.mode} me={me} />}
+                title={t.flow.ways[setup.mode][0]} note={t.flow.between(names(setup.people))}
+                right={<Avatars ids={setup.people} size={26} max={3} />} onClick={() => onReuse(setup)} />
+            ))}
+          </div>
+        </>
+      )}
+      <div className="list ways-all">
+        {WAYS.map((way) => (
+          <Row key={way} left={<WayTile way={way} me={me} />}
+            title={t.flow.ways[way][0]} note={way === "items" && work.lines.length === 0 ? t.flow.itemsScan : t.flow.ways[way][1]}
+            right={way === current && <span className="check on"><Icon name="check" size={16} /></span>} onClick={() => onChoose(way)} />
+        ))}
+      </div>
+    </Step>
+  );
+}
+
+/** Several people to tick: who is in, or who paid. */
+function People({ title, note, hint, first, onNext }: { title: string; note: string; hint?: string; first: readonly string[]; onNext: (people: string[]) => void }) {
+  const friends = useApp((s) => s.people.length);
+  const [picked, setPicked] = useState<readonly string[]>(first);
+  const [added, setAdded] = useState<string[]>([]);
+  const ranked = useRanked(added);
+  const all = ranked.every((id) => picked.includes(id));
+  const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id]);
+  // In the order of the list, so the same people always share the odd cent the same way.
+  const chosen = ranked.filter((id) => picked.includes(id));
+  return (
+    <Step title={title} note={note}
+      footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen)}>{chosen.length > 0 ? `${t.flow.next} · ${t.flow.people.selected(chosen.length)}` : t.flow.next}</Button>}>
+      <div className="step-tools">
+        <AddFriend open={friends === 0} onAdded={(id) => { setAdded((now) => [id, ...now]); setPicked((now) => [...now, id]); }} />
+        {ranked.length > 2 && <Tap className="link" feel="select" onClick={() => setPicked(all ? [] : ranked)}>{all ? t.flow.people.none : t.flow.people.all}</Tap>}
+      </div>
+      <Roster ids={ranked} picked={picked} onPick={toggle} />
+      {hint && <p className="step-hint">{hint}</p>}
+    </Step>
+  );
+}
+
+/** One person to tap: the tap is the answer. */
+function One({ title, note, without, picked, onPick }: { title: string; note: string; without?: string; picked?: string; onPick: (id: string) => void }) {
+  const [added, setAdded] = useState<string[]>([]);
+  const ranked = useRanked(added).filter((id) => id !== without);
+  return (
+    <Step title={title} note={note}>
+      <div className="step-tools"><AddFriend onAdded={(id) => setAdded((now) => [id, ...now])} /></div>
+      <Roster single ids={ranked} picked={picked !== undefined && picked !== without ? [picked] : []} onPick={onPick} />
+    </Step>
+  );
+}

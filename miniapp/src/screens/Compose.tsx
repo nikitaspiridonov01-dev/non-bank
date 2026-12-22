@@ -1,32 +1,49 @@
-import { type SplitLine, minorDigits } from "@nonbank/core";
+import { type Expense, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, minorDigits, nextOccurrence, unassigned } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
-import { type Scanned, type SplitDetails, newId } from "../data/store.ts";
+import { type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { useBack } from "../lib/back.ts";
-import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, toSplit } from "../lib/draft.ts";
-import { day, list, money } from "../lib/format.ts";
+import { goBack, useBack } from "../lib/back.ts";
+import {
+  type Draft, type Problem, type Way, draftPaid, draftProblem, draftTotal, draftWay, fromSplit, involved, isOwn, payingFor, toSplit,
+} from "../lib/draft.ts";
+import type { Start } from "../lib/flow.ts";
+import { day, money } from "../lib/format.ts";
 import { guess } from "../lib/guess.ts";
 import { type Key, press, typedParts, typing } from "../lib/typed.ts";
 import { Header, useNav } from "../nav.tsx";
-import { confirmClosing, haptic } from "../telegram.ts";
+import { confirmClosing, haptic, inTelegram, requestWriteAccess } from "../telegram.ts";
+import { Avatars } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Keypad, Segmented, Sheet, Tap, TypedAmount, spring, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
-import { Assign } from "./Assign.tsx";
-import { CategorySheet } from "./Categories.tsx";
+import { CategorySheet, categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
-import { DateSheet } from "./DateSheet.tsx";
-import { PayerSheet, PeopleSheet, Strip, useRanked } from "./People.tsx";
-import { ScanSheet } from "./Scan.tsx";
+import { DateSheet, repeatLabel } from "./DateSheet.tsx";
+import { Flow } from "./flow/Flow.tsx";
 import "./compose.css";
 
-type Focus = { side: "total" } | { side: "owed" | "paid"; id: string };
-type Open = "people" | "payer" | "category" | "currency" | "date" | "scan" | "leave" | null;
+type Open = "words" | "category" | "currency" | "date" | "leave" | "mine" | null;
 
-/** A new split, or changes to one. */
-export function Compose({ split, people, scan = false }: { split?: string; people?: readonly string[]; scan?: boolean }) {
+export interface Composing {
+  /** A split to change. */
+  split?: string;
+  /** One of the user's own expenses to change, or one that repeats. */
+  expense?: Expense;
+  repeat?: Repeat;
+  /** Friends a new split is started with. */
+  people?: readonly string[];
+  /** Asks at once how to share it: the user came to split something. */
+  flow?: boolean;
+}
+
+/**
+ * A new expense, or changes to one. It is the user's own until someone
+ * else is in it: the same screen for both, and one way to get from one to
+ * the other.
+ */
+export function Compose({ split, expense, repeat, people, flow = false }: Composing) {
   const store = useStore();
   const me = useApp((s) => s.me.id);
   const currency = useApp((s) => s.settings.currency);
@@ -34,28 +51,40 @@ export function Compose({ split, people, scan = false }: { split?: string; peopl
   useEffect(() => {
     if (split) store.details(split).then(setDetails, (error) => toast(explain(error)));
   }, [store, split]);
-  if (split && !details) return <div className="layer"><Header title={t.compose.edit} /></div>;
+  if (split && !details) return <div className="layer"><Header /></div>;
   if (details) return <Composer key={details.version} draft={fromSplit(details, details.lines)} saved={details} />;
-  return (
-    <Composer scan={scan} draft={{
-      title: "", emoji: "🧾", category: "general", note: "", currency, date: null, mode: "equal", total: "",
-      people: [me, ...(people ?? [])], owed: {}, paid: me, lines: [],
-    }} />
-  );
+  // An expense that repeats is shown on the day it comes next: its rule is about that day.
+  const date = repeat ? Math.floor(nextOccurrence(repeat.rule, new Date()).getTime() / 1000) : expense?.date;
+  return <Composer draft={own(me, currency, repeat?.template ?? expense, date)} expense={expense} repeat={repeat} friends={people} asking={flow} />;
 }
 
-function Composer({ draft: first, saved, scan = false }: { draft: Draft; saved?: SplitDetails; scan?: boolean }) {
+/** An expense of the user's own as a draft: nobody else in it, paid by them. */
+function own(me: string, currency: string, from?: ExpenseTemplate, date: number | null = null): Draft {
+  return {
+    title: from?.title ?? "", emoji: "🧾", category: from?.category ?? GENERAL, note: from?.note ?? "", currency: from?.currency ?? currency, date,
+    mode: "equal", total: typing(from?.amount ?? 0, from?.currency ?? currency), people: [me], owed: {}, paid: me, lines: [],
+  };
+}
+
+const short = (name: string) => (name.length > 12 ? `${name.slice(0, 11)}…` : name);
+
+function Composer({ draft: first, saved, expense, repeat, friends, asking = false }: {
+  draft: Draft; saved?: SplitDetails; expense?: Expense; repeat?: Repeat; friends?: readonly string[]; asking?: boolean;
+}) {
   const store = useStore();
   const nav = useNav();
   const state = useApp((s) => s);
+  const me = state.me.id;
+  const before = repeat?.template ?? expense;
   const [draft, setDraft] = useState(first);
+  const [income, setIncome] = useState(before?.income ?? false);
+  const [rule, setRule] = useState<RepeatRule | null>(repeat?.rule ?? null);
+  /** The category is the user's choice: the title no longer guesses it. */
+  const [picked, setPicked] = useState(saved !== undefined || before !== undefined);
   const [printed, setPrinted] = useState<number | null>(null);
-  const [focus, setFocus] = useState<Focus>({ side: "total" });
-  const [open, setOpen] = useState<Open>(scan ? "scan" : null);
-  const [assigning, setAssigning] = useState(false);
-  const [writing, setWriting] = useState(false);
+  const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean } | null>(asking ? { start: "ways", run: 0, still: true } : null);
+  const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
-  const [added, setAdded] = useState<string[]>([]);
   const [shaking, shake] = useShake();
   const touched = useRef(false);
 
@@ -68,84 +97,74 @@ function Composer({ draft: first, saved, scan = false }: { draft: Draft; saved?:
     confirmClosing(dirty);
     return () => confirmClosing(false);
   }, [dirty]);
-  useBack(dirty && !assigning, () => setOpen("leave"));
-  useBack(assigning, () => setAssigning(false));
+  useBack(dirty && flow === null, () => setOpen("leave"));
 
-  const total = draftTotal(draft);
-  const shares = draftShares(draft);
-  const paid = draftPaid(draft);
-  const problem = draftProblem(draft);
-  const several = typeof draft.paid !== "string";
-  // Whoever is in the split or paid stays in sight, then the most frequent ones.
-  const ranked = useRanked(added);
-  const strip = ranked.filter((id, i) => i < 9 || draft.people.includes(id));
   const { currency } = draft;
+  const total = draftTotal(draft);
+  const way: Way = income ? "own" : draftWay(draft, me);
+  const mine = way === "own";
+  const locked = draft.lines.length > 0;
+  const problem: Problem | null = total <= 0 ? "amount" : mine ? null : draftProblem(draft);
+  const trouble = problem !== null && problem !== "amount" ? problem : null;
+  const kind = state.categories.find((category) => category.id === draft.category);
+  const now = () => Math.floor(Date.now() / 1000);
+  const name = (id: string) => short(nameOf(state, id));
 
-  // Keys
+  const begin = (start: Start) => setFlow((last) => ({ start, run: (last?.run ?? 0) + 1, still: false }));
+  /** The amount comes first: the steps divide it. */
+  const share = () => (total <= 0 ? shake() : begin(mine ? "ways" : (trouble ?? "focus")));
 
-  const typed = focus.side === "total" ? draft.total : focus.side === "owed" ? (draft.owed[focus.id] ?? "") : ((several && (draft.paid as Record<string, string>)[focus.id]) || "");
   const onKey = (key: Key) => {
-    const next = press(typed, key, currency);
-    if (next === typed && !(key === "back" && typed === "")) return shake();
-    if (focus.side === "total") change({ total: next });
-    else if (focus.side === "owed") change({ owed: { ...draft.owed, [focus.id]: next } });
-    else change({ paid: { ...(draft.paid as Record<string, string>), [focus.id]: next } });
+    const next = press(draft.total, key, currency);
+    if (next === draft.total) return key === "back" ? undefined : shake();
+    change({ total: next });
+  };
+  const turn = (to: "out" | "in") => {
+    setIncome(to === "in");
+    if (picked) return;
+    const category = to === "in" ? "salary" : GENERAL;
+    setDraft((old) => ({ ...old, category }));
   };
 
-  // People
+  // Saving
 
-  const togglePerson = (id: string) => {
-    const has = draft.people.includes(id);
-    const { [id]: _, ...owed } = draft.owed;
-    change({
-      people: has ? draft.people.filter((other) => other !== id) : [...draft.people, id],
-      owed: has ? owed : draft.owed,
-      lines: has ? draft.lines.map((line) => ({ ...line, assignees: line.assignees.filter((other) => other !== id) })) : draft.lines,
-    });
-    if (has && focus.side === "owed" && focus.id === id) setFocus({ side: "total" });
-  };
-  const addPerson = (id: string) => {
-    setAdded((now) => [id, ...now]);
-    change({ people: [...draft.people, id] });
-  };
-  const editShare = (id: string) => {
-    if (draft.mode === "equal") change({ mode: "amounts", owed: {} });
-    setFocus({ side: "owed", id });
-  };
-  const setSeveral = () => {
-    const payer = typeof draft.paid === "string" ? draft.paid : (Object.keys(draft.paid)[0] ?? state.me.id);
-    const people = [...new Set([payer, ...draft.people])];
-    change({ paid: Object.fromEntries(people.map((id) => [id, id === payer ? typing(total, currency) : ""])) });
-    setFocus({ side: "paid", id: payer });
-  };
-
-  const setMode = (mode: Draft["mode"]) => {
-    change({ mode, ...(mode === "amounts" && draft.mode === "items" ? { total: typing(total, currency), owed: Object.fromEntries([...shares].map(([id, a]) => [id, typing(a, currency)])) } : {}) });
-    setFocus({ side: "total" });
-    if (mode === "items" && draft.lines.length === 0) setOpen("scan");
-  };
-
-  const onScanned = ({ lines, store: place, currency: read, category, total: printedTotal }: Scanned) => {
-    change({
-      lines, mode: "items", title: draft.title || (place ?? ""), currency: read,
-      ...(draft.title ? {} : guess(place ?? "") ?? { emoji: category?.emoji ?? "🧾", category: category?.id ?? draft.category }),
-    });
-    setPrinted(printedTotal);
-    setOpen(null);
-    setAssigning(true);
-  };
-
-  const save = async () => {
-    if (problem) {
-      if (problem === "unassigned") return setAssigning(true);
-      return shake();
+  const saveOwn = async () => {
+    const template = { income, amount: total, currency, category: draft.category, title: draft.title.trim(), note: draft.note.trim() };
+    const date = draft.date ?? now();
+    haptic.success();
+    nav.setTab("expenses");
+    nav.close();
+    // The split it was is gone: its screen under this one has nothing to show.
+    if (saved) nav.close();
+    try {
+      if (saved) await store.deleteSplit(saved.id);
+      if (rule) {
+        // From the chosen day on, that day included.
+        const when = new Date(date * 1000);
+        const start = Math.floor(new Date(when.getFullYear(), when.getMonth(), when.getDate()).getTime() / 1000) - 60;
+        const same = repeat !== undefined && JSON.stringify(rule) === JSON.stringify(repeat.rule);
+        await store.saveRepeat({ id: repeat?.id ?? newId(8), rule, template, done: same ? repeat.done : start });
+        if (expense) await store.deleteExpense(expense.id);
+      } else {
+        await store.saveExpense({ ...template, id: expense?.id ?? newId(8), date });
+        if (repeat) await store.deleteRepeat(repeat.id);
+      }
+      if ((rule !== null || date > now()) && state.settings.remind && !state.me.canWrite) await store.setCanWrite(await requestWriteAccess());
+    } catch (error) {
+      toast(explain(error));
     }
+  };
+  const saveSplit = async () => {
     setBusy(true);
     const id = saved?.id ?? newId();
-    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || state.categories.find((c) => c.id === draft.category)?.title || t.create.split }, Math.floor(Date.now() / 1000));
+    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || (kind ? categoryTitle(kind) : t.create.split) }, now());
     try {
       await store.saveSplit(id, saved?.version ?? 0, data, lines);
+      // What was the user's own expense is the split now.
+      if (expense) await store.deleteExpense(expense.id);
+      if (repeat) await store.deleteRepeat(repeat.id);
       haptic.success();
+      nav.setTab("splits");
       if (saved) nav.close();
       else nav.replace({ name: "split", id, fresh: true });
     } catch (error) {
@@ -154,91 +173,152 @@ function Composer({ draft: first, saved, scan = false }: { draft: Draft; saved?:
       setBusy(false);
     }
   };
+  const save = () => {
+    if (busy) return;
+    if (problem === "amount") return shake();
+    // What is missing is one of the steps: straight to it.
+    if (trouble) {
+      haptic.warning();
+      return begin(trouble);
+    }
+    if (!mine) return void saveSplit();
+    if (saved) return setOpen("mine");
+    void saveOwn();
+  };
+  const remove = () => {
+    nav.close();
+    if (repeat) void store.deleteRepeat(repeat.id);
+    if (expense) void store.deleteExpense(expense.id);
+    toast(t.expenses.deleted, {
+      label: t.undo,
+      run: () => { if (repeat) void store.saveRepeat(repeat); if (expense) void store.saveExpense(expense); },
+    });
+  };
 
-  const left = draftLeft(draft, "owed") || draftLeft(draft, "paid");
-  const focused = focus.side === "total" ? null : focus.id;
-  const message =
-    left > 0 ? t.compose.left(money(left, currency))
-    : left < 0 ? t.compose.over(money(-left, currency))
-    : draft.mode === "equal" && total > 0 && draft.people.length > 1 ? t.compose.each(money(shares.get(draft.people.at(-1)!) ?? 0, currency))
-    : "";
-  const parts = draft.mode === "items" ? typedParts(typing(total, currency), currency, t.locale) : typedParts(draft.total, currency, t.locale);
-  const payerNames = [...paid.keys()].map((id) => nameOf(state, id));
+  // What the screen says
+
+  const paid = [...draftPaid(draft).keys()];
+  const paidBy = paid.length === 1 ? t.split.paid(name(paid[0]!)) : t.split.severalPaid(paid.length);
+  const pair = payingFor(draft);
+  const sentence = (): string => {
+    switch (trouble) {
+      case "people": return t.compose.problems.people;
+      case "unassigned": return t.compose.problems.unassigned(unassigned(draft.lines, draft.people).length);
+      case "owed_unset": return t.compose.problems.owedUnset;
+      case "owed_left": case "owed_over": return t.compose.problems.owed(money(total, currency));
+      case "paid_unset": return t.compose.problems.paidUnset;
+      case "paid_left": case "paid_over": return t.compose.problems.paid(money(total, currency));
+    }
+    if (way === "for" && pair) return t.compose.paidFor(name(pair.payer), pair.other === me ? t.toYou : name(pair.other));
+    return way === "own" || way === "for" ? "" : t.compose.ways[way](paidBy, t.people(draft.people.length));
+  };
+  const parts = typedParts(locked ? typing(total, currency) : draft.total, currency, t.locale);
+  const emoji = mine ? (kind?.emoji ?? draft.emoji) : draft.emoji;
+  const title = draft.title.trim();
+  const when = draft.date ?? now();
+  const everyone = mine ? [me] : involved(draft, me);
 
   return (
     <div className="layer compose">
-      <Header title={saved ? t.compose.edit : t.compose.new}>
-        <Tap className="chip small" onClick={() => setOpen("date")}><Icon name="calendar" size={18} />{day(draft.date ?? Date.now() / 1000)}</Tap>
-      </Header>
-      <div className="scroll">
-        <div className="compose-title">
-          <Tap className="tile" aria-label={t.create.title} onClick={() => setOpen("category")}>
-            <motion.span key={draft.emoji} initial={{ scale: 0.3, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>{draft.emoji}</motion.span>
-          </Tap>
-          <input
-            id="split-title" value={draft.title} maxLength={60} placeholder={t.compose.titleHint} autoComplete="off" enterKeyHint="done"
-            onFocus={() => setWriting(true)} onBlur={() => setWriting(false)} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }}
-            onChange={(event) => change({ title: event.target.value, ...guess(event.target.value) })}
-          />
-        </div>
-        <Tap className="compose-total" feel={null} aria-label={t.edit} disabled={draft.mode === "items"} onClick={() => setFocus({ side: "total" })}>
-          <TypedAmount parts={parts} currency={currency} shaking={focus.side === "total" ? shaking : 0} />
-        </Tap>
-        <div className="compose-under">
-          <Tap className="chip small" onClick={() => setOpen("currency")}>{currency}<Icon name="down" size={16} /></Tap>
-          <Tap className="chip small" onClick={() => setOpen("payer")}>{t.split.paid(list(payerNames))}<Icon name="down" size={16} /></Tap>
-        </div>
+      <header className="header compose-head">
+        <span>{!inTelegram && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}</span>
+        <Segmented label={t.compose.expense} value={income ? "in" : "out"} onChange={turn}
+          options={[{ value: "out", label: t.compose.expense }, { value: "in", label: t.compose.income }]} />
+        <span className="header-actions">
+          {(expense || repeat) && <IconButton icon="trash" label={t.delete} onClick={remove} />}
+          {total === 0 && !locked && !income
+            ? <IconButton icon="scan" label={t.compose.scan} onClick={() => begin("scan")} />
+            : <IconButton icon="check" label={t.save} className={problem === null ? "ready" : ""} feel={null} onClick={save} />}
+        </span>
+      </header>
 
-        <AnimatePresence initial={false}>
-          {several && (
-            <motion.div key="payers" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} style={{ overflow: "hidden" }}>
-              <h3 className="compose-label">{t.compose.paidBy}</h3>
-              <Strip people={Object.keys(draft.paid)} picked={Object.keys(draft.paid)} amounts={paid} currency={currency} focus={focus.side === "paid" ? focused : null}
-                onToggle={(id) => setFocus({ side: "paid", id })} onAmount={(id) => setFocus({ side: "paid", id })} onAdd={() => setOpen("people")} />
-            </motion.div>
+      <div className="compose-top">
+        <div className="compose-who">
+          {!income && (
+            <Tap className={`who${mine ? "" : " set"}${trouble ? " warn" : ""}${mine && total <= 0 ? " idle" : ""}`} aria-label={t.compose.who} onClick={share}>
+              <motion.span key={everyone.join()} initial={{ scale: 0.7 }} animate={{ scale: 1 }} transition={{ ...spring.bouncy, delay: 0.12 }}>
+                <Avatars ids={everyone} size={26} max={7} />
+              </motion.span>
+              {mine && <i><Icon name="plus" size={15} /></i>}
+            </Tap>
           )}
-        </AnimatePresence>
+        </div>
 
-        <Segmented label={t.compose.who} value={draft.mode} onChange={setMode} options={[
-          { value: "equal", label: t.compose.equal }, { value: "amounts", label: t.compose.amounts }, { value: "items", label: t.compose.items },
-        ]} />
-        <Strip people={strip} picked={draft.people} amounts={shares} currency={currency} focus={focus.side === "owed" ? focused : null}
-          onToggle={togglePerson} onAmount={draft.mode === "items" ? undefined : editShare} onAdd={() => setOpen("people")} />
-        {message && <p className={left < 0 ? "compose-message over" : "compose-message"}>{message}</p>}
+        <Tap className={title ? "compose-title" : "compose-title empty"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>
+          <span style={{ fontSize: title.length > 28 ? 22 : title.length > 16 ? 26 : 30 }}>{title || t.compose.titleHint}</span>
+          {!title && <Icon name="edit" size={22} />}
+          {title && draft.note.trim() && <small>{t.compose.hasNote}</small>}
+        </Tap>
 
-        {draft.mode === "items" && <Lines lines={draft.lines} currency={currency} onAssign={() => setAssigning(true)} onScan={() => setOpen("scan")} />}
+        <div className="compose-amount">
+          <TypedAmount parts={parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} />
+          {!locked && <Tap className="compose-erase" aria-label={t.erase} disabled={draft.total === ""} feel={null} onClick={() => onKey("back")}><Icon name="backspace" size={26} /></Tap>}
+        </div>
+
+        <div className="compose-way">
+          {!mine && (
+            <Tap className={trouble ? "way-line warn" : "way-line"} onClick={share}>
+              <span>{sentence()}</span><Icon name="next" size={14} />
+            </Tap>
+          )}
+        </div>
+
+        <div className="compose-pills">
+          <Tap className="chip" onClick={() => setOpen("category")}>
+            <motion.span key={emoji} initial={{ scale: 0.3, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>{emoji}</motion.span>
+            {kind ? categoryTitle(kind) : ""}
+          </Tap>
+        </div>
       </div>
 
       <div className="compose-bottom">
-        <AnimatePresence initial={false}>
-          {draft.mode !== "items" && !writing && (
-            <motion.div key="keys" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
-              <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} />
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <Button busy={busy} disabled={total === 0 || draft.people.length === 0 || problem?.startsWith("owed") || problem?.startsWith("paid")} onClick={() => void save()}>
-          {problem === "unassigned" ? t.compose.whoHadWhat : saved ? t.compose.saveChanges : t.compose.save(total > 0 ? money(total, currency) : "")}
-        </Button>
+        <div className="compose-date">
+          <Tap className="chip" onClick={() => setOpen("date")}>
+            <Icon name={mine && rule ? "repeat" : "calendar"} size={18} />{mine && rule ? repeatLabel(rule, when) : day(when)}
+          </Tap>
+        </div>
+        {locked ? (
+          <>
+            <Tap className="compose-receipt" whileTap={{ scale: 0.985 }} onClick={() => begin("receipt")}>
+              <span className="tile"><Icon name="receipt" /></span>
+              <span className="row-text">
+                <span className="row-title">{t.compose.fromReceipt}</span>
+                <span className="row-note">{t.compose.editItems(draft.lines.filter((line) => line.kind === "item").length)}</span>
+              </span>
+              <Icon name="next" size={18} />
+            </Tap>
+            <Button busy={busy} feel={null} onClick={save}>{before || saved ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
+          </>
+        ) : (
+          <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} ready={problem === null && !busy} done={t.save} active={flow === null && open === null} />
+        )}
       </div>
 
       <AnimatePresence>
-        {assigning && (
-          <motion.div className="layer" style={{ zIndex: 7 }} initial={{ x: "100%" }} animate={{ x: "0%" }} exit={{ x: "100%" }} transition={spring.soft}>
-            <Assign lines={draft.lines} people={draft.people} currency={currency} printed={printed} onChange={(lines) => change({ lines })}
-              onAddPerson={() => setOpen("people")} onDone={() => setAssigning(false)} />
-          </motion.div>
+        {flow && (
+          <Flow key={flow.run} draft={draft} start={flow.start} friends={friends} printed={printed} still={flow.still}
+            onReceipt={(changes, read) => { change(changes); setPrinted(read); }}
+            onDone={(next) => {
+              touched.current = true;
+              setDraft(next);
+              // A split doesn't come back every month.
+              if (!isOwn(next, me)) setRule(null);
+              setFlow(null);
+            }}
+            onClose={() => setFlow(null)} />
         )}
       </AnimatePresence>
 
-      <PeopleSheet open={open === "people"} picked={draft.people} onToggle={togglePerson} onAdded={addPerson} onClose={() => setOpen(null)} />
-      <PayerSheet open={open === "payer"} people={[...new Set([state.me.id, ...draft.people, ...strip])]} value={typeof draft.paid === "string" ? draft.paid : null}
-        onChoose={(id) => { change({ paid: id }); setFocus({ side: "total" }); }} onSeveral={setSeveral} onClose={() => setOpen(null)} />
-      <CategorySheet open={open === "category"} value={draft.category} onChoose={({ id, emoji }) => change({ category: id, emoji })} onClose={() => setOpen(null)} />
+      <Sheet open={open === "words"} onClose={() => setOpen(null)} label={t.compose.titleEdit} tall>
+        {open === "words" && (
+          <Words title={draft.title} note={draft.note} onDone={() => setOpen(null)}
+            onTitle={(text) => change({ title: text, ...(picked ? {} : guess(text)) })} onNote={(note) => change({ note })} />
+        )}
+      </Sheet>
+      <CategorySheet open={open === "category"} value={draft.category} onChoose={({ id, emoji: picture }) => { change({ category: id, emoji: picture }); setPicked(true); }} onClose={() => setOpen(null)} />
       <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change({ currency: code })} onClose={() => setOpen(null)} />
-      <DateSheet open={open === "date"} value={draft.date} onChoose={(date) => change({ date })} onClose={() => setOpen(null)} />
-      <ScanSheet open={open === "scan"} onScanned={onScanned} onClose={() => { setOpen(null); if (draft.lines.length === 0 && draft.mode === "items") change({ mode: "equal" }); }} />
+      <DateSheet open={open === "date"} value={draft.date} future={mine} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
+        repeat={mine ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, remind: state.settings.remind } : undefined} />
       <Sheet open={open === "leave"} onClose={() => setOpen(null)} title={t.compose.leave}>
         <p className="leave-note">{t.compose.leaveNote}</p>
         <div className="leave-buttons">
@@ -246,30 +326,29 @@ function Composer({ draft: first, saved, scan = false }: { draft: Draft; saved?:
           <Button onClick={() => setOpen(null)}>{t.compose.leaveNo}</Button>
         </div>
       </Sheet>
+      <Sheet open={open === "mine"} onClose={() => setOpen(null)} title={t.compose.mine}>
+        <p className="leave-note">{t.compose.mineNote}</p>
+        <div className="leave-buttons">
+          <Button kind="danger" onClick={() => { setOpen(null); void saveOwn(); }}>{t.compose.mineYes}</Button>
+          <Button onClick={() => setOpen(null)}>{t.compose.leaveNo}</Button>
+        </div>
+      </Sheet>
     </div>
   );
 }
 
-function Lines({ lines, currency, onAssign, onScan }: { lines: readonly SplitLine[]; currency: string; onAssign: () => void; onScan: () => void }) {
-  if (lines.length === 0) {
-    return (
-      <div className="lines-empty">
-        <p>{t.compose.itemsNote}</p>
-        <Button kind="quiet" icon="camera" onClick={onScan}>{t.compose.scan}</Button>
-        <Button kind="quiet" icon="plus" onClick={onAssign}>{t.compose.addLine}</Button>
-      </div>
-    );
-  }
+/** What it was, in the user's words, and anything worth adding. */
+function Words({ title, note, onTitle, onNote, onDone }: {
+  title: string; note: string; onTitle: (title: string) => void; onNote: (note: string) => void; onDone: () => void;
+}) {
   return (
-    <div className="lines">
-      <ul>
-        {lines.slice(0, 5).map((line) => <li key={line.id}><span>{line.name}</span><b>{money(line.amount, currency)}</b></li>)}
-        {lines.length > 5 && <li><span>+{lines.length - 5}</span></li>}
-      </ul>
-      <div className="lines-buttons">
-        <Button kind="quiet" onClick={onAssign}>{t.compose.whoHadWhat}</Button>
-        <IconButton icon="camera" label={t.compose.scan} onClick={onScan} />
+    <form className="words" onSubmit={(event) => { event.preventDefault(); onDone(); }}>
+      <div className="words-title">
+        <input id="expense-title" value={title} maxLength={60} placeholder={t.compose.titleHint} autoComplete="off" autoFocus enterKeyHint="done"
+          onChange={(event) => onTitle(event.target.value)} />
+        <Button submit className="small">{t.done}</Button>
       </div>
-    </div>
+      <textarea id="expense-note" value={note} maxLength={1000} placeholder={t.compose.noteHint} onChange={(event) => onNote(event.target.value)} />
+    </form>
   );
 }

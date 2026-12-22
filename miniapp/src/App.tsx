@@ -1,11 +1,10 @@
 import { MotionConfig } from "motion/react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { Navigation, type Route, type Tab, useNav } from "./nav.tsx";
 import { Compose } from "./screens/Compose.tsx";
-import { ExpenseSheet } from "./screens/ExpenseSheet.tsx";
-import { type Editing, Expenses } from "./screens/Expenses.tsx";
+import { Expenses } from "./screens/Expenses.tsx";
 import { FriendScreen } from "./screens/FriendScreen.tsx";
 import { Home } from "./screens/Home.tsx";
 import { InviteScreen } from "./screens/InviteScreen.tsx";
@@ -65,13 +64,11 @@ function Ready({ children }: { children: React.ReactNode }) {
 
 function Tabs({ tab }: { tab: Tab }) {
   const nav = useNav();
-  const [editing, setEditing] = useState<Editing | null>(null);
   useEffect(() => onSettings(() => nav.open({ name: "settings" })), [nav]);
   return (
     <>
-      {tab === "splits" ? <Home /> : <Expenses onEdit={setEditing} />}
-      <TabBar onExpense={() => { nav.setTab("expenses"); setEditing({}); }} />
-      <ExpenseSheet editing={editing} onClose={() => setEditing(null)} />
+      {tab === "splits" ? <Home /> : <Expenses />}
+      <TabBar />
     </>
   );
 }
@@ -80,7 +77,7 @@ function screen(route: Route) {
   switch (route.name) {
     case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
     case "friend": return <FriendScreen id={route.id} />;
-    case "compose": return <Compose split={route.split} people={route.people} scan={route.scan} />;
+    case "compose": return <Compose split={route.split} expense={route.expense} repeat={route.repeat} people={route.people} flow={route.flow} />;
     case "invite": return <InviteScreen token={route.token} />;
     case "settings": return <Settings />;
   }

@@ -3,11 +3,4 @@
 .tab.on { color: var(--accent); }
 :root[data-shade="dark"] .tab.on { color: var(--on-field); }
 .tabbar-add { display: grid; place-items: center; width: 62px; height: 62px; margin: -26px 14px 0; border-radius: 22px; background: var(--ink); color: var(--page); box-shadow: 0 0 0 5px var(--card); }
-.tabbar-add > span { display: grid; }
 
-.create { position: absolute; inset: 0; z-index: 3; display: flex; align-items: flex-end; justify-content: center; background: linear-gradient(transparent 30%, var(--page) 88%), var(--shade); }
-.create-choices { display: flex; justify-content: center; gap: 10px; width: 100%; padding: 0 16px calc(var(--bottom) + 116px); }
-.create-choices > div { flex: 1; max-width: 120px; }
-.create-choices > div:nth-child(2) { margin-top: -18px; margin-bottom: 18px; }
-.create-choices button { display: grid; justify-items: center; gap: 8px; width: 100%; font: 550 14px/1.2 var(--display); text-align: center; }
-.create-choices i { display: grid; place-items: center; width: 68px; height: 68px; border-radius: 24px; background: var(--accent); color: var(--on-accent); }

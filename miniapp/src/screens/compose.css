@@ -1,25 +1,58 @@
-.compose > .scroll { padding: 0 16px 8px; }
-.compose-title { display: flex; align-items: center; gap: 12px; padding: 4px 0; }
-.compose-title .tile > span { display: block; }
-.compose-title input { flex: 1; min-height: 48px; font: 600 20px/1.2 var(--display); }
-.compose-total { display: block; width: 100%; }
-.compose-under { display: flex; justify-content: center; gap: 8px; margin-bottom: 16px; }
-.chip.small { display: inline-flex; align-items: center; gap: 5px; max-width: 70%; min-height: 34px; padding: 0 10px 0 12px; border-radius: 12px; font: 500 14px/1.1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chip.small svg { flex: none; color: var(--ink-3); }
-.header .chip.small { max-width: none; align-self: center; margin-right: 8px; }
-.compose-label { font: 500 14px/1.2 var(--text); color: var(--ink-3); padding: 0 4px; }
-.compose-message { min-height: 22px; text-align: center; font-size: 15px; color: var(--ink-2); }
-.compose-message.over { color: var(--danger); }
-.compose-bottom { flex: none; display: grid; gap: 10px; padding: 8px 16px calc(var(--bottom) + 8px); }
+/* An expense being put together: the amount and what it was, large; everything else one tap away. */
+.header.compose-head { display: grid; grid-template-columns: 1fr minmax(0, 236px) 1fr; gap: 4px; }
+.header.compose-head > span:first-child { width: auto; display: flex; }
+.compose-head .header-actions { justify-content: flex-end; }
+.compose-head .icon-button.ready { color: var(--accent); }
+:root[data-shade="dark"] .compose-head .icon-button.ready { color: var(--on-field); }
 
-.lines-empty { display: grid; gap: 10px; padding-top: 14px; }
-.lines-empty p { padding: 0 12px 6px; text-align: center; color: var(--ink-2); text-wrap: balance; }
-.lines { margin-top: 12px; padding: 12px 14px 14px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }
-.lines li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 15px; }
-.lines li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
-.lines li b { font: 500 15px/1.4 var(--display); }
-.lines-buttons { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
-.lines-buttons .icon-button { width: 52px; height: 52px; border-radius: 18px; background: var(--fill); }
+.compose-top { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0 16px; overflow: hidden; }
+
+/* Who is in it: the user alone, or everyone with a part. */
+.compose-who { flex: none; display: grid; place-items: center; height: 50px; }
+.who { display: flex; align-items: center; gap: 2px; min-height: 36px; padding: 5px; border-radius: 15px; background: var(--fill); transition: background 0.2s, opacity 0.2s; }
+.who > span { display: grid; }
+.who .avatars > .avatar { box-shadow: 0 0 0 2px var(--fill); }
+.who > i { display: grid; place-items: center; width: 26px; height: 26px; color: var(--ink-2); }
+.who.idle { opacity: 0.45; }
+.who.warn { background: color-mix(in srgb, var(--wood) 26%, var(--page)); }
+.who.warn .avatars > .avatar { box-shadow: 0 0 0 2px color-mix(in srgb, var(--wood) 26%, var(--page)); }
+
+.compose-title { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; align-content: center; gap: 2px 10px; width: 100%; min-height: 84px; padding: 4px 8px; text-align: center; }
+.compose-title > span { font: 650 30px/1.15 var(--display); letter-spacing: -0.015em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.compose-title.empty { color: var(--ink-3); opacity: 0.7; }
+.compose-title > small { flex-basis: 100%; font-size: 13px; color: var(--ink-3); }
+
+.compose-amount { position: relative; flex: none; width: 100%; padding: 0 38px; }
+.compose-erase { position: absolute; right: -6px; top: 50%; display: grid; place-items: center; width: 48px; height: 48px; margin-top: -24px; color: var(--ink-3); transition: opacity 0.15s; }
+.compose-erase:disabled { opacity: 0; }
+
+.compose-way { flex: none; display: grid; place-items: center; width: 100%; min-height: 34px; }
+.way-line { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-height: 32px; padding: 0 6px; font-size: 15px; color: var(--ink-2); }
+.way-line > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.way-line svg { flex: none; opacity: 0.6; }
+.way-line.warn { color: var(--wood-2); font-weight: 550; }
+:root[data-shade="dark"] .way-line.warn { color: var(--wood); }
+
+.compose-pills { flex: none; display: flex; justify-content: center; gap: 8px; margin-top: 6px; }
+.compose .chip { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); }
+.compose .chip > span { display: block; font-size: 17px; line-height: 1; }
+.compose .chip svg { color: var(--ink-3); }
+
+.compose-bottom { flex: none; display: grid; gap: 10px; padding: 8px 16px calc(var(--bottom) + 8px); }
+.compose-date { display: flex; }
+.compose .keypad > button { height: clamp(44px, 7.2vh, 60px); }
+.compose-receipt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 16px 10px 12px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }
+.compose-receipt .tile { color: var(--plus); background: color-mix(in srgb, var(--plus) 14%, var(--card)); }
+.compose-receipt .row-title { white-space: normal; }
+.compose-receipt > svg { flex: none; color: var(--ink-3); }
+
+/* The title and a note, typed with the phone's keyboard. */
+.words { flex: 1; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+.words-title { display: flex; align-items: center; gap: 10px; }
+.words-title input { flex: 1; min-height: 52px; font: 650 26px/1.2 var(--display); letter-spacing: -0.01em; }
+.words-title .button { width: auto; min-height: 42px; padding: 0 16px; border-radius: 14px; font-size: 15px; }
+.words textarea { flex: 1; min-height: 90px; padding: 14px 16px; border: 0; border-radius: 18px; background: var(--fill); color: inherit; font: inherit; resize: none; outline: none; }
+.words textarea::placeholder { color: var(--ink-3); }
 
 .leave-note { padding: 0 4px 16px; color: var(--ink-2); }
 .leave-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

@@ -28,6 +28,8 @@ export function Tap({ feel = "tap", submit = false, onClick, disabled, ...rest }
       whileTap={disabled ? undefined : { scale: 0.96 }}
       transition={spring.quick}
       onClick={(event) => {
+        // A finger or a mouse doesn't leave the focus behind: on a computer the next Enter belongs to the keys on the screen.
+        if (event.detail > 0) event.currentTarget.blur();
         if (feel) haptic[feel]();
         onClick?.(event);
       }}
@@ -186,37 +188,61 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: bo
 
 const KEYS: readonly Key[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
 
-/** The app's own keys: a phone keyboard would cover half of the screen. */
-export function Keypad({ onKey, decimals = true }: { onKey: (key: Key) => void; decimals?: boolean }) {
-  // On a computer the number keys work too.
-  const latest = useRef(onKey);
-  latest.current = onKey;
+/** Keys of a real keyboard go to one set of keys: the last one put on the screen that is still listening. */
+const keypads: { current: { onKey: (key: Key) => void; onDone?: () => void; active: boolean } }[] = [];
+window.addEventListener("keydown", (event) => {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.metaKey || event.ctrlKey || event.altKey) return;
+  const top = keypads.filter((keys) => keys.current.active).pop()?.current;
+  if (!top) return;
+  if (event.key === "Enter") {
+    // A focused button answers Enter itself.
+    if (!top.onDone || event.target instanceof HTMLButtonElement) return;
+    event.preventDefault();
+    return top.onDone();
+  }
+  const key = event.key === "Backspace" ? "back" : event.key === "," ? "." : event.key;
+  if (!(KEYS as readonly string[]).includes(key)) return;
+  event.preventDefault();
+  top.onKey(key as Key);
+});
+
+/**
+ * The app's own keys: a phone keyboard would cover half of the screen. With
+ * `onDone` the last key confirms what was typed, and the screen puts its own
+ * backspace next to the amount. On a computer the number keys work too,
+ * unless something lies over these keys (`active` is false then).
+ */
+export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.done, active = true }: {
+  onKey: (key: Key) => void; decimals?: boolean; onDone?: () => void; ready?: boolean; done?: string; active?: boolean;
+}) {
+  const latest = useRef({ onKey, onDone, active });
+  latest.current = { onKey, onDone, active };
   useEffect(() => {
-    const listen = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.metaKey || event.ctrlKey || event.altKey) return;
-      const key = event.key === "Backspace" ? "back" : event.key === "," ? "." : event.key;
-      if (!(KEYS as readonly string[]).includes(key)) return;
-      event.preventDefault();
-      latest.current(key as Key);
-    };
-    window.addEventListener("keydown", listen);
-    return () => window.removeEventListener("keydown", listen);
+    keypads.push(latest);
+    return () => { keypads.splice(keypads.indexOf(latest), 1); };
   }, []);
   return (
     <div className="keypad">
-      {KEYS.map((key) => (
-        <Tap key={key} aria-label={key === "back" ? t.delete : key} disabled={key === "." && !decimals} whileTap={{ scale: 0.9 }}
+      {KEYS.map((key) => (key === "back" && onDone ? (
+        <Tap key="done" className={ready ? "keypad-done ready" : "keypad-done"} aria-label={done} feel={null} whileTap={{ scale: 0.9 }} onClick={onDone}>
+          <Icon name="check" size={28} />
+        </Tap>
+      ) : (
+        <Tap key={key} aria-label={key === "back" ? t.erase : key} disabled={key === "." && !decimals} whileTap={{ scale: 0.9 }}
           onClick={() => onKey(key)}>
           {key === "back" ? <Icon name="backspace" /> : key === "." && !decimals ? "" : key}
         </Tap>
-      ))}
+      )))}
     </div>
   );
 }
 
 /** A panel from below: pull it down, tap outside or go back to close it. */
-export function Sheet({ open, onClose, title, tall = false, children }: {
-  open: boolean; onClose: () => void; title?: string; tall?: boolean; children: ReactNode;
+export function Sheet({ open, onClose, title, label, tall = false, children }: {
+  open: boolean; onClose: () => void; title?: string;
+  /** What it is called when it has no title to show. */
+  label?: string;
+  tall?: boolean; children: ReactNode;
 }) {
   const controls = useDragControls();
   useBack(open, onClose);
@@ -228,7 +254,7 @@ export function Sheet({ open, onClose, title, tall = false, children }: {
         <div className="sheet-frame" key="sheet">
           <motion.div className="sheet-shade" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.div
-            className={tall ? "sheet tall" : "sheet"} role="dialog" aria-modal="true" aria-label={title}
+            className={tall ? "sheet tall" : "sheet"} role="dialog" aria-modal="true" aria-label={title ?? label}
             initial={{ y: "100%" }} animate={{ y: "0%" }} exit={{ y: "100%" }} transition={spring.soft}
             drag="y" dragControls={controls} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.05, bottom: 0.9 }}
             onDragEnd={(_, { offset, velocity }) => {

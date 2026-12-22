@@ -1,0 +1,116 @@
+/* The steps of sharing an expense: a sheet over the expense, with its own way back. */
+.flow { z-index: 7; }
+.header.step-head { min-height: 46px; }
+.step-head > p { flex: 1; padding: 0 4px; text-align: center; font: 500 14px/1.2 var(--text); color: var(--ink-3); }
+.step-head .money { font-weight: 500; }
+.step-head .header-actions { min-width: 44px; justify-content: flex-end; }
+.step { padding: 8px 16px 24px; }
+.step-title { font: 650 28px/1.15 var(--display); letter-spacing: -0.015em; text-wrap: balance; padding: 0 4px; }
+.step-note { margin-top: 8px; padding: 0 4px; color: var(--ink-2); text-wrap: pretty; }
+.step-title + .list, .step-note + .list, .step-note + .paper { margin-top: 20px; }
+.step-label { margin: 22px 4px 8px; font: 500 14px/1.2 var(--text); color: var(--ink-3); }
+.step-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: 12px; padding: 0 4px; font-size: 14px; color: var(--ink-2); }
+.step-tools .link { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-size: 14px; }
+.step-tools .new-person { flex: 1; margin: 6px -4px; }
+.step-hint { padding: 14px 6px 0; font-size: 14px; color: var(--ink-3); text-wrap: pretty; }
+.step-more { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 12px 4px 0; }
+.footer.step-foot { display: grid; gap: 8px; padding-top: 8px; }
+:root[data-shade="dark"] .link { color: var(--on-field-2); }
+
+/* How to share it */
+.ways .step-title + .list { margin-top: 22px; }
+.ways .ways-recent + .list { margin-top: 18px; }
+.ways-recent .avatars > .avatar { box-shadow: 0 0 0 2px var(--card); }
+.way { color: var(--accent); background: var(--accent-soft); }
+.way.items { color: var(--plus); background: color-mix(in srgb, var(--plus) 14%, var(--card)); }
+.way.amounts { color: var(--wood-2); background: color-mix(in srgb, var(--wood) 18%, var(--card)); }
+.way.for { color: var(--ink-2); background: var(--fill); }
+:root[data-shade="dark"] .way.equal { color: var(--on-field); }
+:root[data-shade="dark"] .way.amounts { color: var(--wood); }
+
+/* People */
+.roster .row.on .row-title { font-weight: 600; }
+.roster-mark { display: grid; color: var(--accent); }
+:root[data-shade="dark"] .roster-mark { color: var(--on-field); }
+.roster[role="radiogroup"] .row.on { background: var(--accent-soft); }
+
+/* An amount for each */
+.shares-list { display: grid; gap: 4px; margin-top: 16px; }
+.share { border-radius: 18px; transition: background 0.2s; }
+.share.on { background: var(--card); box-shadow: var(--lift); }
+.share-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 14px; border-radius: 18px; }
+.share-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.share.on .share-name { color: var(--ink); font-weight: 600; }
+.share-sum { flex: none; font: 500 17px/1.2 var(--display); color: var(--ink-3); white-space: pre; }
+.share-sum .money { font-weight: 500; }
+.share-sum i { font-style: normal; opacity: 0.4; }
+.share.on .share-sum { font-weight: 650; color: var(--ink); }
+.share.even .share-sum { color: var(--plus); }
+.share.off { opacity: 0.38; }
+.share-status { display: flex; align-items: center; justify-content: flex-end; gap: 5px; width: 100%; min-height: 26px; padding: 0 14px 10px; font-size: 14px; color: var(--ink-3); }
+.share.on .share-row { min-height: 48px; padding-bottom: 4px; }
+.share-status.left { color: var(--wood-2); font-weight: 550; }
+:root[data-shade="dark"] .share-status.left { color: var(--wood); }
+.share-status.even { color: var(--plus); }
+.share-status.over { color: var(--danger); }
+.shares-tools { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 6px 0 8px; }
+.shares-tools .link:disabled { color: var(--ink-3); opacity: 0.6; }
+.shares-back { display: grid; place-items: center; width: 52px; height: 44px; color: var(--ink-3); transition: opacity 0.15s; }
+.shares-back:disabled { opacity: 0; }
+.sheet-buttons { display: grid; gap: 10px; }
+
+/* Which items did they have */
+.items-cat { display: grid; justify-items: center; height: 62px; margin-bottom: 14px; }
+.items .step-title, .items .step-note { text-align: center; }
+.picks { display: grid; gap: 6px; }
+.pick { position: relative; display: flex; align-items: center; border-radius: 18px; box-shadow: inset 0 0 0 1.5px var(--line); transition: background 0.18s, box-shadow 0.18s; }
+.pick.on { background: var(--card); box-shadow: var(--lift); }
+.pick.orphan { box-shadow: inset 0 0 0 2px var(--wood); }
+.pick-main { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; }
+.pick-name { flex: 1; font-weight: 550; overflow-wrap: anywhere; }
+.pick-name small { font-weight: 400; font-size: 13px; color: var(--ink-2); }
+.pick-main .money { font-weight: 500; font-size: 16px; }
+.pick-others { flex: none; display: grid; align-self: stretch; align-content: center; padding: 0 12px 0 0; }
+.pick-others + .pick-main, .pick:has(.pick-others) .pick-main { padding-right: 10px; }
+.pick .avatars > .avatar { box-shadow: 0 0 0 2px var(--page); }
+.pick.on .avatars > .avatar { box-shadow: 0 0 0 2px var(--card); }
+.tick { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--press); color: transparent; }
+.tick.on { background: var(--accent); box-shadow: none; color: var(--on-accent); }
+.pick.orphan .tick { box-shadow: inset 0 0 0 2px var(--wood); }
+.items-orphans { text-align: center; font-size: 14px; font-weight: 550; color: var(--wood-2); }
+:root[data-shade="dark"] .items-orphans { color: var(--wood); }
+
+.breakdown { padding: 0 4px 8px; }
+.breakdown li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
+.breakdown li span { overflow-wrap: anywhere; }
+.breakdown small { color: var(--ink-2); }
+.breakdown .money { flex: none; font-weight: 500; }
+.breakdown .pale { color: var(--ink-2); }
+.breakdown-total { margin-top: 6px; padding-top: 12px !important; border-top: 1.5px dashed var(--line); font-weight: 600; }
+.breakdown-total .money { font-weight: 650; }
+
+/* The receipt: a strip of paper with torn ends. */
+.paper { position: relative; margin: 22px 0 8px; padding: 6px 0; background: var(--card); filter: drop-shadow(0 3px 8px rgb(60 40 20 / 0.08)); }
+.paper::before, .paper::after { content: ""; position: absolute; left: 0; right: 0; height: 8px; background: 50% 0 / 16px 8px repeat-x; }
+.paper::before { bottom: 100%; background-image: conic-gradient(from 135deg at top, var(--card) 90deg, transparent 0); }
+.paper::after { top: 100%; background-image: conic-gradient(from -45deg at bottom, var(--card) 90deg, transparent 0); }
+.paper-line { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; }
+.paper-line + .paper-line::before, .paper-line + .paper-add::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1.5px dashed var(--line); }
+.paper-name { flex: 1; font-weight: 550; overflow-wrap: anywhere; }
+.paper-name small { font-weight: 400; font-size: 13px; color: var(--ink-2); }
+.paper-line .money { flex: none; font-weight: 500; font-size: 16px; }
+.paper-line.charge { color: var(--ink-2); }
+.paper-line.charge .paper-name small { display: block; }
+.paper-add { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 50px; padding: 0 16px; font: 550 15px/1 var(--display); color: var(--accent); }
+:root[data-shade="dark"] .paper-add { color: var(--on-field); }
+.paper-total { display: flex; justify-content: space-between; gap: 12px; margin: 0 14px; padding: 14px 2px 10px; border-top: 1.5px solid var(--ink); font: 650 17px/1.2 var(--display); }
+.receipt-mismatch { margin-top: 14px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--wood) 18%, transparent); font-size: 14px; }
+.scan-step .scan-choose, .scan-step .reading { margin-top: 22px; }
+.scan-type { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
+
+@media (max-height: 720px) {
+  .step-title { font-size: 24px; }
+  .step { padding-top: 2px; }
+  .items-cat { height: 46px; margin-bottom: 8px; scale: 0.8; }
+  .share-row { min-height: 48px; }
+}

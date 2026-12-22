@@ -54,7 +54,7 @@ export function Home() {
           </Empty>
         ) : newcomer ? (
           <Empty picture={<Cat id={me.id} size={80} />} title={t.home.emptyTitle} note={t.home.emptyNote}>
-            <Button icon="plus" onClick={() => nav.open({ name: "compose" })}>{t.compose.new}</Button>
+            <Button icon="plus" onClick={() => nav.open({ name: "compose", flow: true })}>{t.compose.new}</Button>
           </Empty>
         ) : (
           <>

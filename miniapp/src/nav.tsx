@@ -2,14 +2,15 @@ import { AnimatePresence, motion, useDragControls, useMotionValue, useTransform 
 import { type ReactNode, createContext, useContext, useMemo, useState } from "react";
 import { t } from "./i18n/index.ts";
 import { goBack, useBack } from "./lib/back.ts";
+import type { Composing } from "./screens/Compose.tsx";
 import { inTelegram } from "./telegram.ts";
 import { IconButton, spring } from "./ui/kit.tsx";
 
 export type Route =
   | { name: "split"; id: string; fresh?: boolean }
   | { name: "friend"; id: string }
-  /** `split` is the one to edit; `people` are picked for a new one. */
-  | { name: "compose"; split?: string; people?: readonly string[]; scan?: boolean }
+  /** A new expense, or one to change: the user's own or a split. */
+  | ({ name: "compose" } & Composing)
   | { name: "invite"; token: string }
   | { name: "settings" };
 

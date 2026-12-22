@@ -167,16 +167,15 @@ input:focus { outline: none; }
   .sheet { max-height: 97%; }
   .sheet-grip { padding-bottom: 6px; }
   .sheet-grip i { margin-bottom: 6px; }
-  .expense, .settle, .line-sheet { gap: 8px; }
-  .expense-categories .chip { min-height: 32px; }
-  .line-name input, .expense-date { min-height: 42px; }
-  .compose-title { padding: 0; }
-  .compose-title .tile { width: 38px; height: 38px; border-radius: 13px; }
-  .compose-title input { min-height: 40px; }
-  .compose-under { margin-bottom: 8px; }
+  .settle, .line-sheet { gap: 8px; }
+  .line-name input { min-height: 42px; }
+  .compose-who { height: 42px; }
+  .compose-title { min-height: 58px; }
+  .compose-title > span { font-size: 24px !important; }
+  .compose-way { min-height: 28px; }
+  .compose-pills { margin-top: 2px; }
+  .compose .chip { min-height: 34px; }
   .compose-bottom { gap: 8px; padding-top: 4px; }
-  .strip { padding-top: 0; }
-  .strip-one { min-height: 98px; }
-  .strip-one > button:first-child { gap: 3px; padding-top: 10px; }
+  .compose .keypad > button { height: 41px; }
   .coin-row { padding-top: 14px; }
 }

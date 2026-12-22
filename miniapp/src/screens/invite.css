@@ -1,0 +1,13 @@
+.hero.invite { padding-bottom: 26px; }
+.invite-head { position: relative; display: grid; justify-items: center; gap: 4px; padding: 0 20px; text-align: center; }
+.invite-head h1 { margin-top: 10px; font: 650 27px/1.15 var(--display); }
+.invite-head p { color: var(--on-field-2); }
+.invite-head b { margin-top: 4px; font: 600 24px/1.2 var(--display); }
+.invite-page { display: grid; gap: 18px; padding: 26px 16px; text-align: center; }
+.invite-page h2 { font: 600 21px/1.2 var(--display); }
+.invite-cats { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.invite-cat { display: grid; justify-items: center; gap: 4px; flex: 0 1 106px; padding: 20px 8px 12px; border-radius: 24px; background: var(--card); box-shadow: var(--lift); text-align: center; transition: background 0.2s; }
+.invite-cat b { margin-top: 6px; max-width: 100%; font: 550 15px/1.3 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.invite-cat small { color: var(--ink-2); }
+.invite-cat.on { background: var(--field); color: var(--on-field); }
+.invite-cat.on small { color: var(--on-field-2); }

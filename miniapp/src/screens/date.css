@@ -1,0 +1,11 @@
+.calendar { display: grid; gap: 10px; padding-bottom: 6px; }
+.calendar header { display: flex; align-items: center; }
+.calendar header h2 { flex: 1; text-align: center; font: 600 18px/1.2 var(--display); }
+.calendar header button { display: grid; place-items: center; width: 44px; height: 44px; }
+.calendar-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.calendar-days i { padding: 4px 0; font-size: 13px; font-style: normal; color: var(--ink-3); }
+.calendar-days button { height: 42px; border-radius: 14px; text-align: center; font: 500 16px/1 var(--display); }
+.calendar-days button:disabled { color: var(--ink-3); opacity: 0.45; }
+.calendar-days button.today { color: var(--accent); }
+.calendar-days button.on { background: var(--accent); color: var(--on-accent); }
+:root[data-shade="dark"] .calendar-days button.today:not(.on) { color: var(--on-field-2); }

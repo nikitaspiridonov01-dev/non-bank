@@ -1,0 +1,11 @@
+.sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.cloud { position: absolute; fill: var(--field-3); opacity: 0.75; animation: drift 46s ease-in-out infinite alternate; }
+.cloud.one { left: 60%; top: 14%; }
+.cloud.two { left: 5%; top: 46%; animation-duration: 64s; animation-direction: alternate-reverse; }
+.cloud.three { left: 80%; top: 52%; animation-duration: 38s; }
+@keyframes drift { from { transform: translateX(-26px); } to { transform: translateX(34px); } }
+.moon { position: absolute; right: 24%; top: 13%; fill: #f3e9c9; }
+.moon .crater { fill: #ddcf9f; }
+.sky i { position: absolute; width: 3px; height: 3px; background: var(--on-field); animation: twinkle 4s steps(3) infinite; }
+@keyframes twinkle { 0%, 100% { opacity: 0.8; } 50% { opacity: 0.15; } }
+:root:not([data-shade="dark"]) :is(.moon, .sky i), :root[data-shade="dark"] .cloud { display: none; }

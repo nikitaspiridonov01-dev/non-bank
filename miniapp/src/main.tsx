@@ -1,0 +1,29 @@
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { App } from "./App.tsx";
+import { httpApi } from "./data/api.ts";
+import { Store } from "./data/store.ts";
+import { setLanguage } from "./i18n/index.ts";
+import { scanner } from "./receipt/scanner.ts";
+import { cloudStore, deviceStore, inTelegram, initData, language, startParam } from "./telegram.ts";
+import "./styles/base.css";
+
+const root = createRoot(document.getElementById("root")!);
+
+await setLanguage(language);
+if (__DEMO__ && !inTelegram) {
+  const { Stage } = await import("./demo/Stage.tsx");
+  root.render(<StrictMode><Stage /></StrictMode>);
+} else {
+  const store = new Store({
+    api: httpApi(initData),
+    user: window.Telegram!.WebApp!.initDataUnsafe.user!,
+    cloud: cloudStore(),
+    local: deviceStore(),
+    fetch: (url) => fetch(url, { signal: AbortSignal.timeout(10_000) }),
+    scan: scanner((body) => fetch("/v1/parse-receipt", {
+      method: "POST", headers: { authorization: `tma ${initData}` }, body, signal: AbortSignal.timeout(75_000),
+    })),
+  });
+  root.render(<StrictMode><App store={store} start={startParam()} /></StrictMode>);
+}

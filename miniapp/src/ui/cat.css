@@ -1,0 +1,23 @@
+.cat { display: block; flex: none; overflow: visible; }
+.cat-eyes { animation: blink 6s steps(1) var(--delay) infinite; }
+.cat-tail { animation: tail 6s steps(1) var(--delay) infinite; }
+.cat.asleep .cat-eyes { opacity: 0; animation: none; }
+.cat.asleep .cat-tail { animation-duration: 9s; }
+@keyframes blink { 0%, 48% { opacity: 1; } 49% { opacity: 0; } 51% { opacity: 1; } 93% { opacity: 0; } 95%, 100% { opacity: 1; } }
+/* Units of the drawing: the tail goes up by one pixel of the cat. */
+@keyframes tail { 0%, 70% { transform: none; } 72% { transform: translateY(-1px); } 78% { transform: none; } 82% { transform: translateY(-1px); } 90%, 100% { transform: none; } }
+
+.avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: 32%;
+  background: hsl(var(--hue) 62% 90%);
+}
+.avatar.grey { background: var(--fill); }
+:root[data-shade="dark"] .avatar { background: hsl(var(--hue) 28% 22%); }
+:root[data-shade="dark"] .avatar.grey { background: var(--fill); }
+.avatars { display: inline-flex; align-items: center; }
+.avatars > * + * { margin-left: -5px; }
+.avatars > .avatar { box-shadow: 0 0 0 2px var(--card); }
+.avatars-more { display: grid; place-items: center; padding: 0 8px 0 10px; font: 600 12px/1 var(--display); color: var(--ink-2); }

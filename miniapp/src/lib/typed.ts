@@ -1,0 +1,47 @@
+// An amount while it is being typed on the app's own keypad: a string like
+// "12.5", because "12." and "12.50" are steps on the way to a number.
+
+import { type Minor, minorDigits, moneyParts, toMajor, toMinor } from "@nonbank/core";
+
+export type Key = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "back";
+
+const MAX_WHOLE = 8;
+
+/** The text after a key; the same text when the key does nothing. */
+export function press(text: string, key: Key, currency: string): string {
+  const digits = minorDigits(currency);
+  const [whole = "", fraction] = text.split(".");
+  if (key === "back") return text.slice(0, -1);
+  if (key === ".") return digits === 0 || fraction !== undefined ? text : `${whole || "0"}.`;
+  if (fraction !== undefined) return fraction.length < digits ? text + key : text;
+  if (whole === "0") return key;
+  return whole.length < MAX_WHOLE ? text + key : text;
+}
+
+export function typedAmount(text: string, currency: string): Minor {
+  return toMinor(Number(text) || 0, currency);
+}
+
+/** Text that types a given amount, for editing it: 1250 → "12.5", 1200 → "12". */
+export function typing(amount: Minor, currency: string): string {
+  return amount === 0 ? "" : String(toMajor(amount, currency));
+}
+
+/**
+ * The typed text as money: grouped whole part, then exactly the decimals
+ * typed so far, and separately the zeros still to come.
+ */
+export function typedParts(text: string, currency: string, locale: string): { before: string; typed: string; ghost: string; after: string } {
+  const [whole = "", fraction] = text.split(".");
+  // A sample with every place in it shows where this language puts the symbol.
+  const parts = moneyParts(toMinor(Number(whole) || 0, currency), currency, { locale });
+  const at = parts.findIndex((part) => part.type === "whole");
+  const point = new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
+  const digits = minorDigits(currency);
+  return {
+    before: parts.slice(0, at).map((part) => part.value).join(""),
+    typed: parts[at]!.value + (fraction === undefined ? "" : point + fraction),
+    ghost: fraction === undefined ? "" : "0".repeat(digits - fraction.length),
+    after: parts.slice(at + 1).map((part) => part.value).join(""),
+  };
+}

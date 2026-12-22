@@ -1,0 +1,29 @@
+.strip { display: flex; gap: 2px; margin: 0 -16px; padding: 12px 14px 4px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.strip::-webkit-scrollbar { display: none; }
+.strip-one { flex: none; display: grid; justify-items: center; align-content: start; gap: 4px; width: 76px; min-height: 112px; scroll-snap-align: start; }
+.strip-one > button:first-child { display: grid; justify-items: center; gap: 6px; width: 100%; padding-top: 14px; }
+.strip-one > button:first-child > span:first-child { display: grid; place-items: end center; height: 46px; }
+.strip-name { max-width: 100%; padding: 0 4px; font-size: 13px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip-one.on .strip-name { color: var(--ink); font-weight: 550; }
+.strip-amount { max-width: 72px; min-height: 28px; padding: 0 8px; border-radius: 10px; background: var(--fill); font-size: 13px; text-align: center; overflow: hidden; }
+.strip-amount:disabled { background: none; }
+.strip-amount.focus { background: var(--accent); color: var(--on-accent); }
+.strip-add { display: grid; place-items: center; width: 46px; height: 46px; border-radius: 16px; background: var(--fill); color: var(--ink-2); }
+
+.new-person { flex: none; display: flex; align-items: flex-end; gap: 12px; padding: 8px 8px 0 12px; border-radius: 20px; background: var(--fill); overflow: hidden; }
+.new-person input { flex: 1; min-height: 44px; margin-bottom: 8px; }
+.new-person .button { width: auto; min-height: 44px; margin-bottom: 8px; padding: 0 16px; border-radius: 14px; font-size: 15px; }
+.people { margin: 8px -14px 0; }
+.people-note { padding: 10px 14px 16px; font-size: 14px; color: var(--ink-3); text-wrap: pretty; }
+.people-done { flex: none; padding-top: 10px; }
+.check { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; background: var(--fill); color: transparent; }
+.check.on { background: var(--accent); color: var(--on-accent); }
+
+.payers { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.payer { display: grid; justify-items: center; gap: 8px; padding: 14px 6px 10px; border-radius: 20px; background: var(--fill); font: 500 14px/1.2 var(--display); }
+.payer span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.payer.on { background: var(--field); color: var(--on-field); }
+
+.line-sheet { display: grid; gap: 12px; }
+.line-name { display: flex; align-items: center; padding-left: 14px; border-radius: 16px; background: var(--fill); }
+.line-name input { flex: 1; min-height: 48px; font-weight: 550; }

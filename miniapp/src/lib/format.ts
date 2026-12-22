@@ -1,0 +1,48 @@
+import { type Minor, formatMoney } from "@nonbank/core";
+import { t } from "../i18n/index.ts";
+
+export function money(amount: Minor, currency: string, sign?: "auto" | "always" | "never"): string {
+  return formatMoney(amount, currency, { locale: t.locale, sign });
+}
+
+const date = (unix: number, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(t.locale, options).format(new Date(unix * 1000));
+
+/** Whole local days from today: 0 is today, −1 yesterday. */
+export function daysFromToday(unix: number, now = Date.now()): number {
+  const midnight = (ms: number) => new Date(ms).setHours(0, 0, 0, 0);
+  // Days around a clock change are 23 or 25 hours long.
+  return Math.round((midnight(unix * 1000) - midnight(now)) / 86_400_000);
+}
+
+export function day(unix: number): string {
+  const days = daysFromToday(unix);
+  if (days === 0) return t.today;
+  if (days === -1) return t.yesterday;
+  if (days === 1) return t.tomorrow;
+  const sameYear = new Date(unix * 1000).getFullYear() === new Date().getFullYear();
+  return date(unix, { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+}
+
+export function dayAndTime(unix: number): string {
+  return `${day(unix)}, ${date(unix, { hour: "2-digit", minute: "2-digit" })}`;
+}
+
+export function month(unix: number, long = true): string {
+  return date(unix, { month: long ? "long" : "short" });
+}
+
+/** 1 = Monday … 7 = Sunday. */
+export function weekday(n: number): string {
+  // 5 January 2026 was a Monday.
+  return new Intl.DateTimeFormat(t.locale, { weekday: "long", timeZone: "UTC" }).format(Date.UTC(2026, 0, 4 + n));
+}
+
+export function percent(share: number): string {
+  return new Intl.NumberFormat(t.locale, { style: "percent", maximumFractionDigits: share < 0.1 ? 1 : 0 }).format(share);
+}
+
+/** "Mila, Boris and Dan" the way the language joins a list. */
+export function list(names: readonly string[]): string {
+  return new Intl.ListFormat(t.locale, { type: "conjunction" }).format(names);
+}

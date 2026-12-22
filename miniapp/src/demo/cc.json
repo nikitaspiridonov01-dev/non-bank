@@ -1,0 +1,314 @@
+{
+ "updated_at": "2026-12-22T13:32:28.270Z",
+ "rates": {
+  "EUR": 0.93468426,
+  "GBP": 0.78097417,
+  "RSD": 110.09344,
+  "JPY": 162.55232,
+  "CHF": 0.86505667,
+  "CNY": 6.7065167,
+  "AUD": 1.5377147,
+  "CAD": 1.436339,
+  "TRY": 51.467551,
+  "RUB": 82.501358,
+  "AED": 3.6726667,
+  "BRL": 5.6645933,
+  "INR": 92.811988,
+  "KRW": 1338.4236,
+  "MXN": 19.961479,
+  "NOK": 9.932138,
+  "PLN": 4.1413425,
+  "THB": 34.070583,
+  "VND": 26105.626,
+  "KZT": 463.17735,
+  "GEL": 2.5836,
+  "AMD": 357.37405,
+  "UAH": 45.111416,
+  "CZK": 22.83252,
+  "DKK": 6.9846267,
+  "HUF": 342.5029,
+  "NZD": 1.855786,
+  "RON": 5.000175,
+  "SEK": 10.512351,
+  "ZAR": 17.839267,
+  "BAM": 1.82764,
+  "ALL": 83.68638,
+  "KWD": 0.31185633,
+  "ISK": 127.1475
+ },
+ "quotes": {
+  "EUR/RSD": [
+   {
+    "id": "paysend",
+    "name": "Paysend",
+    "fee_pct": 4.22,
+    "estimate": false,
+    "url": "/go/paysend?from=EUR&to=RSD&src=api"
+   }
+  ],
+  "EUR/GBP": [
+   {
+    "id": "etherfi",
+    "name": "Ether.fi",
+    "fee_pct": 0.35,
+    "estimate": true,
+    "url": "/go/etherfi?from=EUR&to=GBP&src=api"
+   },
+   {
+    "id": "plasmaone",
+    "name": "Plasma One",
+    "fee_pct": 1.2,
+    "estimate": true,
+    "url": "/go/plasmaone?from=EUR&to=GBP&src=api"
+   },
+   {
+    "id": "jeton",
+    "name": "Jeton",
+    "fee_pct": 4.45,
+    "estimate": true,
+    "url": "/go/jeton?from=EUR&to=GBP&src=api"
+   },
+   {
+    "id": "kraken",
+    "name": "Kraken",
+    "fee_pct": 4.87,
+    "estimate": false,
+    "url": "/go/kraken?from=EUR&to=GBP&src=api"
+   }
+  ],
+  "EUR/USD": [
+   {
+    "id": "jupiter",
+    "name": "Jupiter",
+    "fee_pct": 0.03,
+    "estimate": false,
+    "url": "/go/jupiter?from=EUR&to=USD&src=api",
+    "attribution": "Jupiter Ultra · Powered by Jupiter"
+   },
+   {
+    "id": "uniswap",
+    "name": "Uniswap",
+    "fee_pct": 0.07,
+    "estimate": false,
+    "url": "/go/uniswap?from=EUR&to=USD&src=api"
+   },
+   {
+    "id": "etherfi",
+    "name": "Ether.fi",
+    "fee_pct": 0.08,
+    "estimate": false,
+    "url": "/go/etherfi?from=EUR&to=USD&src=api"
+   },
+   {
+    "id": "tuyo",
+    "name": "Tuyo",
+    "fee_pct": 0.12,
+    "estimate": false,
+    "url": "/go/tuyo?from=EUR&to=USD&src=api"
+   }
+  ],
+  "EUR/PLN": [
+   {
+    "id": "etherfi",
+    "name": "Ether.fi",
+    "fee_pct": 0.35,
+    "estimate": true,
+    "url": "/go/etherfi?from=EUR&to=PLN&src=api"
+   },
+   {
+    "id": "paysend",
+    "name": "Paysend",
+    "fee_pct": 4.22,
+    "estimate": false,
+    "url": "/go/paysend?from=EUR&to=PLN&src=api"
+   }
+  ],
+  "EUR/TRY": [
+   {
+    "id": "paysend",
+    "name": "Paysend",
+    "fee_pct": 4.89,
+    "estimate": false,
+    "url": "/go/paysend?from=EUR&to=TRY&src=api"
+   },
+   {
+    "id": "jupiter",
+    "name": "Jupiter",
+    "fee_pct": 5.35,
+    "estimate": true,
+    "url": "/go/jupiter?from=EUR&to=TRY&src=api",
+    "attribution": "Jupiter Ultra · Powered by Jupiter"
+   },
+   {
+    "id": "telegram_defi",
+    "name": "Walt DeFi",
+    "fee_pct": 6.79,
+    "estimate": true,
+    "url": "/go/telegram_defi?from=EUR&to=TRY&src=api"
+   }
+  ],
+  "EUR/GEL": [
+   {
+    "id": "paysend",
+    "name": "Paysend",
+    "fee_pct": 5.18,
+    "estimate": false,
+    "url": "/go/paysend?from=EUR&to=GEL&src=api"
+   }
+  ],
+  "RSD/EUR": [
+   {
+    "id": "paysend",
+    "name": "Paysend",
+    "fee_pct": 4.24,
+    "estimate": false,
+    "url": "/go/paysend?from=RSD&to=EUR&src=api"
+   },
+   {
+    "id": "telegram_wallet",
+    "name": "Walt",
+    "fee_pct": 6.52,
+    "estimate": false,
+    "url": "/go/telegram_wallet?from=RSD&to=EUR&src=api"
+   },
+   {
+    "id": "kucoin",
+    "name": "KuCoin",
+    "fee_pct": 9.05,
+    "estimate": false,
+    "url": "/go/kucoin?from=RSD&to=EUR&src=api"
+   }
+  ],
+  "GBP/EUR": [
+   {
+    "id": "kraken",
+    "name": "Kraken",
+    "fee_pct": 0.2,
+    "estimate": false,
+    "url": "/go/kraken?from=GBP&to=EUR&src=api"
+   },
+   {
+    "id": "plasmaone",
+    "name": "Plasma One",
+    "fee_pct": 1.77,
+    "estimate": true,
+    "url": "/go/plasmaone?from=GBP&to=EUR&src=api"
+   },
+   {
+    "id": "jeton",
+    "name": "Jeton",
+    "fee_pct": 2,
+    "estimate": true,
+    "url": "/go/jeton?from=GBP&to=EUR&src=api"
+   },
+   {
+    "id": "uniswap",
+    "name": "Uniswap",
+    "fee_pct": 2.04,
+    "estimate": true,
+    "url": "/go/uniswap?from=GBP&to=EUR&src=api"
+   }
+  ],
+  "USD/EUR": [
+   {
+    "id": "jupiter",
+    "name": "Jupiter",
+    "fee_pct": 0.03,
+    "estimate": false,
+    "url": "/go/jupiter?from=USD&to=EUR&src=api",
+    "attribution": "Jupiter Ultra · Powered by Jupiter"
+   },
+   {
+    "id": "uniswap",
+    "name": "Uniswap",
+    "fee_pct": 0.07,
+    "estimate": false,
+    "url": "/go/uniswap?from=USD&to=EUR&src=api"
+   },
+   {
+    "id": "tuyo",
+    "name": "Tuyo",
+    "fee_pct": 0.12,
+    "estimate": false,
+    "url": "/go/tuyo?from=USD&to=EUR&src=api"
+   },
+   {
+    "id": "etherfi",
+    "name": "Ether.fi",
+    "fee_pct": 0.15,
+    "estimate": false,
+    "url": "/go/etherfi?from=USD&to=EUR&src=api"
+   }
+  ],
+  "USD/RSD": [],
+  "GBP/RSD": [
+   {
+    "id": "paysend",
+    "name": "Paysend",
+    "fee_pct": 2.92,
+    "estimate": false,
+    "url": "/go/paysend?from=GBP&to=RSD&src=api"
+   }
+  ],
+  "GBP/USD": [
+   {
+    "id": "telegram_defi",
+    "name": "Walt DeFi",
+    "fee_pct": 0.15,
+    "estimate": false,
+    "url": "/go/telegram_defi?from=GBP&to=USD&src=api"
+   },
+   {
+    "id": "kraken",
+    "name": "Kraken",
+    "fee_pct": 0.2,
+    "estimate": false,
+    "url": "/go/kraken?from=GBP&to=USD&src=api"
+   },
+   {
+    "id": "plasmaone",
+    "name": "Plasma One",
+    "fee_pct": 0.78,
+    "estimate": false,
+    "url": "/go/plasmaone?from=GBP&to=USD&src=api"
+   },
+   {
+    "id": "uniswap",
+    "name": "Uniswap",
+    "fee_pct": 1.99,
+    "estimate": true,
+    "url": "/go/uniswap?from=GBP&to=USD&src=api"
+   }
+  ],
+  "USD/GBP": [
+   {
+    "id": "etherfi",
+    "name": "Ether.fi",
+    "fee_pct": 0.35,
+    "estimate": true,
+    "url": "/go/etherfi?from=USD&to=GBP&src=api"
+   },
+   {
+    "id": "plasmaone",
+    "name": "Plasma One",
+    "fee_pct": 1,
+    "estimate": true,
+    "url": "/go/plasmaone?from=USD&to=GBP&src=api"
+   },
+   {
+    "id": "paysend",
+    "name": "Paysend",
+    "fee_pct": 4.1,
+    "estimate": false,
+    "url": "/go/paysend?from=USD&to=GBP&src=api"
+   },
+   {
+    "id": "telegram_defi",
+    "name": "Walt DeFi",
+    "fee_pct": 4.64,
+    "estimate": true,
+    "url": "/go/telegram_defi?from=USD&to=GBP&src=api"
+   }
+  ]
+ }
+}

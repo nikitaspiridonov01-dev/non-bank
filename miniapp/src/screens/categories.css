@@ -1,0 +1,5 @@
+.categories { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+.category { display: grid; justify-items: center; gap: 4px; padding: 10px 2px 8px; border-radius: 18px; font-size: 12.5px; line-height: 1.2; text-align: center; color: var(--ink-2); }
+.category i { font-size: 26px; line-height: 1.15; font-style: normal; }
+.category span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.category.on { background: var(--field); color: var(--on-field); }

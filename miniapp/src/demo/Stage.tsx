@@ -1,0 +1,145 @@
+import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { App } from "../App.tsx";
+import type { Store } from "../data/store.ts";
+import { scanner } from "../receipt/scanner.ts";
+import { Cat } from "../ui/Cat.tsx";
+import { fill } from "./story.ts";
+import { type BotMessage, CAST, type Who, World } from "./world.ts";
+import "./stage.css";
+
+const PEOPLE: readonly Who[] = ["alex", "boris", "dan"];
+
+const TRY = [
+  "Потяните друга влево и прокатите монету к его котику: долг закрыт, котик спрыгивает с качелей.",
+  "Плюс → Scan a receipt → Try a sample receipt. Потом перетащите строки чека на котиков.",
+  "Верните деньги Boris и переключитесь на него: бот прислал сообщение, и платёж можно отменить.",
+  "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
+  "Отправьте сплит (Send to friends) и откройте ссылку как Dan: он ещё не в приложении.",
+  "Начните с чистого листа, потом Settings → Import from the iPhone app: откройте свой экспорт из iOS и сверьте балансы. Файл остаётся в браузере.",
+];
+
+type Note = BotMessage | { id: number; token: string };
+
+/** The app as each of its people sees it, all of them on one database. */
+export function Stage() {
+  const [world, setWorld] = useState<World | null>(null);
+  const [view, setView] = useState<{ who: Who; start: string | null; visit: number }>({ who: "alex", start: null, visit: 0 });
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [help, setHelp] = useState(false);
+  const [empty, setEmpty] = useState(false);
+  const stores = useRef(new Map<Who, Store>());
+
+  useEffect(() => {
+    let current = true;
+    void World.create(empty ? undefined : async (w) => void (await fill(w))).then((w) => {
+      if (!current) return;
+      stores.current.clear();
+      setNotes([]);
+      setView((now) => ({ who: "alex", start: null, visit: now.visit + 1 }));
+      setWorld(w);
+    });
+    return () => { current = false; };
+  }, [empty]);
+  const add = useCallback((note: Note) => setNotes((now) => [...now.slice(-1), note]), []);
+  useEffect(() => world?.messages.on(add), [world, add]);
+  useEffect(() => {
+    if (notes.length === 0) return;
+    const timer = setTimeout(() => setNotes((now) => now.slice(1)), 9000);
+    return () => clearTimeout(timer);
+  }, [notes]);
+
+  const look = (who: Who, start: string | null = null) => {
+    setNotes([]);
+    setHelp(false);
+    setView((now) => ({ who, start, visit: now.visit + 1 }));
+  };
+  const storeOf = (who: Who): Store | null => {
+    if (!world) return null;
+    let store = stores.current.get(who);
+    if (!store) {
+      store = world.store(who, { onShare: (token) => add({ id: Date.now(), token }), ...(readForReal ? { scan: readForReal } : {}) });
+      stores.current.set(who, store);
+    }
+    return store;
+  };
+  const press = async (message: BotMessage, button: BotMessage["buttons"][number]) => {
+    setNotes((now) => now.filter(({ id }) => id !== message.id));
+    if (button.callback_data) {
+      await world!.press(message.to, button.callback_data);
+      await stores.current.get(view.who)?.sync();
+    } else if (button.url) {
+      look(message.to, new URL(button.url).searchParams.get("startapp"));
+    }
+  };
+
+  const store = storeOf(view.who);
+  const people = (
+    <div className="stage-people" role="radiogroup" aria-label="Чьими глазами">
+      {PEOPLE.map((who) => (
+        <button key={who} type="button" role="radio" aria-checked={view.who === who} onClick={() => look(who)}>
+          <Cat id={`u${CAST[who].id}`} size={30} />{CAST[who].first_name}
+        </button>
+      ))}
+    </div>
+  );
+  const tries = (
+    <>
+      <ol>{TRY.map((text) => <li key={text}>{text}</li>)}</ol>
+      <button type="button" className="stage-reset" onClick={() => { setHelp(false); setEmpty(!empty); }}>{empty ? "Вернуть пример" : "С чистого листа"}</button>
+    </>
+  );
+  return (
+    <div className="stage">
+      <aside className="stage-text">
+        <h1>Non Bank в&nbsp;Telegram</h1>
+        <p>Черновик приложения на выдуманных данных. Серверный код настоящий, но работает прямо в браузере и никуда ничего не отправляет.</p>
+        <h2>Чьими глазами смотреть</h2>
+        {people}
+        <h2>Что попробовать</h2>
+        {tries}
+      </aside>
+      <div className="stage-bar">{people}<button type="button" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? "✕" : "?"}</button></div>
+      <main>
+        {store && <App key={view.visit} store={store} start={view.start} />}
+        {help && <div className="stage-help stage-text"><h2>Что попробовать</h2>{tries}</div>}
+        <div className="notes" role="status">
+          <AnimatePresence>
+            {notes.map((note) => (
+              <motion.div key={note.id} layout className="note-card" initial={{ y: -90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -60, opacity: 0 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.8, bottom: 0.1 }} onDragEnd={(_, { offset }) => { if (offset.y < -30) setNotes((now) => now.filter(({ id }) => id !== note.id)); }}>
+                {"token" in note ? (
+                  <>
+                    <small>Здесь Telegram покажет выбор чата</small>
+                    <p>Кто откроет ссылку?</p>
+                    <div>{PEOPLE.filter((who) => who !== view.who).map((who) => <button key={who} type="button" onClick={() => look(who, `i_${note.token}`)}>{CAST[who].first_name}</button>)}</div>
+                  </>
+                ) : (
+                  <>
+                    <small>{note.to === view.who ? "Бот пишет вам" : `Бот пишет: ${CAST[note.to].first_name}`}</small>
+                    <p>{bold(note.html)}</p>
+                    <div>{note.buttons.map((button) => <button key={button.text} type="button" onClick={() => void press(note, button)}>{button.text}</button>)}</div>
+                  </>
+                )}
+              </motion.div>
+            ))}
+          </AnimatePresence>
+        </div>
+      </main>
+    </div>
+  );
+}
+
+/** Telegram HTML of our messages: bold and three escaped characters. */
+function bold(html: string): React.ReactNode[] {
+  const plain = (text: string) => text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+  return html.split(/<b>(.*?)<\/b>/).map((part, i) => (i % 2 === 1 ? <b key={i}>{plain(part)}</b> : plain(part)));
+}
+
+/** `?scan=staging` reads real photos with the staging server, to work on the scanner without a bot. */
+const readForReal = new URLSearchParams(location.search).get("scan") === "staging"
+  ? scanner((body) => {
+    body.set("device_id", "miniapp-dev-browser");
+    return fetch("https://staging.non-bank.app/v1/parse-receipt", { method: "POST", body, signal: AbortSignal.timeout(75_000) });
+  })
+  : null;

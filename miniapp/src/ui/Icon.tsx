@@ -1,0 +1,41 @@
+// The app's own icons: 24×24, two-pixel lines with round ends.
+const PATHS = {
+  plus: "M12 5v14M5 12h14",
+  back: "M14.5 5l-7 7 7 7",
+  next: "M9.5 5l7 7-7 7",
+  down: "M6 9.5l6 6 6-6",
+  close: "M6 6l12 12M18 6L6 18",
+  check: "M5 12.5l4.5 4.5L19 7.5",
+  send: "M20.5 3.5L10 14M20.5 3.5l-6.7 17-3.8-6.5-6.5-3.8z",
+  edit: "M4 20h4L19.3 8.7a2.8 2.8 0 0 0-4-4L4 16zM13.5 6.5l4 4",
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5",
+  camera: "M4 8h3.2l1.6-3h6.4l1.6 3H20v11H4zM12 16.5a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4z",
+  image: "M4 5h16v14H4zM4 16l4.5-4.5 4 4L15 13l5 5M15.5 9.2h.01",
+  search: "M11 17.5a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM16 16l4 4",
+  bell: "M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15zM10.3 21h3.4",
+  sliders: "M4 7h8M17 7h3M4 17h3M12 17h8M14.5 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9.5 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z",
+  repeat: "M5 11V9.5a3 3 0 0 1 3-3h10.5l-3-3M19 13v1.500a3 3 0 0 1-3 3H5.500l3 3",
+  undo: "M8 5L4 9l4 4M4 9h10a5.5 5.5 0 0 1 0 11h-3",
+  receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5",
+  people: "M9 11.500a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.5-5.5 6-5.500s6 2.2 6 5.500M15.5 4.800a3.5 3.5 0 0 1 0 6.400M18 15c1.8.8 3 2.6 3 5",
+  wallet: "M4 6.500A2.5 2.5 0 0 1 6.5 4H17v3M4 6.500V18a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2H4.500M16 13.500h.01",
+  swap: "M7 4L3.5 7.5 7 11M4 7.500h14M17 13l3.5 3.500L17 20M20 16.500H6",
+  calendar: "M4 6h16v14H4zM4 10.500h16M8 3.500V7M16 3.500V7",
+  file: "M6 3h8l4 4v14H6zM14 3v4h4M12 11v6M9.5 14.500L12 17l2.5-2.5",
+  cloud: "M7 18.500a4.3 4.3 0 0 1-.6-8.500A6 6 0 0 1 18 11a3.8 3.8 0 0 1-.5 7.500z",
+  backspace: "M9 5.500h11v13H9L3.5 12zM12 9.700l4.6 4.600M16.6 9.700L12 14.3",
+  grip: "M9 7h.01M15 7h.01M9 12h.01M15 12h.01M9 17h.01M15 17h.01",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.700l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.700l1-1",
+  more: "M6 12h.01M12 12h.01M18 12h.01",
+} as const;
+
+export type IconName = keyof typeof PATHS;
+
+export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === "grip" || name === "more" ? 3 : 2}
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}

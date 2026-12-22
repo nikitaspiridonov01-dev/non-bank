@@ -1,0 +1,26 @@
+.settle { display: grid; gap: 14px; overflow-y: auto; padding-bottom: 6px; }
+.settle-amount { justify-self: center; }
+.settle-note { font-size: 14px; color: var(--ink-3); text-align: center; text-wrap: balance; }
+
+.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; min-height: 38px; padding: 0 14px; border-radius: 13px; background: var(--fill); font: 500 15px/1 var(--display); color: var(--ink-2); }
+.chip.on { background: var(--ink); color: var(--page); }
+
+.coin-row { display: flex; align-items: flex-end; gap: 12px; padding: 22px 4px 4px; }
+.coin-row.off { opacity: 0.45; }
+.coin-track { position: relative; flex: 1; height: 52px; padding: 4px; border-radius: 18px; background: var(--accent-soft); overflow: visible; }
+.coin-trail { position: absolute; left: 4px; top: 4px; bottom: 4px; border-radius: 15px; background: var(--field); }
+.coin-hint { position: absolute; inset: 0 14px 0 56px; display: grid; place-items: center; text-align: center; font: 500 15px/1.15 var(--display); color: var(--accent); pointer-events: none; }
+:root[data-shade="dark"] .coin-hint { color: var(--on-field); }
+.coin { position: relative; display: block; width: 44px; height: 44px; touch-action: none; cursor: grab; }
+.coin svg { display: block; }
+
+.other-choose { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 0 14px; border-radius: 18px; background: var(--fill); }
+.other-choose span { flex: 1; }
+.other-choose b { font: 600 15px/1 var(--display); }
+.offers { margin-top: 12px; }
+.offers > p { margin: 0 4px 8px; font-size: 14px; color: var(--ink-2); }
+.offers > .offers-by { margin: 8px 4px 0; color: var(--ink-3); font-size: 13px; }
+.offers .row { min-height: 56px; }
+.offers .list > * + *::before { left: 14px; }

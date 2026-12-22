@@ -1,0 +1,12 @@
+.seesaw { position: relative; height: 168px; margin: 0 14px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.seesaw-beam { position: absolute; left: 0; right: 0; bottom: 54px; height: 9px; transform-origin: 50% 50%; }
+.seesaw-plank { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(var(--wood) 0 6px, var(--wood-2) 6px); }
+.seesaw-seat { position: absolute; bottom: 9px; display: grid; justify-items: center; gap: 4px; transform-origin: 50% 100%; touch-action: manipulation; }
+.seesaw-seat b { padding: 3px 7px; border-radius: 8px; background: var(--field-3); font: 600 12px/1.1 var(--display); color: var(--on-field); white-space: nowrap; }
+.seesaw-seat::after { content: ""; position: absolute; inset: -6px -4px -2px; }
+.seesaw-me { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
+.seesaw-sleep { position: absolute; left: calc(50% + 34px); bottom: 38px; font: 600 14px/1 var(--display); color: var(--on-field-2); }
+.seesaw-sleep i { position: absolute; font-style: normal; opacity: 0; animation: sleep 3s ease-out infinite; }
+.seesaw-sleep i:nth-child(2) { animation-delay: 1s; }
+.seesaw-sleep i:nth-child(3) { animation-delay: 2s; }
+@keyframes sleep { 0% { opacity: 0; transform: none; } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(22px, -34px) scale(1.4); } }

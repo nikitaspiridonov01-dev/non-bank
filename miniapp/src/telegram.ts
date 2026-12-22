@@ -1,0 +1,198 @@
+// What the app uses from Telegram (core.telegram.org/bots/webapps), as
+// promises and with a fallback for a plain browser.
+
+import type { CloudStore, LocalStore } from "@nonbank/core";
+
+type Done<T = unknown> = (error: string | null, value?: T) => void;
+
+interface DeviceStorage {
+  setItem(key: string, value: string, done: Done): void;
+  getItem(key: string, done: Done<string | null>): void;
+}
+
+interface WebApp {
+  initData: string;
+  initDataUnsafe: { start_param?: string; user?: { id: number; first_name: string; language_code?: string } };
+  colorScheme: "light" | "dark";
+  isVersionAtLeast(version: string): boolean;
+  ready(): void;
+  expand(): void;
+  setHeaderColor(color: string): void;
+  setBackgroundColor(color: string): void;
+  setBottomBarColor(color: string): void;
+  disableVerticalSwipes(): void;
+  enableClosingConfirmation(): void;
+  disableClosingConfirmation(): void;
+  openLink(url: string): void;
+  openTelegramLink(url: string): void;
+  shareMessage(id: string, done: (sent: boolean) => void): void;
+  requestWriteAccess(done: (granted: boolean) => void): void;
+  onEvent(event: string, handler: () => void): void;
+  offEvent(event: string, handler: () => void): void;
+  BackButton: { show(): void; hide(): void; onClick(handler: () => void): void };
+  SettingsButton: { show(): void; onClick(handler: () => void): void };
+  HapticFeedback: {
+    impactOccurred(style: "light" | "medium" | "heavy" | "rigid" | "soft"): void;
+    notificationOccurred(type: "error" | "success" | "warning"): void;
+    selectionChanged(): void;
+  };
+  CloudStorage: {
+    getKeys(done: Done<string[]>): void;
+    getItems(keys: readonly string[], done: Done<Record<string, string>>): void;
+    setItem(key: string, value: string, done: Done): void;
+    removeItems(keys: readonly string[], done: Done): void;
+  };
+  DeviceStorage: DeviceStorage;
+}
+
+declare global {
+  interface Window { Telegram?: { WebApp?: WebApp } }
+}
+
+const app = window.Telegram?.WebApp;
+/** The script works in any browser, but only Telegram gives it init data. */
+export const inTelegram = Boolean(app?.initData);
+/** Runs `use` when the user's Telegram has that version of the API. */
+const since = (version: string, use: (app: WebApp) => void) => {
+  if (inTelegram && app!.isVersionAtLeast(version)) use(app!);
+};
+
+export const initData = app?.initData ?? "";
+export const language = app?.initDataUnsafe.user?.language_code ?? navigator.language;
+
+/** What followed `?startapp=` in the link that opened the app. */
+export function startParam(): string | null {
+  return app?.initDataUnsafe.start_param ?? new URLSearchParams(location.search).get("startapp");
+}
+
+/** Call when the first screen is on the page. */
+export function ready(): void {
+  since("6.0", (tg) => {
+    tg.ready();
+    tg.expand();
+  });
+  // Lists, sheets and dragging need the vertical swipe; the header still closes the app.
+  since("7.7", (tg) => tg.disableVerticalSwipes());
+}
+
+// Theme
+
+const dark = matchMedia("(prefers-color-scheme: dark)");
+
+export function theme(): "light" | "dark" {
+  if (inTelegram) return app!.colorScheme;
+  // A page around the app may have its own switch.
+  const forced = document.documentElement.dataset.theme;
+  return forced === "dark" || forced === "light" ? forced : dark.matches ? "dark" : "light";
+}
+
+export function onTheme(changed: () => void): () => void {
+  since("6.0", (tg) => tg.onEvent("themeChanged", changed));
+  dark.addEventListener("change", changed);
+  const page = new MutationObserver(changed);
+  page.observe(document.documentElement, { attributeFilter: ["data-theme"] });
+  return () => {
+    since("6.0", (tg) => tg.offEvent("themeChanged", changed));
+    dark.removeEventListener("change", changed);
+    page.disconnect();
+  };
+}
+
+/** Colors of Telegram's own bars around the app. */
+export function paintBars(header: string, background: string): void {
+  since("6.9", (tg) => {
+    tg.setHeaderColor(header);
+    tg.setBackgroundColor(background);
+  });
+  since("7.10", (tg) => tg.setBottomBarColor(background));
+}
+
+// Buttons of the header
+
+let goBack: (() => void) | null = null;
+
+/** Shows Telegram's back button while there is somewhere to go. */
+export function setBack(handler: (() => void) | null): void {
+  goBack = handler;
+  since("6.1", (tg) => (handler ? tg.BackButton.show() : tg.BackButton.hide()));
+}
+since("6.1", (tg) => tg.BackButton.onClick(() => goBack?.()));
+
+export function onSettings(handler: () => void): void {
+  since("7.0", (tg) => {
+    tg.SettingsButton.onClick(handler);
+    tg.SettingsButton.show();
+  });
+}
+
+/** Asks before the app is closed, while something typed isn't saved. */
+export function confirmClosing(on: boolean): void {
+  since("6.2", (tg) => (on ? tg.enableClosingConfirmation() : tg.disableClosingConfirmation()));
+}
+
+export const haptic = {
+  /** Something was pressed or put down. */
+  tap: () => since("6.1", (tg) => tg.HapticFeedback.impactOccurred("light")),
+  /** Something was picked up, or landed with weight. */
+  thud: () => since("6.1", (tg) => tg.HapticFeedback.impactOccurred("medium")),
+  /** A choice moved to another value. */
+  select: () => since("6.1", (tg) => tg.HapticFeedback.selectionChanged()),
+  success: () => since("6.1", (tg) => tg.HapticFeedback.notificationOccurred("success")),
+  warning: () => since("6.1", (tg) => tg.HapticFeedback.notificationOccurred("warning")),
+  error: () => since("6.1", (tg) => tg.HapticFeedback.notificationOccurred("error")),
+};
+
+// Links and messages
+
+export function openLink(url: string): void {
+  if (inTelegram) app!.openLink(url);
+  else window.open(url, "_blank", "noopener");
+}
+
+/** Lets the user pick a chat for a link with a text next to it. */
+export function shareLink(url: string, text: string): void {
+  const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+  if (inTelegram) app!.openTelegramLink(share);
+  else window.open(share, "_blank", "noopener");
+}
+
+/** Asks to let the bot write to the user. */
+export function requestWriteAccess(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (inTelegram && app!.isVersionAtLeast("6.9")) app!.requestWriteAccess(resolve);
+    else resolve(!inTelegram);
+  });
+}
+
+// Storage
+
+function call<T>(start: (done: Done<T>) => void): Promise<T | undefined> {
+  return new Promise((resolve, reject) => start((error, value) => (error ? reject(new Error(error)) : resolve(value))));
+}
+
+/** The user's own cloud in Telegram; it follows them to every device. */
+export function cloudStore(): CloudStore {
+  const cloud = app!.CloudStorage;
+  return {
+    keys: async () => (await call<string[]>((done) => cloud.getKeys(done))) ?? [],
+    get: async (keys) => (await call<Record<string, string>>((done) => cloud.getItems(keys, done))) ?? {},
+    set: async (key, value) => void (await call((done) => cloud.setItem(key, value, done))),
+    remove: async (keys) => void (await call((done) => cloud.removeItems(keys, done))),
+  };
+}
+
+/** Storage of this device, for a fast start. */
+export function deviceStore(): LocalStore {
+  if (inTelegram && app!.isVersionAtLeast("9.0")) {
+    const device = app!.DeviceStorage;
+    return {
+      get: async (key) => (await call<string | null>((done) => device.getItem(key, done))) ?? null,
+      set: async (key, value) => void (await call((done) => device.setItem(key, value, done))),
+    };
+  }
+  // Private windows may refuse it: the app then starts from the network.
+  return {
+    get: async (key) => { try { return localStorage.getItem(key); } catch { return null; } },
+    set: async (key, value) => { try { localStorage.setItem(key, value); } catch { /* no fast start next time */ } },
+  };
+}

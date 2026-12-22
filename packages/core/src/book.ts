@@ -113,7 +113,8 @@ export class Book {
   }
 
   saveSettings(changes: Partial<Settings>): Promise<void> {
-    return this.log.put([["s:settings", { ...this.settings(), ...changes }]]);
+    // Only what was ever chosen: a default may get better later.
+    return this.log.put([["s:settings", { ...this.log.get<Partial<Settings>>("s:settings"), ...changes }]]);
   }
 
   /** Adds what repeating expenses have produced since the last time. */

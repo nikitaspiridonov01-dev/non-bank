@@ -1,0 +1,143 @@
+// The demo: the real server code on a database in the browser, a few people
+// who use it, and the bot's messages shown on the page instead of Telegram.
+
+import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
+import { type Bot, type Platform, type TelegramUser, ApiError, call, deliver, handleUpdate } from "@nonbank/server";
+import { type Api, ApiFailure } from "../data/api.ts";
+import { type Scanned, type Services, Store } from "../data/store.ts";
+import { Emitter } from "../lib/emitter.ts";
+import { savedCc } from "./cc.ts";
+import { memoryDatabase } from "./database.ts";
+import { RECEIPT, receiptLines } from "./receipt.ts";
+
+/** What the scanner reads here, whatever the photo. */
+const sample: Scanned = {
+  store: RECEIPT.store, currency: RECEIPT.currency, category: null, total: linesTotal(receiptLines()), lines: receiptLines(),
+};
+
+export type Who = "alex" | "boris" | "dan";
+
+export const CAST = {
+  alex: { id: 1001, first_name: "Alex", allows_write_to_pm: true },
+  boris: { id: 1003, first_name: "Boris", allows_write_to_pm: true },
+  mila: { id: 1002, first_name: "Mila", allows_write_to_pm: true },
+  dan: { id: 1004, first_name: "Dan", allows_write_to_pm: true },
+} satisfies Record<string, TelegramUser>;
+
+export interface BotMessage {
+  id: number;
+  to: Who;
+  /** Telegram HTML with only bold in it. */
+  html: string;
+  buttons: { text: string; url?: string; callback_data?: string }[];
+}
+
+/** How long a request takes, so that the screens have to deal with it. */
+const LATENCY_MS = 120;
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export class World {
+  readonly messages = new Emitter<BotMessage>();
+  readonly #platform: Platform;
+  readonly #bot: Bot;
+  /** Milliseconds added to the clock while the past is being filled in. */
+  #shift = 0;
+  #quiet = true;
+  /** How long a request takes. */
+  latency = 0;
+  #sent = 0;
+  readonly #storage = new Map<Who, { cloud: CloudStore; local: LocalStore }>();
+
+  private constructor(db: Platform["db"]) {
+    this.#platform = { db, now: () => Date.now() + this.#shift, random: (bytes) => crypto.getRandomValues(bytes) };
+    this.#bot = {
+      username: "nonbank_bot",
+      owners: [],
+      call: async (method, params) => {
+        if (method === "sendMessage" && !this.#quiet) this.#show(params);
+        return true;
+      },
+    };
+  }
+
+  static async create(fill?: (world: World) => Promise<void>): Promise<World> {
+    const world = new World(await memoryDatabase());
+    await fill?.(world);
+    await world.#deliver();
+    world.#shift = 0;
+    world.#quiet = false;
+    world.latency = LATENCY_MS;
+    return world;
+  }
+
+  /** Runs `act` as if it were that many days ago. */
+  async ago(days: number, act: () => Promise<unknown>): Promise<void> {
+    this.#shift = -Math.round(days * 86_400_000);
+    await act();
+    this.#shift = 0;
+  }
+
+  api(user: TelegramUser): Api {
+    return async (method, input = {}) => {
+      if (this.latency > 0) await wait(this.latency);
+      try {
+        // Through JSON, as over the network: neither side can change the other's objects.
+        const result = await call(this.#platform, user, method, JSON.parse(JSON.stringify(input)));
+        if (method !== "sync" && !this.#quiet) void this.#deliver();
+        return JSON.parse(JSON.stringify(result)) as never;
+      } catch (error) {
+        if (error instanceof ApiError) throw new ApiFailure(error.code, error.detail);
+        throw error;
+      }
+    };
+  }
+
+  /** The app of one person. `scan` replaces the scanner that always reads the sample. */
+  store(who: Who, { scan = async () => sample, onShare }: Pick<Services, "onShare"> & Partial<Pick<Services, "scan">> = {}): Store {
+    const { cloud, local } = this.storage(who);
+    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: savedCc, scan, sample, onShare });
+  }
+
+  storage(who: Who): { cloud: CloudStore; local: LocalStore } {
+    let storage = this.#storage.get(who);
+    if (!storage) this.#storage.set(who, (storage = { cloud: memoryCloud(), local: memoryLocal() }));
+    return storage;
+  }
+
+  /** Someone pressed a button under the bot's message. */
+  async press(who: Who, data: string): Promise<void> {
+    await handleUpdate(this.#platform, this.#bot, { callback_query: { id: "1", from: CAST[who], data } });
+    await this.#deliver();
+  }
+
+  /** The real bot waits for quick edits to end; here messages come at once. */
+  async #deliver(): Promise<void> {
+    await deliver({ ...this.#platform, now: () => this.#platform.now() + 60_000 }, this.#bot);
+  }
+
+  #show(params: Record<string, unknown>): void {
+    const who = (Object.keys(CAST) as (keyof typeof CAST)[]).find((name) => CAST[name].id === params.chat_id);
+    if (!who || who === "mila") return;
+    const markup = params.reply_markup as { inline_keyboard: BotMessage["buttons"][] } | undefined;
+    this.messages.emit({ id: ++this.#sent, to: who, html: String(params.text), buttons: markup?.inline_keyboard.flat() ?? [] });
+  }
+
+  newId(): string {
+    return randomId(16, this.#platform.random);
+  }
+}
+
+function memoryCloud(): CloudStore {
+  const items = new Map<string, string>();
+  return {
+    keys: async () => [...items.keys()],
+    get: async (keys) => Object.fromEntries(keys.map((key) => [key, items.get(key) ?? ""])),
+    set: async (key, value) => void items.set(key, value),
+    remove: async (keys) => keys.forEach((key) => items.delete(key)),
+  };
+}
+
+function memoryLocal(): LocalStore {
+  const items = new Map<string, string>();
+  return { get: async (key) => items.get(key) ?? null, set: async (key, value) => void items.set(key, value) };
+}

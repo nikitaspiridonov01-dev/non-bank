@@ -1,0 +1,12 @@
+.podium { position: relative; display: flex; justify-content: safe center; align-items: flex-end; gap: 6px; height: 196px; padding: 0 16px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.podium::-webkit-scrollbar { display: none; }
+.podium-place { flex: 0 1 92px; min-width: 66px; display: grid; justify-items: center; text-align: center; }
+.podium-cat { position: relative; display: grid; justify-items: center; gap: 4px; }
+.podium-paid { padding: 3px 7px; border-radius: 8px; background: var(--wood); color: #3d1a05; font: 600 12px/1.1 var(--display); font-style: normal; white-space: nowrap; }
+.podium-block { display: block; width: 100%; padding-top: 8px; border-radius: 6px 6px 0 0; background: var(--field-3); overflow: hidden; transition: background 0.2s; }
+.podium-block b { font: 600 14px/1.1 var(--display); color: var(--on-field); white-space: nowrap; }
+.podium-place.on .podium-block { background: var(--accent); }
+.podium-place.on .podium-block b { color: var(--on-accent); }
+/* Names stand on the ground, which belongs to the page below. */
+.podium-name { width: 100%; padding: 7px 2px 5px; font: 550 13px/1.2 var(--display); background: var(--field-3); color: var(--on-field); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.podium-place.on .podium-name { background: var(--accent); color: var(--on-accent); }

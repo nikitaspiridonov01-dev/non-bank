@@ -1,0 +1,173 @@
+import type { Expense, Repeat } from "@nonbank/core";
+import { AnimatePresence, motion } from "motion/react";
+import { useMemo, useRef, useState } from "react";
+import { t } from "../i18n/index.ts";
+import { useApp, useStore } from "../data/view.ts";
+import { type Entry, feed, monthTotals, planned } from "../lib/feed.ts";
+import { day, daysFromToday, money, month as monthName } from "../lib/format.ts";
+import { useNav } from "../nav.tsx";
+import { haptic } from "../telegram.ts";
+import { Cat } from "../ui/Cat.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { Empty, IconButton, Money, Rolling, Row, Section, Swipe, Tap } from "../ui/kit.tsx";
+import { toast } from "../ui/toast.tsx";
+import { categoryTitle } from "./Categories.tsx";
+import "./expenses.css";
+
+export type Editing = { expense?: Expense; repeat?: Repeat };
+
+/** The user's own spending, a month at a time. */
+export function Expenses({ onEdit }: { onEdit: (what: Editing) => void }) {
+  const store = useStore();
+  const nav = useNav();
+  const { expenses, splits, repeats, categories, settings, rates, me } = useApp((s) => s);
+  const [back, setBack] = useState(0);
+  const [searching, setSearching] = useState(false);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState<string | null>(null);
+
+  const now = Math.floor(Date.now() / 1000);
+  const today = new Date();
+  const first = new Date(today.getFullYear(), today.getMonth() - back, 1);
+  const after = new Date(today.getFullYear(), today.getMonth() - back + 1, 1);
+  const length = Math.round((after.getTime() - first.getTime()) / 86_400_000);
+  const entries = useMemo(() => feed(expenses, splits, me.id, categories, now), [expenses, splits, me.id, categories, now]);
+  const ofMonth = entries.filter(({ date }) => date * 1000 >= first.getTime() && date * 1000 < after.getTime());
+  const totals = monthTotals(ofMonth, length, settings.currency, rates);
+  const next = planned(expenses, repeats, now);
+
+  const words = search.trim().toLowerCase();
+  const shown = words
+    ? entries.filter(({ title, category: id }) => title.toLowerCase().includes(words) || categories.some((c) => c.id === id && categoryTitle(c).toLowerCase().includes(words)))
+    : ofMonth.filter((entry) => category === null || entry.category === category);
+  const used = categories.filter(({ id }) => ofMonth.some((entry) => entry.category === id));
+  const days = byDay(shown);
+
+  const remove = (expense: Expense) => {
+    haptic.warning();
+    void store.deleteExpense(expense.id);
+    toast(t.expenses.deleted, { label: t.undo, run: () => void store.saveExpense(expense) });
+  };
+  const turn = (by: number) => { haptic.select(); setBack((n) => Math.max(0, n + by)); setCategory(null); };
+
+  return (
+    <div className="scroll expenses">
+      <div className="month">
+        <header>
+          <div>
+            <p>{t.expenses.spent(monthName(first.getTime() / 1000))}</p>
+            <h1><Rolling text={(totals.about ? t.approximately : "") + money(totals.spent, settings.currency)} /></h1>
+          </div>
+          <IconButton icon="back" label={monthName(first.getTime() / 1000 - 86_400)} onClick={() => turn(1)} />
+          <IconButton icon="next" label={t.today} disabled={back === 0} onClick={() => turn(-1)} />
+        </header>
+        <Days key={back} totals={totals.days} currency={settings.currency} first={first} today={back === 0 ? today.getDate() : null} />
+        {(totals.earned > 0 || totals.missing.length > 0) && (
+          <p className="month-note">{[totals.earned > 0 && t.expenses.earned(money(totals.earned, settings.currency)), totals.missing.length > 0 && t.expenses.noRate(totals.missing.join(", "))].filter(Boolean).join(" · ")}</p>
+        )}
+      </div>
+
+      {next.length > 0 && !searching && (
+        <Section title={t.expenses.planned}>
+          <div className="planned">
+            {next.map(({ id, date, expense, repeat }) => {
+              const { title, category: of, amount, currency } = repeat?.template ?? expense!;
+              const kind = categories.find((c) => c.id === of);
+              return (
+                <Tap key={id} className="plan" onClick={() => onEdit(repeat ? { repeat } : { expense: expense! })}>
+                  <span><i>{kind?.emoji ?? "🙂"}</i>{repeat && <Icon name="repeat" size={16} />}</span>
+                  <b>{title || (kind && categoryTitle(kind))}</b>
+                  <Money amount={amount} currency={currency} />
+                  <small>{daysFromToday(date) <= 1 ? day(date) : t.expenses.inDays(daysFromToday(date))}</small>
+                </Tap>
+              );
+            })}
+          </div>
+        </Section>
+      )}
+
+      <Section>
+        <div className="filters">
+          <IconButton icon={searching ? "close" : "search"} label={searching ? t.close : t.expenses.search} onClick={() => { setSearching(!searching); setSearch(""); }} />
+          {searching ? (
+            <input id="expense-search" autoFocus value={search} placeholder={t.expenses.search} autoComplete="off" onChange={(event) => setSearch(event.target.value)} />
+          ) : (
+            <div className="chips">
+              <Tap className={category === null ? "chip on" : "chip"} feel="select" onClick={() => setCategory(null)}>{t.expenses.all}</Tap>
+              {used.map((c) => (
+                <Tap key={c.id} className={category === c.id ? "chip on" : "chip"} feel="select" onClick={() => setCategory(category === c.id ? null : c.id)}>{c.emoji} {categoryTitle(c)}</Tap>
+              ))}
+            </div>
+          )}
+        </div>
+        {days.length === 0 ? (
+          <Empty picture={<Cat id={me.id} size={70} asleep />} title={words ? t.expenses.nothingFound : t.expenses.empty} note={words ? "" : t.expenses.emptyNote} />
+        ) : days.map(([title, ofDay]) => (
+          <div key={title}>
+            <h3 className="day">{title}</h3>
+            <div className="list">
+              <AnimatePresence initial={false}>
+                {ofDay.map((entry) => (
+                  <motion.div key={entry.id} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
+                    {entry.expense
+                      ? <Swipe label={t.delete} icon="trash" danger onSwipe={() => remove(entry.expense!)}><Line entry={entry} title={titleOf(entry)} onClick={() => onEdit({ expense: entry.expense! })} /></Swipe>
+                      : <Line entry={entry} title={titleOf(entry)} onClick={() => nav.open({ name: "split", id: entry.id })} />}
+                  </motion.div>
+                ))}
+              </AnimatePresence>
+            </div>
+          </div>
+        ))}
+      </Section>
+    </div>
+  );
+
+  function titleOf(entry: Entry): string {
+    const kind = categories.find((c) => c.id === entry.category);
+    return entry.title || (kind ? categoryTitle(kind) : t.tabs.expenses);
+  }
+}
+
+function Line({ entry, title, onClick }: { entry: Entry; title: string; onClick: () => void }) {
+  return (
+    <Row left={<span className="tile">{entry.emoji}</span>} title={title} note={entry.expense ? entry.expense.note : t.expenses.share}
+      right={<Money amount={entry.amount} currency={entry.currency} sign={entry.income ? "always" : "auto"} className={entry.income ? "plus" : ""} />} onClick={onClick} />
+  );
+}
+
+/** A bar for every day. Slide along them to see what each day cost. */
+function Days({ totals, currency, first, today }: { totals: readonly number[]; currency: string; first: Date; today: number | null }) {
+  const [at, setAt] = useState<number | null>(null);
+  const bars = useRef<HTMLDivElement>(null);
+  const most = Math.max(...totals, 1);
+  const find = (event: React.PointerEvent) => {
+    const box = bars.current!.getBoundingClientRect();
+    const i = Math.max(0, Math.min(totals.length - 1, Math.floor(((event.clientX - box.left) / box.width) * totals.length)));
+    if (i !== at) { haptic.select(); setAt(i); }
+  };
+  const date = (i: number) => Math.floor(new Date(first.getFullYear(), first.getMonth(), i + 1, 12).getTime() / 1000);
+  return (
+    <div className="days">
+      <p className={at === null ? "days-label" : "days-label on"}>{at !== null && <>{day(date(at))} <b>{money(totals[at]!, currency)}</b></>}</p>
+      <div className="days-bars" ref={bars} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); find(event); }}
+        onPointerMove={(event) => { if (event.buttons > 0 || event.pointerType === "mouse") find(event); }}
+        onPointerUp={() => setAt(null)} onPointerCancel={() => setAt(null)} onPointerLeave={() => setAt(null)}>
+        {totals.map((total, i) => (
+          <i key={i} className={`${at === i ? "on" : ""}${today === i + 1 ? " today" : ""}${today !== null && i + 1 > today ? " ahead" : ""}`}>
+            {/* Square root: one rent must not flatten every other day. */}
+            <motion.b initial={{ scaleY: 0 }} animate={{ scaleY: total === 0 ? 0.05 : 0.1 + 0.9 * Math.sqrt(total / most) }} transition={{ type: "spring", stiffness: 200, damping: 22, delay: i * 0.008 }} />
+          </i>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function byDay(entries: readonly Entry[]): [string, Entry[]][] {
+  const days = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const title = day(entry.date);
+    days.set(title, [...(days.get(title) ?? []), entry]);
+  }
+  return [...days];
+}

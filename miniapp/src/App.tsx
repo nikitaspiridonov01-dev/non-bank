@@ -1,0 +1,93 @@
+import { MotionConfig } from "motion/react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import type { Store } from "./data/store.ts";
+import { StoreContext, useApp } from "./data/view.ts";
+import { Navigation, type Route, type Tab, useNav } from "./nav.tsx";
+import { Compose } from "./screens/Compose.tsx";
+import { ExpenseSheet } from "./screens/ExpenseSheet.tsx";
+import { type Editing, Expenses } from "./screens/Expenses.tsx";
+import { FriendScreen } from "./screens/FriendScreen.tsx";
+import { Home } from "./screens/Home.tsx";
+import { InviteScreen } from "./screens/InviteScreen.tsx";
+import { Settings } from "./screens/Settings.tsx";
+import { SplitScreen } from "./screens/SplitScreen.tsx";
+import { TabBar } from "./screens/TabBar.tsx";
+import { onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
+import { Toasts } from "./ui/toast.tsx";
+
+/** While the app is on the screen, news from others come in this often. */
+const SYNC_EVERY_MS = 25_000;
+
+/** `start` is what followed `?startapp=` in the link, see packages/server/src/bot.ts. */
+export function App({ store, start }: { store: Store; start: string | null }) {
+  const shade = useSyncExternalStore(onTheme, theme);
+  useEffect(() => {
+    document.documentElement.dataset.shade = shade;
+    const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    paintBars(color("--field"), color("--card"));
+  }, [shade]);
+
+  useEffect(() => {
+    void store.start().then(ready);
+    const news = () => { if (document.visibilityState === "visible") void store.sync(); };
+    const timer = setInterval(news, SYNC_EVERY_MS);
+    document.addEventListener("visibilitychange", news);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", news);
+    };
+  }, [store]);
+
+  const { route, tab } = place(start);
+  return (
+    <StoreContext value={store}>
+      <MotionConfig reducedMotion="user">
+        <div className="app">
+          <Ready>
+            <Navigation first={route} tab={tab} tabs={(current) => <Tabs tab={current} />} screen={screen} />
+          </Ready>
+          <Toasts />
+          <div id="sheets" />
+        </div>
+      </MotionConfig>
+    </StoreContext>
+  );
+}
+
+/** Nothing for the first moment: an empty app would look like lost data. */
+function Ready({ children }: { children: React.ReactNode }) {
+  const isReady = useApp((state) => state.ready);
+  return isReady ? children : null;
+}
+
+function Tabs({ tab }: { tab: Tab }) {
+  const nav = useNav();
+  const [editing, setEditing] = useState<Editing | null>(null);
+  useEffect(() => onSettings(() => nav.open({ name: "settings" })), [nav]);
+  return (
+    <>
+      {tab === "splits" ? <Home /> : <Expenses onEdit={setEditing} />}
+      <TabBar onExpense={() => { nav.setTab("expenses"); setEditing({}); }} />
+      <ExpenseSheet editing={editing} onClose={() => setEditing(null)} />
+    </>
+  );
+}
+
+function screen(route: Route) {
+  switch (route.name) {
+    case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
+    case "friend": return <FriendScreen id={route.id} />;
+    case "compose": return <Compose split={route.split} people={route.people} scan={route.scan} />;
+    case "invite": return <InviteScreen token={route.token} />;
+    case "settings": return <Settings />;
+  }
+}
+
+/** Where a link leads: `s_<split>`, `p_<person>`, `i_<invite>`, `r_<reminder>`. */
+function place(start: string | null): { route: Route | null; tab: Tab } {
+  const [, kind, id = ""] = /^([spir])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
+  if (kind === "s") return { route: { name: "split", id }, tab: "splits" };
+  if (kind === "p") return { route: { name: "friend", id }, tab: "splits" };
+  if (kind === "i") return { route: { name: "invite", token: id }, tab: "splits" };
+  return { route: null, tab: kind === "r" ? "expenses" : "splits" };
+}

@@ -29,4 +29,5 @@ __pycache__/
 # JavaScript workspaces (packages/, miniapp/)
 node_modules/
 dist/
+dist-demo/
 *.tsbuildinfo

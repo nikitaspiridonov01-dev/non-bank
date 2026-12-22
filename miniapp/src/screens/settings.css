@@ -1,0 +1,8 @@
+.settings { padding-bottom: 30px; }
+.settings-me { display: grid; justify-items: center; gap: 10px; padding: 14px 0 22px; }
+.settings-me b { font: 600 22px/1.2 var(--display); }
+.settings .tile { color: var(--ink-2); }
+.settings .row-title, .settings .row-note { white-space: normal; }
+.settings-value { font: 600 16px/1 var(--display); color: var(--ink-2); }
+.meter { width: 64px; height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+.meter i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }

@@ -1,0 +1,71 @@
+import { randomId } from "@nonbank/core";
+import type { Db, Statement } from "./db.ts";
+
+/** The person calling, as Telegram vouches for them. */
+export interface TelegramUser {
+  id: number;
+  first_name: string;
+  last_name?: string;
+  language_code?: string;
+  allows_write_to_pm?: boolean;
+}
+
+export interface Platform {
+  db: Db;
+  /** Milliseconds since 1970. */
+  now: () => number;
+  random: (bytes: Uint8Array) => Uint8Array;
+}
+
+/** One request: who is asking, when, and the way to the database. */
+export class Context {
+  readonly db: Db;
+  readonly user: TelegramUser;
+  /** This user's id among a split's members. */
+  readonly me: string;
+  /** Milliseconds; the same throughout the request. */
+  readonly ms: number;
+  readonly now: number;
+  readonly #random: Platform["random"];
+
+  constructor(platform: Platform, user: TelegramUser) {
+    this.db = platform.db;
+    this.user = user;
+    this.me = userPerson(user.id);
+    this.ms = platform.now();
+    this.now = Math.floor(this.ms / 1000);
+    this.#random = platform.random;
+  }
+
+  newId(length = 16): string {
+    return randomId(length, this.#random);
+  }
+
+  /** Counts an event of the day. */
+  count(event: string, n = 1): Statement {
+    return {
+      sql: `INSERT INTO stats (day, event, n) VALUES (:day, :event, :n)
+            ON CONFLICT (day, event) DO UPDATE SET n = n + excluded.n`,
+      params: { day: new Date(this.ms).toISOString().slice(0, 10), event, n },
+    };
+  }
+
+  /** True at most once in `seconds` for the same key. */
+  async once(key: string, seconds: number): Promise<boolean> {
+    const changed = await this.db.run(
+      `INSERT INTO limits (key, until) VALUES (:key, :until)
+       ON CONFLICT (key) DO UPDATE SET until = excluded.until WHERE limits.until <= :now`,
+      { key, until: this.now + seconds, now: this.now },
+    );
+    return changed > 0;
+  }
+}
+
+export function userPerson(id: number): string {
+  return `u${id}`;
+}
+
+/** The Telegram id inside "u123", or null for people without an account. */
+export function personUser(person: string): number | null {
+  return /^u[1-9]\d{0,15}$/.test(person) ? Number(person.slice(1)) : null;
+}

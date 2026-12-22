@@ -1,0 +1,138 @@
+import { type Member, formatMoney } from "@nonbank/core";
+import type { Change } from "./splits.ts";
+
+// What the bot writes. English for now: another language is another table
+// with the same keys, picked by the user's Telegram language.
+
+export interface Button {
+  text: string;
+  /** Opens the Mini App at this place. */
+  open?: string;
+  /** Sent back to the bot, see bot.ts. */
+  action?: string;
+}
+
+export interface Message {
+  /** Telegram HTML. */
+  text: string;
+  buttons: Button[];
+}
+
+/** A row of the outbox with everything its message needs. */
+export interface Pending {
+  key: string;
+  user_id: number;
+  kind: string;
+  ref: string;
+  attempts: number;
+  send_at: number;
+  actor_name: string | null;
+  can_write: number | null;
+  /** The split as it is now. */
+  title: string | null;
+  emoji: string | null;
+  currency: string | null;
+  total: number | null;
+  members: string | null;
+  deleted_at: number | null;
+  /** Ids this user has in the split. */
+  mine: string | null;
+  /** The latest change of it. */
+  diff: string | null;
+  /** For "joined": the name the person was added under. */
+  person_name: string | null;
+}
+
+/** The message, or null when there is nothing left to say. */
+export function render(row: Pending): Message | null {
+  const who = `<b>${escape(row.actor_name ?? "Someone")}</b>`;
+  if (row.kind === "reminder") {
+    const { id, emoji, text } = JSON.parse(row.ref) as { id: string; emoji: string; text: string };
+    return { text: `${escape(emoji)} ${escape(text || "A planned expense")} is due today.`, buttons: [{ text: "Open", open: `r_${id}` }] };
+  }
+  if (row.kind === "joined") {
+    return {
+      text: `👋 ${who} joined as ${escape(row.person_name ?? "your friend")} and now sees the splits you share.`,
+      buttons: [{ text: "Open", open: "home" }, { text: "That’s not them", action: `unlink ${row.ref}` }],
+    };
+  }
+  if (row.kind === "nudge") {
+    const { person, owes } = JSON.parse(row.ref) as { person: string; owes: [string, number][] };
+    const sum = owes.map(([currency, amount]) => formatMoney(amount, currency)).join(" + ");
+    return { text: `👋 ${who} reminds you: you owe ${escape(sum)}.`, buttons: [{ text: "Settle up", open: `p_${person}` }] };
+  }
+
+  if (row.title === null || row.currency === null || row.members === null || row.total === null) return null;
+  const title = `“${escape(row.title || "Split")}”`;
+  const open: Button = { text: "Open", open: `s_${row.ref}` };
+  const gone = row.deleted_at !== null;
+  switch (row.kind) {
+    case "added":
+      // Deleted before the message went out: nothing happened.
+      if (gone) return null;
+      return {
+        text: `${escape(row.emoji ?? "🧾")} ${who} added you to ${title}, ${money(row.total, row.currency)} in total.${standing(row)}`,
+        buttons: [open],
+      };
+    case "edited": {
+      if (gone) return null;
+      const news = describe(JSON.parse(row.diff ?? "[]") as Change[], row.currency);
+      return { text: `✏️ ${who} changed ${title}${news}.${standing(row)}`, buttons: [open] };
+    }
+    case "payback": {
+      if (gone) return null;
+      const own = me(row);
+      const amount = money(row.total, row.currency);
+      return {
+        text: own.owed > 0 ? `💸 ${who} paid you back ${amount}.` : `✅ ${who} marked your ${amount} as paid back.`,
+        buttons: [open, { text: "That’s wrong", action: `undo ${row.ref}` }],
+      };
+    }
+    case "deleted":
+      return { text: `🗑 ${who} deleted ${title}.`, buttons: [open] };
+    case "restored":
+      return gone ? null : { text: `↩️ ${who} brought back ${title}.${standing(row)}`, buttons: [open] };
+    case "removed":
+      return { text: `${who} took you out of ${title}.`, buttons: [] };
+    default:
+      return null;
+  }
+}
+
+function me(row: Pending): { paid: number; owed: number } {
+  const ids = new Set(JSON.parse(row.mine ?? "[]") as string[]);
+  const own = (JSON.parse(row.members!) as Member[]).filter((m) => ids.has(m.id));
+  return {
+    paid: own.reduce((acc, m) => acc + m.paid, 0),
+    owed: own.reduce((acc, m) => acc + m.owed, 0),
+  };
+}
+
+function standing(row: Pending): string {
+  const { paid, owed } = me(row);
+  const net = paid - owed;
+  if (net < 0) return `\nYou owe ${money(-net, row.currency!)}.`;
+  if (net > 0) return `\nYou get back ${money(net, row.currency!)}.`;
+  return "";
+}
+
+function describe(changes: readonly Change[], currency: string): string {
+  const find = (field: string) => changes.find(([name]) => name === field);
+  const total = find("total");
+  if (total) {
+    const before = String(find("currency")?.[1] ?? currency);
+    return `: ${money(Number(total[1]), before)} → ${money(Number(total[2]), currency)}`;
+  }
+  if (find("title")) return `, it was “${escape(String(find("title")![1]))}”`;
+  if (find("owed") || find("joined") || find("left")) return ": the shares are different now";
+  if (find("paid")) return ": someone else paid";
+  return "";
+}
+
+function money(amount: number, currency: string): string {
+  return escape(formatMoney(amount, currency));
+}
+
+export function escape(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}

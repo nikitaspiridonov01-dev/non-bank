@@ -1,0 +1,39 @@
+import { Context, type Platform, type TelegramUser } from "./context.ts";
+import { ApiError } from "./errors.ts";
+import { type Input, object } from "./input.ts";
+import { deleteMe, saveMe } from "./account.ts";
+import { importIos } from "./import.ts";
+import { acceptInvite, createInvite, openInvite, unlinkPerson } from "./invites.ts";
+import { nudge } from "./nudge.ts";
+import { deletePerson, savePerson } from "./people.ts";
+import { saveReminders } from "./reminders.ts";
+import { getSplit, saveSplit, setDeleted } from "./splits.ts";
+import { sync } from "./sync.ts";
+
+const METHODS = {
+  sync,
+  split_get: getSplit,
+  split_save: saveSplit,
+  split_delete: (ctx: Context, input: Input) => setDeleted(ctx, input, true),
+  split_restore: (ctx: Context, input: Input) => setDeleted(ctx, input, false),
+  person_save: savePerson,
+  person_delete: deletePerson,
+  person_unlink: unlinkPerson,
+  invite_create: createInvite,
+  invite_open: openInvite,
+  invite_accept: acceptInvite,
+  nudge,
+  reminders_save: saveReminders,
+  import_ios: importIos,
+  me_save: saveMe,
+  me_delete: deleteMe,
+} as const;
+
+export type Method = keyof typeof METHODS;
+export type Result<M extends Method> = Awaited<ReturnType<(typeof METHODS)[M]>>;
+
+/** Runs one method for a user Telegram has vouched for. */
+export async function call(platform: Platform, user: TelegramUser, method: string, input: unknown): Promise<unknown> {
+  if (!Object.hasOwn(METHODS, method)) throw new ApiError("unknown_method", method);
+  return METHODS[method as Method](new Context(platform, user), object(input ?? {}));
+}

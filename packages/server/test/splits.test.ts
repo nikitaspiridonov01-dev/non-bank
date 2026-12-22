@@ -1,0 +1,296 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { type User, World, code, splitOf } from "./world.ts";
+
+let world: World;
+let anna: User;
+let boris: User;
+let vera: User;
+beforeEach(async () => {
+  world = new World();
+  [anna, boris, vera] = [world.user(1, "Anna"), world.user(2, "Boris"), world.user(3, "Vera")];
+  await anna.call("sync");
+});
+
+/** Anna and Boris, already connected through a split "first000". */
+async function couple(): Promise<string> {
+  const person = await anna.add("Borya");
+  await anna.split("first000", [["u1", 3000, 1000], [person, 0, 2000]]);
+  await boris.join((await anna.call("invite_create", { split: "first000" })).token);
+  await world.messages();
+  return person;
+}
+
+describe("a new split", () => {
+  it("is visible to its creator, with amounts as saved", async () => {
+    const person = await anna.add("Borya");
+    await anna.split("split001", [["u1", 3000, 1000], [person, 0, 2000]], { note: "by the river" });
+    const { splits, people } = await anna.everything();
+    expect(splits).toHaveLength(1);
+    expect(splits[0]).toMatchObject({
+      id: "split001", title: "Dinner", total: 3000, currency: "EUR", version: 1, createdBy: "u1", note: "by the river", hasLines: false,
+      members: [{ id: "u1", paid: 3000, owed: 1000 }, { id: person, paid: 0, owed: 2000 }],
+    });
+    expect(people).toContainEqual({ id: person, name: "Borya", telegram: false, own: true, aliases: [] });
+  });
+
+  it("can be sent twice without becoming two", async () => {
+    const person = await anna.add("Borya");
+    const people: [string, number, number][] = [["u1", 3000, 1000], [person, 0, 2000]];
+    await anna.split("split001", people);
+    await anna.split("split001", people);
+    expect((await anna.everything()).splits).toHaveLength(1);
+  });
+
+  it("can't take the id of someone else's split", async () => {
+    await couple();
+    expect(await code(vera.call("split_save", { id: "first000", base: 0, split: splitOf(world, [["u3", 100, 100]]) }))).toBe("conflict");
+    expect((await anna.call("split_get", { id: "first000" })).total).toBe(3000);
+  });
+
+  it("is refused when the amounts don't add up", async () => {
+    const person = await anna.add("Borya");
+    const save = (people: [string, number, number][], more = {}) =>
+      code(anna.call("split_save", { id: "split001", base: 0, split: splitOf(world, people, more) }));
+    expect(await save([["u1", 3000, 1000], [person, 0, 1999]])).toBe("bad_request: members: owed_mismatch");
+    expect(await save([["u1", 3000, 1000], [person, 0, 2000]], { total: 3001 })).toBe("bad_request: members: paid_mismatch");
+    expect(await save([["u1", 3000, 1000], ["u1", 0, 2000]])).toBe("bad_request: members: duplicate_person");
+    expect(await save([["u1", 30.5, 30.5]])).toBe("bad_request: paid");
+    expect(await save([["u1", 3000, 1000], [person, 0, 2000]], { currency: "EURO" })).toBe("bad_request: currency");
+    expect(await save([["u1", 3000, 1000], [person, 0, 2000]], { title: "x".repeat(61) })).toBe("bad_request: title");
+    expect(await save([["u1", 3000, 1000], [person, 0, 2000]], { date: world.now + 9e8 })).toBe("bad_request: date");
+    expect(await save([], { total: 100 })).toBe("bad_request: members: no_people");
+  });
+
+  it("keeps the receipt and who had what", async () => {
+    const person = await anna.add("Borya");
+    const lines = [
+      { id: "l1", name: "Pizza", amount: 2000, kind: "item", assignees: ["u1", person], quantity: 2 },
+      { id: "l2", name: "Service", amount: 200, kind: "fee", assignees: [] },
+      { id: "l3", name: "Card", amount: -100, kind: "discount", assignees: [] },
+    ];
+    await anna.split("split001", [["u1", 2100, 1050], [person, 0, 1050]], { mode: "items", lines });
+    expect((await anna.everything()).splits[0]!.hasLines).toBe(true);
+    expect((await anna.call("split_get", { id: "split001" })).lines).toEqual(lines);
+    expect(await code(anna.call("split_save", { id: "split002", base: 0, split: splitOf(world, [["u1", 100, 100]], {
+      lines: [{ id: "l1", name: "x", amount: 1, kind: "item", assignees: ["u2"] }],
+    }) }))).toBe("bad_request: lines.0.assignees");
+  });
+});
+
+describe("who can be in a split", () => {
+  it("refuses strangers, so nobody can send splits to random people", async () => {
+    await boris.call("sync");
+    const foreign = await vera.add("Someone of Vera's");
+    const save = (id: string) =>
+      code(anna.call("split_save", { id: "split001", base: 0, split: splitOf(world, [["u1", 100, 50], [id, 0, 50]]) }));
+    expect(await save("u2")).toBe("bad_request: members: u2");
+    expect(await save(foreign)).toBe(`bad_request: members: ${foreign}`);
+    expect(await save("p00000000")).toBe("bad_request: members: p00000000");
+    expect(await save("u0")).toBe("bad_request: id");
+    expect(await world.messages()).toEqual([]);
+  });
+
+  it("allows people met in a shared split, both ways", async () => {
+    await couple();
+    await boris.split("split002", [["u2", 500, 0], ["u1", 0, 500]]);
+    expect((await anna.everything()).splits.map((s) => s.id).sort()).toEqual(["first000", "split002"]);
+  });
+
+  it("stores the Telegram id of someone who has joined, whichever id the app sends", async () => {
+    const person = await couple();
+    await anna.split("split002", [["u1", 500, 0], [person, 0, 500]]);
+    expect((await anna.call("split_get", { id: "split002" })).members[1]!.id).toBe("u2");
+    expect(await code(anna.call("split_save", { id: "split003", base: 0, split: splitOf(world, [[person, 100, 50], ["u2", 0, 50]]) })))
+      .toBe("bad_request: members: duplicate_person");
+  });
+
+  it("lets someone write down a split between friends", async () => {
+    await couple();
+    const person = await anna.add("Gleb");
+    await anna.split("split002", [["u2", 500, 0], [person, 0, 500]]);
+    expect((await anna.everything()).splits.map((s) => s.id)).toContain("split002");
+    expect((await boris.everything()).splits.map((s) => s.id)).toContain("split002");
+    expect(await code(anna.call("split_save", { id: "split003", base: 0, split: splitOf(world, [["u2", 500, 0], [person, 0, 500]], { kind: "payback" }) })))
+      .toBe("bad_request: members: bad_payback");
+  });
+});
+
+describe("changing a split", () => {
+  it("is open to everyone in it, and remembers who did what", async () => {
+    await couple();
+    world.wait(100);
+    await boris.call("split_save", { id: "first000", base: 1, split: splitOf(world, [["u1", 4500, 1000], ["u2", 0, 3500]], { title: "Dinner & wine" }) });
+    const { history, version, total } = await anna.call("split_get", { id: "first000" });
+    expect([version, total]).toEqual([2, 4500]);
+    expect(history.map((h) => [h.kind, h.by])).toEqual([["edited", "u2"], ["created", "u1"]]);
+    expect(history[0]!.changes).toEqual([
+      ["title", "Dinner", "Dinner & wine"], ["total", 3000, 4500], ["date", expect.any(Number), expect.any(Number)],
+      ["paid", ["u1", 3000], ["u1", 4500]], ["owed", ["u2", 2000], ["u2", 3500]],
+    ]);
+  });
+
+  it("never overwrites a newer version", async () => {
+    await couple();
+    const edit = (user: User, title: string) =>
+      code(user.call("split_save", { id: "first000", base: 1, split: splitOf(world, [["u1", 3000, 1000], ["u2", 0, 2000]], { title }) }));
+    expect(await edit(anna, "Anna's")).toBe("ok");
+    expect(await edit(boris, "Boris's")).toBe("conflict");
+    expect((await boris.call("split_get", { id: "first000" })).title).toBe("Anna's");
+    expect(world.rows("SELECT * FROM changes WHERE split_id = 'first000'")).toHaveLength(2);
+  });
+
+  it("does nothing when nothing changed", async () => {
+    await couple();
+    const { kind, mode, title, emoji, category, note, currency, total, date, members } = await anna.call("split_get", { id: "first000" });
+    expect(await anna.call("split_save", { id: "first000", base: 1, split: { kind, mode, title, emoji, category, note, currency, total, date, members } }))
+      .toEqual({ version: 1 });
+    expect(await world.messages()).toEqual([]);
+  });
+
+  it("is closed to outsiders", async () => {
+    await couple();
+    expect(await code(vera.call("split_get", { id: "first000" }))).toBe("not_found: split");
+    expect(await code(vera.call("split_save", { id: "first000", base: 1, split: splitOf(world, [["u3", 1, 1]]) }))).toBe("not_found: split");
+    expect(await code(vera.call("split_delete", { id: "first000", base: 1 }))).toBe("not_found: split");
+    expect(await code(vera.call("invite_create", { split: "first000" }))).toBe("not_found: split");
+  });
+
+  it("takes someone out, and their app learns about it", async () => {
+    await couple();
+    const { cursor } = await boris.everything();
+    world.wait(60);
+    const person = await anna.add("Gleb");
+    await anna.call("split_save", { id: "first000", base: 1, split: splitOf(world, [["u1", 3000, 1000], [person, 0, 2000]]) });
+    const update = await boris.call("sync", { cursor });
+    expect(update.gone).toEqual(["first000"]);
+    expect(update.splits).toEqual([]);
+    expect(await code(boris.call("split_get", { id: "first000" }))).toBe("not_found: split");
+    world.wait(60);
+    expect((await world.messages()).map((m) => [m.to, m.text])).toEqual([[2, "<b>Anna</b> took you out of “Dinner”."]]);
+  });
+});
+
+describe("deleting", () => {
+  it("hides a split from everyone, and it can be brought back", async () => {
+    await couple();
+    const { cursor } = await boris.everything();
+    world.wait(60);
+    expect(await anna.call("split_delete", { id: "first000", base: 1 })).toEqual({ version: 2 });
+    expect(await boris.call("sync", { cursor })).toMatchObject({ splits: [], gone: ["first000"] });
+    expect((await boris.call("split_get", { id: "first000" })).deleted).toBe(true);
+
+    world.wait(60);
+    await boris.call("split_restore", { id: "first000", base: 2 });
+    expect((await anna.everything()).splits.map((s) => [s.id, s.version])).toEqual([["first000", 3]]);
+    expect((await anna.call("split_get", { id: "first000" })).history.map((h) => h.kind)).toEqual(["restored", "deleted", "created"]);
+  });
+
+  it("is safe to repeat, and needs the current version", async () => {
+    await couple();
+    expect(await code(anna.call("split_delete", { id: "first000", base: 7 }))).toBe("conflict");
+    await anna.call("split_delete", { id: "first000", base: 1 });
+    expect(await anna.call("split_delete", { id: "first000", base: 1 })).toEqual({ version: 2 });
+    expect(await code(anna.call("split_save", { id: "first000", base: 2, split: splitOf(world, [["u1", 1, 1]]) }))).toBe("conflict");
+  });
+});
+
+describe("sync", () => {
+  it("brings only what changed since the last time", async () => {
+    await couple();
+    world.wait(60);
+    const first = await anna.everything();
+    expect(first.splits).toHaveLength(1);
+    world.wait(60);
+    expect(await anna.call("sync", { cursor: first.cursor })).toMatchObject({ splits: [], gone: [], more: false });
+    await boris.split("split002", [["u2", 500, 0], ["u1", 0, 500]]);
+    const second = await anna.call("sync", { cursor: first.cursor });
+    expect(second.splits.map((s) => s.id)).toEqual(["split002"]);
+  });
+
+  it("pages through a long history without gaps, even with equal timestamps", async () => {
+    await couple();
+    for (let i = 0; i < 450; i++) {
+      if (i % 170 === 0) world.wait(1);
+      await anna.split(`many${String(i).padStart(4, "0")}`, [["u1", 100, 0], ["u2", 0, 100]]);
+    }
+    const seen = (await boris.everything()).splits.map((s) => s.id);
+    expect(seen).toHaveLength(451);
+    expect(new Set(seen).size).toBe(451);
+  });
+
+  it("doesn't miss a write that got its timestamp a moment before the last sync", async () => {
+    await couple();
+    world.wait(60);
+    const { cursor } = await boris.everything();
+    world.ms -= 2000;
+    await anna.split("split002", [["u1", 500, 0], ["u2", 0, 500]]);
+    world.ms += 2000;
+    await boris.call("sync", { cursor });
+    const late = await boris.call("sync", { cursor });
+    expect(late.splits.map((s) => s.id)).toContain("split002");
+  });
+
+  it("shows everyone by the user's own name for them, then by their Telegram name", async () => {
+    await couple();
+    const person = await anna.add("Gleb");
+    await anna.split("split002", [["u1", 900, 300], ["u2", 0, 300], [person, 0, 300]]);
+    const names = async (user: User) => Object.fromEntries((await user.everything()).people.map((p) => [p.name, p.id]));
+    expect(await names(anna)).toEqual({ Anna: "u1", Borya: "u2", Gleb: person });
+    expect(await names(boris)).toEqual({ Anna: "u1", Boris: "u2", Gleb: person });
+  });
+
+  it("refuses a broken cursor", async () => {
+    for (const cursor of ["", "abc", "1.x", 5, "1;DROP"]) {
+      expect(await code(anna.call("sync", { cursor }))).toBe("bad_request: cursor");
+    }
+  });
+});
+
+describe("people", () => {
+  it("can be renamed for oneself only", async () => {
+    await couple();
+    await anna.call("person_save", { id: "u2", name: "Boris from work" });
+    expect((await anna.everything()).people.find((p) => p.id === "u2")!.name).toBe("Boris from work");
+    await boris.call("person_save", { id: "u1", name: "Anya" });
+    expect((await boris.everything()).people.find((p) => p.id === "u1")).toMatchObject({ name: "Anya", own: true });
+    expect((await anna.everything()).me.name).toBe("Anna");
+    expect(await code(vera.call("person_save", { id: "u1", name: "X" }))).toBe("bad_request: members: u1");
+  });
+
+  it("can be removed only while no split needs them", async () => {
+    const [free, busy] = [await anna.add("Free"), await anna.add("Busy")];
+    await anna.split("split001", [["u1", 100, 0], [busy, 0, 100]]);
+    expect(await code(anna.call("person_delete", { id: free }))).toBe("ok");
+    expect(await code(anna.call("person_delete", { id: busy }))).toBe("in_use");
+    expect(await code(boris.call("person_delete", { id: busy }))).toBe("in_use".replace("in_use", "not_found: person"));
+    await anna.call("split_delete", { id: "split001", base: 1 });
+    expect(await code(anna.call("person_delete", { id: busy }))).toBe("ok");
+  });
+
+  it("need a name that is one line and not too long", async () => {
+    expect(await code(anna.add("  "))).toBe("bad_request: name");
+    expect(await code(anna.add("x".repeat(36)))).toBe("bad_request: name");
+    const id = await anna.add(" Two\nlines\u0000 ");
+    expect((await anna.everything()).people.find((p) => p.id === id)!.name).toBe("Two lines");
+  });
+});
+
+describe("requests", () => {
+  it("know only their own methods and take only objects", async () => {
+    expect(await code(anna.call("constructor" as never))).toBe("unknown_method: constructor");
+    expect(await code(anna.call("sync", [] as never))).toBe("bad_request: input");
+  });
+
+  it("stay within the number of queries a free Worker may make", async () => {
+    await couple();
+    const cost = async (work: () => Promise<unknown>) => {
+      world.queries = 0;
+      await work();
+      return world.queries;
+    };
+    expect(await cost(() => anna.split("split002", [["u1", 500, 0], ["u2", 0, 500]]))).toBeLessThan(15);
+    expect(await cost(() => anna.everything())).toBeLessThan(6);
+    for (let i = 0; i < 30; i++) await anna.split(`many00${10 + i}`, [["u1", 500, 0], ["u2", 0, 500]]);
+    expect(await cost(async () => (await import("../src/index.ts")).deliver(world.platform, world.bot))).toBeLessThanOrEqual(40);
+  });
+});

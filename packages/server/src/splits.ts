@@ -1,0 +1,319 @@
+import {
+  type LineKind, type Member, type SplitKind, type SplitLine, type SplitMode, checkSplit, isCurrency, mergeMembers,
+} from "@nonbank/core";
+import type { Context } from "./context.ts";
+import { type Statement, pick } from "./db.ts";
+import { ApiError } from "./errors.ts";
+import { ID, type Input, PERSON, bad, integer, list, matching, object, oneOf, text } from "./input.ts";
+import { resolvePeople } from "./people.ts";
+
+const MAX_MEMBERS = 50;
+const MAX_LINES = 200;
+const YEAR = 366 * 86_400;
+/** Quick edits one after another become one message. */
+const EDIT_DELAY = 40;
+
+export interface SplitData {
+  kind: SplitKind;
+  mode: SplitMode;
+  title: string;
+  emoji: string;
+  category: string;
+  note: string;
+  currency: string;
+  total: number;
+  date: number;
+  members: Member[];
+}
+
+/** A split as lists show it: everything but the receipt and the history. */
+export interface Split extends SplitData {
+  id: string;
+  version: number;
+  createdBy: string;
+  createdAt: number;
+  changedAt: number;
+  hasLines: boolean;
+}
+
+export type Change = [field: string, before: unknown, after: unknown];
+
+export interface HistoryEntry {
+  version: number;
+  at: number;
+  by: string;
+  kind: "created" | "edited" | "deleted" | "restored";
+  changes: Change[];
+}
+
+export interface SplitDetails extends Split {
+  lines: SplitLine[];
+  history: HistoryEntry[];
+  deleted: boolean;
+}
+
+export interface SplitRow {
+  id: string; kind: SplitKind; mode: SplitMode; title: string; emoji: string; category: string; note: string;
+  currency: string; total: number; date: number; members: string; lines: string | null;
+  created_by: number; created_at: number; updated_by: number; changed_at: number; version: number; deleted_at: number | null;
+}
+
+export function toSplit(row: Omit<SplitRow, "lines"> & { has_lines: number }): Split {
+  return {
+    id: row.id, kind: row.kind, mode: row.mode, title: row.title, emoji: row.emoji, category: row.category,
+    note: row.note, currency: row.currency, total: row.total, date: row.date,
+    members: JSON.parse(row.members) as Member[],
+    version: row.version, createdBy: `u${row.created_by}`, createdAt: row.created_at, changedAt: row.changed_at,
+    hasLines: row.has_lines === 1,
+  };
+}
+
+/** The split if the user takes part in it, whoever created it. */
+async function load(ctx: Context, id: string): Promise<SplitRow> {
+  const row = await ctx.db.get<SplitRow>(
+    `SELECT s.* FROM splits s JOIN split_people sp ON sp.split_id = s.id
+      WHERE s.id = :id AND sp.user_id = :user AND sp.gone = 0 LIMIT 1`,
+    { id, user: ctx.user.id },
+  );
+  if (!row) throw new ApiError("not_found", "split");
+  return row;
+}
+
+export async function getSplit(ctx: Context, input: Input): Promise<SplitDetails> {
+  const row = await load(ctx, matching(input, "id", ID));
+  const history = await ctx.db.all<{ version: number; at: number; by_user: number; kind: HistoryEntry["kind"]; diff: string }>(
+    "SELECT version, at, by_user, kind, diff FROM changes WHERE split_id = :id ORDER BY version DESC LIMIT 50",
+    { id: row.id },
+  );
+  return {
+    ...toSplit({ ...row, has_lines: row.lines ? 1 : 0 }),
+    lines: row.lines ? (JSON.parse(row.lines) as SplitLine[]) : [],
+    history: history.map((h) => ({
+      version: h.version, at: h.at, by: `u${h.by_user}`, kind: h.kind, changes: JSON.parse(h.diff) as Change[],
+    })),
+    deleted: row.deleted_at !== null,
+  };
+}
+
+/** Reads and checks a split from the app. Amounts must add up here too: nothing else keeps debts honest. */
+export function readSplit(ctx: Context, input: Input): { data: SplitData; lines: SplitLine[] } {
+  const kind = oneOf(input, "kind", ["expense", "payback"] as const);
+  const mode = oneOf(input, "mode", ["equal", "amounts", "items"] as const);
+  const currency = input.currency;
+  if (!isCurrency(currency)) throw bad("currency");
+  const members = list(input, "members", MAX_MEMBERS).map((value, i) => {
+    const member = object(value, `members.${i}`);
+    return { id: matching(member, "id", PERSON), paid: integer(member, "paid"), owed: integer(member, "owed") };
+  });
+  const total = integer(input, "total", 1);
+  const problem = checkSplit(kind, total, members);
+  if (problem) throw bad(`members: ${problem}`);
+
+  const ids = new Set(members.map((m) => m.id));
+  const lines = (input.lines === undefined ? [] : list(input, "lines", MAX_LINES)).map((value, i): SplitLine => {
+    const line = object(value, `lines.${i}`);
+    const lineKind = oneOf<LineKind>(line, "kind", ["item", "fee", "tip", "discount"]);
+    const assignees = list(line, "assignees", MAX_MEMBERS);
+    if (!assignees.every((id) => typeof id === "string" && ids.has(id))) throw bad(`lines.${i}.assignees`);
+    return {
+      id: text(line, "id", 64),
+      name: text(line, "name", 160, { empty: true }),
+      amount: integer(line, "amount", -Number.MAX_SAFE_INTEGER),
+      kind: lineKind,
+      assignees: lineKind === "item" ? [...new Set(assignees as string[])] : [],
+      ...(typeof line.quantity === "number" && Number.isFinite(line.quantity) && line.quantity !== 1
+        ? { quantity: line.quantity } : {}),
+    };
+  });
+  return {
+    data: {
+      kind, mode, currency, total, members,
+      title: text(input, "title", 60, { empty: true }),
+      emoji: text(input, "emoji", 16),
+      category: text(input, "category", 40),
+      note: text(input, "note", 1000, { empty: true }),
+      date: integer(input, "date", 946_684_800, ctx.now + 5 * YEAR),
+    },
+    lines,
+  };
+}
+
+/**
+ * Creates or changes a split. `base` is the version the app started from, 0
+ * for a new one. Everyone in a split may change it; the history keeps who
+ * did what, and the others get a message.
+ */
+export async function saveSplit(ctx: Context, input: Input): Promise<{ version: number }> {
+  const id = matching(input, "id", ID);
+  const base = integer(input, "base");
+  const { data, lines } = readSplit(ctx, object(input.split, "split"));
+
+  const before = base === 0 ? null : await load(ctx, id);
+  if (before && (before.version !== base || before.deleted_at !== null)) throw new ApiError("conflict");
+  const already = new Set(before ? (JSON.parse(before.members) as Member[]).map((m) => m.id) : []);
+  const ids = await resolvePeople(ctx, [...new Set([...data.members.map((m) => m.id), ...already])], already);
+  const current = (person: string) => ids.get(person) ?? person;
+  const known = new Set([...already].map(current));
+  data.members = data.members.map((m) => ({ ...m, id: current(m.id) }));
+  const linked = relabel(lines, current);
+  if (new Set(data.members.map((m) => m.id)).size !== data.members.length) throw bad("members: duplicate_person");
+  if (!before && data.kind === "payback" && !data.members.some((m) => m.id === ctx.me)) throw bad("members: bad_payback");
+
+  const write = ctx.newId();
+  const version = base + 1;
+  const values = {
+    id, write, version, base, user: ctx.user.id, now: ctx.now, ms: ctx.ms,
+    kind: data.kind, mode: data.mode, title: data.title, emoji: data.emoji, category: data.category, note: data.note,
+    currency: data.currency, total: data.total, date: data.date,
+    members: JSON.stringify(data.members), lines: linked.length > 0 ? JSON.stringify(linked) : null,
+  };
+  const save: Statement = before
+    ? {
+        sql: `UPDATE splits SET kind = :kind, mode = :mode, title = :title, emoji = :emoji, category = :category, note = :note,
+                currency = :currency, total = :total, date = :date, members = :members, lines = :lines,
+                updated_by = :user, changed_at = :ms, version = :version, write_id = :write
+              WHERE id = :id AND version = :base AND deleted_at IS NULL`,
+        params: pick(values, "id write version base user ms kind mode title emoji category note currency total date members lines".split(" ")),
+      }
+    : {
+        sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines,
+                created_by, created_at, updated_by, changed_at, version, write_id)
+              VALUES (:id, :kind, :mode, :title, :emoji, :category, :note, :currency, :total, :date, :members, :lines,
+                :user, :now, :user, :ms, :version, :write)
+              ON CONFLICT (id) DO NOTHING`,
+        params: pick(values, "id write version user now ms kind mode title emoji category note currency total date members lines".split(" ")),
+      };
+
+  const creator = before ? before.created_by : ctx.user.id;
+  const people = [...new Set([...data.members.map((m) => m.id), `u${creator}`])];
+  const changes = before ? diff(before, data, linked, current) : [];
+  if (before && changes.length === 0) return { version: base };
+  const added = before ? people.filter((person) => !known.has(person) && person !== `u${creator}`) : people;
+
+  const guard = "EXISTS (SELECT 1 FROM splits WHERE id = :id AND write_id = :write)";
+  const [saved] = await ctx.db.batch([
+    save,
+    {
+      sql: `UPDATE split_people SET gone = 1, changed_at = :ms
+             WHERE split_id = :id AND gone = 0 AND person NOT IN (SELECT value FROM json_each(:people)) AND ${guard}`,
+      params: { id, write, ms: ctx.ms, people: JSON.stringify(people) },
+    },
+    {
+      sql: `INSERT INTO split_people (split_id, person, user_id, gone, changed_at)
+            SELECT :id, j.value,
+                   CASE WHEN j.value LIKE 'u%' THEN CAST(substr(j.value, 2) AS INTEGER)
+                        ELSE (SELECT user_id FROM people WHERE id = j.value) END,
+                   0, :ms
+              FROM json_each(:people) j WHERE ${guard}
+            ON CONFLICT (split_id, person) DO UPDATE SET gone = 0, user_id = excluded.user_id, changed_at = excluded.changed_at`,
+      params: { id, write, ms: ctx.ms, people: JSON.stringify(people) },
+    },
+    remember(ctx, id, write, version, before ? "edited" : "created", changes),
+    tell(ctx, id, write, data.kind === "payback" ? "payback" : "added", added),
+    ...(before ? [tell(ctx, id, write, "edited", people.filter((p) => !added.includes(p))), tellRemoved(ctx, id, write)] : []),
+    ...(before ? [] : [ctx.count(data.kind === "payback" ? "paybacks" : `splits_${data.mode}`)]),
+  ]);
+  if (saved === 0) {
+    // A retry of a save that did arrive the first time is a success.
+    const existing = await load(ctx, id).catch(() => null);
+    if (!before && existing && existing.created_by === ctx.user.id && existing.version === 1) return { version: 1 };
+    throw new ApiError("conflict");
+  }
+  return { version };
+}
+
+/** Deletes a split for everyone, or brings it back. */
+export async function setDeleted(ctx: Context, input: Input, deleted: boolean): Promise<{ version: number }> {
+  const id = matching(input, "id", ID);
+  const base = integer(input, "base", 1);
+  const row = await load(ctx, id);
+  if ((row.deleted_at !== null) === deleted) return { version: row.version };
+  if (row.version !== base) throw new ApiError("conflict");
+
+  const write = ctx.newId();
+  const [saved] = await ctx.db.batch([
+    {
+      sql: `UPDATE splits SET deleted_at = :deleted, updated_by = :user, changed_at = :ms, version = version + 1, write_id = :write
+             WHERE id = :id AND version = :base`,
+      params: { id, base, write, user: ctx.user.id, ms: ctx.ms, deleted: deleted ? ctx.now : null },
+    },
+    remember(ctx, id, write, base + 1, deleted ? "deleted" : "restored", []),
+    tell(ctx, id, write, deleted ? "deleted" : "restored"),
+  ]);
+  if (saved === 0) throw new ApiError("conflict");
+  return { version: base + 1 };
+}
+
+function remember(
+  ctx: Context, id: string, write: string, version: number, kind: HistoryEntry["kind"], changes: readonly Change[],
+): Statement {
+  return {
+    sql: `INSERT INTO changes (split_id, version, at, by_user, kind, diff)
+          SELECT :id, :version, :now, :user, :kind, :diff
+           WHERE EXISTS (SELECT 1 FROM splits WHERE id = :id AND write_id = :write)
+          ON CONFLICT (split_id, version) DO NOTHING`,
+    params: { id, write, version, now: ctx.now, user: ctx.user.id, kind, diff: JSON.stringify(changes) },
+  };
+}
+
+/**
+ * A message for the others in the split, or only for `people` of them. News
+ * about a split replaces older news that is not sent yet.
+ */
+function tell(ctx: Context, id: string, write: string, kind: string, people: readonly string[] | null = null): Statement {
+  return {
+    sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at)
+          SELECT DISTINCT user_id || '/split/' || :id, user_id, :kind, :id, :user, :at FROM split_people
+           WHERE split_id = :id AND gone = 0 AND user_id IS NOT NULL AND user_id <> :user
+             AND (:people IS NULL OR person IN (SELECT value FROM json_each(coalesce(:people, '[]'))))
+             AND EXISTS (SELECT 1 FROM splits WHERE id = :id AND write_id = :write)
+          ON CONFLICT (key) DO UPDATE SET actor = excluded.actor, attempts = 0,
+            kind = CASE WHEN outbox.kind IN ('added', 'payback') AND excluded.kind = 'edited' THEN outbox.kind ELSE excluded.kind END,
+            send_at = excluded.send_at`,
+    params: {
+      id, write, kind, user: ctx.user.id, at: ctx.now + (kind === "edited" ? EDIT_DELAY : 0),
+      people: people && JSON.stringify(people),
+    },
+  };
+}
+
+function tellRemoved(ctx: Context, id: string, write: string): Statement {
+  return {
+    sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at)
+          SELECT DISTINCT out.user_id || '/split/' || :id, out.user_id, 'removed', :id, :user, :at FROM split_people out
+           WHERE out.split_id = :id AND out.gone = 1 AND out.changed_at = :ms AND out.user_id IS NOT NULL AND out.user_id <> :user
+             AND NOT EXISTS (SELECT 1 FROM split_people still WHERE still.split_id = :id AND still.user_id = out.user_id AND still.gone = 0)
+             AND EXISTS (SELECT 1 FROM splits WHERE id = :id AND write_id = :write)
+          ON CONFLICT (key) DO UPDATE SET actor = excluded.actor, attempts = 0, kind = 'removed', send_at = excluded.send_at`,
+    params: { id, write, user: ctx.user.id, ms: ctx.ms, at: ctx.now + EDIT_DELAY },
+  };
+}
+
+function relabel(lines: readonly SplitLine[], current: (person: string) => string): SplitLine[] {
+  return lines.map((line) => ({ ...line, assignees: line.assignees.map(current) }));
+}
+
+/**
+ * What changed, in a form a screen can put into words. Someone who joined
+ * Telegram since the last save has a new id; that alone is not a change.
+ */
+function diff(
+  before: SplitRow, after: SplitData, lines: readonly SplitLine[], current: (person: string) => string,
+): Change[] {
+  const changes: Change[] = [];
+  for (const field of ["title", "total", "currency", "date", "note", "category", "emoji", "mode", "kind"] as const) {
+    if (before[field] !== after[field]) changes.push([field, before[field], after[field]]);
+  }
+  const old = new Map(mergeMembers(JSON.parse(before.members) as Member[], current).map((m) => [m.id, m]));
+  const next = new Map(after.members.map((m) => [m.id, m]));
+  for (const id of old.keys()) if (!next.has(id)) changes.push(["left", id, null]);
+  for (const id of next.keys()) if (!old.has(id)) changes.push(["joined", null, id]);
+  for (const [id, member] of next) {
+    const was = old.get(id) ?? { paid: 0, owed: 0 };
+    if (was.paid !== member.paid) changes.push(["paid", [id, was.paid], [id, member.paid]]);
+    if (was.owed !== member.owed) changes.push(["owed", [id, was.owed], [id, member.owed]]);
+  }
+  const receipt = relabel(JSON.parse(before.lines ?? "[]") as SplitLine[], current);
+  if (JSON.stringify(receipt) !== JSON.stringify(lines)) changes.push(["lines", receipt.length, lines.length]);
+  return changes;
+}

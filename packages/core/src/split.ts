@@ -157,6 +157,21 @@ export function checkSplit(kind: SplitKind, total: Minor, members: readonly Memb
   return null;
 }
 
+/**
+ * The members under their current ids. Someone who was added by name and
+ * later joined Telegram has the old id in older splits; if both ids meet in
+ * one split, their amounts are one person's.
+ */
+export function mergeMembers(members: readonly Member[], current: (id: string) => string): Member[] {
+  const merged = new Map<string, Member>();
+  for (const member of members) {
+    const id = current(member.id);
+    const known = merged.get(id);
+    merged.set(id, { id, paid: (known?.paid ?? 0) + member.paid, owed: (known?.owed ?? 0) + member.owed });
+  }
+  return [...merged.values()];
+}
+
 /** Plain code-unit order: the same on every device and on the server. */
 export function compareIds(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;

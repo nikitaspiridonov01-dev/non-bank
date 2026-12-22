@@ -1,0 +1,176 @@
+import type { Member } from "@nonbank/core";
+import { type Context, personUser } from "./context.ts";
+import { pick } from "./db.ts";
+import { ApiError } from "./errors.ts";
+import { ID, type Input, PERSON, matching } from "./input.ts";
+import type { SplitRow } from "./splits.ts";
+import { visit } from "./sync.ts";
+
+const LIFETIME = 30 * 86_400;
+/** A link that expires within this time is replaced by a fresh one. */
+const RENEW = 7 * 86_400;
+
+/** A link that lets someone see a split and say which of its people they are. */
+export async function createInvite(ctx: Context, input: Input): Promise<{ token: string }> {
+  const split = matching(input, "split", ID);
+  const visible = await ctx.db.get(
+    `SELECT 1 FROM split_people sp JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL
+      WHERE sp.split_id = :split AND sp.user_id = :user AND sp.gone = 0`,
+    { split, user: ctx.user.id },
+  );
+  if (!visible) throw new ApiError("not_found", "split");
+  const existing = await ctx.db.get<{ token: string }>(
+    "SELECT token FROM invites WHERE split_id = :split AND owner = :user AND expires_at > :soon ORDER BY expires_at DESC LIMIT 1",
+    { split, user: ctx.user.id, soon: ctx.now + RENEW },
+  );
+  if (existing) return existing;
+  const token = ctx.newId(22);
+  await ctx.db.run(
+    "INSERT INTO invites (token, owner, split_id, created_at, expires_at) VALUES (:token, :user, :split, :now, :until)",
+    { token, user: ctx.user.id, split, now: ctx.now, until: ctx.now + LIFETIME },
+  );
+  return { token };
+}
+
+export interface InvitePreview {
+  /** Already in the split: open it. */
+  joined: boolean;
+  split: { id: string; title: string; emoji: string; total: number; currency: string; date: number };
+  from: string;
+  /** Names nobody has taken yet; the user picks theirs. */
+  people: { id: string; name: string; owed: number }[];
+}
+
+export async function openInvite(ctx: Context, input: Input): Promise<InvitePreview> {
+  await visit(ctx);
+  const { split, from } = await findInvite(ctx, input);
+  const joined = await isIn(ctx, split.id);
+  return {
+    joined,
+    split: { id: split.id, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency, date: split.date },
+    from,
+    people: joined ? [] : await freePeople(ctx, split),
+  };
+}
+
+/**
+ * "That's me." The name becomes this Telegram user everywhere it was used,
+ * so the person sees all splits they were part of, not only this one. The
+ * one who added them gets a message and can undo it.
+ */
+export async function acceptInvite(ctx: Context, input: Input): Promise<{ split: string }> {
+  await visit(ctx);
+  const { split } = await findInvite(ctx, input);
+  if (await isIn(ctx, split.id)) return { split: split.id };
+  const person = matching(input, "person", PERSON);
+  if (!(await freePeople(ctx, split)).some(({ id }) => id === person)) throw new ApiError("taken");
+  await link(ctx, person, ctx.user.id);
+  return { split: split.id };
+}
+
+/** Ties a name to a Telegram user. Only the first one succeeds. */
+export async function link(ctx: Context, person: string, user: number): Promise<void> {
+  const [linked] = await ctx.db.batch([
+    { sql: "UPDATE people SET user_id = :user WHERE id = :person AND user_id IS NULL", params: { person, user } },
+    {
+      sql: `UPDATE split_people SET user_id = :user, changed_at = :ms
+             WHERE person = :person AND EXISTS (SELECT 1 FROM people WHERE id = :person AND user_id = :user)`,
+      params: { person, user, ms: ctx.ms },
+    },
+    {
+      sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at)
+            SELECT p.owner || '/person/' || p.id, p.owner, 'joined', p.id, :user, :now FROM people p
+              JOIN users u ON u.id = p.owner
+             WHERE p.id = :person AND p.user_id = :user AND p.owner <> :user
+            ON CONFLICT (key) DO NOTHING`,
+      params: { person, user, now: ctx.now },
+    },
+    ctx.count("people_joined"),
+  ]);
+  if (linked === 0) throw new ApiError("taken");
+}
+
+/**
+ * The wrong person said "that's me": the name goes back to being only a
+ * name, and the splits disappear from their app.
+ */
+export async function unlinkPerson(ctx: Context, input: Input): Promise<Record<string, never>> {
+  const id = matching(input, "id", PERSON);
+  const byUser = personUser(id) !== null;
+  const people = await ctx.db.all<{ id: string; user_id: number }>(
+    `SELECT id, user_id FROM people WHERE owner = :owner AND user_id IS NOT NULL
+        AND ${byUser ? "user_id = CAST(substr(:id, 2) AS INTEGER)" : "id = :id"} ORDER BY created_at, id`,
+    { owner: ctx.user.id, id },
+  );
+  const [first] = people;
+  if (!first) throw new ApiError("not_found", "person");
+  const values = {
+    ids: JSON.stringify(people.map((p) => p.id)), name: first.id, telegram: `u${first.user_id}`,
+    user: first.user_id, owner: ctx.user.id, ms: ctx.ms,
+  };
+  const saved = "SELECT split_id FROM split_people WHERE person = :telegram AND gone = 0 AND split_id IN (SELECT id FROM splits WHERE created_by = :owner)";
+  await ctx.db.batch([
+    // Splits saved after they joined carry the Telegram id: put the name back.
+    {
+      sql: `INSERT INTO split_people (split_id, person, user_id, gone, changed_at)
+            SELECT split_id, :name, NULL, 0, :ms FROM (${saved})
+            WHERE true ON CONFLICT (split_id, person) DO UPDATE SET user_id = NULL, gone = 0, changed_at = excluded.changed_at`,
+      params: pick(values, ["name", "telegram", "owner", "ms"]),
+    },
+    {
+      sql: `UPDATE splits SET members = replace(members, '"' || :telegram || '"', '"' || :name || '"'),
+                              lines = replace(lines, '"' || :telegram || '"', '"' || :name || '"'),
+                              changed_at = :ms, version = version + 1
+             WHERE id IN (${saved})`,
+      params: pick(values, ["name", "telegram", "owner", "ms"]),
+    },
+    {
+      sql: `UPDATE split_people SET gone = 1, changed_at = :ms WHERE person = :telegram
+               AND split_id IN (SELECT id FROM splits WHERE created_by = :owner)`,
+      params: pick(values, ["telegram", "owner", "ms"]),
+    },
+    // Older ones carry the name itself. The "x" row tells the other app they are gone.
+    {
+      sql: `INSERT INTO split_people (split_id, person, user_id, gone, changed_at)
+            SELECT split_id, 'x' || person, user_id, 1, :ms FROM split_people
+             WHERE person IN (SELECT value FROM json_each(:ids)) AND user_id = :user
+            ON CONFLICT (split_id, person) DO UPDATE SET user_id = excluded.user_id, changed_at = excluded.changed_at`,
+      params: pick(values, ["ids", "user", "ms"]),
+    },
+    {
+      sql: "UPDATE split_people SET user_id = NULL, changed_at = :ms WHERE person IN (SELECT value FROM json_each(:ids))",
+      params: pick(values, ["ids", "ms"]),
+    },
+    { sql: "UPDATE people SET user_id = NULL WHERE id IN (SELECT value FROM json_each(:ids))", params: pick(values, ["ids"]) },
+  ]);
+  return {};
+}
+
+async function findInvite(ctx: Context, input: Input): Promise<{ split: SplitRow; from: string }> {
+  const token = matching(input, "token", ID);
+  const row = await ctx.db.get<SplitRow & { inviter: string }>(
+    `SELECT s.*, u.name AS inviter FROM invites i JOIN splits s ON s.id = i.split_id AND s.deleted_at IS NULL
+       JOIN users u ON u.id = i.owner
+      WHERE i.token = :token AND i.expires_at > :now`,
+    { token, now: ctx.now },
+  );
+  if (!row) throw new ApiError("invite_expired");
+  return { split: row, from: row.inviter };
+}
+
+async function isIn(ctx: Context, split: string): Promise<boolean> {
+  return (await ctx.db.get(
+    "SELECT 1 FROM split_people WHERE split_id = :split AND user_id = :user AND gone = 0",
+    { split, user: ctx.user.id },
+  )) !== null;
+}
+
+async function freePeople(ctx: Context, split: SplitRow): Promise<InvitePreview["people"]> {
+  const rows = await ctx.db.all<{ id: string; name: string }>(
+    `SELECT p.id, p.name FROM split_people sp JOIN people p ON p.id = sp.person
+      WHERE sp.split_id = :split AND sp.gone = 0 AND p.user_id IS NULL ORDER BY p.name, p.id`,
+    { split: split.id },
+  );
+  const owed = new Map((JSON.parse(split.members) as Member[]).map((m) => [m.id, m.owed]));
+  return rows.map(({ id, name }) => ({ id, name, owed: owed.get(id) ?? 0 }));
+}

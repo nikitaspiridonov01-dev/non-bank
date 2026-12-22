@@ -1,0 +1,237 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { importIos as readIos, balances, mergeMembers } from "@nonbank/core";
+import { type User, World, code, splitOf } from "./world.ts";
+
+let world: World;
+let anna: User;
+let boris: User;
+beforeEach(async () => {
+  world = new World();
+  [anna, boris] = [world.user(1, "Anna"), world.user(2, "Boris")];
+});
+
+async function debts(user: User): Promise<Record<string, Record<string, number>>> {
+  const { splits, people } = await user.everything();
+  const ids = new Map(people.flatMap((p) => p.aliases.map((alias) => [alias, p.id] as const)));
+  const names = new Map(people.map((p) => [p.id, p.name]));
+  const current = splits.map((s) => ({ ...s, members: mergeMembers(s.members, (id) => ids.get(id) ?? id) }));
+  return Object.fromEntries([...balances(current, user.id, world.now)].map(([id, sums]) => [names.get(id) ?? id, sums]));
+}
+
+describe("reminders", () => {
+  const at = (...hours: number[]) => hours.map((h) => world.now + h * 3600);
+  const texts = async () => (await world.messages()).map((m) => [m.to, m.text, m.buttons[0]?.url]);
+  beforeEach(() => anna.call("sync"));
+
+  it("arrive at their moments, one by one", async () => {
+    expect(await anna.call("reminders_save", { reminders: [
+      { id: "rent", emoji: "🏠", text: "Rent <flat>", at: at(24, 1, 48) },
+      { id: "dentist.1", emoji: "💊", text: "", at: at(2) },
+      { id: "past", emoji: "🔔", text: "Yesterday", at: at(-24) },
+    ] })).toEqual({ count: 2 });
+    expect(await texts()).toEqual([]);
+    world.wait(3600);
+    expect(await texts()).toEqual([[1, "🏠 Rent &lt;flat&gt; is due today.", "https://t.me/test_bot?startapp=r_rent"]]);
+    world.wait(3600);
+    expect(await texts()).toEqual([[1, "💊 A planned expense is due today.", "https://t.me/test_bot?startapp=r_dentist.1"]]);
+    world.wait(22 * 3600);
+    expect(await texts()).toHaveLength(1);
+    world.wait(24 * 3600);
+    expect(await texts()).toHaveLength(1);
+    expect(world.rows("SELECT * FROM reminders")).toEqual([]);
+  });
+
+  it("missed while nothing ran come once, not many times", async () => {
+    await anna.call("reminders_save", { reminders: [{ id: "daily", emoji: "☕", text: "Coffee", at: at(1, 2, 3, 4, 50) }] });
+    world.wait(5 * 3600);
+    expect(await texts()).toHaveLength(1);
+    expect(await texts()).toEqual([]);
+    world.wait(46 * 3600);
+    expect(await texts()).toHaveLength(1);
+  });
+
+  it("are replaced by the list from the app", async () => {
+    await anna.call("reminders_save", { reminders: [{ id: "a", emoji: "🔔", text: "A", at: at(1) }, { id: "b", emoji: "🔔", text: "B", at: at(1) }] });
+    await boris.call("reminders_save", { reminders: [{ id: "a", emoji: "🔔", text: "Boris's", at: at(1) }] });
+    await anna.call("reminders_save", { reminders: [{ id: "b", emoji: "🔔", text: "B2", at: at(2) }] });
+    expect(world.rows("SELECT user_id, id, text FROM reminders ORDER BY user_id, id")).toEqual([
+      { user_id: 1, id: "b", text: "B2" }, { user_id: 2, id: "a", text: "Boris's" },
+    ]);
+    await anna.call("reminders_save", { reminders: [] });
+    expect(world.rows("SELECT count(*) AS n FROM reminders")).toEqual([{ n: 1 }]);
+  });
+
+  it("are checked", async () => {
+    const save = (reminder: Record<string, unknown>) =>
+      code(anna.call("reminders_save", { reminders: [{ id: "a", emoji: "🔔", text: "A", at: at(1), ...reminder }] }));
+    expect(await save({ id: "a b" })).toBe("bad_request: id");
+    expect(await save({ text: "x".repeat(61) })).toBe("bad_request: text");
+    expect(await save({ at: ["soon"] })).toBe("bad_request: at");
+    expect(await save({ at: Array(61).fill(1) })).toBe("bad_request: at");
+    expect(await code(anna.call("reminders_save", { reminders: "all" }))).toBe("bad_request: reminders");
+  });
+});
+
+describe("splits from the iPhone app", () => {
+  const FILE_DATE = "2026-12-19T10:00:00Z";
+  /** A file of the old app: splits as [id, paid by me, my share, friends as [id, paid, share]]. */
+  const file = (names: Record<string, string>, splits: [string, number, number, [string, number, number][]][]) => {
+    const { splits: read, people } = readIos({
+      schemaVersion: 1, receiptItems: [],
+      friends: Object.entries(names).map(([id, name]) => ({ id, name })),
+      transactions: splits.map(([syncID, paidByMe, myShare, friends]) => ({
+        syncID, title: `Split ${syncID}`, emoji: "🍽️", category: "Food", currency: "EUR", date: FILE_DATE, type: "Expenses", amount: paidByMe,
+        splitInfo: {
+          paidByMe, myShare, totalAmount: paidByMe + friends.reduce((acc, [, paid]) => acc + paid, 0), splitMode: "byAmount",
+          friends: friends.map(([friendID, paidAmount, share]) => ({ friendID, paidAmount, share })),
+        },
+      })),
+    }, { kindOf: () => "item" });
+    return { splits: read, people };
+  };
+  const annas = () => file({ boris: "Borya" }, [["AAAA-1", 20, 10, [["boris", 0, 10]]], ["AAAA-2", 0, 15, [["boris", 30, 15]]], ["AAAA-3", 5, 0, [["boris", 0, 5]]]]);
+  const boriss = () => file({ anna: "Anya" }, [["AAAA-1", 0, 10, [["anna", 20, 10]]], ["AAAA-2", 30, 15, [["anna", 0, 15]]], ["BBBB-9", 8, 4, [["anna", 0, 4]]]]);
+
+  it("keep balances to the cent, and don't double when repeated", async () => {
+    expect(await anna.call("import_ios", annas() as never)).toEqual({ added: 3, known: 0, question: null });
+    // 10.00 owed to her, 15.00 owed by her, 5.00 owed to her.
+    expect(await debts(anna)).toEqual({ Borya: {} });
+    expect(await anna.call("import_ios", annas() as never)).toEqual({ added: 0, known: 3, question: null });
+    const { splits } = await anna.everything();
+    expect(splits.map((s) => [s.id, s.title, s.date])).toEqual(
+      ["AAAA-1", "AAAA-2", "AAAA-3"].map((id) => [`ios-${id}`, `Split ${id}`, Date.parse(FILE_DATE) / 1000]));
+  });
+
+  it("meet when both friends import: one copy of each split, and they are connected", async () => {
+    await anna.call("import_ios", annas() as never);
+    expect(await boris.call("import_ios", boriss() as never)).toEqual({ added: 1, known: 2, question: null });
+    // Anna's third split was only in her file, Boris's fourth only in his.
+    expect((await anna.everything()).splits).toHaveLength(4);
+    expect((await boris.everything()).splits).toHaveLength(4);
+    expect(await debts(anna)).toEqual({ Borya: { EUR: -400 } });
+    expect(await debts(boris)).toEqual({ Anya: { EUR: 400 } });
+  });
+
+  it("ask who the user is when there are several names, once", async () => {
+    const three = (me: string, others: [string, number, number][], names: Record<string, string>, extra: string[] = []) =>
+      file(names, ["CCCC-1", ...extra].map((id) => [id, me === "anna" ? 30 : 0, 10, others]));
+    await anna.call("import_ios", three("anna", [["b", 0, 10], ["g", 0, 10]], { b: "Borya", g: "Gleb" }, ["CCCC-2"]) as never);
+    const his = three("boris", [["a", 30, 10], ["g", 0, 10]], { a: "Anya", g: "Gleb" }, ["CCCC-2"]);
+    const { question, added } = await boris.call("import_ios", his as never);
+    expect(added).toBe(0);
+    expect(question).toMatchObject({ split: "ios-CCCC-1", title: "Split CCCC-1", people: [{ name: "Borya" }, { name: "Gleb" }] });
+    expect((await boris.everything()).splits).toEqual([]);
+
+    const borya = question!.people[0]!.id;
+    expect(await boris.call("import_ios", { ...his, answers: { [question!.split]: borya } } as never)).toMatchObject({ added: 0, question: null });
+    expect((await boris.everything()).splits).toHaveLength(2);
+    expect(await debts(boris)).toEqual({ Anna: { EUR: -2000 }, Gleb: {} });
+  });
+
+  it("don't let someone in who doesn't know a split's id", async () => {
+    await anna.call("import_ios", annas() as never);
+    const guess = file({ anna: "Anya" }, [["AAAA-7", 0, 10, [["anna", 20, 10]]]]);
+    await boris.call("import_ios", guess as never);
+    expect((await boris.everything()).splits.map((s) => s.id)).toEqual(["ios-AAAA-7"]);
+  });
+
+  it("are checked like any other split", async () => {
+    const data = annas();
+    const broken = { ...data, splits: [{ ...data.splits[0]!, total: 1 }] };
+    expect(await code(anna.call("import_ios", broken as never))).toBe("bad_request: members: paid_mismatch");
+    const stranger = { people: [], splits: data.splits };
+    expect(await code(boris.call("import_ios", stranger as never))).toBe("bad_request: splits.0: unknown person");
+  });
+
+  it("send no messages about old splits", async () => {
+    await anna.call("import_ios", annas() as never);
+    await boris.call("import_ios", boriss() as never);
+    expect((await world.messages()).every((m) => m.text.includes("joined"))).toBe(true);
+  });
+});
+
+describe("deleting an account", () => {
+  it("removes the user, and leaves friends their numbers", async () => {
+    await anna.call("sync");
+    const person = await anna.add("Borya");
+    const loner = await anna.add("Nobody");
+    await anna.split("shared00", [["u1", 3000, 1000], [person, 0, 2000]], {
+      lines: [{ id: "l1", name: "Tea", amount: 3000, kind: "item", assignees: ["u1", person] }],
+    });
+    await anna.split("private0", [["u1", 100, 0], [loner, 0, 100]]);
+    await boris.join((await anna.call("invite_create", { split: "shared00" })).token);
+    await boris.split("shared01", [["u2", 500, 0], ["u1", 0, 500]]);
+    await anna.call("reminders_save", { reminders: [{ id: "a", emoji: "🔔", text: "A", at: [world.now + 60] }] });
+    world.wait(60);
+    const { cursor } = await boris.everything();
+    world.wait(60);
+
+    expect(await code(anna.call("me_delete"))).toBe("bad_request: confirm");
+    await anna.call("me_delete", { confirm: true });
+
+    expect(await debts(boris)).toEqual({ Anna: { EUR: -1500 } });
+    expect((await boris.call("sync", { cursor })).splits).toHaveLength(2);
+    expect((await boris.call("split_get", { id: "shared00" })).lines[0]!.assignees).not.toContain("u1");
+    const everything = ["users", "people", "splits", "split_people", "changes", "invites", "reminders", "outbox"]
+      .map((table) => JSON.stringify(world.rows(`SELECT * FROM ${table}`))).join("\n");
+    expect(everything).not.toMatch(/"u1"|\\"u1\\"|"user_id":1\b|"owner":1\b|"created_by":1\b|"updated_by":1\b|"by_user":1\b|"actor":1\b/);
+    expect(everything).not.toContain("private0");
+    expect(everything).not.toContain("Nobody");
+
+    // Coming back starts from nothing.
+    expect((await anna.everything()).splits).toEqual([]);
+  });
+});
+
+describe("the bot", () => {
+  const write = (user: User, text: string) =>
+    world.update({ message: { from: user.telegram, chat: { id: user.telegram.id, type: "private" }, text } });
+
+  it("greets, helps, and may write to whoever wrote first", async () => {
+    const shy = world.user(5, "<Shy>", { allows_write_to_pm: undefined });
+    await write(shy, "/start");
+    expect(world.sent[0]).toMatchObject({ to: 5, buttons: [{ text: "Open Non Bank", url: "https://t.me/test_bot?startapp=home" }] });
+    expect(world.sent[0]!.text).toMatch(/^Hi, &lt;Shy&gt;!/);
+    expect((await shy.call("sync")).me.canWrite).toBe(true);
+    world.sent = [];
+    await write(shy, "/help@test_bot");
+    await write(shy, "what?");
+    expect(world.sent).toHaveLength(1);
+  });
+
+  it("shows statistics to the owner only", async () => {
+    await anna.call("sync");
+    await anna.split("split001", [["u1", 100, 100]]);
+    world.wait(86_400);
+    await boris.call("sync");
+    await write(boris, "/stats");
+    expect(world.sent).toEqual([]);
+    await write(anna, "/stats");
+    expect(world.sent[0]!.text.split("\n")).toEqual([
+      "Users: 2. Splits: 1.",
+      "<b>2026-12-23</b>  users_active 2, users_new 1",
+      "<b>2026-12-22</b>  splits_amounts 1, users_active 1, users_new 1",
+    ]);
+  });
+
+  it("ignores groups, unknown buttons and old ones", async () => {
+    await world.update({ message: { from: anna.telegram, chat: { id: -5, type: "group" }, text: "/start" } });
+    await world.update({});
+    await world.update({ callback_query: { id: "q", from: anna.telegram, data: "undo split404" } });
+    await world.update({ callback_query: { id: "q", from: anna.telegram } });
+    expect(world.sent).toEqual([]);
+  });
+});
+
+describe("a payback", () => {
+  it("counts at once, and either side can take it back", async () => {
+    await anna.call("sync");
+    const person = await anna.add("Borya");
+    await anna.split("shared00", [["u1", 3000, 1000], [person, 0, 2000]]);
+    await boris.join((await anna.call("invite_create", { split: "shared00" })).token);
+    await boris.call("split_save", { id: "payback1", base: 0, split: splitOf(world, [["u2", 2000, 0], ["u1", 0, 2000]], { kind: "payback" }) });
+    expect(await debts(anna)).toEqual({ Borya: {} });
+    await anna.call("split_delete", { id: "payback1", base: 1 });
+    expect(await debts(boris)).toEqual({ Anna: { EUR: -2000 } });
+  });
+});

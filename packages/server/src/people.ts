@@ -1,0 +1,152 @@
+import { compareIds } from "@nonbank/core";
+import { type Context, personUser, userPerson } from "./context.ts";
+import { ApiError } from "./errors.ts";
+import { PERSON, type Input, bad, matching, text } from "./input.ts";
+
+export const MAX_NAME = 35;
+
+/** Someone the user can split with, as this user sees them. */
+export interface Person {
+  /** "u…" once they are on Telegram, "p…" before that. */
+  id: string;
+  name: string;
+  telegram: boolean;
+  /** Added by this user, so they can rename or remove them. */
+  own: boolean;
+  /** Other ids of the same person in older splits. */
+  aliases: string[];
+}
+
+interface PersonRow {
+  id: string;
+  user_id: number | null;
+  contact: string | null;
+  owner: number | null;
+  telegram: string | null;
+}
+
+/** Everyone the user added, and everyone in their splits. */
+export async function listPeople(ctx: Context): Promise<Person[]> {
+  const rows = await ctx.db.all<PersonRow>(
+    `SELECT DISTINCT sp.person AS id, sp.user_id, p.name AS contact, p.owner, u.name AS telegram
+       FROM split_people mine
+       JOIN split_people sp ON sp.split_id = mine.split_id AND sp.gone = 0
+       LEFT JOIN people p ON p.id = sp.person
+       LEFT JOIN users u ON u.id = sp.user_id
+      WHERE mine.user_id = :user AND mine.gone = 0
+     UNION
+     SELECT p.id, p.user_id, p.name, p.owner, u.name
+       FROM people p LEFT JOIN users u ON u.id = p.user_id
+      WHERE p.owner = :user`,
+    { user: ctx.user.id },
+  );
+
+  const people = new Map<string, Person & { rank: number }>();
+  for (const row of rows.sort((a, b) => compareIds(a.id, b.id))) {
+    const id = row.user_id === null ? row.id : userPerson(row.user_id);
+    if (id === ctx.me) {
+      // Someone's contact that turned out to be this user: their old splits name it.
+      const self = people.get(id) ?? { id, name: ctx.user.first_name, telegram: true, own: false, aliases: [], rank: 0 };
+      if (row.id !== id) self.aliases.push(row.id);
+      people.set(id, self);
+      continue;
+    }
+    const own = row.owner === ctx.user.id;
+    // The user's own name for someone, then their Telegram name, then the
+    // name a friend gave them.
+    const [name, rank] =
+      own && row.contact ? [row.contact, 0]
+      : row.telegram ? [row.telegram, 1]
+      : [row.contact ?? "Someone", 2];
+    const known = people.get(id);
+    if (!known) {
+      people.set(id, { id, name, telegram: row.user_id !== null, own, aliases: row.id === id ? [] : [row.id], rank });
+      continue;
+    }
+    if (rank < known.rank) Object.assign(known, { name, rank });
+    known.own ||= own;
+    if (row.id !== id) known.aliases.push(row.id);
+  }
+  return [...people.values()]
+    .map(({ rank: _, ...person }) => person)
+    .sort((a, b) => a.name.localeCompare(b.name) || compareIds(a.id, b.id));
+}
+
+/**
+ * The current id of everyone in `ids`, and proof that the user may put them
+ * into a split: people they added, people they already share a split with,
+ * and themselves. Without this check anyone could send splits, and with them
+ * messages from the bot, to any Telegram user.
+ */
+export async function resolvePeople(
+  ctx: Context,
+  ids: readonly string[],
+  already: ReadonlySet<string>,
+): Promise<Map<string, string>> {
+  const rows = await ctx.db.all<{ id: string; user_id: number | null; allowed: number }>(
+    `SELECT j.value AS id, p.user_id,
+            (p.owner = :user
+             OR EXISTS (SELECT 1 FROM people c WHERE c.owner = :user AND c.user_id = CAST(substr(j.value, 2) AS INTEGER) AND j.value LIKE 'u%')
+             OR EXISTS (SELECT 1 FROM split_people other
+                          JOIN split_people mine ON mine.split_id = other.split_id AND mine.user_id = :user AND mine.gone = 0
+                         WHERE other.person = j.value)
+             OR EXISTS (SELECT 1 FROM split_people other
+                          JOIN split_people mine ON mine.split_id = other.split_id AND mine.user_id = :user AND mine.gone = 0
+                         WHERE other.user_id = CAST(substr(j.value, 2) AS INTEGER) AND j.value LIKE 'u%')) AS allowed
+       FROM json_each(:ids) j LEFT JOIN people p ON p.id = j.value`,
+    { user: ctx.user.id, ids: JSON.stringify(ids) },
+  );
+  const current = new Map<string, string>();
+  for (const row of rows) {
+    if (!row.allowed && row.id !== ctx.me && !already.has(row.id)) throw bad(`members: ${row.id}`);
+    current.set(row.id, row.user_id === null ? row.id : userPerson(row.user_id));
+  }
+  return current;
+}
+
+/** Adds someone by name, or renames someone. Renaming is only for the user's own view. */
+export async function savePerson(ctx: Context, input: Input): Promise<{ id: string }> {
+  const name = text(input, "name", MAX_NAME);
+  if (input.id === undefined) {
+    const id = `p${ctx.newId(12)}`;
+    await ctx.db.run(
+      "INSERT INTO people (id, owner, name, created_at) VALUES (:id, :user, :name, :now)",
+      { id, user: ctx.user.id, name, now: ctx.now },
+    );
+    return { id };
+  }
+
+  const id = matching(input, "id", PERSON);
+  const user = personUser(id);
+  const renamed = await ctx.db.run(
+    user === null
+      ? "UPDATE people SET name = :name WHERE id = :id AND owner = :owner"
+      : "UPDATE people SET name = :name WHERE user_id = CAST(substr(:id, 2) AS INTEGER) AND owner = :owner",
+    { name, id, owner: ctx.user.id },
+  );
+  if (renamed > 0) return { id };
+  // Someone met in another person's split: the new name becomes an own contact.
+  if (user === null || user === ctx.user.id) throw new ApiError("not_found", "person");
+  await resolvePeople(ctx, [id], new Set());
+  await ctx.db.run(
+    "INSERT INTO people (id, owner, name, user_id, created_at) VALUES (:id, :owner, :name, :user, :now)",
+    { id: `p${ctx.newId(12)}`, owner: ctx.user.id, name, user, now: ctx.now },
+  );
+  return { id };
+}
+
+/** Removes someone the user added, unless they are in a split. */
+export async function deletePerson(ctx: Context, input: Input): Promise<Record<string, never>> {
+  const id = matching(input, "id", PERSON);
+  const column = personUser(id) === null ? "id = :id" : "user_id = CAST(substr(:id, 2) AS INTEGER)";
+  const used = await ctx.db.get(
+    `SELECT 1 FROM people p JOIN split_people sp ON sp.person = p.id AND sp.gone = 0
+       JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL
+      WHERE p.${column} AND p.owner = :user LIMIT 1`,
+    { id, user: ctx.user.id },
+  );
+  if (used) throw new ApiError("in_use");
+  const deleted = await ctx.db.run(`DELETE FROM people WHERE ${column} AND owner = :user`, { id, user: ctx.user.id });
+  if (deleted === 0) throw new ApiError("not_found", "person");
+  return {};
+}

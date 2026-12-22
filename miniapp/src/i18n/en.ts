@@ -36,7 +36,7 @@ export const en = {
     owe: "You owe",
     square: "All square",
     hello: (name: string) => `Hi, ${name}!`,
-    nothingYet: "Nothing to split yet",
+    nothingYet: "No debts yet",
     squareNote: "Nobody owes anybody. Enjoy it.",
     friends: "Friends",
     recent: "Splits",

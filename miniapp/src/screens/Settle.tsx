@@ -5,7 +5,7 @@ import { t } from "../i18n/index.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { money, percent } from "../lib/format.ts";
 import { type Key, press, typedAmount, typedParts, typing } from "../lib/typed.ts";
-import { haptic, openLink } from "../telegram.ts";
+import { haptic, openOutside } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -195,14 +195,14 @@ function OtherCurrency({ amount, from, to, onChoose }: { amount: number; from: s
               <ul className="list">
                 {offers.slice(0, 3).map((offer) => (
                   <li key={offer.id}>
-                    <Tap className="row" onClick={() => openLink(offer.url)}>
+                    <a className="row" href={offer.url} target="_blank" rel="noopener" onClick={openOutside}>
                       <span className="row-text">
                         <span className="row-title">{offer.name}</span>
                         <span className="row-note">{t.settle.fee(percent(offer.feePercent / 100))}{offer.estimate && `, ${t.settle.estimate}`}</span>
                       </span>
                       <span className="row-right"><b className="money">{money(offer.received, to!)}</b></span>
                       <Icon name="next" size={18} />
-                    </Tap>
+                    </a>
                   </li>
                 ))}
               </ul>

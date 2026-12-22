@@ -1,0 +1,152 @@
+// The built app against a local Worker with its own database, inside a
+// stand-in for Telegram: npm run build && npm run e2e:live. Needs the
+// dependencies of backend/ as well.
+
+import { execFileSync, spawn } from "node:child_process";
+import { createReadStream, existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { createServer, request } from "node:http";
+import { tmpdir } from "node:os";
+import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { becomes, finish, open, run, same } from "./browser.mjs";
+import { signedIn, standIn } from "./telegram.mjs";
+
+const TOKEN = "123456:local-test-token";
+const PORT = 8822;
+const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
+const BACKEND = fileURLToPath(new URL("../../backend/", import.meta.url));
+
+// The Worker
+
+const folder = mkdtempSync(join(tmpdir(), "nonbank-e2e-"));
+const config = join(folder, "wrangler.toml");
+writeFileSync(config, `
+name = "nonbank-e2e"
+main = "${BACKEND}src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+[[d1_databases]]
+binding = "DB"
+database_name = "e2e"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "${BACKEND}migrations"
+[vars]
+ENV = "e2e"
+PER_DEVICE_DAILY_LIMIT = "60"
+LOG_LEVEL = "error"
+TELEGRAM_BOT_TOKEN = "${TOKEN}"
+TELEGRAM_BOT_USERNAME = "test_bot"
+TELEGRAM_WEBHOOK_SECRET = "a-secret-only-for-this-local-test-00"
+`);
+const wrangler = [join(BACKEND, "node_modules/wrangler/bin/wrangler.js")];
+const options = { cwd: BACKEND, env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", "pipe", "pipe"] };
+execFileSync("node", [...wrangler, "d1", "migrations", "apply", "e2e", "--local", "--config", config, "--persist-to", folder], options);
+const worker = spawn("node", [...wrangler, "dev", "--config", config, "--persist-to", folder, "--port", String(PORT), "--ip", "127.0.0.1"], { ...options, detached: true });
+let output = "";
+for (const stream of [worker.stdout, worker.stderr]) stream.on("data", (data) => { output += data; });
+const stop = () => { try { process.kill(-worker.pid); } catch { /* already gone */ } };
+process.on("exit", stop);
+
+// One address for the app and the API, as on non-bank.app
+
+const TYPES = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2" };
+const server = createServer((req, res) => {
+  const { pathname } = new URL(req.url, "http://localhost");
+  if (pathname.startsWith("/app/")) {
+    const file = join(DIST, pathname === "/app/" ? "index.html" : pathname.slice(5));
+    if (!file.startsWith(DIST) || !existsSync(file)) return res.writeHead(404).end();
+    return createReadStream(file).pipe(res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }));
+  }
+  const upstream = request({ host: "127.0.0.1", port: PORT, path: req.url, method: req.method, headers: req.headers }, (answer) => answer.pipe(res.writeHead(answer.statusCode, answer.headers)));
+  upstream.on("error", () => res.writeHead(502).end());
+  req.pipe(upstream);
+}).listen(0);
+const url = `http://127.0.0.1:${server.address().port}/app/`;
+for (let i = 0; ; i++) {
+  if (await fetch(`http://127.0.0.1:${PORT}/v1/health`).then((r) => r.ok, () => false)) break;
+  if (i > 120) throw new Error(`The Worker didn't start:\n${output}`);
+  await new Promise((resolve) => setTimeout(resolve, 250));
+}
+
+const enter = (id, first_name, start) => open(url, {
+  before: async (page) => {
+    await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+    await page.route("https://currency-backend.**", (route) => route.abort());
+    await page.addInitScript(standIn, signedIn(TOKEN, { id, first_name, language_code: "en" }, start));
+  },
+});
+const calls = (page) => page.evaluate(() => window.telegramCalls);
+const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
+
+await run({
+  "two people split a taxi and settle it": async () => {
+    const alex = await enter(5001, "Alex");
+    await alex.getByRole("button", { name: "New split" }).click();
+    await alex.locator(".strip-one button").last().click();
+    await alex.locator("#new-person").fill("Dan");
+    await alex.locator(".new-person button").click();
+    await alex.locator(".check.on").nth(1).waitFor();
+    await alex.getByRole("button", { name: "Done" }).click();
+    await alex.waitForTimeout(500);
+    await alex.keyboard.type("48.50");
+    await alex.locator("#split-title").fill("Taxi");
+    await alex.locator("#split-title").blur();
+    await alex.locator(".compose-bottom .button").click();
+    await becomes(text(alex.locator(".debt")), "Dan You $24.25", "the split is saved");
+
+    const names = (await calls(alex)).map(([name]) => name);
+    for (const name of ["ready", "disableVerticalSwipes", "back.show", "enableClosingConfirmation"]) same(names.includes(name), true, name);
+    same((await calls(alex)).find(([name]) => name === "setHeaderColor"), ["setHeaderColor", "#cfbdf5"], "the header is lavender");
+
+    await alex.getByRole("button", { name: "Send to friends" }).click();
+    await alex.waitForFunction(() => window.telegramCalls.some(([name]) => name === "openTelegramLink"));
+    const [, share] = (await calls(alex)).find(([name]) => name === "openTelegramLink");
+    const start = new URL(new URL(share).searchParams.get("url")).searchParams.get("startapp");
+
+    const dan = await enter(5004, "Dan", start);
+    await dan.locator(".invite-cat").click();
+    await dan.getByRole("button", { name: "I’m Dan" }).click();
+    await becomes(text(dan.locator(".debt")), "You Alex $24.25", "Dan sees what he owes");
+    same((await calls(dan)).some(([name]) => name === "requestWriteAccess"), true, "the bot asked to write");
+    await dan.evaluate(() => window.telegramBack());
+    await dan.locator(".home-page .row", { hasText: "Alex" }).first().click();
+    await dan.getByRole("button", { name: "Settle up" }).click();
+    await dan.waitForTimeout(1400);
+    await dan.locator(".coin").focus();
+    await dan.keyboard.press("Enter");
+    await becomes(text(dan.locator(".friend-head")), "You’re all square", "Dan paid");
+
+    await alex.evaluate(() => window.telegramBack());
+    await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(text(alex.locator(".hero-head h1").first()), "All square", "Alex sees it without reopening");
+    same([...alex.errors, ...dan.errors], [], "errors");
+  },
+
+  "an expense stays in the Telegram cloud, not on the server": async () => {
+    const page = await enter(6001, "Vera");
+    const bodies = [];
+    page.on("request", (sent) => { if (sent.url().includes("/v2/")) bodies.push(sent.postData()); });
+    await page.getByText("My expenses").click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.locator(".create-choices button").last().click();
+    await page.waitForTimeout(500);
+    await page.keyboard.type("3.47");
+    await page.locator(".expense .button").last().click();
+    await becomes(() => page.evaluate(() => Object.keys(window.telegramStorage("cloud")).length), 2, "written to the cloud");
+    await page.reload();
+    await page.getByText("My expenses").click();
+    await becomes(text(page.locator(".expenses .row .money").first()), "$3.47", "there after a restart");
+    same(bodies.some((body) => /347|3\.47/.test(body ?? "")), false, "the server never saw the amount");
+    same(page.errors, [], "errors");
+  },
+
+  "nobody gets in without Telegram's signature": async () => {
+    const forged = signedIn("999:another-bot", { id: 5001, first_name: "Alex" });
+    const answer = await fetch(new URL("/v2/sync", url), { method: "POST", headers: { authorization: `tma ${forged.initData}` }, body: "{}" });
+    same([answer.status, await answer.json()], [401, { error: "unauthorized" }], "a forged sign-in");
+  },
+});
+
+server.close();
+stop();
+await finish();

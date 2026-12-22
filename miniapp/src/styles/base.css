@@ -99,6 +99,7 @@ body {
 }
 h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
+a { color: inherit; text-decoration: none; }
 button, input {
   font: inherit;
   color: inherit;
@@ -154,3 +155,28 @@ input:focus { outline: none; }
 .header > span:first-child { width: 12px; }
 .header-actions { display: flex; }
 .footer { flex: none; padding: 10px 16px calc(var(--bottom) + 8px); }
+
+/* Small phones: under Telegram's header about 590 pixels are left. */
+@media (max-height: 720px) {
+  .header { min-height: 46px; }
+  .keypad { gap: 5px; }
+  .keypad > button { height: 41px; border-radius: 13px; font-size: 21px; }
+  .button { min-height: 46px; }
+  .typed { min-height: 50px; scale: 0.82; margin-block: -4px; }
+  .segmented > button { min-height: 34px; }
+  .sheet { max-height: 97%; }
+  .sheet-grip { padding-bottom: 6px; }
+  .sheet-grip i { margin-bottom: 6px; }
+  .expense, .settle, .line-sheet { gap: 8px; }
+  .expense-categories .chip { min-height: 32px; }
+  .line-name input, .expense-date { min-height: 42px; }
+  .compose-title { padding: 0; }
+  .compose-title .tile { width: 38px; height: 38px; border-radius: 13px; }
+  .compose-title input { min-height: 40px; }
+  .compose-under { margin-bottom: 8px; }
+  .compose-bottom { gap: 8px; padding-top: 4px; }
+  .strip { padding-top: 0; }
+  .strip-one { min-height: 98px; }
+  .strip-one > button:first-child { gap: 3px; padding-top: 10px; }
+  .coin-row { padding-top: 14px; }
+}

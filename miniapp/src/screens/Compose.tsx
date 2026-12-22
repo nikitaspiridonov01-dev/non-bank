@@ -203,7 +203,7 @@ function Composer({ draft: first, saved, scan = false }: { draft: Draft; saved?:
         ]} />
         <Strip people={strip} picked={draft.people} amounts={shares} currency={currency} focus={focus.side === "owed" ? focused : null}
           onToggle={togglePerson} onAmount={draft.mode === "items" ? undefined : editShare} onAdd={() => setOpen("people")} />
-        <p className={left < 0 ? "compose-message over" : "compose-message"}>{message}</p>
+        {message && <p className={left < 0 ? "compose-message over" : "compose-message"}>{message}</p>}
 
         {draft.mode === "items" && <Lines lines={draft.lines} currency={currency} onAssign={() => setAssigning(true)} onScan={() => setOpen("scan")} />}
       </div>

@@ -144,9 +144,11 @@ export const haptic = {
 
 // Links and messages
 
-export function openLink(url: string): void {
-  if (inTelegram) app!.openLink(url);
-  else window.open(url, "_blank", "noopener");
+/** For links to other sites: inside Telegram they open in the phone's browser. */
+export function openOutside(event: { preventDefault(): void; currentTarget: HTMLAnchorElement }): void {
+  if (!inTelegram) return;
+  event.preventDefault();
+  app!.openLink(event.currentTarget.href);
 }
 
 /** Lets the user pick a chat for a link with a text next to it. */

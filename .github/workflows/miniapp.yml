@@ -1,0 +1,56 @@
+name: miniapp
+
+# Checks of the Telegram Mini App and what it stands on: types, tests, and the
+# app in a browser, on demo data and against a local Worker. Deploys nothing.
+
+on:
+  push:
+    paths:
+      - "miniapp/**"
+      - "packages/**"
+      - "backend/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig.base.json"
+      - ".github/workflows/miniapp.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: miniapp-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+      - name: Backend tests
+        working-directory: backend
+        run: npm ci --no-audit --no-fund && npm test
+
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            backend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
+        working-directory: backend
+      - run: npm run build -w miniapp && npm run demo -w miniapp
+      - run: npm run e2e:demo -w miniapp
+      - run: npm run e2e:live -w miniapp

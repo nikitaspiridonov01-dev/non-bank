@@ -475,6 +475,77 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a category of one's own: made on the way, renamed, removed and brought back": async () => {
+    const { page, app } = await alex();
+    const form = app.locator(".category-form");
+    const first = text(app.locator(".expenses .swipe .row", { hasText: "€42" }));
+    await app.getByText("My expenses").click();
+    await add(app);
+    await page.keyboard.type("42");
+    await app.locator(".compose-pills .chip").click();
+    await app.locator(".category.new").click();
+    // A name that is taken can't be saved. Going back closes the sheet on top, and only that one.
+    await app.locator("#category-title").fill("food");
+    await form.getByText("There is a category with this name already").waitFor();
+    same(await form.getByRole("button", { name: "Save" }).isDisabled(), true, "a taken name can't be saved");
+    await page.keyboard.press("Escape");
+    await form.waitFor({ state: "detached" });
+    same(await app.locator(".sheet").count(), 1, "the list of categories is still open");
+
+    await app.locator(".category.new").click();
+    await app.locator("#category-title").fill("Fishing trips");
+    await app.locator(".category-picture").click();
+    same(await app.locator(".pictures button", { hasText: "🛒" }).isDisabled(), true, "a picture another category has can't be taken");
+    await app.locator(".pictures button", { hasText: "🎣" }).click();
+    await form.getByRole("button", { name: "Save" }).click();
+    await becomes(() => app.locator(".sheet").count(), 0, "both sheets close");
+    await becomes(text(app.locator(".compose-pills .chip")), "🎣 Fishing trips", "the new category is chosen at once");
+    await save(app);
+    await becomes(first, "🎣 Fishing trips €42", "the expense has it");
+
+    // Renamed in the settings: the expense follows.
+    await app.getByText("Splits").click();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Categories").click();
+    const line = (name) => app.locator(".categories-page .row", { hasText: name });
+    const rows = app.locator(".categories-page .row");
+    same([await text(rows.nth(-2))(), await text(rows.last())()], ["🎣 Fishing trips", "🙂 Other"], "one's own come after the built-in ones, and Other closes the list");
+    await line("Fishing trips").click();
+    await app.locator("#category-title").fill("Fishing");
+    await form.getByRole("button", { name: "Save" }).click();
+    await line("Fishing").waitFor();
+    same(await line("Fishing trips").count(), 0, "under the new name only");
+
+    // Removed: the expense stays and counts as "Other". Undo brings the category back.
+    await line("Fishing").click();
+    await form.getByRole("button", { name: "Delete" }).click();
+    await app.locator(".toast", { hasText: "“Fishing” is removed" }).waitFor();
+    same(await line("Fishing").count(), 0, "gone from the list");
+    // The screen on top is the one that goes back; the one under it has a button of its own.
+    const back = async () => { await app.getByRole("button", { name: "Back", exact: true }).last().click(); await page.waitForTimeout(450); };
+    await app.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await line("Fishing").waitFor();
+    await line("Fishing").click();
+    await form.getByRole("button", { name: "Delete" }).click();
+    await app.locator(".toast", { hasText: "“Fishing” is removed" }).waitFor();
+    await back();
+    await back();
+    await app.getByText("My expenses").click();
+    await becomes(first, "🙂 Other €42", "the expense of a removed category");
+
+    // A built-in one can be renamed and removed as well; "Other" can only be renamed.
+    await app.getByText("Splits").click();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Categories").click();
+    await line("Pets").click();
+    same(await form.getByRole("button", { name: "Delete" }).count(), 1, "Pets can be removed");
+    await page.keyboard.press("Escape");
+    await form.waitFor({ state: "detached" });
+    await line("Other").click();
+    same(await form.getByRole("button", { name: "Delete" }).count(), 0, "Other can't");
+    same(page.errors, [], "errors");
+  },
+
   "the bot sends everything as a file, and a table for a spreadsheet": async () => {
     const { page, app } = await alex();
     await app.getByRole("button", { name: "Settings" }).click();

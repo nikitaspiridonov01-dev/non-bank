@@ -1,4 +1,4 @@
-import type { Expense, Repeat } from "@nonbank/core";
+import { type Expense, type Repeat, categoryOf } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
@@ -35,10 +35,7 @@ export function Expenses() {
   const totals = monthTotals(ofMonth, length, settings.currency, rates);
   const spent = (totals.about ? t.approximately : "") + money(totals.spent, settings.currency);
   const next = planned(expenses, repeats, now);
-  const titleOf = (entry: Entry) => {
-    const kind = categories.find((c) => c.id === entry.category);
-    return entry.title || (kind ? categoryTitle(kind) : t.tabs.expenses);
-  };
+  const titleOf = (entry: Entry) => entry.title || categoryTitle(categoryOf(categories, entry.category));
 
   const words = search.trim().toLowerCase();
   const shown = words
@@ -76,11 +73,11 @@ export function Expenses() {
           <div className="planned">
             {next.map(({ id, date, expense, repeat }) => {
               const { title, category: of, amount, currency } = repeat?.template ?? expense!;
-              const kind = categories.find((c) => c.id === of);
+              const kind = categoryOf(categories, of);
               return (
                 <Tap key={id} className="plan" onClick={() => onEdit(repeat ? { repeat } : { expense: expense! })}>
-                  <span><i>{kind?.emoji ?? "🙂"}</i>{repeat && <Icon name="repeat" size={16} />}</span>
-                  <b>{title || (kind && categoryTitle(kind))}</b>
+                  <span><i>{kind.emoji}</i>{repeat && <Icon name="repeat" size={16} />}</span>
+                  <b>{title || categoryTitle(kind)}</b>
                   <Money amount={amount} currency={currency} />
                   <small>{daysFromToday(date) <= 1 ? day(date) : t.expenses.inDays(daysFromToday(date))}</small>
                 </Tap>

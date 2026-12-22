@@ -1,5 +1,5 @@
 import type { CloudLog } from "./log.ts";
-import { type Category, DEFAULT_CATEGORIES } from "./categories.ts";
+import { type Category, DEFAULT_CATEGORIES, GENERAL } from "./categories.ts";
 import type { Minor } from "./money.ts";
 import { type RepeatRule, elapsed, isRepeatRule, upcoming } from "./repeat.ts";
 
@@ -94,7 +94,8 @@ export class Book {
     const out: Category[] = [];
     for (const category of DEFAULT_CATEGORIES) {
       const changed = own.get(category.id);
-      if (changed !== null) out.push(changed ?? category);
+      // "General" is where everything without a category goes: it is always there.
+      if (changed !== null || category.id === GENERAL) out.push(changed ?? category);
       own.delete(category.id);
     }
     for (const category of own.values()) if (category) out.push(category);
@@ -105,8 +106,12 @@ export class Book {
     return this.log.put([[`c:${id}`, [emoji, title]]]);
   }
 
-  /** A built-in category has to be marked as hidden: removing the line would bring it back. */
+  /**
+   * A built-in category has to be marked as hidden: removing the line would
+   * bring it back. Expenses keep the id and count as "General" from then on.
+   */
   deleteCategory(id: string): Promise<void> {
+    if (id === GENERAL) return Promise.resolve();
     return this.log.put([[`c:${id}`, 0]]);
   }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  Book, CloudLog, type CloudStore, DEFAULT_CATEGORIES, type Expense, GENERAL, type Repeat, dueExpenses, randomId, reminders,
+  Book, CloudLog, type CloudStore, DEFAULT_CATEGORIES, type Expense, GENERAL, type Repeat, categoryOf, dueExpenses, ownCategoryId, randomId,
+  reminders,
 } from "../src/index.ts";
 
 const memory = (): CloudStore => {
@@ -64,6 +65,34 @@ describe("Book", () => {
     expect(categories.some((c) => c.id === GENERAL)).toBe(true);
     await book.deleteCategory("climb");
     expect(book.categories().some((c) => c.id === "climb")).toBe(false);
+  });
+
+  it("always has a category for what has none, under whatever name", async () => {
+    const book = await open(memory());
+    await book.deleteCategory(GENERAL);
+    expect(book.categories()).toEqual(DEFAULT_CATEGORIES);
+    // Even with a line that hides it, as an older version or another app might have left.
+    await book.log.put([[`c:${GENERAL}`, 0]]);
+    expect(book.categories().some((c) => c.id === GENERAL)).toBe(true);
+    await book.saveCategory({ id: GENERAL, emoji: "📦", title: "Everything else" });
+    expect(categoryOf(book.categories(), "no-such-category")).toEqual({ id: GENERAL, emoji: "📦", title: "Everything else" });
+    expect(categoryOf(book.categories(), "food").title).toBe("Food");
+    expect(categoryOf([], "food")).toEqual({ id: GENERAL, emoji: "🙂", title: "General" });
+  });
+
+  it("gives a named category the same id wherever it is made", async () => {
+    expect(ownCategoryId("Climbing")).toMatch(/^x[0-9a-z]+$/);
+    expect(ownCategoryId("  climbing ")).toBe(ownCategoryId("Climbing"));
+    expect(ownCategoryId("Climbing")).not.toBe(ownCategoryId("Fishing"));
+    expect(ownCategoryId("Рыбалка")).toBe(ownCategoryId("рыбалка"));
+    // Deleted and made again, it is the same category: its expenses have it back.
+    const book = await open(memory());
+    const fishing = { id: ownCategoryId("Fishing"), emoji: "🎣", title: "Fishing" };
+    await book.saveCategory(fishing);
+    await book.deleteCategory(fishing.id);
+    expect(categoryOf(book.categories(), fishing.id).id).toBe(GENERAL);
+    await book.saveCategory({ ...fishing, id: ownCategoryId("fishing"), emoji: "🐟" });
+    expect(categoryOf(book.categories(), fishing.id)).toEqual({ ...fishing, emoji: "🐟" });
   });
 
   it("has settings with defaults", async () => {

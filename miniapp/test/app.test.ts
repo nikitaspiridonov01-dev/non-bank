@@ -1,12 +1,13 @@
 // The app's store against the real server code, with several people at once.
 
-import { BACKUP_APP, importIos, readBackup } from "@nonbank/core";
+import { BACKUP_APP, GENERAL, importIos, ownCategoryId, readBackup } from "@nonbank/core";
 import { classifyKind } from "@nonbank/core/receipt";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Api, ApiFailure } from "../src/data/api.ts";
 import { Store } from "../src/data/store.ts";
 import { savedCc } from "../src/demo/cc.ts";
 import { fill } from "../src/demo/story.ts";
+import { feed, table } from "../src/lib/feed.ts";
 import { type BotMessage, CAST, World } from "../src/demo/world.ts";
 
 let world: World;
@@ -179,6 +180,39 @@ describe("personal expenses", () => {
     const again = new Store(services);
     await again.start();
     expect(again.state.expenses.find(({ id }) => id === "dentist1")).toMatchObject({ amount: 4500, note: "secret" });
+  });
+});
+
+describe("categories of one's own", () => {
+  it("live in the cloud, and what was spent in a removed one counts as General", async () => {
+    const alex = await open("alex");
+    const now = Math.floor(Date.now() / 1000);
+    const fishing = { id: ownCategoryId("Fishing trips"), emoji: "🎣", title: "Fishing trips" };
+    await alex.saveCategory(fishing);
+    expect(alex.state.categories.at(-1)).toEqual(fishing);
+    await alex.saveExpense({ id: "trip0001", income: false, amount: 4200, currency: "EUR", date: now - 60, category: fishing.id, title: "", note: "" });
+    const entry = (store = alex) => feed(store.state.expenses, store.state.splits, store.state.me.id, store.state.categories, now).find(({ id }) => id === "trip0001")!;
+    const named = (store = alex) => table([entry(store)], store.state.categories, ({ title }) => title)[0]!.category;
+    expect([entry().emoji, named()]).toEqual(["🎣", "Fishing trips"]);
+    // Another device of his has the category as well.
+    const phone = await open("alex");
+    expect([entry(phone).emoji, named(phone)]).toEqual(["🎣", "Fishing trips"]);
+
+    await alex.saveCategory({ ...fishing, title: "Fishing" });
+    expect(named()).toBe("Fishing");
+    await alex.deleteCategory(fishing.id);
+    expect(alex.state.categories.some(({ id }) => id === fishing.id)).toBe(false);
+    // The expense is where it was, with its amount, and remembers what it belonged to.
+    expect(entry()).toMatchObject({ amount: 4200, category: fishing.id, emoji: "🙂" });
+    expect(named()).toBe("General");
+    await alex.saveCategory({ ...fishing, emoji: "🐟" });
+    expect([entry().emoji, named()]).toEqual(["🐟", "Fishing trips"]);
+
+    // A built-in one can go too, except the one everything else falls into.
+    await alex.deleteCategory("pet");
+    await alex.deleteCategory(GENERAL);
+    const ids = (await open("alex")).state.categories.map(({ id }) => id);
+    expect([ids.includes("pet"), ids.includes(GENERAL), ids.includes(fishing.id)]).toEqual([false, true, true]);
   });
 });
 

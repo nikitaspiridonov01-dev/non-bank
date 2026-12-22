@@ -389,6 +389,16 @@ export class Store {
     return this.#personal((book) => book.saveSettings(changes));
   }
 
+  /** A new category, or new looks for one there is. */
+  saveCategory(category: Category): Promise<void> {
+    return this.#personal((book) => book.saveCategory(category));
+  }
+
+  /** Expenses of a deleted category stay, and count as "General". */
+  deleteCategory(id: string): Promise<void> {
+    return this.#personal((book) => book.deleteCategory(id));
+  }
+
   // Files
 
   /**

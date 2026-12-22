@@ -1,6 +1,6 @@
 // The user's own spending: personal expenses, and their share of splits.
 
-import { type Category, type Expense, type Minor, type Rates, type Repeat, type TableRow, convert, nextOccurrence } from "@nonbank/core";
+import { type Category, type Expense, type Minor, type Rates, type Repeat, type TableRow, categoryOf, convert, nextOccurrence } from "@nonbank/core";
 import type { Split } from "@nonbank/server";
 
 export interface Entry {
@@ -21,9 +21,8 @@ export interface Entry {
 export function feed(
   expenses: readonly Expense[], splits: readonly Split[], me: string, categories: readonly Category[], now: number,
 ): Entry[] {
-  const known = new Map(categories.map((category) => [category.id, category]));
   const own = expenses.filter(({ date }) => date <= now).map((expense): Entry => ({
-    id: expense.id, expense, date: expense.date, emoji: known.get(expense.category)?.emoji ?? "🙂",
+    id: expense.id, expense, date: expense.date, emoji: categoryOf(categories, expense.category).emoji,
     title: expense.title, category: expense.category, income: expense.income, amount: expense.amount, currency: expense.currency,
     note: expense.note,
   }));
@@ -40,15 +39,11 @@ export function feed(
 
 /** The feed as lines of a spreadsheet. `titleOf` names a category in the user's language. */
 export function table(entries: readonly Entry[], categories: readonly Category[], titleOf: (category: Category) => string): TableRow[] {
-  const known = new Map(categories.map((category) => [category.id, category]));
-  return entries.map(({ expense, date, title, category, emoji, income, amount, currency, note }) => {
-    const kind = known.get(category);
-    return {
-      date, title, emoji, amount, currency, note,
-      type: expense === null ? "split" : income ? "income" : "expense",
-      category: kind ? titleOf(kind) : "",
-    };
-  });
+  return entries.map(({ expense, date, title, category, emoji, income, amount, currency, note }) => ({
+    date, title, emoji, amount, currency, note,
+    type: expense === null ? "split" : income ? "income" : "expense",
+    category: titleOf(categoryOf(categories, category)),
+  }));
 }
 
 export interface MonthTotals {

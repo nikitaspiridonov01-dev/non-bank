@@ -7,7 +7,7 @@ import type { Store } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { feed, table } from "../lib/feed.ts";
 import { fullDate, percent } from "../lib/format.ts";
-import { Header } from "../nav.tsx";
+import { Header, useNav } from "../nav.tsx";
 import { haptic, requestWriteAccess } from "../telegram.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -26,6 +26,7 @@ async function allowWriting(store: Store): Promise<boolean> {
 
 export function Settings() {
   const store = useStore();
+  const nav = useNav();
   const { me, settings, cloudUsed } = useApp((s) => s);
   const [choosing, setChoosing] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -46,6 +47,8 @@ export function Settings() {
           <div className="list">
             <Row left={<span className="tile"><Icon name="swap" /></span>} title={t.settings.currency} note={t.settings.currencyNote}
               right={<b className="settings-value">{settings.currency}</b>} onClick={() => setChoosing(true)} />
+            <Row left={<span className="tile"><Icon name="tag" /></span>} title={t.category.title} note={t.category.settingsNote}
+              right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "categories" })} />
             <Row left={<span className="tile"><Icon name="send" /></span>} title={t.settings.messages} note={t.settings.messagesNote}
               right={<Switch on={messages} label={t.settings.messages} onChange={(on) => change(() => setMessages(on))} />} />
             <Row left={<span className="tile"><Icon name="bell" /></span>} title={t.settings.remind}

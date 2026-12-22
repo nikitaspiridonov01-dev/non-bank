@@ -1,7 +1,7 @@
 // Reads the backup of the iPhone app (Settings → Export → JSON): personal
 // transactions, splits, friends and receipt lines.
 
-import { type Category, DEFAULT_CATEGORIES, GENERAL, categoryByTitle } from "./categories.ts";
+import { type Category, DEFAULT_CATEGORIES, GENERAL, categoryByTitle, ownCategoryId } from "./categories.ts";
 import { type Minor, allocate, toMinor } from "./money.ts";
 import type { RepeatRule } from "./repeat.ts";
 import type { LineKind, Member, SplitLine, SplitMode } from "./split.ts";
@@ -187,7 +187,7 @@ function resolveCategory(title: string, emoji: string, added: Map<string, Catego
   let category = added.get(key);
   if (!category) {
     // The id comes from the title, so a second import finds the same category.
-    category = { id: `x${hash(key)}`, emoji: emoji || "🏷️", title };
+    category = { id: ownCategoryId(title), emoji: emoji || "🏷️", title };
     added.set(key, category);
   }
   return category.id;
@@ -311,11 +311,4 @@ function readRule(value: unknown): RepeatRule | null {
     default:
       return null;
   }
-}
-
-/** Short stable hash (FNV-1a) for ids made from text. Not for security. */
-function hash(value: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
 }

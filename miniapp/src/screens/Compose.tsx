@@ -1,4 +1,4 @@
-import { type Expense, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, minorDigits, nextOccurrence, unassigned } from "@nonbank/core";
+import { type Expense, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, categoryOf, minorDigits, nextOccurrence, unassigned } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
@@ -112,7 +112,8 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
   const locked = draft.lines.length > 0;
   const problem: Problem | null = total <= 0 ? "amount" : mine ? null : draftProblem(draft);
   const trouble = problem !== null && problem !== "amount" ? problem : null;
-  const kind = state.categories.find((category) => category.id === draft.category);
+  // A category that is gone, or a friend's own one, reads as "General".
+  const kind = categoryOf(state.categories, draft.category);
   const now = () => Math.floor(Date.now() / 1000);
   const name = (id: string) => short(nameOf(state, id));
 
@@ -167,7 +168,7 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
   const saveSplit = async () => {
     setBusy(true);
     const id = saved?.id ?? newId();
-    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || (kind ? categoryTitle(kind) : t.create.split) }, now());
+    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind) }, now());
     try {
       await store.saveSplit(id, saved?.version ?? 0, data, lines);
       // What was the user's own expense is the split now.
@@ -276,7 +277,7 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
         <div className="compose-pills">
           <Tap className="chip" onClick={() => setOpen("category")}>
             <motion.span key={emoji} initial={{ scale: 0.3, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>{emoji}</motion.span>
-            {kind ? categoryTitle(kind) : ""}
+            {categoryTitle(kind)}
           </Tap>
         </div>
       </div>

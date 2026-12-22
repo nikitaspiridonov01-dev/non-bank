@@ -35,7 +35,7 @@ export const en = {
   people: (n: number) => many(n, { one: "# person", other: "# people" }),
 
   tabs: { splits: "Splits", expenses: "My expenses" },
-  create: { title: "Add", split: "Split" },
+  create: { title: "Add" },
 
   home: {
     getBack: "You get back",
@@ -301,6 +301,20 @@ export const en = {
     groceries: "Groceries", food: "Food", transport: "Transport", rent: "Rent", utilities: "Utilities", subscription: "Subscriptions",
     entertainment: "Fun", hotel: "Stay", fashion: "Clothes", healthcare: "Health", electronics: "Tech", maintenance: "Repairs",
     education: "Learning", family: "Family", pet: "Pets", gift: "Gifts", salary: "Salary", investments: "Investments", general: "Other",
+  },
+
+  category: {
+    title: "Categories",
+    settingsNote: "Add your own, rename, remove",
+    add: "New",
+    new: "New category",
+    edit: "Category",
+    name: "Name",
+    picture: "Picture",
+    taken: "There is a category with this name already",
+    pictureTaken: "Another category has this picture. Pick a different one.",
+    deleted: (title: string) => `“${title}” is removed`,
+    note: (general: string) => `Expenses of a removed category stay, and count as “${general}”.`,
   },
 
   settings: {

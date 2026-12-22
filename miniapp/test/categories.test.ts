@@ -1,0 +1,57 @@
+import { type Category, DEFAULT_CATEGORIES, ownCategoryId } from "@nonbank/core";
+import { describe, expect, it } from "vitest";
+import { categoryTitle, nameTaken, namedCategory } from "../src/lib/categories.ts";
+
+const all = [...DEFAULT_CATEGORIES];
+const builtIn = (id: string) => all.find((category) => category.id === id)!;
+const fishing: Category = { id: ownCategoryId("Fishing"), emoji: "🎣", title: "Fishing" };
+
+describe("the name of a category", () => {
+  it("is shown in the user's language while it is the built-in one", () => {
+    // "entertainment" is "Fun" on the screen.
+    expect(categoryTitle(builtIn("entertainment"))).toBe("Fun");
+    expect(categoryTitle({ ...builtIn("entertainment"), title: "Going out" })).toBe("Going out");
+    expect(categoryTitle(fishing)).toBe("Fishing");
+  });
+
+  it("can be used once, whatever the case, by the names on the screen", () => {
+    expect(nameTaken(all, null, " fun ")).toBe(true);
+    expect(nameTaken(all, null, "FOOD")).toBe(true);
+    // What a built-in one is called inside is nobody's name on the screen.
+    expect(nameTaken(all, null, "Entertainment")).toBe(false);
+    expect(nameTaken(all, null, "")).toBe(false);
+    expect(nameTaken([...all, fishing], null, "fishing")).toBe(true);
+    // A category doesn't stand in its own way.
+    expect(nameTaken([...all, fishing], fishing, "Fishing")).toBe(false);
+    expect(nameTaken(all, builtIn("food"), "Food")).toBe(false);
+  });
+});
+
+describe("a category the user names", () => {
+  it("gets its id from the name when it is new", () => {
+    expect(namedCategory(all, null, "  Fishing ", "🎣")).toEqual(fishing);
+    expect(namedCategory(all, null, "fishing", "🐟").id).toBe(fishing.id);
+  });
+
+  it("keeps its id when it is renamed", () => {
+    expect(namedCategory([...all, fishing], fishing, "Angling", "🎣")).toEqual({ ...fishing, title: "Angling" });
+    expect(namedCategory(all, builtIn("food"), "Eating out", "🍕")).toEqual({ id: "food", emoji: "🍕", title: "Eating out" });
+  });
+
+  it("stays a built-in one in every language while only its picture changes", () => {
+    // The screen says "Fun"; what is kept is the name the translations know.
+    expect(namedCategory(all, builtIn("entertainment"), "Fun", "🎬")).toEqual({ id: "entertainment", emoji: "🎬", title: "Entertainment" });
+    // Renamed and then called by its first name again: built-in as before.
+    const renamed = { ...builtIn("entertainment"), title: "Going out" };
+    expect(namedCategory(all.map((c) => (c.id === renamed.id ? renamed : c)), renamed, "fun", "🍿").title).toBe("Entertainment");
+  });
+
+  it("comes back as itself when a removed built-in one is named again", () => {
+    const withoutPets = all.filter(({ id }) => id !== "pet");
+    expect(nameTaken(withoutPets, null, "Pets")).toBe(false);
+    expect(namedCategory(withoutPets, null, "pets", "🐱")).toEqual({ id: "pet", emoji: "🐱", title: "Pet" });
+    expect(namedCategory(withoutPets, null, "Pet", "🐶")).toEqual({ id: "pet", emoji: "🐶", title: "Pet" });
+    // While it is there, the same word is somebody else's name, and anything else is a new category.
+    expect(namedCategory(all, null, "Petrol", "⛽").id).toBe(ownCategoryId("petrol"));
+  });
+});

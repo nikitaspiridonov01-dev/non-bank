@@ -3,6 +3,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { Navigation, type Route, type Tab, useNav } from "./nav.tsx";
+import { CategoriesScreen } from "./screens/Categories.tsx";
 import { Compose } from "./screens/Compose.tsx";
 import { Expenses } from "./screens/Expenses.tsx";
 import { FriendScreen } from "./screens/FriendScreen.tsx";
@@ -43,7 +44,8 @@ export function App({ store, start }: { store: Store; start: string | null }) {
   return (
     <StoreContext value={store}>
       <MotionConfig reducedMotion="user">
-        <div className="app">
+        {/* Browsers without `overflow: clip` scroll the app to a focused field: it goes back at once. */}
+        <div className="app" onScroll={(event) => { event.currentTarget.scrollTop = 0; }}>
           <Ready>
             <Navigation first={route} tab={tab} tabs={(current) => <Tabs tab={current} />} screen={screen} />
           </Ready>
@@ -80,6 +82,7 @@ function screen(route: Route) {
     case "compose": return <Compose split={route.split} expense={route.expense} repeat={route.repeat} people={route.people} flow={route.flow} />;
     case "invite": return <InviteScreen token={route.token} />;
     case "settings": return <Settings />;
+    case "categories": return <CategoriesScreen />;
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type LineKind, NotAnIosBackup, balances, checkSplit, importIos } from "../src/index.ts";
+import { type LineKind, NotAnIosBackup, balances, checkSplit, importIos, ownCategoryId } from "../src/index.ts";
 
 const kindOf = (name: string, amount: number): LineKind => (amount < 0 ? "discount" : /fee/i.test(name) ? "fee" : "item");
 const read = (data: unknown) => importIos(data, { kindOf });
@@ -156,7 +156,10 @@ describe("importIos", () => {
       transaction({ syncID: "TX-4", category: "" }),
     ]);
     const { categories, expenses } = read(data);
-    expect(categories).toEqual([{ id: expect.stringMatching(/^x[0-9a-z]+$/), emoji: "🧗", title: "Climbing" }]);
+    // The same id as when the user types this name in the app: the two are one category.
+    expect(categories).toEqual([{ id: ownCategoryId("climbing"), emoji: "🧗", title: "Climbing" }]);
+    // Written down, because files imported earlier point at it: it must never change.
+    expect(categories[0]!.id).toBe("x1kppnue");
     expect(expenses.map((e) => e.category)).toEqual([categories[0]!.id, categories[0]!.id, "food", "general"]);
     expect(read(data)).toEqual(read(JSON.parse(JSON.stringify(data))));
   });

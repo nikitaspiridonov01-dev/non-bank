@@ -12,7 +12,8 @@ export type Route =
   /** A new expense, or one to change: the user's own or a split. */
   | ({ name: "compose" } & Composing)
   | { name: "invite"; token: string }
-  | { name: "settings" };
+  | { name: "settings" }
+  | { name: "categories" };
 
 export type Tab = "splits" | "expenses";
 

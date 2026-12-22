@@ -124,7 +124,10 @@ input:focus { outline: none; }
   height: 100%;
   max-width: 520px;
   margin: 0 auto;
+  /* Clipped, not hidden: a field that gets the focus inside a sheet still
+     below the edge must not scroll the whole app up to meet it. */
   overflow: hidden;
+  overflow: clip;
   background: var(--page);
   color: var(--ink);
   isolation: isolate;

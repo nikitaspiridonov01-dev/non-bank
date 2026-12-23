@@ -1,25 +1,40 @@
 // What the browser checks share. They use the Chrome of the machine, or the
 // one CHROMIUM points to.
 
+import { availableParallelism } from "node:os";
 import { chromium } from "playwright-core";
 
 export const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: "chrome" });
 
 let failed = 0;
 
-/** Runs every check on a page of its own, all at the same time, and exits with 1 if any fails. ONLY=words runs those with the words in their name. */
+/**
+ * How many checks run at the same time. Each is a page of its own that
+ * starts a whole app; more of them than the machine has cores for, and
+ * the last ones don't get to open in time. JOBS=n sets it by hand.
+ */
+const JOBS = Math.max(2, Number(process.env.JOBS) || Math.min(8, availableParallelism() * 2));
+
+/**
+ * Runs every check on a page of its own, a few at a time, and exits with 1
+ * if any fails. ONLY=words runs those with the words in their name.
+ */
 export async function run(checks) {
-  const wanted = Object.entries(checks).filter(([name]) => name.includes(process.env.ONLY ?? ""));
-  await Promise.all(wanted.map(async ([name, check]) => {
-    const started = Date.now();
-    try {
-      await check();
-      console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
-    } catch (error) {
-      failed += 1;
-      console.log(`FAIL  ${name}\n${String(error.stack ?? error).split("\n").slice(0, process.env.ONLY ? 60 : 8).join("\n")}`);
+  const waiting = Object.entries(checks).filter(([name]) => name.includes(process.env.ONLY ?? ""));
+  const one = async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) {
+      const [name, check] = next;
+      const started = Date.now();
+      try {
+        await check();
+        console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
+      } catch (error) {
+        failed += 1;
+        console.log(`FAIL  ${name}\n${String(error.stack ?? error).split("\n").slice(0, process.env.ONLY ? 60 : 8).join("\n")}`);
+      }
     }
-  }));
+  };
+  await Promise.all(Array.from({ length: JOBS }, one));
 }
 
 export async function finish() {

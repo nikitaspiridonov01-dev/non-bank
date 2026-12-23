@@ -541,7 +541,12 @@ await run({
     await app.locator(".flow").waitFor({ state: "detached" });
     await title(app, "Picnic");
     await becomes(text(app.locator(".compose-bottom .button")), "Add €84.15", "the receipt's total");
-    await save(app);
+    /** Saved, and the screen it was typed on is gone: the next tap on the row opens the only one there is. */
+    const saved = async () => {
+      await save(app);
+      await app.locator(".compose").waitFor({ state: "detached" });
+    };
+    await saved();
     // The story has one already: its row says so.
     same(await text(app.locator(".expenses .swipe .row", { hasText: "Maxi" }))(), "🛒 Maxi 6 items €18.70", "an expense that came with its receipt");
     // The list says that there is a receipt behind it, and what was bought can be searched for.
@@ -561,7 +566,7 @@ await run({
     await app.locator(".sheet").getByRole("button", { name: "Delete" }).click();
     await becomes(text(app.locator(".paper-total")), "Total €79.65", "without the lemonade");
     await next(app);
-    await save(app);
+    await saved();
     await becomes(text(row), "🍽️ Picnic 7 items €79.65", "the corrected receipt is kept");
 
     // Shared evenly with Boris: the receipt goes along, and no line is anybody's.

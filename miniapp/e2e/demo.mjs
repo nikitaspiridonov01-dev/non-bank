@@ -54,12 +54,25 @@ const drag = async (page, from, dx, dy = 0) => {
   await page.mouse.up();
 };
 
-/** On the stage what the bot writes lies over the top of the screen for a while: away with it. */
+/**
+ * On the stage what the bot writes lies over the top of the screen for a
+ * while: away with it. The messages come one after another, so this goes
+ * on until none has been there for a moment.
+ */
 const clearNotes = async (page) => {
-  for (let left = await page.locator(".note-card").count(); left > 0; left -= 1) {
-    await drag(page, page.locator(".note-card").first(), 0, -70);
-    await becomes(() => page.locator(".note-card").count(), left - 1, "pushed away");
+  for (let quiet = 0, tries = 0; quiet < 3 && tries < 40; tries += 1) {
+    const card = page.locator(".note-card").first();
+    if ((await card.count()) === 0) {
+      quiet += 1;
+      await page.waitForTimeout(150);
+      continue;
+    }
+    quiet = 0;
+    // One that is just leaving has nothing to take hold of.
+    await drag(page, card, 0, -70).catch(() => {});
+    await page.waitForTimeout(300);
   }
+  same(await page.locator(".note-card").count(), 0, "the messages are pushed away");
 };
 /** The app of another one of the cast. */
 const as = async (page, app, who) => {

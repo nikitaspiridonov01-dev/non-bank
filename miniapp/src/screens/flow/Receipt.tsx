@@ -13,10 +13,14 @@ import { Step } from "./Step.tsx";
 import "../paper.css";
 
 /** A photo of the receipt, or its lines typed by hand. */
-export function ScanStep({ onScanned, onType }: { onScanned: (result: Scanned) => void; onType: () => void }) {
+export function ScanStep({ onScanned, onType, given }: {
+  onScanned: (result: Scanned) => void; onType: () => void;
+  /** A photo sent to the bot's chat, to read without asking. */
+  given?: string | undefined;
+}) {
   return (
     <Step className="scan-step" title={t.scan.title} note={t.scan.note}>
-      <Scanner onScanned={onScanned} more={<Tap className="link scan-type" onClick={onType}><Icon name="edit" size={18} />{t.receipt.type}</Tap>} />
+      <Scanner onScanned={onScanned} given={given} more={<Tap className="link scan-type" onClick={onType}><Icon name="edit" size={18} />{t.receipt.type}</Tap>} />
     </Step>
   );
 }

@@ -102,6 +102,13 @@ describe("the steps", () => {
     expect([path(own, "scan"), path(draft({ lines }), "receipt")]).toEqual(["scan", "receipt"]);
   });
 
+  it("read a photo that came from the bot's chat, with the choice of a way behind it", () => {
+    expect(path(own, "photo")).toBe("ways › scan");
+    // To be split: after the receipt it goes on to who had what, not back to the expense.
+    expect(firstSteps(own, "me", 0, "photo")[1]).toEqual({ name: "scan", then: "split" });
+    expect(firstSteps(own, "me", 0, "scan")[0]).toEqual({ name: "scan", then: "done" });
+  });
+
   it("go on from the people to what the way needs, and end with who paid", () => {
     const next = (d: Draft) => afterPeople(d, draftTotal(d)).map(stepKey);
     expect(next(draft())).toEqual(["payer"]);

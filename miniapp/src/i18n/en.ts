@@ -272,6 +272,10 @@ export const en = {
     found: (n: number) => many(n, { one: "# line found", other: "# lines found" }),
     failed: "Couldn’t read this receipt",
     failedNote: "Try again with more light and the whole receipt in the picture, or type the lines in.",
+    /** A photo sent to the bot's chat is on its way to the app. */
+    fetching: "Getting your photo from the chat",
+    gone: "That photo is no longer here",
+    goneNote: "The button under it works for a day. Send the photo to the bot again, or take one here.",
     note: "Up to three photos of one receipt",
   },
 

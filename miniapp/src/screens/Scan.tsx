@@ -15,13 +15,15 @@ const AT_LEAST_MS = 1600;
 
 /**
  * Photos of a receipt in, its lines out. `more` is another way to go on,
- * shown while there is still a choice.
+ * shown while there is still a choice. `given` is a photo sent to the
+ * bot's chat: it is fetched and read at once, nothing has to be chosen.
  */
-export function Scanner({ onScanned, more }: { onScanned: (result: Scanned) => void; more?: React.ReactNode }) {
+export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanned) => void; more?: React.ReactNode; given?: string | undefined }) {
   const store = useStore();
-  const [reading, setReading] = useState<{ photos: File[] } | "sample" | null>(null);
+  const [reading, setReading] = useState<{ photos: File[] } | "sample" | "fetching" | null>(given ? "fetching" : null);
   const [found, setFound] = useState<Scanned | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** "gone": the photo from the chat could not be had. */
+  const [failed, setFailed] = useState<boolean | "gone">(false);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -47,16 +49,34 @@ export function Scanner({ onScanned, more }: { onScanned: (result: Scanned) => v
     }
   };
   const choose = (event: React.ChangeEvent<HTMLInputElement>) => void read([...(event.target.files ?? [])].slice(0, MAX_PHOTOS));
+  // Once: coming back to this step later is a choice again.
+  const fetched = useRef(false);
+  useEffect(() => {
+    if (!given || fetched.current) return;
+    fetched.current = true;
+    const gone = () => {
+      if (!open.current) return;
+      haptic.error();
+      setReading(null);
+      setFailed("gone");
+    };
+    store.photos(given).then((photos) => {
+      if (!open.current) return;
+      // None, where there is no sample to read instead, is as good as gone.
+      if (photos.length === 0 && !store.sample) return gone();
+      void read(photos);
+    }, gone);
+  });
 
   return (
     <AnimatePresence mode="wait" initial={false}>
       {reading ? (
         <motion.div key="reading" className="reading" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
           <div className={found ? "reading-photo found" : "reading-photo"}>
-            {reading === "sample" ? <Sample receipt={store.sample!} /> : <Photo file={reading.photos[0]!} />}
+            {reading === "fetching" ? <span className="reading-wait" /> : reading === "sample" ? <Sample receipt={store.sample!} /> : <Photo file={reading.photos[0]!} />}
             {!found && <span className="beam" />}
           </div>
-          <h3>{found ? t.scan.found(found.lines.length) : t.scan.reading}</h3>
+          <h3>{found ? t.scan.found(found.lines.length) : reading === "fetching" ? t.scan.fetching : t.scan.reading}</h3>
           <p>{found?.total != null ? money(found.total, found.currency) : t.scan.readingNote}</p>
         </motion.div>
       ) : (
@@ -64,7 +84,7 @@ export function Scanner({ onScanned, more }: { onScanned: (result: Scanned) => v
           {failed && (
             <div className="scan-failed">
               <Cat id="p-scan" size={50} />
-              <div><b>{t.scan.failed}</b><p>{t.scan.failedNote}</p></div>
+              <div><b>{failed === "gone" ? t.scan.gone : t.scan.failed}</b><p>{failed === "gone" ? t.scan.goneNote : t.scan.failedNote}</p></div>
             </div>
           )}
           <Pick id="scan-camera" icon="camera" capture onChange={choose}>{t.scan.camera}</Pick>

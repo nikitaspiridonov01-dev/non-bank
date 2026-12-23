@@ -645,6 +645,35 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a photo of a receipt sent to the bot opens the app on its lines, to be split": async () => {
+    const { page, app } = await alex();
+    await page.locator(".stage-bar button", { hasText: "?" }).click();
+    await page.getByRole("button", { name: "Фото чека боту" }).click();
+    const answer = page.locator(".note-card", { hasText: "A receipt? I’ll read what is on it, and you say who had what." });
+    await answer.getByRole("button", { name: "Split it" }).click();
+    // No question, nothing to choose: it reads.
+    await becomes(text(step(app).locator(".step-title")), "Scan a receipt", "straight to the scanner");
+    await step(app).locator(".reading").waitFor();
+    same(await step(app).locator(".scan-choose").count(), 0, "nothing to choose");
+    await becomes(text(step(app).locator(".step-title")), "Receipt", "its lines, to check", 12_000);
+    same(await step(app).locator(".paper-line").count() > 3, true, "the lines of the receipt");
+    // Turning back to the scanner is a choice again: the photo is not read a second time by itself.
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(text(step(app).locator(".step-title")), "Scan a receipt", "back at the scanner");
+    await step(app).locator(".scan-choose").waitFor();
+    same(await step(app).locator(".reading").count(), 0, "it waits to be told");
+    // Behind the scanner are the other ways.
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(() => step(app).locator(".ways-all .row").count(), 5, "the ways to share it");
+    // It was sent to be split: with the receipt read, it goes on to who had what.
+    await way(app, "Split by items in receipt");
+    await step(app).getByRole("button", { name: "Try a sample receipt" }).click();
+    await becomes(text(step(app).locator(".step-title")), "Receipt", "read again, when asked", 12_000);
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Who to split with", "on to the people");
+    same(page.errors, [], "errors");
+  },
+
   "the bars of the month tell what a day cost": async () => {
     const { page, app } = await alex();
     await app.getByText("My expenses").click();

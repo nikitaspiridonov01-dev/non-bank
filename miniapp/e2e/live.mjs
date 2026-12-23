@@ -21,7 +21,16 @@ const BACKEND = fileURLToPath(new URL("../../backend/", import.meta.url));
 
 /** @type {{ method: string, params: Record<string, any> }[]} */
 const botCalls = [];
+/** A picture Telegram keeps for the bot: the smallest there is, one grey dot. */
+const PICTURE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==", "base64");
 const botApi = createServer(async (req, res) => {
+  // A file is fetched from an address of its own.
+  const [, owner, path] = /^\/file\/bot([^/]+)\/(.+)$/.exec(req.url ?? "") ?? [];
+  if (path !== undefined) {
+    const there = owner === TOKEN && path === "photos/receipt.png";
+    res.writeHead(there ? 200 : 404, { "content-type": "application/octet-stream" });
+    return res.end(there ? PICTURE : "Not Found");
+  }
   const [, token, method] = /^\/bot([^/]+)\/(\w+)$/.exec(req.url ?? "") ?? [];
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -39,7 +48,8 @@ const botApi = createServer(async (req, res) => {
   const ok = token === TOKEN && Boolean(method);
   if (ok) botCalls.push({ method, params });
   res.writeHead(ok ? 200 : 404, { "content-type": "application/json" });
-  res.end(JSON.stringify(ok ? { ok: true, result: { message_id: botCalls.length } } : { ok: false, description: "Not Found" }));
+  const result = method === "getFile" ? { file_id: params.file_id, file_size: PICTURE.length, file_path: "photos/receipt.png" } : { message_id: botCalls.length };
+  res.end(JSON.stringify(ok ? { ok: true, result } : { ok: false, description: "Not Found" }));
 });
 await new Promise((resolve) => botApi.listen(BOT_API_PORT, "127.0.0.1", resolve));
 const documents = (chat) => botCalls.filter(({ method, params }) => method === "sendDocument" && params.chat_id === String(chat)).map(({ params }) => params);
@@ -300,6 +310,46 @@ await run({
     await page.getByText("My expenses").click();
     same(await page.locator(".expenses .swipe").count(), 0, "no expenses");
     same(page.errors, [], "errors");
+  },
+
+  "a photo sent to the bot's chat is on the screen of the app one tap later, and only for its sender": async () => {
+    // Telegram tells the bot of a photo; the bot answers with a button.
+    const update = { message: { message_id: 77, from: { id: 5701, first_name: "Ira" }, chat: { id: 5701, type: "private" }, photo: [{ file_id: "thumb", file_size: 800 }, { file_id: "receipt-full", file_size: 140_000 }] } };
+    const told = await fetch(`${site}/tg/webhook`, {
+      method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "a-secret-only-for-this-local-test-00" }, body: JSON.stringify(update),
+    });
+    same(told.status, 200, "the bot took the update");
+    const answer = botCalls.find(({ method, params }) => method === "sendMessage" && params.chat_id === 5701);
+    same([answer.params.text, answer.params.reply_parameters.message_id, answer.params.reply_markup.inline_keyboard[0][0].text],
+      ["🧾 A receipt? I’ll read what is on it, and you say who had what.", 77, "Split it"], "its answer, under the photo");
+    const start = new URL(answer.params.reply_markup.inline_keyboard[0][0].url).searchParams.get("startapp");
+    same(/^f_[0-9A-Za-z]{16}$/.test(start), true, "the button opens the app on that photo");
+
+    // The tap: the app opens on the scanner, already holding the photo. Reading it is another service's part, which this test has none of.
+    let asked = 0;
+    const ira = await enter(5701, "Ira", start, async (route) => {
+      if (route.request().url().endsWith("/v2/photo_get")) asked += 1;
+      await route.continue();
+    });
+    const uploads = [];
+    await ira.route("**/v1/parse-receipt", (route) => {
+      uploads.push(route.request().headers()["content-type"] ?? "");
+      return route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"no_provider"}' });
+    });
+    await becomes(text(step(ira).locator(".step-title")), "Scan a receipt", "straight to the scanner");
+    await becomes(text(step(ira).locator(".scan-failed b")), "Couldn’t read this receipt", "the photo came; what reads it is not here", 20_000);
+    same(asked, 1, "one photo, asked for once");
+    // It was a picture the browser could open, and it went on to be read like one from the camera.
+    same([uploads.length > 0, uploads.every((type) => type.startsWith("multipart/form-data"))], [true, true], "handed to the scanner");
+    same(botCalls.filter(({ method }) => method === "getFile").map(({ params }) => params.file_id), ["receipt-full"], "Telegram was asked for the largest size of it");
+    // From here it is the scanner as ever: another photo, or the lines by hand.
+    same(await step(ira).locator(".scan-choose .button").count(), 2, "camera and gallery");
+
+    // Someone else with the same button gets nothing, and is told so in the app's words.
+    const eve = await enter(5702, "Eve", start);
+    await becomes(text(step(eve).locator(".scan-failed b")), "That photo is no longer here", "not hers to see");
+    same(botCalls.filter(({ method }) => method === "getFile").length, 1, "Telegram was not asked on her behalf");
+    same([ira.errors, eve.errors], [[], []], "errors");
   },
 
   "a split that repeats is made by the server when its moment has come, and everyone in it hears of it": async () => {

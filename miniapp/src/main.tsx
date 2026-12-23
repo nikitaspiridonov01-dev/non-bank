@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
-import { httpApi } from "./data/api.ts";
+import { httpApi, httpPhoto } from "./data/api.ts";
 import { Store } from "./data/store.ts";
 import { setLanguage } from "./i18n/index.ts";
 import { scanner } from "./receipt/scanner.ts";
@@ -25,6 +25,7 @@ if (__DEMO__ && !inTelegram) {
     cloud: cloudStore(),
     local: deviceStore(),
     fetch: (url) => fetch(url, { signal: within(10_000) }),
+    photo: httpPhoto(initData),
     scan: scanner((body) => fetch("/v1/parse-receipt", {
       method: "POST", headers: { authorization: `tma ${initData}` }, body, signal: within(75_000),
     })),

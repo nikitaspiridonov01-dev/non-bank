@@ -1,6 +1,7 @@
-import { type Platform, type TelegramUser, Context, appLink } from "./context.ts";
+import { type Platform, type TelegramUser, Context, appLink, countEvent } from "./context.ts";
 import { type Button, type Pending, escape, render } from "./messages.ts";
 import { ApiError } from "./errors.ts";
+import { type Pictured, keepPhoto, pictureIn } from "./photos.ts";
 import { runPlans } from "./plans.ts";
 import { queueReminders } from "./reminders.ts";
 import { setDeleted } from "./splits.ts";
@@ -127,7 +128,7 @@ function keyboard({ bot }: Platform, buttons: readonly Button[]): unknown {
 
 /** The parts of a Telegram update the bot answers to. */
 export interface Update {
-  message?: { from?: TelegramUser; chat: { id: number; type: string }; text?: string; write_access_allowed?: unknown };
+  message?: Pictured & { message_id?: number; from?: TelegramUser; chat: { id: number; type: string }; text?: string; write_access_allowed?: unknown };
   callback_query?: { id: string; from: TelegramUser; data?: string; message?: { chat: { id: number }; message_id: number } };
   my_chat_member?: { from: TelegramUser; chat: { type: string }; new_chat_member: { status: string } };
 }
@@ -145,7 +146,22 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
   if (!message?.from || message.chat.type !== "private") return;
 
   // Writing to the bot also lets it write back.
-  await visit(new Context(platform, { ...message.from, allows_write_to_pm: true }));
+  const ctx = new Context(platform, { ...message.from, allows_write_to_pm: true });
+  await visit(ctx);
+  const picture = pictureIn(message);
+  if (picture !== null) {
+    // A photo of a receipt, sent or forwarded: one tap from here it is on the screen, read.
+    const id = await keepPhoto(platform, () => ctx.newId(), message.from.id, picture, message.media_group_id ?? null);
+    if (id === null) return;
+    await bot.call("sendMessage", {
+      chat_id: message.chat.id,
+      text: "🧾 A receipt? I’ll read what is on it, and you say who had what.",
+      ...(message.message_id === undefined ? {} : { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } }),
+      reply_markup: keyboard(platform, [{ text: "Split it", open: `f_${id}` }]),
+    });
+    await platform.db.batch([countEvent(platform.now(), "photos")]);
+    return;
+  }
   const [command = ""] = (message.text ?? "").split(/[\s@]/);
   const say = (text: string, buttons: Button[] = [{ text: "Open Non Bank", open: "home" }]) =>
     bot.call("sendMessage", {
@@ -156,12 +172,14 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
   if (command === "/start") {
     await say(
       `Hi, ${escape(message.from.first_name)}! Non Bank splits bills with friends: by equal shares, by amounts, ` +
-      "or item by item from a photo of the receipt. It remembers who owes whom in any currency.",
+      "or item by item from a photo of the receipt. It remembers who owes whom in any currency.\n\n" +
+      "Got a receipt? Send me a photo of it right here, and I’ll read it for you.",
     );
   } else if (command === "/help") {
     await say(
       "Open the app, tap + and add a split. Send it to your friends from there: they open the link, pick their name, " +
-      "and see their share. I write here when someone adds you to a split, changes it or pays you back.",
+      "and see their share. I write here when someone adds you to a split, changes it or pays you back.\n\n" +
+      "A photo of a receipt sent to this chat opens the app with its lines read: one tap, and you say who had what.",
     );
   } else if (command === "/stats" && bot.owners.includes(message.from.id)) {
     await say(await stats(platform), []);

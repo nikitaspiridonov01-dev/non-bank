@@ -85,6 +85,30 @@ export function botCaller(token: string, api = BOT_API): CallBot {
   };
 }
 
+/** What a picture is, by the ending of its name at Telegram. */
+const PICTURES: Readonly<Record<string, string>> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", heic: "image/heic", heif: "image/heif" };
+
+/**
+ * A picture someone sent to the bot, as Telegram keeps it: first where it
+ * is, then the picture itself. Its address has the bot's token in it, so
+ * nothing of that address leaves this function: only the bytes, which are
+ * handed on as they come, unread.
+ */
+export async function botPicture(token: string, file: string, maxSize: number, api = BOT_API): Promise<{ body: ReadableStream<Uint8Array> | null; type: string }> {
+  const place = (await botCaller(token, api)("getFile", { file_id: file })) as { file_path?: string; file_size?: number };
+  if (!place.file_path) throw new BotError(404, "getFile: no path");
+  if ((place.file_size ?? 0) > maxSize) throw new BotError(413, "getFile: too large");
+  let response: Response;
+  try {
+    response = await fetch(`${api}/file/bot${token}/${place.file_path}`);
+  } catch {
+    throw new BotError(0, "file: no connection to Telegram");
+  }
+  if (!response.ok) throw new BotError(response.status, "file: not there");
+  const ending = /\.([a-z0-9]{1,5})$/i.exec(place.file_path)?.[1]?.toLowerCase() ?? "";
+  return { body: response.body, type: PICTURES[ending] ?? "image/jpeg" };
+}
+
 /**
  * A call with a file in it goes as a form (core.telegram.org/bots/api,
  * "Sending files"): the file as it is, strings as they are, everything

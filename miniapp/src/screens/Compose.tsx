@@ -39,6 +39,8 @@ export interface Composing {
   people?: readonly string[];
   /** Asks at once how to share it: the user came to split something. */
   flow?: boolean;
+  /** A photo of a receipt the user sent to the bot's chat: it is read at once, to be split. */
+  photo?: string;
 }
 
 /**
@@ -46,7 +48,7 @@ export interface Composing {
  * else is in it: the same screen for both, and one way to get from one to
  * the other.
  */
-export function Compose({ split, expense, repeat, plan, people, flow = false }: Composing) {
+export function Compose({ split, expense, repeat, plan, people, flow = false, photo }: Composing) {
   const store = useStore();
   const me = useApp((s) => s.me.id);
   const currency = useApp((s) => s.settings.currency);
@@ -64,7 +66,7 @@ export function Compose({ split, expense, repeat, plan, people, flow = false }: 
   const from = repeat?.template ?? expense;
   // Should it become a split, its picture is the one of its category.
   const emoji = categories.find(({ id }) => id === from?.category)?.emoji ?? "🧾";
-  return <Composer draft={{ ...own(me, currency, from, date), emoji }} expense={expense} repeat={repeat} friends={people} asking={flow} />;
+  return <Composer draft={{ ...own(me, currency, from, date), emoji }} expense={expense} repeat={repeat} friends={people} asking={flow} photo={photo} />;
 }
 
 /** An expense of the user's own as a draft: nobody else in it, paid by them. */
@@ -77,8 +79,8 @@ function own(me: string, currency: string, from?: ExpenseTemplate, date: number 
 
 const short = (name: string) => (name.length > 12 ? `${name.slice(0, 11)}…` : name);
 
-function Composer({ draft: first, saved, expense, repeat, plan, friends, asking = false }: {
-  draft: Draft; saved?: SplitDetails; expense?: Expense; repeat?: Repeat; plan?: Plan; friends?: readonly string[]; asking?: boolean;
+function Composer({ draft: first, saved, expense, repeat, plan, friends, asking = false, photo }: {
+  draft: Draft; saved?: SplitDetails; expense?: Expense; repeat?: Repeat; plan?: Plan; friends?: readonly string[]; asking?: boolean; photo?: string | undefined;
 }) {
   const store = useStore();
   const nav = useNav();
@@ -91,7 +93,8 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
   /** The category is the user's choice: the title no longer guesses it. */
   const [picked, setPicked] = useState(saved !== undefined || before !== undefined || plan !== undefined);
   const [printed, setPrinted] = useState<number | null>(null);
-  const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean } | null>(asking ? { start: "ways", run: 0, still: true } : null);
+  const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean } | null>(
+    photo ? { start: "photo", run: 0, still: true } : asking ? { start: "ways", run: 0, still: true } : null);
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [shaking, shake] = useShake();
@@ -356,7 +359,7 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
 
       <AnimatePresence>
         {flow && (
-          <Flow key={flow.run} draft={draft} start={flow.start} friends={friends} printed={printed} still={flow.still}
+          <Flow key={flow.run} draft={draft} start={flow.start} photo={photo} friends={friends} printed={printed} still={flow.still}
             onReceipt={(changes, read) => { change(changes); setPrinted(read); }}
             onDone={(next) => {
               touched.current = true;

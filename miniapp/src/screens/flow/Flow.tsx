@@ -33,8 +33,10 @@ const slide = {
  * a copy: leaving it halfway leaves the expense as it was. Only a receipt
  * that was read and checked stays, because reading it took a while.
  */
-export function Flow({ draft, start, friends = [], printed: firstPrinted, still = false, onReceipt, onDone, onClose }: {
+export function Flow({ draft, start, photo, friends = [], printed: firstPrinted, still = false, onReceipt, onDone, onClose }: {
   draft: Draft; start: Start;
+  /** With the start "photo": which one, by the id in the button under the bot's answer. */
+  photo?: string | undefined;
   /** Who is in from the beginning: the split was started on their page. */
   friends?: readonly string[];
   printed: Minor | null;
@@ -55,15 +57,19 @@ export function Flow({ draft, start, friends = [], printed: firstPrinted, still 
   const forward = useRef(true);
   const here = useIsPresent();
   /** The run was opened to put one thing right: it ends as soon as that is done, who paid isn't asked again. */
-  const fixing = start !== "ways" && start !== "focus" && start !== "scan" && start !== "receipt";
+  const fixing = start !== "ways" && start !== "focus" && start !== "scan" && start !== "photo" && start !== "receipt";
   const place = path[path.length - 1]!;
   const total = draftTotal(work);
   const { currency } = work;
 
-  const go = (...steps: Place[]) => { forward.current = true; setPath((now) => [...now, ...steps]); };
-  const jump = (steps: Place[]) => { forward.current = true; setPath(steps); };
+  /** The photo from the chat is read by itself once: leaving the step makes it a choice again. */
+  const leftScan = useRef(false);
+  const leave = () => { if (place.name === "scan") leftScan.current = true; };
+  const go = (...steps: Place[]) => { leave(); forward.current = true; setPath((now) => [...now, ...steps]); };
+  const jump = (steps: Place[]) => { leave(); forward.current = true; setPath(steps); };
   const back = () => {
     if (path.length === 1) return onClose();
+    leave();
     if (place.name === "receipt" && beforeScan.current) {
       setWork({ ...work, ...beforeScan.current });
       beforeScan.current = null;
@@ -120,7 +126,7 @@ export function Flow({ draft, start, friends = [], printed: firstPrinted, still 
         return <Ways work={work} total={total} onChoose={choose} onReuse={reuse} />;
       case "scan":
         return (
-          <ScanStep
+          <ScanStep given={start === "photo" && !leftScan.current ? photo : undefined}
             onScanned={(result) => {
               beforeScan.current = { lines: work.lines, currency };
               setScanned(result);

@@ -111,6 +111,14 @@ export class World {
     await this.#deliver();
   }
 
+  /** Someone sends the bot a photo of a receipt: it answers with a button that opens the app on it. */
+  async sendPhoto(who: Who): Promise<void> {
+    const { id } = CAST[who];
+    await handleUpdate(this.#platform, this.#bot, {
+      message: { message_id: Date.now() % 1_000_000, from: CAST[who], chat: { id, type: "private" }, photo: [{ file_id: `demo-${this.newId()}`, file_size: 150_000 }] },
+    });
+  }
+
   /** The real bot waits for quick edits to end; here messages come at once. */
   async #deliver(): Promise<void> {
     await deliver({ ...this.#platform, now: () => this.#platform.now() + 60_000 }, this.#bot);

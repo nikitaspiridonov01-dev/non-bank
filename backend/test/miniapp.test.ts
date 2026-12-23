@@ -53,6 +53,8 @@ function setup(overrides: Partial<Env> = {}) {
 
 let telegram: { method: string; params: Record<string, any> }[];
 let answer: (method: string) => Response | Promise<Response>;
+/** Files Telegram keeps for the bot, by their path. */
+let kept: Map<string, Uint8Array>;
 
 /** What a call to the Bot API says, sent as JSON or, with a file in it, as a form. */
 async function paramsOf(body: unknown): Promise<Record<string, any>> {
@@ -67,8 +69,15 @@ async function paramsOf(body: unknown): Promise<Record<string, any>> {
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date"] });
   telegram = [];
+  kept = new Map();
   answer = () => Response.json({ ok: true, result: { message_id: 1 } });
-  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    // A file is fetched from an address of its own, with the token in it as well.
+    const [, owner, path] = /^https:\/\/api\.telegram\.org\/file\/bot([^/]+)\/(.+)$/.exec(url) ?? [];
+    if (path !== undefined) {
+      const file = owner === TOKEN ? kept.get(path) : undefined;
+      return file ? new Response(file, { headers: { "content-type": "application/octet-stream" } }) : new Response("Not Found", { status: 404 });
+    }
     const [, token, method] = /^https:\/\/api\.telegram\.org\/bot([^/]+)\/(\w+)$/.exec(url) ?? [];
     if (token !== TOKEN || !method) throw new Error(`unexpected request to ${url}`);
     // A form names its own content type, with the line that divides its parts.
@@ -277,6 +286,101 @@ describe("POST /v2/file_send", () => {
     expect(lines.length).toBeGreaterThanOrEqual(2);
     expect(lines.join("\n")).not.toContain("4711");
     expect(lines.join("\n")).not.toContain(TOKEN);
+  });
+});
+
+describe("POST /v2/photo_get", () => {
+  const ana = initData(1001, "Ana");
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0, 255, 254]);
+  const photo = [{ file_id: "small", file_size: 900, width: 90, height: 160 }, { file_id: "large", file_size: 150_000, width: 720, height: 1280 }];
+  const sent = (id = 1001, more: Record<string, unknown> = { photo }) =>
+    ({ message: { message_id: 42, from: { id, first_name: "Ana" }, chat: { id, type: "private" }, ...more } });
+  /** The picture, asked for the way the app does. */
+  const get = async (app: ReturnType<typeof setup>, user: string | null, body: unknown) => {
+    const res = await app.fetch(new Request("https://non-bank.app/v2/photo_get", {
+      method: "POST", headers: { "content-type": "application/json", ...(user === null ? {} : { authorization: `tma ${user}` }) }, body: JSON.stringify(body),
+    }));
+    const type = res.headers.get("content-type");
+    return { status: res.status, type, photos: res.headers.get("x-photos"), cache: res.headers.get("cache-control"), bytes: type === "application/json" ? await res.json() : [...new Uint8Array(await res.arrayBuffer())] };
+  };
+  /** The bot is sent a photo and answers with its button: the id in it. */
+  const button = async (app: ReturnType<typeof setup>, update = sent()) => {
+    await app.webhook(update);
+    const said = telegram.filter(({ method }) => method === "sendMessage").pop()!;
+    return new URL(said.params.reply_markup.inline_keyboard[0][0].url).searchParams.get("startapp")!.slice(2);
+  };
+  beforeEach(() => {
+    kept.set("photos/file_7.jpg", JPEG);
+    answer = (method) => Response.json({ ok: true, result: method === "getFile" ? { file_id: "large", file_size: JPEG.length, file_path: "photos/file_7.jpg" } : { message_id: 1 } });
+  });
+
+  it("answers a photo in the bot's chat with a button, and gives the picture to the app of whoever sent it", async () => {
+    const app = setup();
+    const id = await button(app);
+    expect(telegram).toEqual([{ method: "sendMessage", params: {
+      chat_id: 1001, text: "🧾 A receipt? I’ll read what is on it, and you say who had what.",
+      reply_parameters: { message_id: 42, allow_sending_without_reply: true },
+      reply_markup: { inline_keyboard: [[{ text: "Split it", url: `https://t.me/test_bot?startapp=f_${id}` }]] },
+    } }]);
+    telegram = [];
+    expect(await get(app, ana, { id })).toEqual({ status: 200, type: "image/jpeg", photos: "1", cache: "no-store", bytes: [...JPEG] });
+    // Asked of Telegram: where the largest size of it is. The picture itself is kept nowhere here.
+    expect(telegram).toEqual([{ method: "getFile", params: { file_id: "large" } }]);
+    const tables = (app.raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map(({ name }) => name);
+    expect(tables).toContain("photos");
+    expect(app.raw.prepare("SELECT user_id, files FROM photos").all()).toEqual([{ user_id: 1001, files: '["large"]' }]);
+  });
+
+  it("is for nobody else, and for nobody without Telegram's signature", async () => {
+    const app = setup();
+    const id = await button(app);
+    telegram = [];
+    expect(await get(app, initData(1002, "Boris"), { id })).toMatchObject({ status: 404, bytes: { error: "not_found", detail: "photo" } });
+    expect(await get(app, null, { id })).toMatchObject({ status: 401, bytes: { error: "unauthorized" } });
+    expect(await get(app, ana, { id: "nosuchphoto00000" })).toMatchObject({ status: 404 });
+    expect(await get(app, ana, {})).toMatchObject({ status: 400, bytes: { error: "bad_request", detail: "id" } });
+    // Telegram was not asked for anything on their behalf.
+    expect(telegram).toEqual([]);
+  });
+
+  it("tells a png from a jpeg by its name, and counts the photos sent together", async () => {
+    const app = setup();
+    kept.set("documents/scan.PNG", new Uint8Array([0x89, 0x50, 0x4e, 0x47]));
+    answer = (method) => Response.json({ ok: true, result: method === "getFile" ? { file_path: "documents/scan.PNG", file_size: 4 } : { message_id: 1 } });
+    const id = await button(app, sent(1001, { photo, media_group_id: "g1" }));
+    await app.webhook(sent(1001, { photo: [{ file_id: "second", file_size: 5 }], media_group_id: "g1" }));
+    expect(telegram.filter(({ method }) => method === "sendMessage")).toHaveLength(1);
+    expect(await get(app, ana, { id, n: 1 })).toMatchObject({ status: 200, type: "image/png", photos: "2", bytes: [0x89, 0x50, 0x4e, 0x47] });
+    expect(telegram.pop()).toEqual({ method: "getFile", params: { file_id: "second" } });
+  });
+
+  it("says the photo is not there when Telegram no longer has it, or it is too large to be a receipt", async () => {
+    const app = setup();
+    const id = await button(app);
+    const result = (value: unknown, status = 200) => { answer = () => Response.json(value, { status }); };
+    result({ ok: false, error_code: 400, description: "Bad Request: file is too big" }, 400);
+    expect(await get(app, ana, { id })).toMatchObject({ status: 404, type: "application/json", bytes: { error: "not_found", detail: "photo" } });
+    result({ ok: true, result: { file_path: "photos/file_7.jpg", file_size: 12_000_001 } });
+    expect(await get(app, ana, { id })).toMatchObject({ status: 404, bytes: { error: "not_found", detail: "photo" } });
+    result({ ok: true, result: { file_path: "photos/gone.jpg", file_size: 10 } });
+    expect(await get(app, ana, { id })).toMatchObject({ status: 404, bytes: { error: "not_found", detail: "photo" } });
+    result({ ok: true, result: {} });
+    expect(await get(app, ana, { id })).toMatchObject({ status: 404, bytes: { error: "not_found", detail: "photo" } });
+  });
+
+  it("never lets the bot's token out, in an answer or in the log", async () => {
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: string) => void lines.push(String(line)));
+    const errors = vi.spyOn(console, "error").mockImplementation((line: string) => void lines.push(String(line)));
+    const app = setup({ LOG_LEVEL: "debug" } as Partial<Env>);
+    const id = await button(app);
+    const ok = await get(app, ana, { id });
+    answer = () => { throw new Error(`connect ECONNREFUSED https://api.telegram.org/bot${TOKEN}/getFile`); };
+    const failed = await get(app, ana, { id });
+    spy.mockRestore();
+    errors.mockRestore();
+    expect([ok.status, failed.status]).toEqual([200, 404]);
+    expect(JSON.stringify([ok, failed, lines])).not.toContain("test-token");
   });
 });
 

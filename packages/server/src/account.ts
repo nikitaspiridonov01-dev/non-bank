@@ -75,6 +75,7 @@ export async function deleteMe(ctx: Context, input: Input): Promise<Record<strin
     { sql: "DELETE FROM people WHERE owner = 0 AND id NOT IN (SELECT person FROM split_people)" },
     { sql: "DELETE FROM invites WHERE owner = :user", params: user },
     { sql: "DELETE FROM reminders WHERE user_id = :user", params: user },
+    { sql: "DELETE FROM photos WHERE user_id = :user", params: user },
     { sql: "DELETE FROM outbox WHERE user_id = :user OR actor = :user", params: user },
     // After the line above: what the owners of those plans are told is not from the one who leaves.
     ...forget(values.user, values.me, values.name, values.now),

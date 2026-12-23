@@ -24,10 +24,10 @@ export type Step =
 
 /**
  * Where a run begins: at the choice of a way, at what the current way is
- * about ("focus"), at a receipt alone, or at what keeps the expense from
- * being saved.
+ * about ("focus"), at a receipt alone, at a photo of one that came from
+ * the bot's chat ("photo"), or at what keeps the expense from being saved.
  */
-export type Start = "ways" | "focus" | "scan" | "receipt" | Exclude<Problem, "amount">;
+export type Start = "ways" | "focus" | "scan" | "photo" | "receipt" | Exclude<Problem, "amount">;
 
 export const stepKey = (step: Step): string =>
   step.name === "items" ? `items${step.at}` : step.name === "forOther" ? `for${step.payer}` : step.name;
@@ -57,6 +57,8 @@ export function afterPeople(draft: Draft, total: Minor): Step[] {
 export function firstSteps(draft: Draft, me: string, total: Minor, start: Start): Step[] {
   if (start === "scan" || start === "receipt") return [{ name: start, then: "done" }];
   const root: Step[] = [{ name: "ways" }];
+  // A photo sent to the bot to be split: read it, then on to who had what. Back leads to the other ways.
+  if (start === "photo") return [...root, { name: "scan", then: "split" }];
   if (start === "ways") return root;
   const way = draftWay(draft, me);
   if (start === "people") return [...root, { name: "people" }];

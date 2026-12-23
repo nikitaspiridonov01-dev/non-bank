@@ -16,6 +16,9 @@ const TRY = [
   "Плюс на вкладке My expenses: введите сумму, потом нажмите на котика над названием и добавьте друзей.",
   "Верните деньги Boris и переключитесь на него: бот прислал сообщение, и платёж можно отменить.",
   "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
+  "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой Split it, и приложение открывается уже на чтении чека.",
+  "Новый сплит → дата → Monthly: он повторяется сам. Или дата завтра: ждёт в Coming up на вкладке My expenses.",
+  "Split unevenly: доли можно задать суммами, процентами или частями.",
   "Отправьте сплит (Send to friends) и откройте ссылку как Dan: он ещё не в приложении.",
   "Новая трата → категория → New: своя категория с картинкой. Переименовать или удалить её можно в Settings → Categories.",
   "Settings → Export: бот пришлёт файл со всеми данными или таблицу для Excel. Файл можно открыть прямо из сообщения.",
@@ -92,6 +95,7 @@ export function Stage() {
   const tries = (
     <>
       <ol>{TRY.map((text) => <li key={text}>{text}</li>)}</ol>
+      <button type="button" className="stage-reset" onClick={() => { setHelp(false); void world?.sendPhoto(view.who); }}>Фото чека боту</button>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); setEmpty(!empty); }}>{empty ? "Вернуть пример" : "С чистого листа"}</button>
     </>
   );

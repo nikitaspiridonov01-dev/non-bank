@@ -50,6 +50,11 @@ export interface Services {
   /** For CC. */
   fetch: Fetch;
   scan: Scan;
+  /**
+   * One of the photos the user sent to the bot's chat, and how many came
+   * together. Left out in the demo, which reads its sample whatever it is given.
+   */
+  photo?: (id: string, n: number) => Promise<{ file: File; count: number }>;
   /** A receipt to try the scanner on, in the demo. */
   sample?: Scanned;
   /** What happens to an invite instead of sending it, in the demo. */
@@ -75,6 +80,8 @@ export interface ScanHints {
 /** Reads up to three photos of one receipt. Rejects when nothing can be read. */
 export type Scan = (photos: readonly File[], hints: ScanHints) => Promise<Scanned>;
 
+/** As many photos as the scanner reads of one receipt. */
+const MAX_PHOTOS = 3;
 const RATES_MAX_AGE = 6 * 3600;
 const RATES_WAIT_MS = 1000;
 const IMPORT_BATCH = 40;
@@ -629,6 +636,23 @@ export class Store {
     } catch {
       // Yesterday's rates are better than none.
     }
+  }
+
+  /**
+   * The photos of a receipt the user sent to the bot's chat, by the id in
+   * the button under its answer. Rejects when the button is too old, or
+   * was somebody else's.
+   */
+  async photos(id: string): Promise<File[]> {
+    const { photo } = this.#services;
+    if (!photo) {
+      // The server still has to know of it.
+      await this.#api("photo_file", { id });
+      return [];
+    }
+    const first = await photo(id, 0);
+    const rest = await Promise.all(Array.from({ length: Math.min(first.count, MAX_PHOTOS) - 1 }, (_, i) => photo(id, i + 1)));
+    return [first, ...rest].map(({ file }) => file);
   }
 
   scan(photos: readonly File[]): Promise<Scanned> {

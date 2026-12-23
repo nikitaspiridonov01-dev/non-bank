@@ -44,3 +44,29 @@ export function httpApi(initData: string): Api {
     throw new ApiFailure(body?.error ?? "internal", body?.detail);
   };
 }
+
+/**
+ * One of the photos the user sent to the bot's chat. The Worker gets it
+ * from Telegram with the bot's token and hands the bytes on; how many
+ * photos came together is in a header.
+ */
+export function httpPhoto(initData: string): (id: string, n: number) => Promise<{ file: File; count: number }> {
+  return async (id, n) => {
+    let response: Response;
+    try {
+      response = await fetch("/v2/photo_get", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `tma ${initData}` }, body: JSON.stringify({ id, n }),
+        signal: within(FILE_TIMEOUT_MS),
+      });
+    } catch {
+      throw new ApiFailure("offline");
+    }
+    if (!response.ok) {
+      const body = (await response.json().catch(() => null)) as { error?: FailureCode; detail?: string } | null;
+      throw new ApiFailure(body?.error ?? "internal", body?.detail);
+    }
+    const type = response.headers.get("content-type") ?? "image/jpeg";
+    const file = new File([await response.blob()], `receipt-${n + 1}.${type.split("/")[1] ?? "jpg"}`, { type });
+    return { file, count: Number(response.headers.get("x-photos")) || 1 };
+  };
+}

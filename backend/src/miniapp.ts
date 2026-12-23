@@ -4,6 +4,8 @@
 //                       signed init data, there are no other accounts
 //   POST /v2/file_send  the one call whose body is not JSON: a file for the
 //                       bot to pass on to the user's chat (see readFile)
+//   POST /v2/photo_get  the one call whose answer is not JSON: a photo the
+//                       user sent to the bot's chat, for the app to read
 //   POST /tg/webhook    updates for the bot
 //
 // and, for people without Telegram, the page of a split (websplit.ts).
@@ -12,12 +14,12 @@
 // TELEGRAM_BOT_TOKEN is set.
 
 import {
-  ApiError, type Bot, type Db, type ErrorCode, MAX_FILE_SIZE, type Platform, type Update,
+  ApiError, type Bot, BotError, type Db, type ErrorCode, MAX_FILE_SIZE, MAX_PHOTO_SIZE, type Platform, type Update,
   call, deliver, handleUpdate, positional,
 } from "../../packages/server/src/index.ts";
 import { sameSecret } from "./admin.ts";
 import { logEvent } from "./log.ts";
-import { botCaller, initDataOf, verifyInitData } from "./telegram.ts";
+import { botCaller, botPicture, initDataOf, verifyInitData } from "./telegram.ts";
 
 export interface MiniAppEnv {
   DB: D1Database;
@@ -63,6 +65,12 @@ async function handleCall(
   if (body === undefined) return json({ error: "bad_request", detail: "body" }, 400);
 
   try {
+    if (method === "photo_get") {
+      // The server says which of Telegram's files it is, and that it is this user's; Telegram has the picture.
+      const { file, count } = (await call(platformOf(env), caller.user, "photo_file", body)) as { file: string; count: number };
+      const picture = await botPicture(token, file, MAX_PHOTO_SIZE, env.TELEGRAM_API_URL || undefined);
+      return new Response(picture.body, { headers: { "content-type": picture.type, "x-photos": String(count), "cache-control": "no-store" } });
+    }
     const result = await call(platformOf(env, new URL(req.url).origin), caller.user, method, body, bot(env, token));
     // Changes may have left messages for others. The cron would send them
     // within a minute; this makes it a second.
@@ -70,6 +78,8 @@ async function handleCall(
     return json({ result });
   } catch (error) {
     if (error instanceof ApiError) return json({ error: error.code, detail: error.detail }, STATUS[error.code]);
+    // Telegram no longer has the picture, or it is not one to read: to the app it is the same as a button too old.
+    if (method === "photo_get" && error instanceof BotError) return json({ error: "not_found", detail: "photo" }, 404);
     logEvent(env, "error", { route: `/v2/${method}`, error: message(error) });
     return json({ error: "internal" }, 500);
   }

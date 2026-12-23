@@ -86,7 +86,7 @@ function screen(route: Route) {
   switch (route.name) {
     case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
     case "friend": return <FriendScreen id={route.id} />;
-    case "compose": return <Compose split={route.split} expense={route.expense} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} />;
+    case "compose": return <Compose split={route.split} expense={route.expense} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} />;
     case "invite": return <InviteScreen token={route.token} />;
     case "settings": return <Settings />;
     case "categories": return <CategoriesScreen />;
@@ -95,8 +95,10 @@ function screen(route: Route) {
 
 /** Where a link leads: `s_<split>`, `p_<person>`, `i_<invite>`, `r_<reminder>`. */
 function place(start: string | null): { route: Route | null; tab: Tab } {
-  const [, kind, id = ""] = /^([spir])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
+  const [, kind, id = ""] = /^([spirf])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
   if (kind === "s") return { route: { name: "split", id }, tab: "splits" };
+  // A photo of a receipt from the bot's chat: straight to reading it.
+  if (kind === "f") return { route: { name: "compose", photo: id }, tab: "splits" };
   if (kind === "p") return { route: { name: "friend", id }, tab: "splits" };
   if (kind === "i") return { route: { name: "invite", token: id }, tab: "splits" };
   return { route: null, tab: kind === "r" ? "expenses" : "splits" };

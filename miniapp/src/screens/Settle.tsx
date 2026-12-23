@@ -8,6 +8,7 @@ import { type Key, press, typedAmount, typedParts, typing } from "../lib/typed.t
 import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
+import { Pic } from "../ui/Pic.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Keypad, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -179,7 +180,7 @@ function OtherCurrency({ amount, from, to, onChoose }: { amount: number; from: s
     <div>
       <Tap className="other-choose" onClick={() => setChoosing(true)}>
         <Icon name="swap" size={20} />
-        <span>{chosen ? `${currencyFlag(chosen)} ${chosen}` : t.settle.otherCurrency}</span>
+        <span>{chosen ? <><Pic emoji={currencyFlag(chosen)} size={16} /> {chosen}</> : t.settle.otherCurrency}</span>
         {chosen && <b>{t.approximately} {money(convert(amount, from, chosen, rates)!, chosen)}</b>}
         <Icon name="next" size={18} />
       </Tap>

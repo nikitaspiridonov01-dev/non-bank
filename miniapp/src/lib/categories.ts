@@ -37,12 +37,5 @@ export function namedCategory(shown: readonly Category[], editing: Category | nu
   return gone ? { id: gone.id, emoji, title: gone.title } : { id: ownCategoryId(title), emoji, title };
 }
 
-/** Rows of three and of two in turn: every bubble of the field sits in the gap between two of the row above. */
-export function staggered<T>(items: readonly T[]): T[][] {
-  const rows: T[][] = [];
-  for (let from = 0; from < items.length; from += rows[rows.length - 1]!.length) rows.push(items.slice(from, from + (rows.length % 2 === 0 ? 3 : 2)));
-  return rows;
-}
-
 /** The color of a bubble by its place: from red at the first to violet at the last, whatever their number. */
 export const bubbleHue = (order: number, count: number): number => Math.round(12 + (order * 318) / Math.max(count - 1, 1));

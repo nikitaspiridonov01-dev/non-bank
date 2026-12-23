@@ -9,6 +9,7 @@ import { haptic, requestWriteAccess } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Button, Empty, spring } from "../ui/kit.tsx";
+import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import "./invite.css";
@@ -73,7 +74,7 @@ export function InviteScreen({ token }: { token: string }) {
           <Sky />
           <Header plain />
           <div className="invite-head">
-            <span className="split-emoji">{split.emoji}</span>
+            <span className="split-emoji"><Pic emoji={split.emoji} size={48} /></span>
             <h1>{split.title}</h1>
             <p>{t.invite.from(from)} · {day(split.date)}</p>
             <b>{money(split.total, split.currency)}</b>

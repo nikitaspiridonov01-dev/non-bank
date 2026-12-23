@@ -12,6 +12,7 @@ import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
+import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Bench } from "./Bench.tsx";
@@ -71,7 +72,7 @@ export function ExpenseScreen({ id }: { id: string }) {
             <IconButton icon="trash" label={t.delete} onClick={remove} />
           </Header>
           <div className="split-head">
-            <span className="split-emoji">{kind.emoji}</span>
+            <span className="split-emoji"><Pic emoji={kind.emoji} size={48} /></span>
             <div>
               <h1>{title}</h1>
               {/* An expense without a name is called by its kind: that is said once. */}

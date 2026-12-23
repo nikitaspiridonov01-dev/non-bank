@@ -12,6 +12,7 @@ import { useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { IconButton, Money, Rolling, Section, Swipe, Tap, fit } from "../ui/kit.tsx";
+import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { ExpenseRow, SplitRow } from "./rows.tsx";
 import "./feed.css";
@@ -100,7 +101,7 @@ export function Feed() {
                 const own = members.find((member) => member.id === me.id)?.owed ?? 0;
                 return (
                   <Tap key={id} className="plan shared" aria-label={`${title}, ${t.plan.split}, ${money(total, currency)}, ${when}`} onClick={() => onEdit({ plan })}>
-                    <span><i>{emoji}</i><span className="plan-marks">{plan.rule && <Icon name="repeat" size={16} />}<Icon name="people" size={16} /></span></span>
+                    <span><i><Pic emoji={emoji} size={32} /></i><span className="plan-marks">{plan.rule && <Icon name="repeat" size={16} />}<Icon name="people" size={16} /></span></span>
                     <b>{title}</b>
                     <Money amount={own > 0 ? own : total} currency={currency} />
                     <small>{when}</small>
@@ -111,7 +112,7 @@ export function Feed() {
               const kind = categoryOf(categories, of);
               return (
                 <Tap key={id} className="plan" onClick={() => (repeat ? onEdit({ repeat }) : nav.open({ name: "expense", id: expense!.id }))}>
-                  <span><i>{kind.emoji}</i>{repeat && <Icon name="repeat" size={16} />}</span>
+                  <span><i><Pic emoji={kind.emoji} size={32} /></i>{repeat && <Icon name="repeat" size={16} />}</span>
                   <b>{title || categoryTitle(kind)}</b>
                   <Money amount={amount} currency={currency} sign={income ? "always" : "auto"} className={income ? "plus" : ""} />
                   <small>{when}</small>
@@ -132,7 +133,7 @@ export function Feed() {
               <div className="chips">
                 <Tap className={category === null ? "chip on" : "chip"} feel="select" onClick={() => setCategory(null)}>{t.expenses.all}</Tap>
                 {used.map((c) => (
-                  <Tap key={c.id} className={category === c.id ? "chip on" : "chip"} feel="select" onClick={() => setCategory(category === c.id ? null : c.id)}>{c.emoji} {categoryTitle(c)}</Tap>
+                  <Tap key={c.id} className={category === c.id ? "chip on" : "chip"} feel="select" onClick={() => setCategory(category === c.id ? null : c.id)}><Pic emoji={c.emoji} size={16} /> {categoryTitle(c)}</Tap>
                 ))}
               </div>
             )}

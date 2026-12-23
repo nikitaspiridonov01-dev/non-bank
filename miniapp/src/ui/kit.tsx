@@ -9,6 +9,7 @@ import { plainAmount } from "../lib/format.ts";
 import type { Key } from "../lib/typed.ts";
 import { haptic } from "../telegram.ts";
 import { Icon, type IconName } from "./Icon.tsx";
+import { Pic } from "./Pic.tsx";
 import "./kit.css";
 
 /** Springs of the app: `quick` for controls, `soft` for things that travel. */
@@ -78,7 +79,7 @@ export function Tile({ emoji, repeats = false, unsent }: {
 }) {
   return (
     <span className="tile">
-      {emoji}
+      <Pic emoji={emoji} size={32} />
       {unsent !== undefined
         ? <i className={unsent === null ? "tile-mark" : "tile-mark warn"} role="img" aria-label={unsent === null ? t.unsent.mark : t.unsent.refusedMark}><Icon name="clock" size={12} /></i>
         : repeats && <i className="tile-mark" role="img" aria-label={t.repeats}><Icon name="repeat" size={12} /></i>}

@@ -17,6 +17,7 @@ export function signedIn(token, user, start) {
 /** Runs in the page before the app. */
 export function standIn({ initData, user, start }) {
   const calls = (window.telegramCalls = []);
+  window.telegramHaptics = [];
   const note = (name) => (...args) => {
     calls.push([name, ...args.filter((arg) => typeof arg !== "function")]);
     if (name === "requestWriteAccess") args[0](true);
@@ -57,7 +58,11 @@ export function standIn({ initData, user, start }) {
       onEvent: silent, offEvent: silent,
       BackButton: { show: note("back.show"), hide: note("back.hide"), onClick: (handler) => { window.telegramBack = handler; } },
       SettingsButton: { show: note("settings.show"), onClick: silent },
-      HapticFeedback: { impactOccurred: silent, notificationOccurred: silent, selectionChanged: silent },
+      // What the phone would let the hand feel is kept apart from what it would do: most checks count the latter only.
+      HapticFeedback: {
+        impactOccurred: (style) => window.telegramHaptics.push(style), notificationOccurred: (kind) => window.telegramHaptics.push(kind),
+        selectionChanged: () => window.telegramHaptics.push("tick"),
+      },
       CloudStorage: storage("cloud"), DeviceStorage: storage("device"),
     },
   };

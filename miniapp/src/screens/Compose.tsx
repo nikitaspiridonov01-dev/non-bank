@@ -21,6 +21,7 @@ import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, haptic, inTelegram, requestWriteAccess } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Keypad, Segmented, Sheet, Tap, TypedAmount, spring, useShake } from "../ui/kit.tsx";
+import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CategorySheet, categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
@@ -351,7 +352,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
         <div className="compose-pills">
           <Tap className="chip" onClick={() => setOpen("category")}>
-            <motion.span key={emoji} initial={{ scale: 0.3, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>{emoji}</motion.span>
+            <motion.span key={emoji} initial={{ scale: 0.3, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}><Pic emoji={emoji} size={24} /></motion.span>
             {categoryTitle(kind)}
           </Tap>
         </div>

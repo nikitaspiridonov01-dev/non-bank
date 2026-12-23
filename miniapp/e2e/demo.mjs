@@ -938,7 +938,7 @@ await run({
     await app.locator(".toast", { hasText: "Planned: it is added Tomorrow" }).waitFor();
     const card = app.locator(".plan.shared", { hasText: "Karaoke" });
     await becomes(async () => (await text(card)()).endsWith(" Karaoke €30 Tomorrow"), true, "it waits among what is coming up");
-    same(await card.locator("svg").count(), 1, "no sign of repeating: it comes once");
+    same(await card.locator(".plan-marks svg").count(), 1, "no sign of repeating: it comes once");
     // Nothing is owed yet, and nobody has been told.
     same(await page.locator(".note-card").count(), 0, "no message");
     same(await app.locator(".feed .row", { hasText: "Karaoke" }).count(), 0, "no split yet");
@@ -1085,11 +1085,11 @@ await run({
     await app.locator(".category-picture").click();
     same(await app.locator(".pictures button", { hasText: "🛒" }).isDisabled(), true, "a picture another category has can't be taken");
     // Any emoji of the keyboard can be the picture, not only the ones offered. Letters are not one.
-    const before = await text(app.locator(".category-picture span"))();
+    const before = await text(app.locator(".category-picture .sr"))();
     await app.locator("#category-emoji").fill("fish");
-    same(await text(app.locator(".category-picture span"))(), before, "letters change nothing");
+    same(await text(app.locator(".category-picture .sr"))(), before, "letters change nothing");
     await app.locator("#category-emoji").fill("🧑‍🍳");
-    await becomes(text(app.locator(".category-picture span")), "🧑‍🍳", "an emoji typed by hand");
+    await becomes(text(app.locator(".category-picture .sr")), "🧑‍🍳", "an emoji typed by hand");
     same(await app.locator(".pictures").count(), 0, "the choice closes once made");
     await app.locator(".category-picture").click();
     same(await text(app.locator(".pictures button").first())(), "🧑‍🍳", "it is first among the pictures now");
@@ -1342,39 +1342,77 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "a category is picked from a field of bubbles": async () => {
+  "a category is picked from a field of bubbles that follows the finger, the middle of it large": async () => {
     const { page, app } = await alex();
     await add(app);
     await page.keyboard.type("9");
     await app.locator(".compose-pills .chip").click();
     const field = app.locator(".bubbles");
     await field.locator(".category").first().waitFor();
-    // Rows of three and of two in turn, each bubble in the gap of the row above.
-    same(await field.locator(":scope > div").evaluateAll((rows) => rows.slice(0, 4).map((row) => row.children.length)), [3, 2, 3, 2], "the rows");
-    same(await field.locator(".category").count(), 20, "nineteen categories, and a way to a new one");
-    same(await text(field.locator(".category").first())(), "🛒 Groceries", "a picture and a name in each");
-    same(await field.locator(".category.on .bubble-face").innerText().then((name) => name.replace(/\s+/g, " ").trim()), "🙂 Other", "what the expense is until something is picked");
-    same(await app.locator(".bubbles-scroll").evaluate((box) => box.scrollTop), 0, "nothing picked yet: the field opens at its top");
-    // Every one in a color of its own, from one end of the rainbow to the other.
-    const hues = await field.locator(".category:not(.new)").evaluateAll((all) => all.map((one) => Number(one.style.getPropertyValue("--hue"))));
-    same([hues[0], hues[hues.length - 1], new Set(hues).size], [12, 330, 19], "a color each");
-    // Where they are laid out, not where they are drawn: they are still coming in.
-    const offset = await field.locator(":scope > div").evaluateAll((rows) => rows[1].children[0].offsetLeft - rows[0].children[0].offsetLeft);
-    same(offset > 40 && offset < 80, true, `the second row is shifted by half a bubble: ${offset}`);
-    // A tap is the choice: the bubble swells, and the field closes on it.
-    await field.locator(".category", { hasText: "Pets" }).click();
+    await page.waitForTimeout(1000); // they have come in
+    /** Every bubble as it is drawn: its name, where its middle is from the middle of the field, and how wide it is. */
+    const drawn = () => field.evaluate((box) => {
+      const view = box.getBoundingClientRect();
+      return [...box.querySelectorAll(".category")].map((one) => {
+        const at = one.getBoundingClientRect();
+        return { name: one.getAttribute("aria-label"), x: at.left + at.width / 2 - view.left - view.width / 2, y: at.top + at.height / 2 - view.top - view.height / 2, wide: at.width, named: Number(one.querySelector(".bubble-name").style.opacity) };
+      });
+    });
+    const largest = (all) => all.reduce((a, b) => (b.wide > a.wide ? b : a));
+    const inMiddle = ({ x, y }) => Math.abs(x) < 1.5 && Math.abs(y) < 1.5;
+    const all = await drawn();
+    same(all.length, 20, "nineteen categories, and a way to a new one");
+    // What is used most is in the middle, and the largest: the story is mostly about eating.
+    same([largest(all).name, inMiddle(largest(all))], ["Food", true], "the category used most is in the middle, and the largest");
+    same(all[all.length - 1].name, "New", "the way to a new one is the last and the furthest out");
+    // A lens lies over the field: further out is smaller, and nothing is out of sight.
+    const view = await field.boundingBox();
+    const away = ({ x, y }) => Math.hypot(x / (view.width / 2), y / (view.height / 2));
+    const outwards = [...all].sort((a, b) => away(a) - away(b));
+    same(outwards[0].wide > 1.8 * outwards[outwards.length - 1].wide, true, `the middle is much larger than the rim: ${Math.round(outwards[0].wide)} and ${Math.round(outwards[outwards.length - 1].wide)}`);
+    same(all.every(({ x, y, wide }) => Math.abs(x) + wide / 2 <= view.width / 2 + 6 && Math.abs(y) + wide / 2 <= view.height / 2 + 6), true, "all of them are in sight at once");
+    const touching = all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1).map((b) => `${a.name}/${b.name}`));
+    same(touching, [], "no two of them overlap");
+    // A name is read only on a bubble large enough to hold it; the small ones are their pictures.
+    same([largest(all).named, all.some(({ named }) => named === 0), all.filter(({ named }) => named === 1).length >= 5], [1, true, true], "names on the large ones only");
+    same(await text(field.locator('.category[aria-label="Food"]'))(), "🍽️ Food", "a picture and a name");
+    same(await field.locator('.category[aria-label="Food"] .pic svg').count(), 1, "the picture is drawn in squares, not as the phone draws an emoji");
+    same(await field.locator(".category.on").getAttribute("aria-label"), "Other", "what the expense is until something is picked");
+
+    // The field follows the finger, and what it is let go of near the middle is drawn into it.
+    const [cx, cy] = [view.x + view.width / 2, view.y + view.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx - 150, cy - 70, { steps: 12 });
+    const held = await drawn();
+    same(held.some(inMiddle), false, "while it is held, it is wherever the finger put it");
+    same(held.find(({ name }) => name === "Food").wide < largest(all).wide * 0.8, true, "what left the middle got smaller");
+    await page.mouse.up();
+    await becomes(async () => { const now = await drawn(); return [inMiddle(largest(now)), largest(now).name !== "Food"]; }, [true, true], "another bubble came to rest in the middle, and is the largest now");
+    same((await drawn()).flatMap((a, i, now) => now.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1)).length, 0, "still no two overlap");
+
+    // A tap on any of them is the choice: the bubble swells, and the field closes on it.
+    const pets = (await drawn()).find(({ name }) => name === "Pets");
+    await page.mouse.click(cx + pets.x, cy + pets.y);
     await becomes(text(app.locator(".compose-pills .chip")), "🐶 Pets", "the expense has it");
     await app.locator(".sheet").waitFor({ state: "detached" });
-    // Opened again, the field shows the one in use, ringed and in view.
+    // Opened again, the field is on the one in use: ringed, in the middle, large.
     await app.locator(".compose-pills .chip").click();
-    await becomes(text(field.locator(".category.on .bubble-face")), "🐶 Pets", "the one in use");
-    const [box, on] = [await app.locator(".bubbles-scroll").boundingBox(), await field.locator(".category.on").boundingBox()];
-    same(on.y >= box.y && on.y + on.height <= box.y + box.height, true, "it is in view");
-    same(await app.locator(".bubbles-scroll").evaluate((scroller) => scroller.scrollTop > 0), true, "the field was moved to it");
-    await page.keyboard.press("Escape");
+    await field.locator(".category").first().waitFor();
+    await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, ["Pets", true], "the one in use is in the middle");
+    same(await field.locator(".category.on").getAttribute("aria-label"), "Pets", "and ringed");
+    // A wheel moves it too, for a hand on a computer.
+    await page.mouse.move(cx, cy);
+    await page.mouse.wheel(0, 180);
+    await becomes(async () => { const now = await drawn(); return [inMiddle(largest(now)), largest(now).name !== "Pets"]; }, [true, true], "wheeled to another one");
+    // Keys reach every one of them: the one with the focus comes to the middle, and Enter chooses it.
+    await field.locator('.category[aria-label="Gifts"]').focus();
+    await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, ["Gifts", true], "the one with the focus is brought to the middle");
+    await page.keyboard.press("Enter");
+    await becomes(text(app.locator(".compose-pills .chip")), "🎁 Gifts", "chosen with a key");
     await app.locator(".sheet").waitFor({ state: "detached" });
     await save(app);
-    await becomes(text(app.locator(".feed .swipe .row").first()), "🐶 Pets €9", "saved with it");
+    await becomes(text(app.locator(".feed .swipe .row").first()), "🎁 Gifts €9", "saved with it");
     same(page.errors, [], "errors");
   },
 

@@ -616,6 +616,41 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "the field of categories ticks in the hand as bubbles pass through its middle": async () => {
+    const page = await enter(6401, "Tina");
+    const felt = () => page.evaluate(() => window.telegramHaptics);
+    await page.locator(".fab").click();
+    await page.keyboard.type("7");
+    await page.locator(".compose-pills .chip").click();
+    const field = page.locator(".bubbles");
+    await field.locator(".category").first().waitFor();
+    await page.waitForTimeout(1000);
+    // Opening it is silent: nothing has passed through the middle yet.
+    const before = (await felt()).filter((kind) => kind === "tick").length;
+    const view = await field.boundingBox();
+    const [cx, cy] = [view.x + view.width / 2, view.y + view.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    // Across two bubbles and more, slowly enough for each to be felt.
+    for (let step = 1; step <= 30; step += 1) {
+      await page.mouse.move(cx - step * 9, cy);
+      await page.waitForTimeout(20);
+    }
+    const during = (await felt()).filter((kind) => kind === "tick").length - before;
+    same(during >= 2, true, `a tick for every bubble that came to the middle: ${during}`);
+    await page.mouse.up();
+    await page.waitForTimeout(700);
+    // New here, nothing is used more than anything else: the categories lie in their own order, the first in the middle.
+    const names = await field.locator(".category").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+    same([names[0], names[names.length - 1]], ["Groceries", "New"], "the usual order, from the middle outwards");
+    // The tap that chooses is a firmer one.
+    const at = await field.locator('.category[aria-label="Transport"]').boundingBox();
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await becomes(async () => (await felt()).includes("medium"), true, "the choice lands with weight");
+    await becomes(async () => (await page.locator(".compose-pills .chip").innerText()).replace(/\s+/g, " ").trim(), "🚗 Transport", "chosen");
+    same(page.errors, [], "errors");
+  },
+
   "the Worker serves the app next to the site": async () => {
     const page = await fetch(url);
     same([page.status, page.headers.get("cache-control")], [200, "no-cache"], "the page is always checked for a new version");

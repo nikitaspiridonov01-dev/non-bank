@@ -5,6 +5,7 @@ import { useApp } from "../data/view.ts";
 import { marketRate } from "../lib/format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Sheet, Tap } from "../ui/kit.tsx";
+import { Pic } from "../ui/Pic.tsx";
 import "./currencies.css";
 
 /**
@@ -46,7 +47,7 @@ function Currencies({ value, from, onChoose }: { value: string; from?: string; o
       <div className="scroll currencies">
         {shown.map(({ code, name }) => (
           <Tap key={code} className="row" feel="select" whileTap={{ scale: 0.985 }} onClick={() => onChoose(code)}>
-            <span className="tile">{currencyFlag(code)}</span>
+            <span className="tile"><Pic emoji={currencyFlag(code)} size={32} /></span>
             <span className="row-text"><span className="row-title">{name}</span><span className="row-note">{code}{worth(code)}</span></span>
             {code === value && <Icon name="check" size={20} />}
           </Tap>

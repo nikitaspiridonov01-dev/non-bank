@@ -15,6 +15,7 @@ import { haptic } from "../telegram.ts";
 import { Avatar, Avatars, Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Section, Sheet, Tap } from "../ui/kit.tsx";
+import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { repeatLabel } from "./DateSheet.tsx";
@@ -158,7 +159,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             )}
           </Header>
           <div className="split-head">
-            <motion.span className="split-emoji" initial={fresh ? { scale: 0, rotate: -90 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 13 }}>{split.emoji}</motion.span>
+            <motion.span className="split-emoji" initial={fresh ? { scale: 0, rotate: -90 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 13 }}><Pic emoji={split.emoji} size={48} /></motion.span>
             {/* A line for each thing: what it was, what it cost and of what kind, when. */}
             <div>
               <h1>{payback ? t.split.payback : split.title}</h1>

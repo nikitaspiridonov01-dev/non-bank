@@ -152,9 +152,14 @@ await run({
     await person(app, "Mila");
     await becomes(text(app.locator(".way-line")), "Mila paid, split evenly between 2 people", "how it is shared");
     await page.keyboard.type("50");
+    // The sign of the currency is the button that changes it: the currency is said once.
+    const amount = async () => (await app.locator(".compose-amount").innerText()).replace(/\s+/g, "");
+    await becomes(amount, "€50", "the sign, once, before the digits");
+    same([await text(app.locator(".typed-currency"))(), await app.locator(".typed-currency").getAttribute("aria-label")], ["€", "EUR"], "the button is the sign, and is called by the currency's letters");
     await app.locator(".typed-currency").click();
     await app.locator("#currency-search").fill("belize");
     await app.locator(".currencies .row").click();
+    await becomes(amount, "BZD50", "a currency without a sign of its own is its letters");
     await title(app, "Reef trip");
     await save(app);
     await becomes(text(app.locator(".debt")), "You Mila BZD 25", "the split is saved");

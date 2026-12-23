@@ -306,7 +306,11 @@ export function Sheet({ open, onClose, title, label, tall = false, children }: {
   );
 }
 
-/** The amount being typed, large. The zeros still to come are pale. */
+/**
+ * The amount being typed, large. The zeros still to come are pale. Where the
+ * currency can be changed, its sign is the way to do that: it stands where
+ * the language puts it, as a button, and the currency is said once.
+ */
 export function TypedAmount({ parts, currency, onCurrency, shaking = 0 }: {
   parts: { before: string; typed: string; ghost: string; after: string }; currency: string; onCurrency?: () => void; shaking?: number;
 }) {
@@ -314,7 +318,8 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0 }: {
   useEffect(() => {
     if (shaking > 0 && ref.current) animate(ref.current, { x: [0, -9, 8, -6, 4, 0] }, { duration: 0.35 });
   }, [shaking]);
-  const length = (parts.before + parts.typed + parts.ghost + parts.after).length;
+  // The sign set as a button is not among the large letters: only what is set large makes the line long.
+  const length = ((onCurrency ? "" : parts.before + parts.after) + parts.typed + parts.ghost).length;
   const size = length > 9 ? 38 : length > 7 ? 46 : 56;
   // A long amount on a narrow phone: the digits get as small as the line needs, the currency next to them stays as it is.
   useLayoutEffect(() => {
@@ -328,7 +333,7 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0 }: {
       const style = getComputedStyle(child);
       // A digit on its way out no longer takes room.
       if (style.position === "absolute") continue;
-      if (child.classList.contains("typed-currency")) rest += child.offsetWidth + parseFloat(style.marginLeft);
+      if (child.classList.contains("typed-currency")) rest += child.offsetWidth + parseFloat(style.marginLeft) + parseFloat(style.marginRight);
       else digits += child.offsetWidth;
     }
     // Small screens draw the line smaller than it is laid out: that leaves it room at its sides.
@@ -336,9 +341,16 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0 }: {
     const room = row.offsetWidth / drawn - rest;
     if (digits > room && room > 0) row.style.fontSize = `${Math.max(22, Math.floor((size * room) / digits))}px`;
   });
+  /** What stands before the digits or after them: the sign of the currency, or its letters where it has no sign. */
+  const sign = (text: string) => {
+    const symbol = text.trim();
+    if (!onCurrency || !symbol) return <span>{text}</span>;
+    // Read aloud it is the currency by its letters: a sign alone is said in too many ways.
+    return <Tap className={symbol.length > 1 ? "typed-currency word" : "typed-currency"} aria-label={currency} onClick={onCurrency}>{symbol}<Icon name="down" size={14} /></Tap>;
+  };
   return (
     <div className="typed" ref={ref} style={{ fontSize: size }}>
-      <span>{parts.before}</span>
+      {sign(parts.before)}
       <AnimatePresence initial={false} mode="popLayout">
         {[...parts.typed].map((char, i) => (
           <motion.span key={`${i}${char}`} initial={{ y: 18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 12, opacity: 0 }}
@@ -346,10 +358,7 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0 }: {
         ))}
       </AnimatePresence>
       <span className="typed-ghost">{parts.ghost}</span>
-      <span>{parts.after}</span>
-      {onCurrency && (
-        <Tap className="typed-currency" onClick={onCurrency}>{currency}<Icon name="down" size={14} /></Tap>
-      )}
+      {sign(parts.after)}
     </div>
   );
 }

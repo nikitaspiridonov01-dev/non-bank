@@ -109,7 +109,12 @@
 /* Nothing in it is squeezed: when the line is too long, its digits are set smaller, see TypedAmount. */
 .typed > * { flex: none; }
 .typed-ghost { color: var(--ink-3); opacity: 0.45; }
-.typed-currency { align-self: center; display: inline-flex; align-items: center; gap: 2px; margin-left: 10px; min-height: 32px; padding: 0 8px 0 10px; border-radius: 11px; background: var(--fill); font: 600 14px/1 var(--display); letter-spacing: 0; color: var(--ink-2); }
+/* The sign of the currency is the button that changes it. Letters in its place, as "RSD", are set smaller than a sign. */
+.typed-currency { align-self: center; display: inline-flex; align-items: center; gap: 3px; min-height: 44px; padding: 0 8px 0 13px; border-radius: 15px; background: var(--fill); font: 600 28px/1 var(--display); letter-spacing: 0; color: var(--ink); }
+.typed-currency.word { padding-left: 11px; font-size: 17px; }
+.typed-currency:first-child { margin-right: 10px; }
+.typed-currency:not(:first-child) { margin-left: 10px; }
+.typed-currency svg { color: var(--ink-3); }
 
 .empty { display: grid; justify-items: center; gap: 6px; padding: 36px 32px; text-align: center; }
 .empty h2 { margin-top: 12px; font: 600 20px/1.25 var(--display); }

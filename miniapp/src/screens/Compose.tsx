@@ -41,6 +41,8 @@ export interface Composing {
   flow?: boolean;
   /** A photo of a receipt the user sent to the bot's chat: it is read at once, to be split. */
   photo?: string;
+  /** Starts at the photo of a receipt, to be taken or picked: the user came to split one. */
+  scan?: boolean;
 }
 
 /**
@@ -48,7 +50,7 @@ export interface Composing {
  * else is in it: the same screen for both, and one way to get from one to
  * the other.
  */
-export function Compose({ split, expense, repeat, plan, people, flow = false, photo }: Composing) {
+export function Compose({ split, expense, repeat, plan, people, flow = false, photo, scan = false }: Composing) {
   const store = useStore();
   const me = useApp((s) => s.me.id);
   const currency = useApp((s) => s.settings.currency);
@@ -66,7 +68,7 @@ export function Compose({ split, expense, repeat, plan, people, flow = false, ph
   const from = repeat?.template ?? expense;
   // Should it become a split, its picture is the one of its category.
   const emoji = categories.find(({ id }) => id === from?.category)?.emoji ?? "🧾";
-  return <Composer draft={{ ...own(me, currency, from, date), emoji }} expense={expense} repeat={repeat} friends={people} asking={flow} photo={photo} />;
+  return <Composer draft={{ ...own(me, currency, from, date), emoji }} expense={expense} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
 }
 
 /** An expense of the user's own as a draft: nobody else in it, paid by them. */
@@ -79,8 +81,9 @@ function own(me: string, currency: string, from?: ExpenseTemplate, date: number 
 
 const short = (name: string) => (name.length > 12 ? `${name.slice(0, 11)}…` : name);
 
-function Composer({ draft: first, saved, expense, repeat, plan, friends, asking = false, photo }: {
+function Composer({ draft: first, saved, expense, repeat, plan, friends, asking = false, photo, scanning = false }: {
   draft: Draft; saved?: SplitDetails; expense?: Expense; repeat?: Repeat; plan?: Plan; friends?: readonly string[]; asking?: boolean; photo?: string | undefined;
+  scanning?: boolean;
 }) {
   const store = useStore();
   const nav = useNav();
@@ -94,7 +97,8 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
   const [picked, setPicked] = useState(saved !== undefined || before !== undefined || plan !== undefined);
   const [printed, setPrinted] = useState<number | null>(null);
   const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean } | null>(
-    photo ? { start: "photo", run: 0, still: true } : asking ? { start: "ways", run: 0, still: true } : null);
+    // With a photo from the chat or without one, a receipt to split opens on the step that reads it.
+    photo || scanning ? { start: "photo", run: 0, still: true } : asking ? { start: "ways", run: 0, still: true } : null);
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [shaking, shake] = useShake();

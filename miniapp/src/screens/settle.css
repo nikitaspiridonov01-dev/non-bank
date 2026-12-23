@@ -13,6 +13,8 @@
 .coin-trail { position: absolute; left: 4px; top: 4px; bottom: 4px; border-radius: 15px; background: var(--field); }
 .coin-hint { position: absolute; inset: 0 14px 0 56px; display: grid; place-items: center; text-align: center; font: 500 15px/1.15 var(--display); color: var(--accent); pointer-events: none; }
 :root[data-shade="dark"] .coin-hint { color: var(--on-field); }
+/* On the narrowest phones the track is short: its words stay inside it. */
+@media (max-width: 340px) { .coin-hint { font-size: 12.5px; } }
 .coin { position: relative; display: block; width: 44px; height: 44px; touch-action: none; cursor: grab; }
 .coin svg { display: block; }
 

@@ -1,9 +1,10 @@
-import { motion } from "motion/react";
-import { useMemo, useState } from "react";
+import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Split } from "../data/store.ts";
 import { nameOf, overview, sentence, useApp, useStore } from "../data/view.ts";
 import { day, money } from "../lib/format.ts";
+import { exampleAmount } from "../lib/where.ts";
 import { useNav } from "../nav.tsx";
 import { Button, Empty, IconButton, Rolling, Section, Swipe, fit } from "../ui/kit.tsx";
 import { Cat } from "../ui/Cat.tsx";
@@ -12,6 +13,7 @@ import { AddFriend } from "./People.tsx";
 import { PersonRow, SplitRow } from "./rows.tsx";
 import { Seesaw } from "./Seesaw.tsx";
 import { SettleSheet } from "./Settle.tsx";
+import { EXAMPLE, Starts, Tryout } from "./Welcome.tsx";
 import "./home.css";
 
 const FIRST_PAGE = 30;
@@ -20,16 +22,35 @@ export function Home() {
   const store = useStore();
   const nav = useNav();
   const state = useApp((s) => s);
-  const { me, debts, splits, synced, trouble, people } = state;
+  const { me, debts, splits, synced, trouble, people, welcomed, rates } = state;
   const [settling, setSettling] = useState<string | null>(null);
   const [pages, setPages] = useState(1);
 
   const { currency, open, net, about, missing } = useMemo(() => overview(state), [state]);
-  const riders = open.filter(({ amount }) => amount !== 0).map(({ id, amount }) => ({ id, name: nameOf(state, id), amount }));
   const newcomer = synced && splits.length === 0 && people.length === 0;
+  // Nothing to show yet: the page says where to begin instead.
+  const starting = synced && splits.length === 0;
+  /** The coin of the example has landed: its debt is off the seesaw. It is remembered at once, the good news stays a moment longer. */
+  const [played, setPlayed] = useState(false);
+  const [over, setOver] = useState(false);
+  // With nobody to split with either, an example to play with comes first, once.
+  const trying = newcomer && !over && (played || !welcomed);
+  const sum = useMemo(() => exampleAmount(currency, rates), [currency, rates]);
+  const landExample = useCallback(() => { setPlayed(true); void store.welcome(); }, [store]);
+  const endExample = useCallback(() => { setOver(true); void store.welcome(); }, [store]);
+  // Someone with a friend or a split has no use for an example any more.
+  useEffect(() => {
+    if (synced && !newcomer) void store.welcome();
+  }, [store, synced, newcomer]);
+
+  const riders = trying && !played ? [{ id: EXAMPLE, name: t.welcome.friend, amount: sum }]
+    : open.filter(({ amount }) => amount !== 0).map(({ id, amount }) => ({ id, name: nameOf(state, id), amount }));
   const total = (about ? t.approximately : "") + money(Math.abs(net), currency);
   const settled = people.filter(({ id }) => !open.some((debt) => debt.id === id));
   const days = byDay(splits.slice(0, pages * FIRST_PAGE));
+  // The example asks the question the seesaw answers, and ends the way a real debt does.
+  const first = played ? t.home.square : trying ? t.welcome.question : t.home.nothingYet;
+  const title = !synced ? t.appName : newcomer ? first : open.length === 0 ? t.home.square : null;
 
   return (
     <div className="scroll">
@@ -39,13 +60,12 @@ export function Home() {
           <div>
             {/* By the first name, as friends do; a name the user chose is said in full. */}
             <p>{newcomer || !synced ? t.home.hello(me.named ? me.name : me.name.split(" ")[0]!) : open.length === 0 ? t.home.squareNote : net >= 0 ? t.home.getBack : t.home.owe}</p>
-            {!synced ? <h1>{t.appName}</h1> : newcomer ? <h1>{t.home.nothingYet}</h1> : open.length === 0 ? <h1>{t.home.square}</h1>
-              : <h1 style={{ fontSize: fit(total, 42) }}><Rolling text={total} /></h1>}
+            {title !== null ? <h1 className={title.length > 12 ? "long" : undefined}>{title}</h1> : <h1 style={{ fontSize: fit(total, 42) }}><Rolling text={total} /></h1>}
             {missing.length > 0 && <p>{t.notCounted(missing.join(", "))}</p>}
           </div>
           <IconButton icon="sliders" label={t.settings.title} onClick={() => nav.open({ name: "settings" })} />
         </div>
-        <Seesaw riders={riders} me={me.id} currency={currency} onPick={(id) => nav.open({ name: "friend", id })} />
+        <Seesaw riders={riders} me={me.id} currency={currency} onPick={(id) => { if (id !== EXAMPLE) nav.open({ name: "friend", id }); }} />
       </div>
 
       <div className="home-page">
@@ -54,12 +74,12 @@ export function Home() {
           <Empty picture={<Cat id={me.id} size={80} asleep />} title={t.home.notLoaded} note={sentence(trouble ?? "offline")}>
             <Button icon="repeat" onClick={() => void store.refresh()}>{t.tryAgain}</Button>
           </Empty>
-        ) : newcomer ? (
-          <Empty picture={<Cat id={me.id} size={80} />} title={t.home.emptyTitle} note={t.home.emptyNote}>
-            <Button icon="plus" onClick={() => nav.open({ name: "compose", flow: true })}>{t.compose.new}</Button>
-          </Empty>
         ) : (
           <>
+            <AnimatePresence initial={false}>
+              {trying && <Tryout key="tryout" amount={sum} currency={currency} onPaid={landExample} onEnd={endExample} />}
+            </AnimatePresence>
+            {starting && <Starts />}
             {people.length > 0 && (
               <Section title={t.home.friends}>
                 <div className="list">
@@ -80,17 +100,19 @@ export function Home() {
                 <div className="home-add"><AddFriend onAdded={() => {}} /></div>
               </Section>
             )}
-            <Section title={t.home.recent}>
-              {days.map(([title, ofDay]) => (
-                <div key={title}>
-                  <h3 className="day">{title}</h3>
-                  <div className="list">
-                    {ofDay.map((split) => <SplitRow key={split.id} split={split} onClick={() => nav.open({ name: "split", id: split.id })} />)}
+            {splits.length > 0 && (
+              <Section title={t.home.recent}>
+                {days.map(([date, ofDay]) => (
+                  <div key={date}>
+                    <h3 className="day">{date}</h3>
+                    <div className="list">
+                      {ofDay.map((split) => <SplitRow key={split.id} split={split} onClick={() => nav.open({ name: "split", id: split.id })} />)}
+                    </div>
                   </div>
-                </div>
-              ))}
-              {splits.length > pages * FIRST_PAGE && <motion.div onViewportEnter={() => setPages((n) => n + 1)} style={{ height: 1 }} />}
-            </Section>
+                ))}
+                {splits.length > pages * FIRST_PAGE && <motion.div onViewportEnter={() => setPages((n) => n + 1)} style={{ height: 1 }} />}
+              </Section>
+            )}
           </>
         )}
       </div>

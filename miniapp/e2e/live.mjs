@@ -113,9 +113,9 @@ const setting = (page, title) => page.locator(".settings .row", { has: page.getB
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 /** The step in front: while one slides away, both are on the page. */
 const step = (page) => page.locator(".flow").last().locator(":scope > .layer").last();
-/** A first split with a friend who is typed in on the way: evenly, paid by the user. */
+/** A first split with a friend who is typed in on the way: evenly, paid by the user. It begins where a newcomer's page says to. */
 const split = async (page, friend, amount, title) => {
-  await page.getByRole("button", { name: "New split" }).click();
+  await page.locator(".starts .row", { hasText: "Split a bill" }).click();
   await step(page).locator(".ways-all .row", { hasText: "Split evenly" }).click();
   await step(page).locator("#new-person").fill(friend);
   await step(page).locator(".new-person button").click();
@@ -303,7 +303,7 @@ await run({
 
     // The server has forgotten her: opening the app again is a first visit, under the name from Telegram.
     await page.reload();
-    await becomes(text(page.locator(".hero-head h1")), "No debts yet", "no splits");
+    await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "no splits, and the example of a first visit");
     await page.getByRole("button", { name: "Settings" }).click();
     await becomes(text(page.locator(".settings-name")), "Petra", "the name from Telegram");
     await page.evaluate(() => window.telegramBack());
@@ -440,7 +440,7 @@ await run({
     same(JSON.parse(document.text).expenses.map(({ amount }) => amount), [800], "with her expense in it");
     // And once: opening the app again the same day brings no second one.
     await page.reload();
-    await becomes(text(page.locator(".hero-head h1")), "No debts yet", "open again");
+    await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "open again");
     await page.waitForTimeout(700);
     same(documents(6201).length, 1, "one copy");
     same(page.errors, [], "errors");
@@ -452,7 +452,7 @@ await run({
     await page.getByText("Couldn’t load your splits").waitFor();
     cut = false;
     await page.getByRole("button", { name: "Try again" }).click();
-    await becomes(text(page.locator(".hero-head h1")), "No debts yet", "loaded");
+    await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "loaded");
     same(page.errors, [], "errors");
   },
 
@@ -460,11 +460,35 @@ await run({
     const asked = [];
     const started = Date.now();
     const page = await enter(7002, "Sasha", undefined, undefined, (route) => { asked.push(new URL(route.request().url()).pathname); });
-    await becomes(text(page.locator(".hero-head h1")), "No debts yet", "the first screen");
+    await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "the first screen");
     await becomes(async () => (await calls(page)).some(([name]) => name === "expand"), true, "in full height");
     // The app gives up on the rates after 10 seconds: it didn't wait for that.
     same(Date.now() - started < 8000, true, "soon");
     same(asked, ["/v1/rates"], "what it asked for");
+    same(page.errors, [], "errors");
+  },
+
+  "a first visit has an example to play, kept nowhere but as played on the phone": async () => {
+    const sent = [];
+    const page = await enter(7003, "Nina Petrović", undefined, async (route) => { sent.push(new URL(route.request().url()).pathname); await route.continue(); });
+    await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "the question");
+    same(await text(page.locator(".hero-head p").first())(), "Hi, Nina!", "by the first name");
+    // Without rates the example is twenty of the app's own default.
+    const card = page.locator(".tryout");
+    same((await text(card)()).includes("Sam owes you $20 for pizza"), true, "what the example says");
+    const before = sent.length;
+    // The coin answers a keyboard as well as a finger.
+    await card.locator(".coin").focus();
+    await page.keyboard.press("Enter");
+    await becomes(text(page.locator(".hero-head h1")), "All square", "settled");
+    await card.waitFor({ state: "detached", timeout: 8000 });
+    same(sent.slice(before).filter((path) => path !== "/v2/sync"), [], "the server heard nothing of it");
+    same(await page.evaluate(() => Object.keys(window.telegramStorage("cloud"))), [], "nor did the Telegram cloud");
+    // Open again: the app remembers on this phone that it was played.
+    await page.reload();
+    await becomes(text(page.locator(".hero-head h1")), "No debts yet", "open again");
+    await page.locator(".starts .row").first().waitFor();
+    same(await page.locator(".tryout").count(), 0, "no example a second time");
     same(page.errors, [], "errors");
   },
 

@@ -1,0 +1,25 @@
+/* The example a newcomer can play with: one card, and it folds away when it is done. */
+.tryout-fold { overflow: hidden; }
+.tryout { margin: 0 16px 22px; padding: 12px 16px 16px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }
+.tryout header { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-right: -10px; }
+.tryout-tag { padding: 4px 10px; border-radius: 10px; background: var(--accent-soft); font: 600 13px/1.2 var(--display); letter-spacing: 0.02em; color: var(--accent); }
+:root[data-shade="dark"] .tryout-tag { color: var(--on-field); }
+.tryout header .icon-button { width: 36px; height: 36px; color: var(--ink-3); }
+.tryout p { margin-top: 6px; font-size: 16px; line-height: 1.35; }
+.tryout .coin-row { padding: 16px 0 0; }
+/* About as tall as what it takes the place of, so the page under it stays where it was. */
+.tryout-done { display: grid; align-content: center; justify-items: center; gap: 4px; min-height: 150px; text-align: center; }
+.tryout-done b { font: 650 24px/1.2 var(--display); color: var(--plus); }
+.tryout-done p { margin: 0; max-width: 280px; color: var(--ink-2); }
+
+/* Where to begin. The notes may take two lines: they say what the way in is for. */
+.starts .row { min-height: 68px; }
+.starts .row-note { white-space: normal; }
+.starts .row-right { color: var(--ink-3); }
+.tile.start { color: var(--accent); background: var(--accent-soft); }
+.tile.start.scan { color: var(--plus); background: color-mix(in srgb, var(--plus) 14%, var(--card)); }
+.tile.start.own { color: var(--wood-2); background: color-mix(in srgb, var(--wood) 18%, var(--card)); }
+:root[data-shade="dark"] .tile.start.split { color: var(--on-field); }
+:root[data-shade="dark"] .tile.start.own { color: var(--wood); }
+.starts-tip { display: flex; gap: 10px; margin: 14px 4px 0; font-size: 14px; line-height: 1.4; color: var(--ink-3); }
+.starts-tip svg { flex: none; margin-top: 1px; }

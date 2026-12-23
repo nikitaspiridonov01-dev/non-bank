@@ -29,6 +29,36 @@ export function currencyFlag(code: string): string {
   return String.fromCodePoint(...[...country].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 }
 
+/** Countries that pay with another country's money, or share one with their neighbours. */
+const SHARED: Readonly<Record<string, string>> = {
+  EUR: "AD AT AX BE BG BL CY DE EE ES FI FR GF GP GR HR IE IT LT LU LV MC ME MF MQ MT NL PM PT RE SI SK SM VA XK YT",
+  USD: "AS BQ EC FM GU IO MH MP PR PW SV TC TL UM VG VI",
+  XCD: "AG AI DM GD KN LC MS VC",
+  XOF: "BF BJ CI GW ML NE SN TG",
+  XAF: "CF CG CM GA GQ TD",
+  AUD: "CC CX KI NF NR TV",
+  NZD: "CK NU PN TK",
+  XPF: "NC PF WF",
+  DKK: "FO GL",
+  XCG: "CW SX",
+  CHF: "LI",
+  CNY: "CN",
+  ILS: "PS",
+  MAD: "EH",
+  NOK: "SJ",
+  GBP: "GS",
+};
+const OF_REGION: ReadonlyMap<string, string> = new Map([
+  // Most codes begin with their country: RSD is Serbia's, JPY Japan's.
+  ...CURRENCIES.filter((code) => !code.startsWith("X")).map((code): [string, string] => [code.slice(0, 2), code]),
+  ...Object.entries(SHARED).flatMap(([code, regions]) => regions.split(" ").map((region): [string, string] => [region, code])),
+]);
+
+/** What people pay with in a country, by its two letters: "RS" → "RSD", "DE" → "EUR". Null for a place the app has no currency for. */
+export function currencyOfRegion(region: string): string | null {
+  return OF_REGION.get(region.toUpperCase()) ?? null;
+}
+
 export function currencyName(code: string, locale = "en"): string {
   try {
     return new Intl.DisplayNames([locale], { type: "currency" }).of(code) ?? code;

@@ -49,10 +49,26 @@ export const en = {
     owesYou: "owes you",
     youOwe: "you owe",
     settled: "settled up",
-    emptyTitle: "Split your first bill",
-    emptyNote: "Dinner, a taxi, a weekend house: add what was paid, and everyone sees their share.",
     offline: "No connection. Showing what this device remembers.",
     notLoaded: "Couldn’t load your splits",
+  },
+
+  /** The first screen of someone new: an example to play with, and where to start. */
+  welcome: {
+    question: "Who owes whom?",
+    /** The friend of the example. */
+    friend: "Sam",
+    tag: "Try it",
+    story: (who: string, amount: string) => `${who} owes you ${amount} for pizza, and has just paid you back.`,
+    slide: "Slide the coin",
+    hide: "Hide the example",
+    done: "Settled!",
+    doneNote: "That is all it takes. Real debts are paid off the same way.",
+    start: "Start with",
+    scan: ["Scan a receipt", "Snap it, then pick who had what"],
+    split: ["Split a bill", "Evenly, by amounts or by percent"],
+    own: ["Track my own spending", "Private: it stays in your Telegram"],
+    tip: "You can also send a photo of a receipt to the chat with the bot: it opens here, ready to split.",
   },
 
   split: {

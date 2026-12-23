@@ -96,7 +96,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
 }
 
 /** Drag the coin across. Enter does the same for a keyboard. */
-function CoinTrack({ from, to, disabled, hint, onPaid, onDone }: {
+export function CoinTrack({ from, to, disabled, hint, onPaid, onDone }: {
   from: string; to: string; disabled: boolean; hint: string; onPaid: () => Promise<void>; onDone: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);

@@ -43,9 +43,14 @@ export async function finish() {
   process.exit(failed ? 1 : 0);
 }
 
-/** A phone-sized page. An error in the console of the page fails the check that reads `errors`. */
-export async function open(url, { before } = {}) {
-  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, reducedMotion: "no-preference" });
+/**
+ * A phone-sized page. An error in the console of the page fails the check
+ * that reads `errors`. `where` is the place the phone says it is in: a
+ * newcomer's amounts start in the money of that country, so it is the same
+ * for every check wherever the checks run.
+ */
+export async function open(url, { before, where = { locale: "en-US", timezoneId: "UTC" } } = {}) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 780 }, reducedMotion: "no-preference", ...where });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.errors = [];

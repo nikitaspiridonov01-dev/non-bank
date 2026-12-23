@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { App } from "../App.tsx";
 import type { Store } from "../data/store.ts";
+import { thisDevice } from "../lib/where.ts";
 import { scanner } from "../receipt/scanner.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { fill } from "./story.ts";
@@ -11,6 +12,7 @@ import "./stage.css";
 const PEOPLE: readonly Who[] = ["alex", "boris", "dan"];
 
 const TRY = [
+  "Кнопка «С чистого листа» ниже: первый экран новичка. Пример с монеткой в валюте вашей страны и три способа начать.",
   "Потяните друга влево и прокатите монету к его котику: долг закрыт, котик спрыгивает с качелей.",
   "Плюс на вкладке Splits → Split by items in receipt → Try a sample receipt: по шагам отметьте, кто что ел.",
   "Плюс на вкладке My expenses: введите сумму, потом нажмите на котика над названием и добавьте друзей.",
@@ -67,7 +69,7 @@ export function Stage() {
     if (!world) return null;
     let store = stores.current.get(who);
     if (!store) {
-      store = world.store(who, { onShare: (token) => add({ id: Date.now(), token }), ...(readForReal ? { scan: readForReal } : {}) });
+      store = world.store(who, { onShare: (token) => add({ id: Date.now(), token }), device: thisDevice(), ...(readForReal ? { scan: readForReal } : {}) });
       stores.current.set(who, store);
     }
     return store;

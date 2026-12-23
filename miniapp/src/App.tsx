@@ -109,7 +109,7 @@ function screen(route: Route) {
   switch (route.name) {
     case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
     case "friend": return <FriendScreen id={route.id} />;
-    case "compose": return <Compose split={route.split} expense={route.expense} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} />;
+    case "compose": return <Compose split={route.split} expense={route.expense} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} scan={route.scan} />;
     case "invite": return <InviteScreen token={route.token} />;
     case "settings": return <Settings />;
     case "categories": return <CategoriesScreen />;

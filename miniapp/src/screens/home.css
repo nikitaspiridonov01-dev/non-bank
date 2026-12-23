@@ -1,7 +1,9 @@
 .hero { position: relative; padding-top: var(--top); background: linear-gradient(var(--field), var(--field-2)); color: var(--on-field); }
 .hero-head { position: relative; display: flex; justify-content: space-between; align-items: flex-start; padding: 16px 10px 0 20px; }
 .hero-head p { color: var(--on-field-2); }
-.hero-head h1 { font: 650 42px/1.15 var(--display); letter-spacing: -0.02em; }
+/* As tall as its largest letters, whatever is in it: a shorter sum or a longer word must not move the page. */
+.hero-head h1 { display: flex; align-items: center; min-height: 49px; font: 650 42px/1.15 var(--display); letter-spacing: -0.02em; }
+.hero-head h1.long { font-size: clamp(24px, 8.6vw, 34px); }
 
 /* The page starts on the ground the user's cat stands on. */
 .home-page { position: relative; margin-top: 0; padding: 22px 0 120px; border-radius: 0; background: var(--page); }

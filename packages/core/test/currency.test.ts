@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CURRENCIES, CcError, convert, currencyFlag, currencyName, fetchQuote, fetchRates, isCurrency, rate,
+  CURRENCIES, CcError, convert, currencyFlag, currencyName, currencyOfRegion, fetchQuote, fetchRates, isCurrency, rate,
 } from "../src/index.ts";
 
 const rates = { base: "USD", updatedAt: 0, rates: { USD: 1, EUR: 0.5, RSD: 100, JPY: 150, BAD: 0 } };
@@ -21,6 +21,29 @@ describe("currencies", () => {
     expect(currencyFlag("ANG")).toBe("🇨🇼");
     expect(currencyName("RSD")).toBe("Serbian Dinar");
     expect(currencyName("EUR", "ru")).toBe("евро");
+  });
+});
+
+describe("the currency of a country", () => {
+  it("is the one whose code begins with the country, for most", () => {
+    expect(["RS", "US", "JP", "GB", "RU", "CH", "TR", "GE", "AE"].map(currencyOfRegion)).toEqual(["RSD", "USD", "JPY", "GBP", "RUB", "CHF", "TRY", "GEL", "AED"]);
+    expect(currencyOfRegion("rs")).toBe("RSD");
+  });
+
+  it("knows who shares money with the neighbours, and who uses someone else's", () => {
+    expect(["DE", "FR", "HR", "BG", "ME", "XK"].map(currencyOfRegion)).toEqual(["EUR", "EUR", "EUR", "EUR", "EUR", "EUR"]);
+    expect(["EC", "SV", "PR"].map(currencyOfRegion)).toEqual(["USD", "USD", "USD"]);
+    expect(["SN", "CM", "LI", "GL", "PF"].map(currencyOfRegion)).toEqual(["XOF", "XAF", "CHF", "DKK", "XPF"]);
+    // Two codes begin with CN: the one for use in the country is meant.
+    expect(currencyOfRegion("CN")).toBe("CNY");
+  });
+
+  it("is always one the app offers, or nothing", () => {
+    const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const all = [...letters].flatMap((a) => [...letters].map((b) => currencyOfRegion(a + b)));
+    expect(all.every((code) => code === null || isCurrency(code))).toBe(true);
+    // The codes that stand for a group of countries are not a country themselves.
+    expect(["XA", "XC", "XO", "XP", "AQ", "ZZ", ""].map(currencyOfRegion)).toEqual([null, null, null, null, null, null, null]);
   });
 });
 

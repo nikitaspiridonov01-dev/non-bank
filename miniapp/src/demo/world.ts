@@ -94,9 +94,9 @@ export class World {
   }
 
   /** The app of one person. `scan` replaces the scanner that always reads the sample. */
-  store(who: Who, { scan = async () => sample, onShare }: Pick<Services, "onShare"> & Partial<Pick<Services, "scan">> = {}): Store {
+  store(who: Who, { scan = async () => sample, onShare, device }: Pick<Services, "onShare" | "device"> & Partial<Pick<Services, "scan">> = {}): Store {
     const { cloud, local } = this.storage(who);
-    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: savedCc, scan, sample, onShare });
+    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: savedCc, scan, sample, onShare, device });
   }
 
   storage(who: Who): { cloud: CloudStore; local: LocalStore } {

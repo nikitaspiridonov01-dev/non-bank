@@ -279,6 +279,87 @@ describe("the look for news while the app is open", () => {
   });
 });
 
+describe("someone new", () => {
+  /** A phone in Belgrade whose owner reads Russian; `asked` counts what it is asked about countries. */
+  const phone = (timeZone = "Europe/Belgrade") => {
+    const asked: string[] = [];
+    const zones: Record<string, string[]> = { RS: ["Europe/Belgrade"], RU: ["Europe/Moscow"], JP: ["Asia/Tokyo"] };
+    return { device: { timeZone, languages: ["ru-RU"], zonesOf: (region: string) => { asked.push(region); return zones[region] ?? []; } }, asked };
+  };
+  /** A server nobody has used yet. */
+  const nobody = async () => { const fresh = await World.create(); fresh.latency = 0; return fresh; };
+
+  it("has their amounts in the money of the country they are in, until what they add says otherwise", async () => {
+    const fresh = await nobody();
+    const { device, asked } = phone();
+    const store = fresh.store("alex", { device });
+    await store.start();
+    // In Serbia, whatever the language of the phone.
+    expect(store.state.settings.currency).toBe("RSD");
+    expect(asked.length).toBeGreaterThan(100);
+
+    // Their own expenses weigh more than the place, and their splits more than those.
+    const expense = { income: false, amount: 900, date: Math.floor(Date.now() / 1000), category: "food", title: "Lunch", note: "" };
+    await store.saveExpense({ ...expense, id: "lunch001", currency: "EUR" });
+    expect(store.state.settings.currency).toBe("EUR");
+    const friend = await store.addPerson("Mila");
+    await store.saveSplit("usdsplit00000001", 0, {
+      kind: "expense", mode: "equal", title: "Taxi", emoji: "🚕", category: "transport", note: "", currency: "USD", total: 2000, date: expense.date,
+      members: [{ id: store.state.me.id, paid: 2000, owed: 1000 }, { id: friend, paid: 0, owed: 1000 }],
+    });
+    expect(store.state.settings.currency).toBe("USD");
+    // And what they choose themselves stays.
+    await store.saveSettings({ currency: "GBP" });
+    expect(store.state.settings.currency).toBe("GBP");
+  });
+
+  it("works the place out once, and again only when the phone is somewhere else", async () => {
+    const fresh = await nobody();
+    const first = phone();
+    await fresh.store("alex", { device: first.device }).start();
+    const second = phone();
+    const again = fresh.store("alex", { device: second.device });
+    await again.start();
+    expect([again.state.settings.currency, second.asked]).toEqual(["RSD", []]);
+    // On a trip the phone says another place: nothing is theirs yet, so the amounts follow.
+    const abroad = phone("Asia/Tokyo");
+    const there = fresh.store("alex", { device: abroad.device });
+    await there.start();
+    expect(there.state.settings.currency).toBe("JPY");
+    expect(abroad.asked.length).toBeGreaterThan(0);
+    // A phone that tells nothing leaves the app's own default.
+    const silent = fresh.store("boris", { device: { timeZone: null, languages: [], zonesOf: () => [] } });
+    await silent.start();
+    expect(silent.state.settings.currency).toBe("USD");
+  });
+
+  it("is shown the example until it is played or put away, once for a device", async () => {
+    const fresh = await nobody();
+    const store = fresh.store("alex");
+    await store.start();
+    expect(store.state.welcomed).toBe(false);
+    let drawn = 0;
+    store.subscribe(() => { drawn += 1; });
+    await store.welcome();
+    await store.welcome();
+    expect([store.state.welcomed, drawn]).toEqual([true, 1]);
+    // The next start knows at once, before anything comes from the server.
+    const again = fresh.store("alex");
+    const starting = again.start();
+    await settle();
+    expect(again.state.welcomed).toBe(true);
+    await starting;
+    // Someone else on the same server has not seen it; and an account deleted for good starts over.
+    const boris = fresh.store("boris");
+    await boris.start();
+    expect(boris.state.welcomed).toBe(false);
+    await again.deleteAccount();
+    const back = fresh.store("alex");
+    await back.start();
+    expect(back.state.welcomed).toBe(false);
+  });
+});
+
 describe("personal expenses", () => {
   it("survive a restart, and the server gets only texts and moments", async () => {
     const calls: [string, unknown][] = [];

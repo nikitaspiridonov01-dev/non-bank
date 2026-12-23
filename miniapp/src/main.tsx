@@ -5,6 +5,7 @@ import { httpApi, httpPhoto } from "./data/api.ts";
 import { Store } from "./data/store.ts";
 import { setLanguage } from "./i18n/index.ts";
 import { scanner } from "./receipt/scanner.ts";
+import { thisDevice } from "./lib/where.ts";
 import { within } from "./lib/within.ts";
 import { Outside } from "./screens/Outside.tsx";
 import { cloudStore, deviceStore, inTelegram, initData, language, startParam } from "./telegram.ts";
@@ -19,9 +20,11 @@ if (__DEMO__ && !inTelegram) {
 } else if (!inTelegram) {
   root.render(<StrictMode><Outside /></StrictMode>);
 } else {
+  const user = window.Telegram!.WebApp!.initDataUnsafe.user!;
   const store = new Store({
     api: httpApi(initData),
-    user: window.Telegram!.WebApp!.initDataUnsafe.user!,
+    user,
+    device: thisDevice([user.language_code]),
     cloud: cloudStore(),
     local: deviceStore(),
     fetch: (url) => fetch(url, { signal: within(10_000) }),

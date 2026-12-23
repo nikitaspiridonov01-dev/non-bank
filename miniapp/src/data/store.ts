@@ -6,6 +6,7 @@ import {
 import type { Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
 import { moreMoments } from "../lib/plan.ts";
+import { type Device, likelyCurrency } from "../lib/where.ts";
 import { type Api, ApiFailure, type FailureCode } from "./api.ts";
 
 export type { InvitePreview, Person, Plan, Split, SplitData, SplitDetails };
@@ -40,6 +41,8 @@ export interface State {
   repeats: readonly Repeat[];
   /** Part of the Telegram cloud in use, 0…1. */
   cloudUsed: number;
+  /** The example a newcomer can play with has been played, or put away, on this device. */
+  welcomed: boolean;
 }
 
 export interface Services {
@@ -59,6 +62,8 @@ export interface Services {
   sample?: Scanned;
   /** What happens to an invite instead of sending it, in the demo. */
   onShare?: (token: string) => void;
+  /** What the device tells about where it is: a newcomer's amounts start in the money of that country. */
+  device?: Device;
 }
 
 /** What was read from photos of a receipt. */
@@ -99,6 +104,13 @@ const RATES_WAIT_MS = 1000;
 const IMPORT_BATCH = 40;
 
 const seconds = () => Math.floor(Date.now() / 1000);
+/** The currency most of these are in; null when there are none. */
+function mostUsed(things: Iterable<{ currency: string }>): string | null {
+  const uses = new Map<string, number>();
+  for (const { currency } of things) uses.set(currency, (uses.get(currency) ?? 0) + 1);
+  const [most] = [...uses].sort(([, a], [, b]) => b - a);
+  return most?.[0] ?? null;
+}
 /** The day in the user's time zone, for the name of a file: "2026-12-22". */
 function dayStamp(unix: number): string {
   const date = new Date(unix * 1000);
@@ -130,6 +142,8 @@ export class Store {
   /** When the last full sync was answered, in milliseconds; zero before the first one. */
   #fullAt = 0;
   #sentReminders = "";
+  /** The currency of the country this device is in, if it tells. */
+  #likely: string | null = null;
   /** The Telegram cloud answered in this session: what is on the screen is all there is. */
   #cloudRead = false;
   #copying = false;
@@ -141,7 +155,7 @@ export class Store {
       ready: false, synced: false, trouble: null, gone: false,
       me: { id: `u${services.user.id}`, name: services.user.first_name, named: false, canWrite: false, muted: false },
       people: [], splits: [], plans: [], debts: new Map(), rates: null,
-      settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0,
+      settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0, welcomed: false,
     };
   }
 
@@ -155,10 +169,13 @@ export class Store {
   /** Shows what this device remembers at once, then brings in what is new. */
   async start(): Promise<void> {
     const { local, cloud } = this.#services;
-    const [cached, rates, device] = await Promise.all([this.#cached<Cache>("splits"), this.#cached<Rates>("rates"), this.#device()]);
+    const [cached, rates, device, welcomed, likely] = await Promise.all([
+      this.#cached<Cache>("splits"), this.#cached<Rates>("rates"), this.#device(), this.#cached<boolean>("welcomed"), this.#whereabouts(),
+    ]);
+    this.#likely = likely;
     this.#book = new Book(new CloudLog({ cloud, local: prefixed(local, `${this.state.me.id}.`), device }));
     await this.#book.log.loadLocal();
-    if (rates) this.#set({ rates });
+    this.#set({ welcomed: welcomed === true, ...(rates ? { rates } : {}) });
     if (cached) {
       this.#splits = new Map(cached.splits.map((split) => [split.id, split]));
       this.#people = cached.people;
@@ -483,8 +500,9 @@ export class Store {
   async deleteAccount(): Promise<void> {
     await this.#api("me_delete", { confirm: true });
     await this.#book.erase();
-    // What this device kept of the splits for a fast start.
+    // What this device kept of the splits for a fast start, and that the user has been here before.
     await this.#services.local.set(`${this.state.me.id}.splits`, "");
+    await this.#services.local.set(`${this.state.me.id}.welcomed`, "");
     this.#splits = new Map();
     this.#people = [];
     this.#plans = [];
@@ -493,7 +511,7 @@ export class Store {
     this.#sentReminders = "";
     this.#set({
       gone: true, people: [], splits: [], plans: [], debts: new Map(), settings: DEFAULT_SETTINGS, categories: this.#book.categories(),
-      expenses: [], repeats: [], cloudUsed: 0,
+      expenses: [], repeats: [], cloudUsed: 0, welcomed: false,
     });
   }
 
@@ -527,21 +545,42 @@ export class Store {
 
   #showPersonal(): void {
     const book = this.#book;
+    const expenses = book.expenses();
     this.#set({
-      settings: this.#settings(), categories: book.categories(), expenses: book.expenses(), repeats: book.repeats(),
+      settings: this.#settings(expenses), categories: book.categories(), expenses, repeats: book.repeats(),
       cloudUsed: book.log.usage,
     });
     void this.#sendReminders();
   }
 
-  /** Until the user picks a main currency, it is the one their splits are in. */
-  #settings(): Settings {
+  /**
+   * Until the user picks a main currency, it is the one their splits are
+   * in; with no splits, the one their own expenses are in; and for a
+   * newcomer, the one of the country their device is in.
+   */
+  #settings(expenses: readonly Expense[] = this.state.expenses): Settings {
     const settings = this.#book.settings();
     if (this.#book.log.get<Partial<Settings>>("s:settings")?.currency) return settings;
-    const uses = new Map<string, number>();
-    for (const { currency } of this.#splits.values()) uses.set(currency, (uses.get(currency) ?? 0) + 1);
-    const [most] = [...uses].sort(([, a], [, b]) => b - a);
-    return { ...settings, currency: most?.[0] ?? settings.currency };
+    return { ...settings, currency: mostUsed(this.#splits.values()) ?? mostUsed(expenses) ?? this.#likely ?? settings.currency };
+  }
+
+  /** The currency this device suggests. Worked out once for each place it finds itself in: abroad that takes a moment. */
+  async #whereabouts(): Promise<string | null> {
+    const device = this.#services.device;
+    if (!device) return null;
+    const at = `${device.timeZone ?? ""} ${device.languages.join(",")}`;
+    const kept = await this.#cached<{ at: string; currency: string | null }>("where");
+    if (kept?.at === at) return kept.currency;
+    const currency = likelyCurrency(device);
+    void this.#cache("where", { at, currency }).catch(() => {});
+    return currency;
+  }
+
+  /** The example of the first screen is not shown on this device again. */
+  async welcome(): Promise<void> {
+    if (this.state.welcomed) return;
+    this.#set({ welcomed: true });
+    await this.#cache("welcomed", true).catch(() => {});
   }
 
   /** The server gets texts and moments, never amounts, and only when they change. */

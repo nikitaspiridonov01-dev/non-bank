@@ -911,7 +911,7 @@ await run({
     await becomes(async () => (await debt(app, "Sasha")()).includes("€16.15"), true, "the debt is still there");
     // Alex comes back to a clean page, under the name from Telegram.
     await look("Alex");
-    await becomes(text(app.locator(".hero-head h1").first()), "No debts yet", "a first visit");
+    await becomes(text(app.locator(".hero-head h1").first()), "Who owes whom?", "a first visit, with its example");
     await app.getByText("My expenses").click();
     same(await app.locator(".expenses .swipe").count(), 0, "no expenses of his own");
     same(page.errors, [], "errors");
@@ -943,6 +943,83 @@ await run({
     same(lines[0], "\uFEFFdate,type,title,category,emoji,amount,currency,note", "the header of the table");
     same(lines.length > 2, true, "and his shares under it");
     same(lines.slice(1).every((line) => /^\d{4}-\d\d-\d\d \d\d:\d\d,(expense|income|split),/.test(line)), true, `every line is a date and a kind: ${lines[1]}`);
+    same(page.errors, [], "errors");
+  },
+
+  "someone new is shown how it works with a coin of their own to roll, and where to begin": async () => {
+    // A phone in Belgrade, in Russian: the place says what money, not the language.
+    const page = await open(url, { where: { locale: "ru-RU", timezoneId: "Europe/Belgrade" } });
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    await page.locator(".stage-bar button", { hasText: "?" }).click();
+    await page.getByRole("button", { name: "С чистого листа" }).click();
+    const card = app.locator(".tryout");
+    await card.waitFor();
+    const heading = text(app.locator(".hero-head h1"));
+    await becomes(heading, "Who owes whom?", "the question the seesaw answers");
+    same(await text(app.locator(".hero-head p").first())(), "Hi, Alex!", "by the first name");
+    same((await text(card)()).includes("Sam owes you RSD 2,000 for pizza"), true, "an example in the money of the place");
+    await becomes(() => app.locator(".seesaw-seat").count(), 1, "the friend of the example is on the seesaw");
+    same((await app.locator(".seesaw-seat").getAttribute("aria-label")).replace(/\s+/g, " "), "Sam: +RSD 2,000", "with what they owe");
+    // Their cat is nobody's friend: there is no page behind it.
+    await app.locator(".seesaw-seat").click();
+    await page.waitForTimeout(400);
+    same(await app.getByRole("button", { name: "Back", exact: true }).count(), 0, "a tap on it opens nothing");
+
+    // The coin is the real one: let go half-way it rolls back.
+    await page.waitForTimeout(1200);
+    await drag(page, card.locator(".coin"), 60);
+    await page.waitForTimeout(500);
+    same([await card.locator(".tryout-done").count(), await heading()], [0, "Who owes whom?"], "half-way changes nothing");
+    await drag(page, card.locator(".coin"), 260);
+    await becomes(heading, "All square", "settled, as a real debt would be");
+    await becomes(() => app.locator(".seesaw-seat").count(), 0, "the cat jumped off");
+    await becomes(text(card.locator(".tryout-done b")), "Settled!", "the good news");
+    await card.waitFor({ state: "detached", timeout: 8000 });
+    // It was a game: nothing of it is anywhere.
+    same([await app.locator(".home-page .list").count(), await app.locator(".home-page .person-row").count()], [1, 0], "no friend and no split came of it");
+
+    // Three ways in, each one tap. A receipt opens on the camera's step, with the other ways behind it.
+    const begin = (name) => app.locator(".starts .row", { hasText: name }).click();
+    same(await app.locator(".starts .row").count(), 3, "the ways to begin");
+    await begin("Scan a receipt");
+    await becomes(text(step(app).locator(".step-title")), "Scan a receipt", "the scanner");
+    await step(app).locator(".scan-choose").waitFor();
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(() => step(app).locator(".ways-all .row").count(), 5, "the other ways are behind it");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).click();
+    await becomes(() => app.locator(".compose").count(), 0, "back at the start");
+    // A bill asks how to share it.
+    await begin("Split a bill");
+    await becomes(() => step(app).locator(".ways-all .row").count(), 5, "how to share it");
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    // New here, the first amount is in dinars without a visit to the settings.
+    same((await text(app.locator(".compose-amount"))()).includes("RSD"), true, "the amount is in the money of the place");
+    await app.getByRole("button", { name: "Back", exact: true }).click();
+    await becomes(() => app.locator(".compose").count(), 0, "closed");
+    // One's own spending lives on the other tab: that is where the expense is added, and seen.
+    await begin("Track my own spending");
+    await app.locator(".compose").waitFor();
+    same(await app.locator(".flow").count(), 0, "nothing to ask about one's own");
+    await page.keyboard.type("450");
+    await save(app);
+    await becomes(() => app.locator(".expenses .swipe").count(), 1, "it is among the user's expenses, on their tab");
+    // With expenses of one's own that way in has done its work.
+    await app.getByText("Splits", { exact: true }).click();
+    await becomes(() => app.locator(".starts .row").count(), 2, "two ways are left to begin a split");
+
+    // Seen once: coming back, the example is not played again. Someone else has theirs to play.
+    await as(page, app, "Boris");
+    await app.locator(".tryout").waitFor();
+    await app.getByRole("button", { name: "Hide the example" }).click();
+    await app.locator(".tryout").waitFor({ state: "detached" });
+    await becomes(heading, "No debts yet", "put away without playing");
+    await as(page, app, "Alex");
+    await becomes(heading, "No debts yet", "Alex is past it");
+    same(await app.locator(".tryout").count(), 0, "no example again");
     same(page.errors, [], "errors");
   },
 

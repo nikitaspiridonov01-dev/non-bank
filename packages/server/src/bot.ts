@@ -1,6 +1,7 @@
 import { type Platform, type TelegramUser, Context, appLink } from "./context.ts";
 import { type Button, type Pending, escape, render } from "./messages.ts";
 import { ApiError } from "./errors.ts";
+import { runPlans } from "./plans.ts";
 import { queueReminders } from "./reminders.ts";
 import { setDeleted } from "./splits.ts";
 import { unlinkPerson } from "./invites.ts";
@@ -50,6 +51,8 @@ const MAX_ATTEMPTS = 5;
  */
 export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise<number> {
   await queueReminders(platform);
+  // What a plan makes brings messages of its own. Trouble with one of them must not hold the messages back.
+  await runPlans(platform).catch(() => 0);
   const { db } = platform;
   const now = Math.floor(platform.now() / 1000);
   const rows = await db.all<Pending>(

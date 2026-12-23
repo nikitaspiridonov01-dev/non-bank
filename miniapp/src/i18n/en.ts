@@ -328,6 +328,26 @@ export const en = {
     remind: "The bot will remind you that day",
   },
 
+  /** A split that is made by itself: planned for a day ahead, or repeating. */
+  plan: {
+    ahead: "Added by itself that day. The bot tells everyone in it.",
+    next: (day: string) => `This one now, the next by itself ${day}`,
+    planned: (day: string) => `Planned: it is added ${day}`,
+    repeats: (day: string) => `It repeats: the first is added ${day}`,
+    changed: (day: string) => `Saved: the next is added ${day}`,
+    ended: "It won’t be added any more",
+    split: "split",
+    card: {
+      repeats: (how: string) => `Repeats: ${how}`,
+      title: "Added by itself",
+      mine: "You set this split up to come back. Each one is added on its day, and the bot tells everyone in it.",
+      theirs: (who: string) => `${who} set this split up to come back. Each one is added on its day. Anyone in it can stop that.`,
+      edit: "Change what comes next",
+      stop: "Stop repeating",
+      stopped: "It won’t be added again",
+    },
+  },
+
   categories: {
     groceries: "Groceries", food: "Food", transport: "Transport", rent: "Rent", utilities: "Utilities", subscription: "Subscriptions",
     entertainment: "Fun", hotel: "Stay", fashion: "Clothes", healthcare: "Health", electronics: "Tech", maintenance: "Repairs",

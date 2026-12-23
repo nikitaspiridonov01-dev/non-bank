@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, Upload, call, deliver, handleUpdate, type Update } from "../src/index.ts";
 
-const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named"]
+const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans"]
   .map((name) => readFileSync(new URL(`../../../backend/migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
 
 export interface Sent { to: number; text: string; buttons: { text: string; url?: string; callback_data?: string }[] }

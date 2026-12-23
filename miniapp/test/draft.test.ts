@@ -1,6 +1,5 @@
 import type { SplitLine } from "@nonbank/core";
 import { checkSplit } from "@nonbank/core";
-import type { Split } from "@nonbank/server";
 import { describe, expect, it } from "vitest";
 import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, fromSplit, toSplit } from "../src/lib/draft.ts";
 import { guess } from "../src/lib/guess.ts";
@@ -67,7 +66,7 @@ describe("saving and editing", () => {
     it(`adds up and comes back the same: ${name}`, () => {
       const { data, lines } = toSplit(d, 1000);
       expect(checkSplit("expense", data.total, data.members)).toBeNull();
-      const again = fromSplit({ ...data, id: "x", version: 1, createdBy: "me", createdAt: 0, changedAt: 0, hasLines: lines.length > 0 } satisfies Split, lines);
+      const again = fromSplit(data, lines);
       expect(toSplit(again, 2000).data).toEqual(data);
       expect(draftProblem(again)).toBeNull();
     });

@@ -1,16 +1,17 @@
-import { type Expense, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, categoryOf, minorDigits, nextOccurrence, unassigned } from "@nonbank/core";
+import { type Expense, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, ahead, categoryOf, minorDigits, nextOccurrence, unassigned } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
-import { type SplitDetails, newId } from "../data/store.ts";
+import { type Plan, type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { goBack, useBack } from "../lib/back.ts";
 import {
-  type Draft, type Problem, type Way, draftPaid, draftProblem, draftTotal, draftWay, fromSplit, involved, isOwn, payingFor, toSplit,
+  type Draft, type Problem, type Way, draftPaid, draftProblem, draftTotal, draftWay, fromSplit, involved, payingFor, toSplit,
 } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { day, money } from "../lib/format.ts";
 import { guess } from "../lib/guess.ts";
+import { isAhead, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, haptic, inTelegram, requestWriteAccess } from "../telegram.ts";
@@ -32,6 +33,8 @@ export interface Composing {
   /** One of the user's own expenses to change, or one that repeats. */
   expense?: Expense;
   repeat?: Repeat;
+  /** A split that is made by itself, planned or repeating, to change. */
+  plan?: Plan;
   /** Friends a new split is started with. */
   people?: readonly string[];
   /** Asks at once how to share it: the user came to split something. */
@@ -43,7 +46,7 @@ export interface Composing {
  * else is in it: the same screen for both, and one way to get from one to
  * the other.
  */
-export function Compose({ split, expense, repeat, people, flow = false }: Composing) {
+export function Compose({ split, expense, repeat, plan, people, flow = false }: Composing) {
   const store = useStore();
   const me = useApp((s) => s.me.id);
   const currency = useApp((s) => s.settings.currency);
@@ -54,6 +57,8 @@ export function Compose({ split, expense, repeat, people, flow = false }: Compos
   }, [store, split]);
   if (split && !details) return <div className="layer"><Header /></div>;
   if (details) return <Composer key={details.version} draft={fromSplit(details, details.lines)} saved={details} />;
+  // Like an expense that repeats, it is shown on the day it comes next.
+  if (plan) return <Composer draft={fromSplit({ ...plan.split, date: planNext(plan, Math.floor(Date.now() / 1000)) }, plan.lines)} plan={plan} />;
   // An expense that repeats is shown on the day it comes next: its rule is about that day.
   const date = repeat ? Math.floor(nextOccurrence(repeat.rule, new Date()).getTime() / 1000) : expense?.date;
   const from = repeat?.template ?? expense;
@@ -72,8 +77,8 @@ function own(me: string, currency: string, from?: ExpenseTemplate, date: number 
 
 const short = (name: string) => (name.length > 12 ? `${name.slice(0, 11)}…` : name);
 
-function Composer({ draft: first, saved, expense, repeat, friends, asking = false }: {
-  draft: Draft; saved?: SplitDetails; expense?: Expense; repeat?: Repeat; friends?: readonly string[]; asking?: boolean;
+function Composer({ draft: first, saved, expense, repeat, plan, friends, asking = false }: {
+  draft: Draft; saved?: SplitDetails; expense?: Expense; repeat?: Repeat; plan?: Plan; friends?: readonly string[]; asking?: boolean;
 }) {
   const store = useStore();
   const nav = useNav();
@@ -82,9 +87,9 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
   const before = repeat?.template ?? expense;
   const [draft, setDraft] = useState(first);
   const [income, setIncome] = useState(before?.income ?? false);
-  const [rule, setRule] = useState<RepeatRule | null>(repeat?.rule ?? null);
+  const [rule, setRule] = useState<RepeatRule | null>(repeat?.rule ?? plan?.rule ?? null);
   /** The category is the user's choice: the title no longer guesses it. */
-  const [picked, setPicked] = useState(saved !== undefined || before !== undefined);
+  const [picked, setPicked] = useState(saved !== undefined || before !== undefined || plan !== undefined);
   const [printed, setPrinted] = useState<number | null>(null);
   const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean } | null>(asking ? { start: "ways", run: 0, still: true } : null);
   const [open, setOpen] = useState<Open>(null);
@@ -93,6 +98,8 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
   const touched = useRef(false);
   const runs = useRef(0);
   const saving = useRef(false);
+  /** The same for every try at saving: a second try must not make a second split or a second plan. */
+  const fresh = useRef({ split: newId(), plan: newId(12), at: 0 });
 
   const change = (changes: Partial<Draft>) => {
     touched.current = true;
@@ -115,6 +122,9 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
   // A category that is gone, or a friend's own one, reads as "General".
   const kind = categoryOf(state.categories, draft.category);
   const now = () => Math.floor(Date.now() / 1000);
+  // A split that is saved already stays on its day. Anything else may be for a day ahead, or come back.
+  const planning = mine || !saved;
+  const coming = mine ? null : planFor(draft.date, rule, now());
   const name = (id: string) => short(nameOf(state, id));
 
   // Each run is a new one, also while the last one is still sliding away.
@@ -149,6 +159,8 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
     if (saved) nav.close();
     try {
       if (saved) await store.deleteSplit(saved.id);
+      // What it was going to make for others, it no longer does.
+      if (plan) await store.deletePlan(plan.id);
       if (rule) {
         // From the chosen day on, that day included.
         const when = new Date(date * 1000);
@@ -167,17 +179,37 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
   };
   const saveSplit = async () => {
     setBusy(true);
-    const id = saved?.id ?? newId();
-    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind) }, now());
+    fresh.current.at ||= now();
+    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind) }, fresh.current.at);
+    // Now, or by itself on its day, or both: this one now and the next ones by themselves.
+    const { first, at } = saved ? { first: true, at: [] } : planFor(draft.date, rule, fresh.current.at);
+    const planId = plan?.id ?? fresh.current.plan;
+    // A split that begins a plan is named after it, like the ones the plan makes: its card says that it comes back.
+    const id = saved?.id ?? (at.length > 0 ? `${planId}-${Math.floor(data.date / 60).toString(36)}` : fresh.current.split);
     try {
-      await store.saveSplit(id, saved?.version ?? 0, data, lines);
+      if (first) await store.saveSplit(id, saved?.version ?? 0, data, lines);
+      if (at.length > 0) {
+        const { date: _, ...template } = data;
+        await store.savePlan(planId, plan?.version ?? 0, rule, template, lines, at);
+      } else if (plan) {
+        await store.deletePlan(plan.id);
+      }
       // What was the user's own expense is the split now.
       if (expense) await store.deleteExpense(expense.id);
       if (repeat) await store.deleteRepeat(repeat.id);
       haptic.success();
-      nav.setTab("splits");
-      if (saved) nav.close();
-      else nav.replace({ name: "split", id, fresh: true });
+      if (first) {
+        nav.setTab("splits");
+        if (saved) nav.close();
+        else nav.replace({ name: "split", id, fresh: true });
+      } else {
+        // Nothing to look at yet: it waits among what is coming up.
+        nav.setTab("expenses");
+        nav.close();
+        toast(plan ? t.plan.changed(day(at[0]!)) : rule ? t.plan.repeats(day(at[0]!)) : t.plan.planned(day(at[0]!)));
+      }
+      // On its day the bot tells everyone in it, the user included.
+      if (at.length > 0 && !state.me.canWrite) await store.setCanWrite(await requestWriteAccess());
     } catch (error) {
       haptic.error();
       toast(explain(error));
@@ -200,6 +232,14 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
     nav.close();
     if (repeat) void store.deleteRepeat(repeat.id);
     if (expense) void store.deleteExpense(expense.id);
+    if (plan) {
+      store.deletePlan(plan.id).then(() => toast(t.plan.ended, {
+        label: t.undo,
+        // Set up anew, from now on.
+        run: () => void store.savePlan(plan.id, 0, plan.rule, plan.split, plan.lines, plan.rule ? ahead(plan.rule, new Date()) : [plan.next]).catch((error) => toast(explain(error))),
+      }), (error) => toast(explain(error)));
+      return;
+    }
     toast(t.expenses.deleted, {
       label: t.undo,
       run: () => { if (repeat) void store.saveRepeat(repeat); if (expense) void store.saveExpense(expense); },
@@ -225,6 +265,13 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
     // Shares given as percent or as parts are named that way until the split is saved with its amounts.
     return t.compose.ways[way === "amounts" ? (draft.weights?.unit ?? way) : way](paidBy, t.people(draft.people.length));
   };
+  /** What the chosen day and the way it repeats come to, under the choice itself. */
+  const dateNote = (): string | null => {
+    const later = isAhead(draft.date, now());
+    if (mine) return state.settings.remind && (rule !== null || later) ? t.repeat.remind : null;
+    if (later) return t.plan.ahead;
+    return coming && coming.at.length > 0 ? t.plan.next(day(coming.at[0]!)) : null;
+  };
   const parts = typedParts(locked ? typing(total, currency) : draft.total, currency, t.locale);
   const emoji = mine ? (kind?.emoji ?? draft.emoji) : draft.emoji;
   const title = draft.title.trim();
@@ -238,7 +285,7 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
         <Segmented label={t.compose.expense} value={income ? "in" : "out"} onChange={turn}
           options={[{ value: "out", label: t.compose.expense }, { value: "in", label: t.compose.income }]} />
         <span className="header-actions">
-          {(expense || repeat) && <IconButton icon="trash" label={t.delete} onClick={remove} />}
+          {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={remove} />}
           {total === 0 && !locked && !income
             ? <IconButton icon="scan" label={t.compose.scan} onClick={() => begin("scan")} />
             : <IconButton icon="check" label={t.save} className={problem === null ? "ready" : ""} feel={null} onClick={save} />}
@@ -287,7 +334,7 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
       <div className="compose-bottom">
         <div className="compose-date">
           <Tap className="chip" onClick={() => setOpen("date")}>
-            <Icon name={mine && rule ? "repeat" : "calendar"} size={18} />{mine && rule ? repeatLabel(rule, when) : day(when)}
+            <Icon name={planning && rule ? "repeat" : "calendar"} size={18} />{planning && rule ? repeatLabel(rule, when) : day(when)}
           </Tap>
         </div>
         {locked ? (
@@ -300,7 +347,7 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
               </span>
               <Icon name="next" size={18} />
             </Tap>
-            <Button busy={busy} feel={null} onClick={save}>{before || saved ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
+            <Button busy={busy} feel={null} onClick={save}>{before || saved || plan ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
           </>
         ) : (
           <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} ready={problem === null && !busy} done={t.save} active={flow === null && open === null} />
@@ -314,8 +361,6 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
             onDone={(next) => {
               touched.current = true;
               setDraft(next);
-              // A split doesn't come back every month.
-              if (!isOwn(next, me)) setRule(null);
               setFlow(null);
             }}
             onClose={() => setFlow(null)} />
@@ -330,8 +375,8 @@ function Composer({ draft: first, saved, expense, repeat, friends, asking = fals
       </Sheet>
       <CategorySheet open={open === "category"} value={draft.category} onChoose={({ id, emoji: picture }) => { change({ category: id, emoji: picture }); setPicked(true); }} onClose={() => setOpen(null)} />
       <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change({ currency: code })} onClose={() => setOpen(null)} />
-      <DateSheet open={open === "date"} value={draft.date} future={mine} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
-        repeat={mine ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, remind: state.settings.remind } : undefined} />
+      <DateSheet open={open === "date"} value={draft.date} future={planning} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
+        repeat={planning ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, note: dateNote() } : undefined} />
       <Sheet open={open === "leave"} onClose={() => setOpen(null)} title={t.compose.leave}>
         <p className="leave-note">{t.compose.leaveNote}</p>
         <div className="leave-buttons">

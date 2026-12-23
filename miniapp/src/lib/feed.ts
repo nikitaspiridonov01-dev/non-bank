@@ -1,7 +1,8 @@
 // The user's own spending: personal expenses, and their share of splits.
 
 import { type Category, type Expense, type Minor, type Rates, type Repeat, type TableRow, categoryOf, convert, nextOccurrence } from "@nonbank/core";
-import type { Split } from "@nonbank/server";
+import type { Plan, Split } from "@nonbank/server";
+import { planNext } from "./plan.ts";
 
 export interface Entry {
   id: string;
@@ -79,15 +80,18 @@ export interface Planned {
   date: number;
   expense: Expense | null;
   repeat: Repeat | null;
+  /** A split that will be made by itself. */
+  plan: Plan | null;
 }
 
-/** What comes next: expenses dated ahead, and the next time of each repeating one. */
-export function planned(expenses: readonly Expense[], repeats: readonly Repeat[], now: number): Planned[] {
+/** What comes next: expenses dated ahead, the next time of each repeating one, and splits that are made by themselves. */
+export function planned(expenses: readonly Expense[], repeats: readonly Repeat[], plans: readonly Plan[], now: number): Planned[] {
   return [
-    ...expenses.filter(({ date }) => date > now).map((expense): Planned => ({ id: expense.id, date: expense.date, expense, repeat: null })),
+    ...expenses.filter(({ date }) => date > now).map((expense): Planned => ({ id: expense.id, date: expense.date, expense, repeat: null, plan: null })),
     ...repeats.map((repeat): Planned => ({
-      id: repeat.id, repeat, expense: null,
+      id: repeat.id, repeat, expense: null, plan: null,
       date: Math.floor(nextOccurrence(repeat.rule, new Date(Math.max(now, repeat.done) * 1000)).getTime() / 1000),
     })),
+    ...plans.map((plan): Planned => ({ id: plan.id, plan, expense: null, repeat: null, date: planNext(plan, now) })),
   ].sort((a, b) => a.date - b.date);
 }

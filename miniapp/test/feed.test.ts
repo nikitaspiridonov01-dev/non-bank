@@ -1,5 +1,5 @@
 import { DEFAULT_CATEGORIES, type Expense, type Rates } from "@nonbank/core";
-import type { Split } from "@nonbank/server";
+import type { Plan, Split } from "@nonbank/server";
 import { describe, expect, it } from "vitest";
 import { feed, monthTotals, planned } from "../src/lib/feed.ts";
 
@@ -38,8 +38,22 @@ describe("the feed", () => {
       [expense("dentist", at(27), 500), expense("past", at(3), 1)],
       [{ id: "rent", rule: { every: "month", days: [1], time: "10:00" }, template: expense("rent", 0, 1), done: at(1) },
         { id: "gym", rule: { every: "day", time: "09:00" }, template: expense("gym", 0, 1), done: at(29) }],
+      [],
       NOW,
     );
     expect(next.map(({ id, date }) => [id, new Date(date * 1000).getMonth() * 100 + new Date(date * 1000).getDate()])).toEqual([["dentist", 1127], ["gym", 1130], ["rent", 1]]);
+  });
+
+  it("has the splits that will be made by themselves among it, each on the day it comes next", () => {
+    const flat: Plan["split"] = { kind: "expense", mode: "equal", title: "Flat", emoji: "🏠", category: "rent", note: "", currency: "EUR", total: 900, members: [] };
+    const plan = (id: string, next: number, rule: Plan["rule"] = null): Plan => ({ id, version: 1, rule, split: flat, lines: [], next, last: next, made: 0 });
+    const next = planned([expense("dentist", at(27), 500)], [], [
+      plan("trip", at(28) + 3600),
+      plan("flat", at(26) + 3600, { every: "month", days: [26], time: "10:00" }),
+      // Its moments have run out: until the app has brought more, it is shown on the next day of its rule.
+      plan("club", 0, { every: "day", time: "09:00" }),
+    ], NOW);
+    expect(next.map(({ id, plan: one }) => [id, one !== null])).toEqual([["club", true], ["flat", true], ["dentist", false], ["trip", true]]);
+    expect(next[0]!.date).toBeGreaterThan(NOW);
   });
 });

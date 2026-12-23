@@ -29,6 +29,8 @@ export function isRepeatRule(value: unknown): value is RepeatRule {
 
 /** The first moment of the rule strictly after `after`. */
 export function nextOccurrence(rule: RepeatRule, after: Date): Date {
+  // Nothing comes after a date that is none: looking for it would never end.
+  if (Number.isNaN(after.getTime())) throw new RangeError("nextOccurrence: not a date");
   const [hour, minute] = rule.time.split(":").map(Number) as [number, number];
   const at = (year: number, month: number, day: number) => new Date(year, month, day, hour, minute, 0, 0);
   const y = after.getFullYear();
@@ -81,6 +83,20 @@ export function upcoming(rule: RepeatRule, after: Date, count: number): Date[] {
     out.push(cursor);
   }
   return out;
+}
+
+/** How many moments are sent ahead: enough for the gaps between two visits of the app. */
+const AHEAD = { day: 45, week: 20, month: 18, year: 3 } as const;
+
+/**
+ * The moments of a rule after `after` that the server is given, in unix
+ * seconds. Local times become moments here, on the user's device, because
+ * the server doesn't know the time zone. The list is renewed whenever the
+ * app is opened; if it never is, what the server does about them stops by
+ * itself.
+ */
+export function ahead(rule: RepeatRule, after: Date): number[] {
+  return upcoming(rule, after, AHEAD[rule.every]).map((date) => Math.floor(date.getTime() / 1000));
 }
 
 /**

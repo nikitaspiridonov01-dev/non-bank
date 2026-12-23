@@ -4,7 +4,7 @@
 import {
   type Minor, type SplitLine, type SplitMode, allocate, equalShares, itemShares, linesTotal, splitEvenly, unassigned,
 } from "@nonbank/core";
-import type { Split, SplitData } from "@nonbank/server";
+import type { SplitData } from "@nonbank/server";
 import { typedAmount, typing } from "./typed.ts";
 import { type Weights, weighted, weightsLeft, weightsUnset } from "./weights.ts";
 
@@ -172,7 +172,7 @@ export function toSplit(draft: Draft, now: number): { data: SplitData; lines: Sp
 }
 
 /** Back to a draft, to edit a saved split. */
-export function fromSplit(split: Split, lines: readonly SplitLine[]): Draft {
+export function fromSplit(split: SplitData, lines: readonly SplitLine[]): Draft {
   const text = (amount: Minor) => typing(amount, split.currency);
   const paying = split.members.filter((m) => m.paid > 0);
   // Someone with neither was there and had nothing; a payer without a share only paid.

@@ -13,3 +13,14 @@
 .repeat .chips { align-items: center; margin: 0 -16px; padding: 2px 16px; }
 .repeat-icon { flex: none; display: grid; color: var(--ink-3); }
 .repeat-remind { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--ink-2); }
+
+/* A short phone: the month, the ways it repeats and the button under them all have to fit. */
+@media (max-height: 720px) {
+  .calendar { gap: 4px; padding-bottom: 2px; }
+  .calendar header button { height: 38px; }
+  .calendar-days i { padding: 2px 0; }
+  .calendar-days button { height: 34px; border-radius: 12px; }
+  .calendar .chip, .repeat .chip { min-height: 36px; }
+  .repeat { gap: 8px; padding-top: 8px; margin-top: 4px; }
+  .repeat-remind { font-size: 13px; }
+}

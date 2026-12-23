@@ -2,6 +2,7 @@ import { type Context, telegramName } from "./context.ts";
 import type { Statement } from "./db.ts";
 import { type Input, bad } from "./input.ts";
 import { type Person, listPeople } from "./people.ts";
+import { type Plan, listPlans } from "./plans.ts";
 import { type Split, type SplitRow, toSplit } from "./splits.ts";
 
 const PAGE = 200;
@@ -17,6 +18,8 @@ export interface SyncResult {
    */
   me: { id: string; name: string; named: boolean; canWrite: boolean; muted: boolean };
   people: Person[];
+  /** The user's plans, all of them: splits that will be made by themselves. Like `people`, only with the last page. */
+  plans: Plan[];
   splits: Split[];
   /** Splits that were deleted or that the user is no longer part of. */
   gone: string[];
@@ -56,6 +59,7 @@ export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
   return {
     me: { id: ctx.me, name: ctx.name, named: ctx.named, canWrite: ctx.canWrite, muted: ctx.muted },
     people: more ? [] : await listPeople(ctx),
+    plans: more ? [] : await listPlans(ctx),
     splits,
     gone: input.cursor === undefined ? [] : gone,
     cursor: more ? `${last!.changed}.${last!.id}` : String(ctx.ms),

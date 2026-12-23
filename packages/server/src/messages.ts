@@ -1,4 +1,5 @@
 import { type Member, formatMoney } from "../../core/src/index.ts";
+import type { PlanEnded } from "./plans.ts";
 import type { Change } from "./splits.ts";
 
 // What the bot writes. English for now: another language is another table
@@ -77,6 +78,14 @@ export function render(row: Pending): Message | null {
       buttons: [{ text: "Open", open: `s_${id}` }, { text: "That’s wrong", action: `undo ${id}` }],
     };
   }
+  if (row.kind === "plan_ended") {
+    const { title, emoji, why, name } = JSON.parse(row.ref) as PlanEnded;
+    const what = `${escape(emoji)} “${escape(title || "Split")}”`;
+    const reason = why === "stopped" ? `${who} stopped it`
+      : why === "left" ? `<b>${escape(name ?? "Someone")}</b> deleted their account`
+      : "someone in it is no longer among your friends";
+    return { text: `${what} won’t be added by itself any more: ${reason}.`, buttons: [{ text: "Open", open: "home" }] };
+  }
   if (row.kind === "nudge") {
     const { person, owes } = JSON.parse(row.ref) as { person: string; owes: [string, number][] };
     const sum = owes.map(([currency, amount]) => formatMoney(amount, currency)).join(" + ");
@@ -95,6 +104,16 @@ export function render(row: Pending): Message | null {
         text: `${escape(row.emoji ?? "🧾")} ${who} added you to ${title}, ${money(row.total, row.currency)} in total.${standing(row)}`,
         buttons: [open],
       };
+    // Made by a plan. "Again" only for what repeats; the others of a single planned one read "added you".
+    case "repeated":
+      if (gone) return null;
+      return { text: `🔁 ${title} from ${who} is here again, ${money(row.total, row.currency)} in total.${standing(row)}`, buttons: [open] };
+    case "repeated_own":
+      if (gone) return null;
+      return { text: `🔁 ${title} is added again, ${money(row.total, row.currency)} in total.${standing(row)}`, buttons: [open] };
+    case "planned_own":
+      if (gone) return null;
+      return { text: `${escape(row.emoji ?? "🧾")} ${title} is added as planned, ${money(row.total, row.currency)} in total.${standing(row)}`, buttons: [open] };
     case "edited": {
       if (gone) return null;
       const news = describe(JSON.parse(row.diff ?? "[]") as Change[], row.currency);

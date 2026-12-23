@@ -302,6 +302,55 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a split that repeats is made by the server when its moment has come, and everyone in it hears of it": async () => {
+    const alex = await enter(5601, "Alex");
+    await split(alex, "Dan", "10", "First");
+    await becomes(text(alex.locator(".debt")), "Dan You $5", "a friend to plan with");
+    // The app plans for ten in the morning. Here the moment is three seconds away, so its request is made by hand.
+    const made = await alex.evaluate(async () => {
+      const call = (method, input) => fetch(`/v2/${method}`, {
+        method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: JSON.stringify(input),
+      }).then((response) => response.json());
+      await call("me_save", { canWrite: true });
+      const { result } = await call("sync", {});
+      const at = Math.floor(Date.now() / 1000) + 3;
+      const members = [{ id: result.me.id, paid: 3000, owed: 1500 }, { id: result.people.find(({ name }) => name === "Dan").id, paid: 0, owed: 1500 }];
+      const cinema = { kind: "expense", mode: "equal", title: "Cinema", emoji: "🎬", category: "entertainment", note: "", currency: "USD", total: 3000, members };
+      const saved = await call("plan_save", { id: "planlive0001", base: 0, rule: { every: "day", time: "10:00" }, split: cinema, at: [at, at + 86_400] });
+      const { result: after } = await call("sync", {});
+      return { saved, plans: after.plans.map(({ id, made: count, next }) => [id, count, next === at]) };
+    });
+    same(made, { saved: { result: { version: 1 } }, plans: [["planlive0001", 0, true]] }, "the plan is taken, and its owner sees it");
+    const told = () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === 5601).map(({ params }) => params.text);
+    same(told(), [], "nothing before its moment");
+
+    // The moment passes. The run comes by every minute, and with every request that changes something.
+    await new Promise((resolve) => setTimeout(resolve, 4000));
+    await alex.evaluate(() => fetch("/v2/me_save", {
+      method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
+    }));
+    await becomes(async () => told(), ["🔁 “Cinema” is added again, $30 in total.\nYou get back $15."], "its owner is told");
+    // The app has it at its next look, as a split like any other, whose card says that it comes back.
+    await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await alex.evaluate(() => window.telegramBack());
+    await alex.locator(".home-page .row", { hasText: "Cinema" }).click();
+    await becomes(text(alex.locator(".split-repeats")), "Repeats: Every day", "the card of what it made");
+    await becomes(text(alex.locator(".debt")), "Dan You $15", "and the debt it brought");
+    // Once, however often the run comes by.
+    await alex.evaluate(() => fetch("/v2/me_save", {
+      method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
+    }));
+    await alex.waitForTimeout(800);
+    same(told().length, 1, "one split, one message");
+    await alex.locator(".split-repeats").click();
+    await alex.locator(".sheet").getByRole("button", { name: "Stop repeating" }).click();
+    await alex.locator(".toast", { hasText: "It won’t be added again" }).waitFor();
+    same(await alex.evaluate(() => fetch("/v2/sync", {
+      method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
+    }).then((response) => response.json()).then(({ result }) => result.plans)), [], "stopped, on the server too");
+    same(alex.errors, [], "errors");
+  },
+
   "a month later the copy comes by itself": async () => {
     const page = await enter(6201, "Olga");
     await page.getByText("My expenses").click();

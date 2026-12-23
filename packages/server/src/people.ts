@@ -145,7 +145,14 @@ export async function deletePerson(ctx: Context, input: Input): Promise<Record<s
       WHERE p.${column} AND p.owner = :user LIMIT 1`,
     { id, user: ctx.user.id },
   );
-  if (used) throw new ApiError("in_use");
+  // Nor while a plan is going to put them into one: it would end the day it tries.
+  const planned = used ?? await ctx.db.get(
+    `SELECT 1 FROM people p JOIN plans pl ON pl.owner = :user
+        AND (instr(pl.split, '"' || p.id || '"') > 0 OR (p.user_id IS NOT NULL AND instr(pl.split, '"u' || p.user_id || '"') > 0))
+      WHERE p.${column} AND p.owner = :user LIMIT 1`,
+    { id, user: ctx.user.id },
+  );
+  if (planned) throw new ApiError("in_use");
   const deleted = await ctx.db.run(`DELETE FROM people WHERE ${column} AND owner = :user`, { id, user: ctx.user.id });
   if (deleted === 0) throw new ApiError("not_found", "person");
   return {};

@@ -54,6 +54,19 @@ const drag = async (page, from, dx, dy = 0) => {
   await page.mouse.up();
 };
 
+/** On the stage what the bot writes lies over the top of the screen for a while: away with it. */
+const clearNotes = async (page) => {
+  for (let left = await page.locator(".note-card").count(); left > 0; left -= 1) {
+    await drag(page, page.locator(".note-card").first(), 0, -70);
+    await becomes(() => page.locator(".note-card").count(), left - 1, "pushed away");
+  }
+};
+/** The app of another one of the cast. */
+const as = async (page, app, who) => {
+  await page.locator(".stage-people button:visible", { hasText: who }).click();
+  await app.locator(".home-page").first().waitFor();
+};
+
 await run({
   "a pulled row opens settling up, and the coin closes the debt": async () => {
     const { page, app } = await alex();
@@ -270,12 +283,8 @@ await run({
     await becomes(() => app.locator(".debt").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["Mila You €300", "Boris You €300"], "who owes what");
     // What is kept is the amounts: that is what everyone agreed to.
     same(await text(app.locator(".split-mode"))(), "Split by amounts between 3", "how it was divided");
-    // On the stage what the bot writes to the others lies over the top of the card for a while: away with it.
     await page.locator(".note-card").first().waitFor();
-    for (let left = await page.locator(".note-card").count(); left > 0; left -= 1) {
-      await drag(page, page.locator(".note-card").first(), 0, -70);
-      await becomes(() => page.locator(".note-card").count(), left - 1, "pushed away");
-    }
+    await clearNotes(page);
     await app.getByRole("button", { name: "Edit" }).last().click();
     await app.locator(".way-line").click();
     await becomes(text(step(app).locator(".shares-list")), "You €600 Adds up Mila €300 Boris €300", "the amounts, to change as amounts");
@@ -526,6 +535,116 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a split that repeats is set up with its date, changed by its owner and stopped by a friend": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await page.keyboard.type("900");
+    await title(app, "Flat");
+    await app.locator(".who").click();
+    await way(app, "Split evenly");
+    await person(app, "Boris");
+    await next(app);
+    await person(app, "You");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await app.locator(".compose-date .chip").click();
+    same(await app.locator(".calendar .chip", { hasText: "Tomorrow" }).count(), 1, "a new split may be for a day ahead");
+    await app.locator(".repeat .chip", { hasText: "Monthly" }).click();
+    same((await text(app.locator(".repeat-remind"))()).startsWith("This one now, the next by itself "), true, "what the choice comes to");
+    await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
+    same((await text(app.locator(".compose-date"))()).startsWith("Monthly on the "), true, "the date says how often");
+    await save(app);
+    await becomes(async () => (await text(app.locator(".split-repeats"))()).startsWith("Repeats: Monthly on the "), true, "the card says that it comes back");
+    await becomes(text(app.locator(".debt")), "Boris You €450", "this one is saved like any other");
+    await page.locator(".note-card").first().waitFor();
+    await clearNotes(page);
+
+    // Among what is coming up, with the user's own part of it.
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.getByText("My expenses").click();
+    const card = app.locator(".plan.shared", { hasText: "Flat" });
+    await becomes(async () => / Flat €450 in \d+ days$/.test(await text(card)()), true, "coming up");
+    same(await card.getAttribute("aria-label").then((label) => label.startsWith("Flat, split, €900, in ")), true, "a split, and its total");
+    await card.click();
+    await becomes(text(app.locator(".way-line")), "You paid, split evenly between 2 people", "the plan as it was set up");
+    same((await text(app.locator(".compose-date"))()).startsWith("Monthly on the "), true, "and how often");
+    await app.locator(".compose-date .chip").click();
+    await becomes(text(app.locator(".repeat-remind")), "Added by itself that day. The bot tells everyone in it.", "it is for a day ahead");
+    same(await app.locator(".repeat .chip.on").evaluate((chip) => { const row = chip.parentElement.getBoundingClientRect(); const box = chip.getBoundingClientRect(); return box.left >= row.left && box.right <= row.right; }), true, "the choice made before is in view");
+    await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
+    await page.keyboard.type("0");
+    await save(app);
+    await app.locator(".toast", { hasText: "Saved: the next is added" }).waitFor();
+    await becomes(async () => / Flat €4,500 in \d+ days$/.test(await text(card)()), true, "the next one will be dearer");
+    same(await app.locator(".plan.shared").count(), 1, "still one plan");
+
+    // Boris is in it: its card tells him whose it is, and he can stop it.
+    await as(page, app, "Boris");
+    await app.locator(".home-page .row", { hasText: "Flat" }).first().click();
+    await app.locator(".split-repeats").click();
+    const sheet = app.locator(".sheet", { hasText: "Added by itself" });
+    same(await text(sheet.locator(".leave-note"))(), "Alex set this split up to come back. Each one is added on its day. Anyone in it can stop that.", "whose it is");
+    same(await sheet.getByRole("button", { name: "Change what comes next" }).count(), 0, "only its owner changes it");
+    await sheet.getByRole("button", { name: "Stop repeating" }).click();
+    await app.locator(".toast", { hasText: "It won’t be added again" }).waitFor();
+    await becomes(() => app.locator(".split-repeats").count(), 0, "the card no longer says so");
+    await page.locator(".note-card", { hasText: "“Flat” won’t be added by itself any more: Boris stopped it." }).waitFor();
+
+    await as(page, app, "Alex");
+    await app.getByText("My expenses").click();
+    await becomes(() => app.locator(".plan.shared").count(), 0, "nothing of it is coming up");
+    same(page.errors, [], "errors");
+  },
+
+  "a split planned for a day ahead waits among what is coming up": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await page.keyboard.type("60");
+    await title(app, "Karaoke");
+    await app.locator(".who").click();
+    await way(app, "Split evenly");
+    await person(app, "Mila");
+    await next(app);
+    await person(app, "You");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await app.locator(".compose-date .chip").click();
+    same(await app.locator(".repeat-remind").count(), 0, "today, once: nothing to add");
+    await app.locator(".calendar .chip", { hasText: "Tomorrow" }).click();
+    await becomes(text(app.locator(".repeat-remind")), "Added by itself that day. The bot tells everyone in it.", "what a day ahead means");
+    await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
+    same(await text(app.locator(".compose-date"))(), "Tomorrow", "the day");
+    await save(app);
+    await app.locator(".toast", { hasText: "Planned: it is added Tomorrow" }).waitFor();
+    const card = app.locator(".plan.shared", { hasText: "Karaoke" });
+    await becomes(async () => (await text(card)()).endsWith(" Karaoke €30 Tomorrow"), true, "it waits among what is coming up");
+    same(await card.locator("svg").count(), 1, "no sign of repeating: it comes once");
+    // Nothing is owed yet, and nobody has been told.
+    same(await page.locator(".note-card").count(), 0, "no message");
+    await app.getByText("Splits", { exact: true }).click();
+    same(await app.locator(".home-page .row", { hasText: "Karaoke" }).count(), 0, "no split yet");
+
+    // Taken back, and brought back.
+    await app.getByText("My expenses").click();
+    await card.click();
+    await app.getByRole("button", { name: "Delete" }).click();
+    await app.locator(".toast", { hasText: "It won’t be added any more" }).waitFor();
+    await becomes(() => card.count(), 0, "gone");
+    await app.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await becomes(async () => (await text(card)()).endsWith(" Karaoke €30 Tomorrow"), true, "back");
+
+    // A split that is saved stays on its day: neither ahead nor again.
+    await app.getByText("Splits", { exact: true }).click();
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.getByRole("button", { name: "Edit" }).last().click();
+    await app.locator(".compose-date .chip").click();
+    same(await app.locator(".repeat").count(), 0, "no way to make it repeat");
+    same(await app.locator(".calendar .chip", { hasText: "Tomorrow" }).count(), 0, "and no day ahead");
+    same(page.errors, [], "errors");
+  },
+
   "the bars of the month tell what a day cost": async () => {
     const { page, app } = await alex();
     await app.getByText("My expenses").click();
@@ -668,21 +787,18 @@ await run({
 
   "a name of one's own, and an account deleted for good": async () => {
     const { page, app } = await alex();
-    const as = async (who) => {
-      await page.locator(".stage-people button:visible", { hasText: who }).click();
-      await app.locator(".home-page").first().waitFor();
-    };
+    const look = (who) => as(page, app, who);
     await app.getByRole("button", { name: "Settings" }).click();
     await app.locator(".settings-name").click();
     await app.locator("#my-name").fill("Sasha");
     await app.locator(".name-form").getByRole("button", { name: "Save" }).click();
     await becomes(text(app.locator(".settings-name")), "Sasha", "the name in the settings");
     // Boris sees his friend under the new name.
-    await as("Boris");
+    await look("Boris");
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Sasha" }).waitFor();
     same(await app.locator(".home-page .list").first().locator(".row", { hasText: "Alex" }).count(), 0, "and no longer as Alex");
 
-    await as("Alex");
+    await look("Alex");
     await app.getByRole("button", { name: "Settings" }).click();
     await becomes(text(app.locator(".settings-name")), "Sasha", "the name is kept");
     await setting(app, "Delete account").click();
@@ -697,10 +813,10 @@ await run({
     same(await app.locator(".tabbar").count(), 0, "nothing else is on the screen");
 
     // Boris keeps what was between them, under the name his friend had.
-    await as("Boris");
+    await look("Boris");
     await becomes(async () => (await debt(app, "Sasha")()).includes("€16.15"), true, "the debt is still there");
     // Alex comes back to a clean page, under the name from Telegram.
-    await as("Alex");
+    await look("Alex");
     await becomes(text(app.locator(".hero-head h1").first()), "No debts yet", "a first visit");
     await app.getByText("My expenses").click();
     same(await app.locator(".expenses .swipe").count(), 0, "no expenses of his own");

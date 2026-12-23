@@ -26,6 +26,7 @@
 .plan i { font-size: 24px; line-height: 1; font-style: normal; }
 .plan b { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plan small { font-size: 14px; color: var(--ink-2); }
+.plan-marks { display: flex; align-items: center; gap: 6px; }
 
 .filters { display: flex; align-items: center; gap: 8px; min-height: 48px; margin-bottom: 8px; }
 .filters > .icon-button { width: 38px; height: 38px; border-radius: 13px; background: var(--fill); }

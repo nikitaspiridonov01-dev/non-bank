@@ -8,6 +8,7 @@ import { importIos } from "./import.ts";
 import { acceptInvite, createInvite, openInvite, unlinkPerson } from "./invites.ts";
 import { nudge } from "./nudge.ts";
 import { deletePerson, savePerson } from "./people.ts";
+import { deletePlan, extendPlan, savePlan } from "./plans.ts";
 import { saveReminders } from "./reminders.ts";
 import { getSplit, saveSplit, setDeleted } from "./splits.ts";
 import { sync, visit } from "./sync.ts";
@@ -26,6 +27,9 @@ const METHODS = {
   invite_accept: acceptInvite,
   nudge,
   reminders_save: saveReminders,
+  plan_save: savePlan,
+  plan_extend: extendPlan,
+  plan_delete: deletePlan,
   import_ios: importIos,
   me_save: saveMe,
   me_delete: deleteMe,

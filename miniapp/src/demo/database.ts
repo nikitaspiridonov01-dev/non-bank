@@ -4,6 +4,7 @@ import { type Db, type Statement, positional } from "@nonbank/server";
 import tables from "../../../backend/migrations/0010_miniapp.sql?raw";
 import muted from "../../../backend/migrations/0011_miniapp_muted.sql?raw";
 import named from "../../../backend/migrations/0012_miniapp_named.sql?raw";
+import plans from "../../../backend/migrations/0013_miniapp_plans.sql?raw";
 
 /** An empty database with the Mini App's tables, in the browser's memory. */
 export async function memoryDatabase(): Promise<Db> {
@@ -12,6 +13,7 @@ export async function memoryDatabase(): Promise<Db> {
   sqlite.exec(tables);
   sqlite.exec(muted);
   sqlite.exec(named);
+  sqlite.exec(plans);
 
   const select = (sql: string, params: Statement["params"]) => {
     const query = positional(sql, params);

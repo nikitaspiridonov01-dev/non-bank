@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type RepeatRule, elapsed, isRepeatRule, nextOccurrence, upcoming } from "../src/index.ts";
+import { type RepeatRule, ahead, elapsed, isRepeatRule, nextOccurrence, upcoming } from "../src/index.ts";
 
 const at = (y: number, m: number, d: number, hh = 0, mm = 0) => new Date(y, m - 1, d, hh, mm);
 const text = (date: Date) =>
@@ -72,6 +72,29 @@ describe("elapsed", () => {
     const all = elapsed({ every: "day", time: "09:00" }, at(2020, 1, 1), at(2024, 1, 1), 10);
     expect(all).toHaveLength(10);
     expect(text(all[9]!)).toBe("2023-12-31 09:00");
+  });
+});
+
+describe("moments sent ahead", () => {
+  const now = at(2024, 6, 15, 10, 0);
+  const stamp = (date: Date) => Math.floor(date.getTime() / 1000);
+
+  it("are enough for a long while between two visits, rarer rules reaching further", () => {
+    const day = ahead({ every: "day", time: "09:00" }, now);
+    expect([day.length, day[0], day[44]]).toEqual([45, stamp(at(2024, 6, 16, 9)), stamp(at(2024, 7, 30, 9))]);
+    const week = ahead({ every: "week", days: [6], time: "11:00" }, now);
+    expect([week.length, week[0], week[19]]).toEqual([20, stamp(at(2024, 6, 15, 11)), stamp(at(2024, 10, 26, 11))]);
+    const month = ahead({ every: "month", days: [31], time: "10:00" }, now);
+    // The 31st is the last day of a shorter month.
+    expect([month.length, month[0], month[2], month[17]]).toEqual([18, stamp(at(2024, 6, 30, 10)), stamp(at(2024, 8, 31, 10)), stamp(at(2025, 11, 30, 10))]);
+    expect(ahead({ every: "year", month: 2, day: 29, time: "08:00" }, now)).toEqual([stamp(at(2025, 2, 28, 8)), stamp(at(2026, 2, 28, 8)), stamp(at(2027, 2, 28, 8))]);
+  });
+
+  it("are refused for a date that is none, instead of being looked for without end", () => {
+    for (const rule of [{ every: "day", time: "09:00" }, { every: "month", days: [1], time: "09:00" }, { every: "year", month: 1, day: 1, time: "09:00" }] as RepeatRule[]) {
+      expect(() => nextOccurrence(rule, new Date(Number.NaN))).toThrow(RangeError);
+      expect(() => ahead(rule, new Date(Number.NaN))).toThrow(RangeError);
+    }
   });
 });
 

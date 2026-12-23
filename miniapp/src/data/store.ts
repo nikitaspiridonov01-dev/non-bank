@@ -1,13 +1,14 @@
 import {
   type Backup, Book, type ByCurrency, COPY_DAYS, type Category, type CloudStore, CloudLog, type Expense, type Fetch, type ImportedExpense,
-  type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type Settings, type SplitLine, type TableRow,
+  type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
   DEFAULT_SETTINGS, balances, fetchRates, makeBackup, mergeMembers, randomId, reminders, restoreBackup, toCsv, writeBackup,
 } from "@nonbank/core";
-import type { Invite, InvitePreview, Person, Split, SplitData, SplitDetails } from "@nonbank/server";
+import type { Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
+import { moreMoments } from "../lib/plan.ts";
 import { type Api, ApiFailure, type FailureCode } from "./api.ts";
 
-export type { InvitePreview, Person, Split, SplitData, SplitDetails };
+export type { InvitePreview, Person, Plan, Split, SplitData, SplitDetails };
 
 export interface State {
   /** False until there is something to show: from this device or from the server. */
@@ -27,6 +28,8 @@ export interface State {
   people: readonly Person[];
   /** Newest first, with everyone under their current id. */
   splits: readonly Split[];
+  /** Splits of the user's that will be made by themselves: planned for a day, or repeating. */
+  plans: readonly Plan[];
   /** What stands between the user and each person; positive is owed to the user. */
   debts: ReadonlyMap<string, ByCurrency>;
   rates: Rates | null;
@@ -94,6 +97,7 @@ export class Store {
   /** Splits as the server sent them. */
   #splits = new Map<string, Split>();
   #people: Person[] = [];
+  #plans: Plan[] = [];
   #cursor: string | undefined;
   #details = new Map<string, SplitDetails>();
   #book!: Book;
@@ -109,7 +113,7 @@ export class Store {
     this.state = {
       ready: false, synced: false, trouble: null, gone: false,
       me: { id: `u${services.user.id}`, name: services.user.first_name, named: false, canWrite: false, muted: false },
-      people: [], splits: [], debts: new Map(), rates: null,
+      people: [], splits: [], plans: [], debts: new Map(), rates: null,
       settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0,
     };
   }
@@ -131,6 +135,7 @@ export class Store {
     if (cached) {
       this.#splits = new Map(cached.splits.map((split) => [split.id, split]));
       this.#people = cached.people;
+      this.#plans = cached.plans ?? [];
       this.#cursor = cached.cursor;
       this.#showPersonal();
       this.#showSplits();
@@ -170,9 +175,11 @@ export class Store {
         this.#cursor = page.cursor;
       } while (page.more);
       this.#people = page.people;
+      this.#plans = page.plans;
       this.#set({ me: page.me, synced: true, trouble: null });
       this.#showSplits();
-      await this.#cache("splits", { cursor: this.#cursor, people: this.#people, splits: [...this.#splits.values()] } satisfies Cache);
+      await this.#remember();
+      void this.#keepPlansGoing();
     } catch (error) {
       if (!(error instanceof ApiFailure)) throw error;
       this.#set({ trouble: error.code });
@@ -186,7 +193,17 @@ export class Store {
     const splits = [...this.#splits.values()]
       .map((split) => ({ ...split, members: mergeMembers(split.members, (id) => current.get(id) ?? id) }))
       .sort((a, b) => b.date - a.date || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
-    this.#set({ splits, people: this.#people.filter(({ id }) => id !== me), debts: balances(splits, me), settings: this.#settings() });
+    const plans = this.#plans.map((plan) => ({
+      ...plan,
+      split: { ...plan.split, members: mergeMembers(plan.split.members, (id) => current.get(id) ?? id) },
+      lines: plan.lines.map((line) => ({ ...line, assignees: [...new Set(line.assignees.map((id) => current.get(id) ?? id))] })),
+    }));
+    this.#set({ splits, plans, people: this.#people.filter(({ id }) => id !== me), debts: balances(splits, me), settings: this.#settings() });
+  }
+
+  /** What this device keeps of the server's side, for a fast start. */
+  #remember(): Promise<void> {
+    return this.#cache("splits", { cursor: this.#cursor ?? "", people: this.#people, plans: this.#plans, splits: [...this.#splits.values()] } satisfies Cache);
   }
 
   // Splits
@@ -262,6 +279,69 @@ export class Store {
     this.#showSplits();
   }
 
+  // Plans: splits that are made by themselves
+
+  /**
+   * Sets up a plan or changes one; `base` is 0 for a new one. `at` are the
+   * moments to make the split at, see lib/plan.ts.
+   */
+  async savePlan(
+    id: string, base: number, rule: RepeatRule | null, split: Plan["split"], lines: readonly SplitLine[], at: readonly number[],
+  ): Promise<void> {
+    const { version } = await this.#api("plan_save", { id, base, rule, split: lines.length > 0 ? { ...split, lines } : split, at });
+    const before = this.#plans.find((plan) => plan.id === id);
+    const plan: Plan = { id, version, rule, split, lines: [...lines], next: at[0] ?? 0, last: at[at.length - 1] ?? 0, made: before?.made ?? 0 };
+    this.#plans = before ? this.#plans.map((old) => (old.id === id ? plan : old)) : [...this.#plans, plan];
+    // What the cards of its splits say about it is read anew.
+    for (const split of this.#details.keys()) if (split.startsWith(`${id}-`)) this.#details.delete(split);
+    this.#showSplits();
+    void this.#remember();
+  }
+
+  /** Ends a plan of the user's own. What it has made stays. */
+  async deletePlan(id: string): Promise<void> {
+    const before = this.#plans;
+    this.#plans = before.filter((plan) => plan.id !== id);
+    this.#showSplits();
+    try {
+      await this.#api("plan_delete", { id });
+      // The cards of the splits it made no longer say that it comes back.
+      for (const split of this.#details.keys()) if (split.startsWith(`${id}-`)) this.#details.delete(split);
+      void this.#remember();
+    } catch (error) {
+      this.#plans = before;
+      this.#showSplits();
+      throw error;
+    }
+  }
+
+  /** Ends the plan a split was made by, whoever set it up: anyone in the split may. */
+  async stopPlan(split: string): Promise<void> {
+    await this.#api("plan_delete", { split });
+    this.#details.delete(split);
+    await this.sync();
+  }
+
+  /** A repeating plan goes on for as long as its owner's app keeps coming back with more moments. */
+  async #keepPlansGoing(): Promise<void> {
+    let brought = false;
+    for (const plan of this.#plans) {
+      const at = moreMoments(plan, seconds());
+      if (!at) continue;
+      try {
+        await this.#api("plan_extend", { id: plan.id, at });
+      } catch {
+        // The next visit brings them.
+        continue;
+      }
+      this.#plans = this.#plans.map((old) => (old.id === plan.id ? { ...old, next: old.next || at[0]!, last: at[at.length - 1]! } : old));
+      brought = true;
+    }
+    if (!brought) return;
+    this.#showSplits();
+    void this.#remember();
+  }
+
   // People
 
   async addPerson(name: string): Promise<string> {
@@ -328,11 +408,12 @@ export class Store {
     await this.#services.local.set(`${this.state.me.id}.splits`, "");
     this.#splits = new Map();
     this.#people = [];
+    this.#plans = [];
     this.#cursor = undefined;
     this.#details = new Map();
     this.#sentReminders = "";
     this.#set({
-      gone: true, people: [], splits: [], debts: new Map(), settings: DEFAULT_SETTINGS, categories: this.#book.categories(),
+      gone: true, people: [], splits: [], plans: [], debts: new Map(), settings: DEFAULT_SETTINGS, categories: this.#book.categories(),
       expenses: [], repeats: [], cloudUsed: 0,
     });
   }
@@ -591,6 +672,8 @@ interface Cache {
   cursor: string;
   people: Person[];
   splits: Split[];
+  /** Not in what older versions of the app kept. */
+  plans?: Plan[];
 }
 
 /** Several Telegram accounts may use the same phone. */

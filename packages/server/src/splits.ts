@@ -6,6 +6,7 @@ import { type Statement, pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { ID, type Input, PERSON, bad, integer, list, matching, object, oneOf, text } from "./input.ts";
 import { resolvePeople } from "./people.ts";
+import { type MadeBy, madeBy } from "./plans.ts";
 
 const MAX_MEMBERS = 50;
 const MAX_LINES = 200;
@@ -50,6 +51,8 @@ export interface SplitDetails extends Split {
   lines: SplitLine[];
   history: HistoryEntry[];
   deleted: boolean;
+  /** Made by a plan that is still there: it will come again, or was planned for this day. */
+  plan: MadeBy | null;
 }
 
 export interface SplitRow {
@@ -92,6 +95,7 @@ export async function getSplit(ctx: Context, input: Input): Promise<SplitDetails
       version: h.version, at: h.at, by: `u${h.by_user}`, kind: h.kind, changes: JSON.parse(h.diff) as Change[],
     })),
     deleted: row.deleted_at !== null,
+    plan: await madeBy(ctx, row.id),
   };
 }
 

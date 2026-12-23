@@ -1,7 +1,7 @@
 import type { CloudLog } from "./log.ts";
 import { type Category, DEFAULT_CATEGORIES, GENERAL } from "./categories.ts";
 import type { Minor } from "./money.ts";
-import { type RepeatRule, elapsed, isRepeatRule, upcoming } from "./repeat.ts";
+import { type RepeatRule, ahead, elapsed, isRepeatRule } from "./repeat.ts";
 
 /** One personal expense or income. Times are unix seconds, whole minutes. */
 export interface Expense {
@@ -173,9 +173,6 @@ export interface Reminder {
   at: number[];
 }
 
-/** Moments sent ahead: enough for the gaps between two visits of the app. */
-const AHEAD = { day: 45, week: 20, month: 18, year: 3 } as const;
-
 /**
  * Messages the bot has to send: planned expenses and repeating ones. Local
  * times are turned into moments here, on the user's device, because the
@@ -201,7 +198,7 @@ export function reminders(
       id,
       emoji: emoji.get(template.category) ?? "🔔",
       text: text(template),
-      at: upcoming(rule, new Date(now * 1000), AHEAD[rule.every]).map((date) => Math.floor(date.getTime() / 1000)),
+      at: ahead(rule, new Date(now * 1000)),
     });
   }
   return out;

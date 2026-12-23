@@ -1,14 +1,13 @@
 import type { RepeatRule } from "@nonbank/core";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { daysFromToday, weekday } from "../lib/format.ts";
+import { PLAN_TIME as TIME } from "../lib/plan.ts";
 import { Button, Sheet, Tap } from "../ui/kit.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import "./date.css";
 
 const DAY = 86_400;
-/** When a repeating expense is added and the bot writes about it. */
-const TIME = "10:00";
 
 /** The ways an expense of that day can come back. */
 export function repeatRules(date: number): { label: string; rule: RepeatRule }[] {
@@ -30,8 +29,8 @@ export function repeatLabel(rule: RepeatRule, date: number): string {
 interface Repeating {
   rule: RepeatRule | null;
   onRule: (rule: RepeatRule | null) => void;
-  /** The bot writes on that day. */
-  remind: boolean;
+  /** What the choice comes to, in a line under it: who is told, or when the next one comes. */
+  note: string | null;
 }
 
 /**
@@ -52,22 +51,30 @@ export function DateSheet({ open, value, future = false, repeat, onChoose, onClo
   return (
     <Sheet open={open} onClose={onClose}>
       {open && <Calendar value={value ?? now()} future={future} onChoose={choose} />}
-      {open && repeat && <Repeat value={value ?? now()} {...repeat} ahead={value !== null && value > now()} onDone={onClose} />}
+      {open && repeat && <Repeat value={value ?? now()} {...repeat} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function Repeat({ value, rule, onRule, remind, ahead, onDone }: Repeating & { value: number; ahead: boolean; onDone: () => void }) {
+function Repeat({ value, rule, onRule, note, onDone }: Repeating & { value: number; onDone: () => void }) {
+  const chips = useRef<HTMLDivElement>(null);
+  const every = rule?.every;
+  // The choice made before is further along the row than fits: it is brought into view. Only the row moves.
+  useEffect(() => {
+    const row = chips.current;
+    const on = row?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (row && on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  }, [every]);
   return (
     <div className="repeat">
-      <div className="chips" role="radiogroup" aria-label={t.repeat.title}>
+      <div className="chips" role="radiogroup" aria-label={t.repeat.title} ref={chips}>
         <span className="repeat-icon"><Icon name="repeat" size={18} /></span>
         {[{ label: t.repeat.never, rule: null }, ...repeatRules(value)].map((option) => {
           const on = option.rule?.every === rule?.every;
           return <Tap key={option.label} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} feel="select" onClick={() => onRule(option.rule)}>{option.label}</Tap>;
         })}
       </div>
-      {remind && (rule !== null || ahead) && <p className="repeat-remind"><Icon name="bell" size={16} />{t.repeat.remind}</p>}
+      {note && <p className="repeat-remind"><Icon name="bell" size={16} />{note}</p>}
       <Button onClick={onDone}>{t.done}</Button>
     </div>
   );

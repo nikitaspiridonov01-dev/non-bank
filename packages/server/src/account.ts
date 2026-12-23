@@ -2,6 +2,7 @@ import { type Context, telegramName } from "./context.ts";
 import { pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { type Input, text } from "./input.ts";
+import { forget } from "./plans.ts";
 
 /** As long as a name the user gives a friend. */
 const MAX_NAME = 35;
@@ -75,6 +76,8 @@ export async function deleteMe(ctx: Context, input: Input): Promise<Record<strin
     { sql: "DELETE FROM invites WHERE owner = :user", params: user },
     { sql: "DELETE FROM reminders WHERE user_id = :user", params: user },
     { sql: "DELETE FROM outbox WHERE user_id = :user OR actor = :user", params: user },
+    // After the line above: what the owners of those plans are told is not from the one who leaves.
+    ...forget(values.user, values.me, values.name, values.now),
     { sql: "DELETE FROM users WHERE id = :user", params: user },
     ctx.count("users_deleted"),
   ]);

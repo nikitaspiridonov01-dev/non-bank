@@ -15,6 +15,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Section, Sheet, Tap } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
+import { repeatLabel } from "./DateSheet.tsx";
 import { Podium } from "./Podium.tsx";
 import { useShareSplit } from "./share.ts";
 import "./paper.css";
@@ -34,6 +35,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const [deleting, setDeleting] = useState(false);
   const [all, setAll] = useState(false);
   const [whole, setWhole] = useState(false);
+  /** The sheet about the plan this split came from; "stopped" once it has been ended from here. */
+  const [coming, setComing] = useState<"closed" | "open" | "stopped">("closed");
   const share = useShareSplit();
   const version = split?.version;
   useEffect(() => {
@@ -62,6 +65,21 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const one = members.find((m) => m.id === picked) ?? null;
   const shown = one && parts ? parts.get(one.id) ?? null : null;
   const history = details?.history ?? [];
+  // Made by a plan that is still there: it comes back, and anyone in it can stop that.
+  const plan = details?.plan ?? null;
+  const own = plan?.mine ? state.plans.find((one) => id.startsWith(`${one.id}-`)) ?? null : null;
+  const stop = async () => {
+    setComing("stopped");
+    try {
+      if (own) await store.deletePlan(own.id);
+      else await store.stopPlan(id);
+      haptic.success();
+      toast(t.plan.card.stopped);
+    } catch (error) {
+      setComing("closed");
+      toast(explain(error));
+    }
+  };
   // What this split means for the one who looks at it, who put money in, and how the bill was divided.
   const stand = position(split.members, state.me.id);
   const payers = split.members.filter((m) => m.paid > 0).sort((a, b) => b.paid - a.paid);
@@ -119,6 +137,11 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
 
         <div className="split-page">
           {!payback && <p className="split-mode">{divided}</p>}
+          {plan?.rule && coming !== "stopped" && (
+            <Tap className="split-repeats" feel="select" onClick={() => setComing("open")}>
+              <Icon name="repeat" size={15} />{t.plan.card.repeats(repeatLabel(plan.rule, split.date))}<Icon name="next" size={13} />
+            </Tap>
+          )}
           <AnimatePresence initial={false} mode="wait">
             {one && !payback && (
               <motion.div key={one.id} className="split-part" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22 }}>
@@ -209,6 +232,13 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
       </div>
       <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
         <div className="scroll"><Paper lines={lines} currency={currency} total /></div>
+      </Sheet>
+      <Sheet open={coming === "open"} onClose={() => setComing("closed")} title={t.plan.card.title}>
+        <p className="leave-note">{plan?.mine ? t.plan.card.mine : t.plan.card.theirs(name(split.createdBy))}</p>
+        <div className="sheet-buttons">
+          {own && <Button icon="edit" onClick={() => { setComing("closed"); nav.open({ name: "compose", plan: own }); }}>{t.plan.card.edit}</Button>}
+          <Button kind="danger" onClick={() => void stop()}>{t.plan.card.stop}</Button>
+        </div>
       </Sheet>
       <Sheet open={deleting} onClose={() => setDeleting(false)} title={payback ? t.split.cancelAsk : t.split.deleteAsk}>
         <p className="leave-note">{payback ? t.split.cancelNote : t.split.deleteFor}</p>

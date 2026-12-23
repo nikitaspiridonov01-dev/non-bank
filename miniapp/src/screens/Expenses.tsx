@@ -2,6 +2,7 @@ import { type Expense, type Repeat, categoryOf } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
+import type { Plan } from "../data/store.ts";
 import { useApp, useStore } from "../data/view.ts";
 import { type Entry, feed, monthTotals, planned } from "../lib/feed.ts";
 import { day, daysFromToday, money, month as monthName } from "../lib/format.ts";
@@ -18,8 +19,8 @@ import "./expenses.css";
 export function Expenses() {
   const store = useStore();
   const nav = useNav();
-  const onEdit = (what: { expense?: Expense; repeat?: Repeat }) => nav.open({ name: "compose", ...what });
-  const { expenses, splits, repeats, categories, settings, rates, me } = useApp((s) => s);
+  const onEdit = (what: { expense?: Expense; repeat?: Repeat; plan?: Plan }) => nav.open({ name: "compose", ...what });
+  const { expenses, splits, plans, repeats, categories, settings, rates, me } = useApp((s) => s);
   const [back, setBack] = useState(0);
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState("");
@@ -34,7 +35,7 @@ export function Expenses() {
   const ofMonth = entries.filter(({ date }) => date * 1000 >= first.getTime() && date * 1000 < after.getTime());
   const totals = monthTotals(ofMonth, length, settings.currency, rates);
   const spent = (totals.about ? t.approximately : "") + money(totals.spent, settings.currency);
-  const next = planned(expenses, repeats, now);
+  const next = planned(expenses, repeats, plans, now);
   const titleOf = (entry: Entry) => entry.title || categoryTitle(categoryOf(categories, entry.category));
 
   const words = search.trim().toLowerCase();
@@ -71,7 +72,21 @@ export function Expenses() {
       {next.length > 0 && !searching && (
         <Section title={t.expenses.planned}>
           <div className="planned">
-            {next.map(({ id, date, expense, repeat }) => {
+            {next.map(({ id, date, expense, repeat, plan }) => {
+              const when = daysFromToday(date) <= 1 ? day(date) : t.expenses.inDays(daysFromToday(date));
+              if (plan) {
+                // A split to come: its picture, and of its total what will be the user's own.
+                const { title, emoji, total, currency, members } = plan.split;
+                const own = members.find((member) => member.id === me.id)?.owed ?? 0;
+                return (
+                  <Tap key={id} className="plan shared" aria-label={`${title}, ${t.plan.split}, ${money(total, currency)}, ${when}`} onClick={() => onEdit({ plan })}>
+                    <span><i>{emoji}</i><span className="plan-marks">{plan.rule && <Icon name="repeat" size={16} />}<Icon name="people" size={16} /></span></span>
+                    <b>{title}</b>
+                    <Money amount={own > 0 ? own : total} currency={currency} />
+                    <small>{when}</small>
+                  </Tap>
+                );
+              }
               const { title, category: of, amount, currency } = repeat?.template ?? expense!;
               const kind = categoryOf(categories, of);
               return (
@@ -79,7 +94,7 @@ export function Expenses() {
                   <span><i>{kind.emoji}</i>{repeat && <Icon name="repeat" size={16} />}</span>
                   <b>{title || categoryTitle(kind)}</b>
                   <Money amount={amount} currency={currency} />
-                  <small>{daysFromToday(date) <= 1 ? day(date) : t.expenses.inDays(daysFromToday(date))}</small>
+                  <small>{when}</small>
                 </Tap>
               );
             })}

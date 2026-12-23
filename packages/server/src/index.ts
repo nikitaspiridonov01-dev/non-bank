@@ -5,6 +5,7 @@ export { ApiError, type ErrorCode } from "./errors.ts";
 export { type Bot, BotError, type CallBot, type Update, Upload, deliver, handleUpdate } from "./bot.ts";
 export { MAX_FILE_SIZE } from "./files.ts";
 export type { Person } from "./people.ts";
+export type { MadeBy, Plan } from "./plans.ts";
 export type { Change, HistoryEntry, Split, SplitData, SplitDetails } from "./splits.ts";
 export type { SyncResult } from "./sync.ts";
 export type { Invite, InvitePreview } from "./invites.ts";

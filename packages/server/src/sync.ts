@@ -10,6 +10,12 @@ const PAGE = 200;
 const OVERLAP_MS = 5000;
 const DAY = 86_400;
 
+/** What a row of `sync` has besides the split: whether the user is out of it, and when it last changed for them. */
+type ChangedRow = Omit<SplitRow, "lines"> & { has_lines: number; gone: number; changed: number };
+
+const COLUMNS = `s.id, s.kind, s.mode, s.title, s.emoji, s.category, s.note, s.currency, s.total, s.date, s.members,
+            s.lines IS NOT NULL AS has_lines, s.created_by, s.created_at, s.updated_by, s.changed_at, s.version, s.deleted_at`;
+
 export interface SyncResult {
   /**
    * `name`: what friends see them as. `named`: they chose it themselves,
@@ -17,9 +23,10 @@ export interface SyncResult {
    * to them. `muted`: they don't want its messages.
    */
   me: { id: string; name: string; named: boolean; canWrite: boolean; muted: boolean };
-  people: Person[];
-  /** The user's plans, all of them: splits that will be made by themselves. Like `people`, only with the last page. */
-  plans: Plan[];
+  /** Everyone the user can split with. Null: as they were, the app keeps what it has (see `light`). */
+  people: Person[] | null;
+  /** The user's plans, all of them: splits that will be made by themselves. Like `people`, only with the last page, and null when unchanged. */
+  plans: Plan[] | null;
   splits: Split[];
   /** Splits that were deleted or that the user is no longer part of. */
   gone: string[];
@@ -32,24 +39,20 @@ export interface SyncResult {
  * Everything that changed for this user since `cursor`; without one, all of
  * it. The app keeps the splits on the device and works out balances there,
  * so it opens at once and this stays a cheap query.
+ *
+ * `light` is the look the app takes every half a minute while it is open:
+ * when no split has changed, people and plans are not worked out again and
+ * come as null. A friend's new name alone reaches the app with its next
+ * full sync, which it makes whenever it comes to the front.
  */
 export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
   const { since, after } = parseCursor(input.cursor);
-  const rows = await ctx.db.all<Omit<SplitRow, "lines"> & { has_lines: number; gone: number; changed: number }>(
-    `SELECT s.id, s.kind, s.mode, s.title, s.emoji, s.category, s.note, s.currency, s.total, s.date, s.members,
-            s.lines IS NOT NULL AS has_lines, s.created_by, s.created_at, s.updated_by, s.changed_at, s.version, s.deleted_at,
-            mine.gone, max(s.changed_at, mine.changed_at) AS changed
-       FROM (SELECT split_id, min(gone) AS gone, max(changed_at) AS changed_at
-               FROM split_people WHERE user_id = :user GROUP BY split_id) mine
-       JOIN splits s ON s.id = mine.split_id
-      WHERE max(s.changed_at, mine.changed_at) > :since
-         OR (max(s.changed_at, mine.changed_at) = :since AND s.id > :after)
-      ORDER BY changed, s.id LIMIT :limit`,
-    { user: ctx.user.id, since, after, limit: PAGE },
-  );
+  const rows = await changedSplits(ctx, since, after);
 
   const last = rows[rows.length - 1];
   const more = rows.length === PAGE;
+  // Nothing new among the splits, and the app said that is all it wants to know.
+  const same = input.light === true && input.cursor !== undefined && rows.length === 0;
   const splits: Split[] = [];
   const gone: string[] = [];
   for (const row of rows) {
@@ -58,13 +61,35 @@ export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
   }
   return {
     me: { id: ctx.me, name: ctx.name, named: ctx.named, canWrite: ctx.canWrite, muted: ctx.muted },
-    people: more ? [] : await listPeople(ctx),
-    plans: more ? [] : await listPlans(ctx),
+    people: more ? [] : same ? null : await listPeople(ctx),
+    plans: more ? [] : same ? null : await listPlans(ctx),
     splits,
     gone: input.cursor === undefined ? [] : gone,
     cursor: more ? `${last!.changed}.${last!.id}` : String(ctx.ms),
     more,
   };
+}
+
+/**
+ * The user's splits that changed after `since`, oldest change first, a page
+ * of them. Every change of a split stamps the rows of everyone in it
+ * (`split_people.changed_at`), so the ones that changed are found by an
+ * index, without reading the rest. From the beginning there is nothing to
+ * leave out, and the index would only be a detour.
+ */
+function changedSplits(ctx: Context, since: number, after: string): Promise<ChangedRow[]> {
+  const recent = since > 0
+    ? "AND split_id IN (SELECT split_id FROM split_people WHERE user_id = :user AND changed_at >= :since)" : "";
+  return ctx.db.all<ChangedRow>(
+    `SELECT ${COLUMNS}, mine.gone, max(s.changed_at, mine.changed_at) AS changed
+       FROM (SELECT split_id, min(gone) AS gone, max(changed_at) AS changed_at
+               FROM split_people WHERE user_id = :user ${recent} GROUP BY split_id) mine
+       JOIN splits s ON s.id = mine.split_id
+      WHERE max(s.changed_at, mine.changed_at) > :since
+         OR (max(s.changed_at, mine.changed_at) = :since AND s.id > :after)
+      ORDER BY changed, s.id LIMIT :limit`,
+    { user: ctx.user.id, since, after, limit: PAGE },
+  );
 }
 
 /** "<ms>" after a complete sync, "<ms>.<id>" in the middle of a long one. */

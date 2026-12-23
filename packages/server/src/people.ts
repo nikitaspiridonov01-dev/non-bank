@@ -25,15 +25,20 @@ interface PersonRow {
   telegram: string | null;
 }
 
-/** Everyone the user added, and everyone in their splits. */
+/**
+ * Everyone the user added, and everyone in their splits. Who is in the
+ * splits is found first, each of them once, and only then their names: the
+ * same few people are in most of a user's splits.
+ */
 export async function listPeople(ctx: Context): Promise<Person[]> {
   const rows = await ctx.db.all<PersonRow>(
-    `SELECT DISTINCT sp.person AS id, sp.user_id, p.name AS contact, p.owner, u.name AS telegram
-       FROM split_people mine
-       JOIN split_people sp ON sp.split_id = mine.split_id AND sp.gone = 0
-       LEFT JOIN people p ON p.id = sp.person
-       LEFT JOIN users u ON u.id = sp.user_id
-      WHERE mine.user_id = :user AND mine.gone = 0
+    `SELECT seen.id, seen.user_id, p.name AS contact, p.owner, u.name AS telegram
+       FROM (SELECT DISTINCT sp.person AS id, sp.user_id
+               FROM split_people mine
+               JOIN split_people sp ON sp.split_id = mine.split_id AND sp.gone = 0
+              WHERE mine.user_id = :user AND mine.gone = 0) seen
+       LEFT JOIN people p ON p.id = seen.id
+       LEFT JOIN users u ON u.id = seen.user_id
      UNION
      SELECT p.id, p.user_id, p.name, p.owner, u.name
        FROM people p LEFT JOIN users u ON u.id = p.user_id

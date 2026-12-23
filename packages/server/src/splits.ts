@@ -242,6 +242,12 @@ export async function setDeleted(ctx: Context, input: Input, deleted: boolean): 
              WHERE id = :id AND version = :base`,
       params: { id, base, write, user: ctx.user.id, ms: ctx.ms, deleted: deleted ? ctx.now : null },
     },
+    // Everyone in it learns of it with their next look: that goes by these rows, see sync.ts.
+    {
+      sql: `UPDATE split_people SET changed_at = :ms WHERE split_id = :id AND gone = 0
+               AND EXISTS (SELECT 1 FROM splits WHERE id = :id AND write_id = :write)`,
+      params: { id, write, ms: ctx.ms },
+    },
     remember(ctx, id, write, base + 1, deleted ? "deleted" : "restored", []),
     tell(ctx, id, write, deleted ? "deleted" : "restored"),
   ]);

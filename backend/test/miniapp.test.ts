@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import worker, { type Env } from "../src/index.ts";
+import { DB_CALLS_PER_RUN } from "../src/miniapp.ts";
 import { verifyInitData } from "../src/telegram.ts";
 import { testDatabase } from "./d1.ts";
 
@@ -24,7 +25,7 @@ function initData(id: number, first_name: string, more: Record<string, string> =
 
 /** The Worker with a database and a record of what it asked Telegram to do. */
 function setup(overrides: Partial<Env> = {}) {
-  const { d1, raw } = testDatabase();
+  const { d1, raw, asked } = testDatabase();
   const env = {
     DB: d1, ENV: "test", LOG_LEVEL: "silent", PER_DEVICE_DAILY_LIMIT: "2", APP_ATTEST_REQUIRED: "1",
     TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_BOT_USERNAME: "test_bot", TELEGRAM_WEBHOOK_SECRET: WEBHOOK,
@@ -33,7 +34,7 @@ function setup(overrides: Partial<Env> = {}) {
   const background: Promise<unknown>[] = [];
   const ctx = { waitUntil: (p: Promise<unknown>) => background.push(p) } as unknown as ExecutionContext;
   return {
-    env, raw,
+    env, raw, asked,
     settle: async () => { while (background.length > 0) await background.shift(); },
     fetch: (req: Request) => worker.fetch(req, env, ctx),
     call: async (user: string | null, method: string, body: unknown = {}, headers: Record<string, string> = {}) => {
@@ -443,6 +444,49 @@ describe("the bot", () => {
     answer = () => Response.json({ ok: true, result: {} });
     expect(await run(3780)).toEqual(["🏠 Rent is due today."]);
     expect(await run(3840)).toEqual([]);
+  });
+
+  it("asks the database no more in one run than the free plan allows, and still gets everything done", async () => {
+    const app = setup();
+    const user = initData(7, "Vera");
+    await app.call(user, "sync");
+    // Thirty reminders and three plans, all due at the same minute of the next day.
+    const due = NOW + 86_400 + 3600;
+    await app.call(user, "reminders_save", { reminders: Array.from({ length: 30 }, (_, n) => ({ id: `r${n}`, emoji: "🔔", text: `Thing ${n}`, at: [due] })) });
+    const split = { kind: "expense", mode: "amounts", title: "Gym", emoji: "🏋️", category: "sport", note: "", currency: "EUR", total: 3000, members: [{ id: "u7", paid: 3000, owed: 3000 }] };
+    for (const id of ["planaaaa1", "planbbbb2", "plancccc3"]) {
+      expect((await app.call(user, "plan_save", { id, base: 0, rule: { every: "month", days: [1], time: "10:00" }, split, at: [due, due + 31 * 86_400] })).status).toBe(200);
+    }
+    await app.settle();
+    telegram.length = 0;
+    vi.setSystemTime((due + 30) * 1000);
+
+    // A request finds all of it waiting: its own work and the bot's after it are one run.
+    const runs: number[] = [];
+    const run = async (work: () => Promise<unknown>) => {
+      const before = app.asked();
+      await work();
+      await app.settle();
+      runs.push(app.asked() - before);
+    };
+    // The first request of a day, and one that writes a split: as much as a request asks by itself.
+    const today = initData(7, "Vera", { auth_date: String(due) });
+    await run(async () => expect((await app.call(today, "split_save", { id: "split0000009", base: 0, split: { ...split, title: "Lunch", date: due } })).status).toBe(200));
+    for (let minute = 1; minute <= 4; minute++) {
+      vi.setSystemTime((due + 30 + minute * 60) * 1000);
+      await run(() => app.cron());
+    }
+    // Cloudflare's free plan fails a run at its 51st question to D1.
+    expect(Math.max(...runs)).toBeLessThanOrEqual(DB_CALLS_PER_RUN);
+    expect(DB_CALLS_PER_RUN).toBeLessThan(50);
+    // The first run did as much as it had room for, and the last had nothing left to do.
+    expect(runs[0]).toBeGreaterThan(DB_CALLS_PER_RUN - 6);
+    expect(runs[runs.length - 1]).toBe(3);
+    const texts = telegram.map(({ params }) => params.text as string);
+    expect(texts.filter((text) => text.includes("Thing")).length).toBe(30);
+    expect(new Set(texts.filter((text) => text.includes("Thing"))).size).toBe(30);
+    expect(texts.filter((text) => text.includes("Gym")).length).toBe(3);
+    expect((app.raw.prepare("SELECT count(*) AS n FROM splits").get() as { n: number }).n).toBe(3 + 1);
   });
 
   it("runs the daily cleaning only once a day, not with every minute's messages", async () => {

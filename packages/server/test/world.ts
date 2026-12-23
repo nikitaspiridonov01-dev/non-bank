@@ -2,8 +2,11 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, Upload, call, deliver, handleUpdate, type Update } from "../src/index.ts";
 
-const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans", "0014_miniapp_photos"]
+const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans", "0014_miniapp_photos", "0015_miniapp_sync_index"]
   .map((name) => readFileSync(new URL(`../../../backend/migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
+
+/** A sync in full: nothing in it is left out as unchanged. */
+export type Full = Omit<Result<"sync">, "people" | "plans"> & { people: NonNullable<Result<"sync">["people"]>; plans: NonNullable<Result<"sync">["plans"]> };
 
 export interface Sent { to: number; text: string; buttons: { text: string; url?: string; callback_data?: string }[]; /** The message it answers. */ replyTo?: number }
 export interface SentFile { to: number; name: string; type: string; text: string; caption: string }
@@ -116,8 +119,18 @@ export class User {
     this.id = `u${telegram.id}`;
   }
 
-  call<M extends Method>(method: M, input: Record<string, unknown> = {}): Promise<Result<M>> {
-    return call(this.world.platform, this.telegram, method, input, this.world.bot) as Promise<Result<M>>;
+  /** A sync asked for in full has the people and the plans in it; the light one is `look`. */
+  call(method: "sync", input?: Record<string, unknown>): Promise<Full>;
+  call<M extends Method>(method: M, input?: Record<string, unknown>): Promise<Result<M>>;
+  async call<M extends Method>(method: M, input: Record<string, unknown> = {}): Promise<Result<M>> {
+    const result = (await call(this.world.platform, this.telegram, method, input, this.world.bot)) as Result<M>;
+    if (method === "sync") sameAsByReadingAll(this.world, this.telegram.id, input, result as Result<"sync">);
+    return result;
+  }
+
+  /** What the app asks every half a minute: only what is new since `cursor`. */
+  look(cursor: string): Promise<Result<"sync">> {
+    return this.call<"sync">("sync", { cursor, light: true }) as Promise<Result<"sync">>;
   }
 
   /** Adds a friend by name. */
@@ -132,7 +145,7 @@ export class User {
   }
 
   /** Everything a fresh app would load. */
-  async everything(): Promise<Result<"sync">> {
+  async everything(): Promise<Full> {
     let page = await this.call("sync");
     const all = page;
     while (page.more) {
@@ -168,5 +181,42 @@ export async function code(promise: Promise<unknown>): Promise<string> {
   } catch (error) {
     const { code: value, detail } = error as { code?: string; detail?: string };
     return value ? (detail ? `${value}: ${detail}` : value) : String(error);
+  }
+}
+
+/**
+ * Every sync of every test is checked against the plain way to answer it:
+ * reading all of the user's splits and keeping the ones that changed. The
+ * server finds them by an index over the rows of the people in a split,
+ * which is right only as long as every change of a split stamps those rows.
+ *
+ * One difference is meant: someone who is out of a split is told so once,
+ * and not again each time the split changes after they left.
+ */
+function sameAsByReadingAll(world: World, user: number, input: Record<string, unknown>, result: Result<"sync">): void {
+  const match = typeof input.cursor === "string" ? /^(\d{1,15})(?:\.([0-9A-Za-z-]{8,64}))?$/.exec(input.cursor) : null;
+  const [since, after] = !match ? [0, ""] : match[2] ? [Number(match[1]), match[2]] : [Math.max(Number(match[1]) - 5000, 0), "~"];
+  const all = world.sqlite.prepare(
+    `SELECT s.id, s.version, s.deleted_at, mine.gone, mine.changed_at AS seen, max(s.changed_at, mine.changed_at) AS changed
+       FROM (SELECT split_id, min(gone) AS gone, max(changed_at) AS changed_at FROM split_people WHERE user_id = :user GROUP BY split_id) mine
+       JOIN splits s ON s.id = mine.split_id
+      WHERE max(s.changed_at, mine.changed_at) > :since OR (max(s.changed_at, mine.changed_at) = :since AND s.id > :after)
+      ORDER BY changed, s.id`,
+  ).all({ user, since, after }) as { id: string; version: number; deleted_at: number | null; gone: number; seen: number }[];
+  // A page that is cut short may be cut at another place: nothing to compare.
+  if (all.length >= 200) return;
+  const there = all.filter((row) => row.gone === 0 && row.deleted_at === null).map((row) => `${row.id} v${row.version}`);
+  const got = result.splits.map((split) => `${split.id} v${split.version}`);
+  if (JSON.stringify(got) !== JSON.stringify(there)) {
+    throw new Error(`sync for ${user} since ${since}: by the index ${JSON.stringify(got)}, by reading all ${JSON.stringify(there)}`);
+  }
+  if (input.cursor === undefined) return;
+  const gone = all.filter((row) => row.gone === 1 || row.deleted_at !== null);
+  const told = new Set(result.gone);
+  const extra = result.gone.filter((id) => !gone.some((row) => row.id === id));
+  // Left before `since`, and nothing about their own part in it has changed after: they know already.
+  const missing = gone.filter((row) => !told.has(row.id) && !(row.gone === 1 && row.seen < since));
+  if (extra.length > 0 || missing.length > 0) {
+    throw new Error(`sync for ${user} since ${since}: gone by the index ${JSON.stringify(result.gone)}, by reading all ${JSON.stringify(gone.map((row) => row.id))}`);
   }
 }

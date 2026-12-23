@@ -1,5 +1,5 @@
 import { type RepeatRule, type SplitLine, isRepeatRule } from "../../core/src/index.ts";
-import { type Platform, Context, countEvent } from "./context.ts";
+import { type Platform, Context, countEvent, roomOf } from "./context.ts";
 import type { Statement } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { type Input, bad, integer, list, matching, object } from "./input.ts";
@@ -17,6 +17,8 @@ const MADE_BY = /^([0-9A-Za-z]{8,32})-[0-9a-z]{4,8}$/;
 const MAX_PLANS = 50;
 const MAX_MOMENTS = 60;
 const MAX_ATTEMPTS = 5;
+/** Room in the run that one split of a plan needs at most: to make it, and to move the plan on. */
+const PLAN_CALLS = 6;
 const YEAR = 366 * 86_400;
 
 export interface Plan {
@@ -208,12 +210,15 @@ function ended(owner: number, plan: string, ref: PlanEnded, actor: number, now: 
 export async function runPlans(platform: Platform, limit = 3): Promise<number> {
   const { db } = platform;
   const now = Math.floor(platform.now() / 1000);
+  if (roomOf(platform) <= PLAN_CALLS) return 0;
   const due = await db.all<PlanRow>(
     "SELECT * FROM plans WHERE next_at > 0 AND next_at <= :now ORDER BY attempts, next_at LIMIT :limit",
     { now, limit },
   );
   let made = 0;
   for (const row of due) {
+    // No room left in this run: the next one, a minute later, goes on from here.
+    if (roomOf(platform) < PLAN_CALLS) break;
     const moment = row.next_at;
     const split = `${row.id}-${Math.floor(moment / 60).toString(36)}`;
     let fresh = false;

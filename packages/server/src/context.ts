@@ -20,7 +20,16 @@ export interface Platform {
   bot: string;
   /** Where the web pages are, like "https://non-bank.app"; empty when there are none. */
   site: string;
+  /**
+   * How many more times this run may ask the database. A host that limits
+   * them per run says so (Cloudflare's free plan: fifty), and the bot leaves
+   * the rest of its work for the next run. Without it there is no limit.
+   */
+  room?: () => number;
 }
+
+/** See `Platform.room`. */
+export const roomOf = (platform: Pick<Platform, "room">): number => platform.room?.() ?? Number.POSITIVE_INFINITY;
 
 /** A split in a browser, for someone without Telegram. */
 export function webLink(site: string, token: string): string {

@@ -161,6 +161,124 @@ describe("two people editing one split", () => {
   });
 });
 
+describe("the look for news while the app is open", () => {
+  const MINUTE = 60_000;
+  beforeEach(() => void vi.useFakeTimers({ now: Date.now(), toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
+  const later = (minutes: number) => vi.setSystemTime(Date.now() + minutes * MINUTE);
+
+  /** Every sync Alex's app has asked for, by kind. */
+  let asked: string[];
+  beforeEach(() => { asked = []; });
+  const services = (who: "alex" | "boris" = "alex") => {
+    const { cloud, local } = world.storage(who);
+    return { user: CAST[who], cloud, local, fetch: savedCc, scan: async () => { throw new Error(); } };
+  };
+  /** The way to the server that writes down each sync. */
+  const counted = (who: "alex" | "boris" = "alex"): Api => {
+    const api = world.api(CAST[who]);
+    return (async (method, input = {}) => {
+      if (method === "sync") asked.push((input as { light?: boolean }).light === true ? "light" : "full");
+      return api(method, input);
+    }) as Api;
+  };
+  /** Someone's app, started and up to date; what it asks from here on is written down. */
+  const watched = async (who: "alex" | "boris" = "alex") => {
+    const store = new Store({ ...services(who), api: counted(who) });
+    await store.start();
+    await settle();
+    asked.length = 0;
+    return { store, syncs: () => [...asked] };
+  };
+
+  it("asks lightly, and leaves the screen alone when nothing is new", async () => {
+    const { store, syncs } = await watched();
+    const before = store.state;
+    let drawn = 0;
+    store.subscribe(() => { drawn += 1; });
+    for (let i = 0; i < 4; i++) await store.poll();
+    expect(syncs()).toEqual(["light", "light", "light", "light"]);
+    expect([store.state === before, drawn]).toEqual([true, 0]);
+  });
+
+  it("brings a friend's split within one look, with the people in it", async () => {
+    const { store } = await watched();
+    const boris = await open("boris");
+    const count = store.state.splits.length;
+    await boris.saveSplit("lightsync0000001", 0, {
+      kind: "expense", mode: "equal", title: "Cinema", emoji: "🎬", category: "entertainment", note: "", currency: "EUR", total: 2400,
+      date: Math.floor(Date.now() / 1000), members: [{ id: boris.state.me.id, paid: 2400, owed: 1200 }, { id: store.state.me.id, paid: 0, owed: 1200 }],
+    });
+    await store.poll();
+    expect([store.state.splits.length, store.state.splits.some((split) => split.title === "Cinema")]).toEqual([count + 1, true]);
+  });
+
+  it("asks less often after a few quiet minutes, and in full once in half an hour", async () => {
+    const { store, syncs } = await watched();
+    for (let i = 0; i < 36; i++) await store.poll();
+    // Eight looks in a row, then every third one (the 9th … the 36th): all of them light.
+    expect(syncs()).toEqual(Array.from({ length: 8 + 10 }, () => "light"));
+    // Half an hour after the app last asked for everything, the next look that asks does so again.
+    later(31);
+    for (let i = 0; i < 3; i++) await store.poll();
+    expect(syncs().slice(18)).toEqual(["full"]);
+    for (let i = 0; i < 3; i++) await store.poll();
+    expect(syncs().slice(19)).toEqual(["light"]);
+    // Coming back to the app starts over: it looks every time again.
+    await store.refresh();
+    const after = syncs().length;
+    for (let i = 0; i < 3; i++) await store.poll();
+    expect(syncs().slice(after)).toEqual(["light", "light", "light"]);
+  });
+
+  it("leaves a friend's new name for the next full sync, half an hour away at most", async () => {
+    const { store, syncs } = await watched("boris");
+    const alex = await open("alex");
+    const alexHere = () => store.state.people.find(({ id }) => id === alex.state.me.id)?.name;
+    await alex.rename("Sasha");
+    await store.poll();
+    // Coming back to the app soon after is a light look as well.
+    await store.refresh();
+    expect([syncs(), alexHere()]).toEqual([["light", "light"], "Alex"]);
+    later(31);
+    await store.refresh();
+    expect([syncs(), alexHere()]).toEqual([["light", "light", "full"], "Sasha"]);
+  });
+
+  it("shows within one look that a friend has joined", async () => {
+    const { store, syncs } = await watched();
+    const before = store.state.people.filter((person) => person.telegram).length;
+    const dan = await open("dan");
+    await dan.acceptInvite(invite, (await dan.openInvite(invite)).people[0]!.id);
+    await store.poll();
+    expect([syncs(), store.state.people.filter((person) => person.telegram).length]).toEqual([["light"], before + 1]);
+  });
+
+  it("starts with a light look when it asked for everything not long ago, and with a full one otherwise", async () => {
+    await watched();
+    // The same device a few minutes later: what it keeps is enough.
+    later(5);
+    const again = new Store({ ...services(), api: counted() });
+    await again.start();
+    expect(asked).toEqual(["light"]);
+    expect(again.state.people.length).toBeGreaterThan(0);
+    // An hour later it asks for all of it; and so does a device that kept things before this was counted.
+    later(60);
+    asked.length = 0;
+    await new Store({ ...services(), api: counted() }).start();
+    expect(asked).toEqual(["full"]);
+  });
+
+  it("is made in full right after a light one that was under way when a full one was asked for", async () => {
+    const { store, syncs } = await watched();
+    await Promise.all([store.sync(true), store.sync()]);
+    expect(syncs()).toEqual(["light", "full"]);
+    // Two of the same kind at the same time are one request.
+    await Promise.all([store.sync(), store.sync()]);
+    expect(syncs()).toEqual(["light", "full", "full"]);
+  });
+});
+
 describe("personal expenses", () => {
   it("survive a restart, and the server gets only texts and moments", async () => {
     const calls: [string, unknown][] = [];

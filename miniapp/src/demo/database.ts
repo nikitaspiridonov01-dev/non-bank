@@ -6,6 +6,7 @@ import muted from "../../../backend/migrations/0011_miniapp_muted.sql?raw";
 import named from "../../../backend/migrations/0012_miniapp_named.sql?raw";
 import plans from "../../../backend/migrations/0013_miniapp_plans.sql?raw";
 import photos from "../../../backend/migrations/0014_miniapp_photos.sql?raw";
+import syncIndex from "../../../backend/migrations/0015_miniapp_sync_index.sql?raw";
 
 /** An empty database with the Mini App's tables, in the browser's memory. */
 export async function memoryDatabase(): Promise<Db> {
@@ -16,6 +17,7 @@ export async function memoryDatabase(): Promise<Db> {
   sqlite.exec(named);
   sqlite.exec(plans);
   sqlite.exec(photos);
+  sqlite.exec(syncIndex);
 
   const select = (sql: string, params: Statement["params"]) => {
     const query = positional(sql, params);

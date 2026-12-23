@@ -83,6 +83,12 @@ export async function link(ctx: Context, person: string, user: number): Promise<
       params: { person, user, ms: ctx.ms },
     },
     {
+      // For the others in those splits a name has become a person on Telegram: their next look brings it.
+      sql: `UPDATE split_people SET changed_at = :ms
+             WHERE gone = 0 AND split_id IN (SELECT split_id FROM split_people WHERE person = :person AND user_id = :user)`,
+      params: { person, user, ms: ctx.ms },
+    },
+    {
       sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at)
             SELECT p.owner || '/person/' || p.id, p.owner, 'joined', p.id, :user, :now FROM people p
               JOIN users u ON u.id = p.owner
@@ -128,6 +134,11 @@ export async function unlinkPerson(ctx: Context, input: Input): Promise<Record<s
                               changed_at = :ms, version = version + 1
              WHERE id IN (${saved})`,
       params: pick(values, ["name", "telegram", "owner", "ms"]),
+    },
+    // The others in those splits get the changed split with their next look: that goes by these rows, see sync.ts.
+    {
+      sql: `UPDATE split_people SET changed_at = :ms WHERE gone = 0 AND split_id IN (${saved})`,
+      params: pick(values, ["telegram", "owner", "ms"]),
     },
     {
       sql: `UPDATE split_people SET gone = 1, changed_at = :ms WHERE person = :telegram

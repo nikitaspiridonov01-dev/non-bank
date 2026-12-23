@@ -1,4 +1,4 @@
-import { type Platform, type TelegramUser, Context, appLink, countEvent } from "./context.ts";
+import { type Platform, type TelegramUser, Context, appLink, countEvent, roomOf } from "./context.ts";
 import { type Button, type Pending, escape, render } from "./messages.ts";
 import { ApiError } from "./errors.ts";
 import { type Pictured, keepPhoto, pictureIn } from "./photos.ts";
@@ -44,6 +44,8 @@ export interface Bot {
 }
 
 const MAX_ATTEMPTS = 5;
+/** How many times the database is asked for one message: to take it, and to cross it off. */
+const MESSAGE_CALLS = 2;
 
 /**
  * Sends messages that are due, reminders first. Runs every minute and right
@@ -56,6 +58,9 @@ export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise
   await runPlans(platform).catch(() => 0);
   const { db } = platform;
   const now = Math.floor(platform.now() / 1000);
+  // Each message is two questions to the database after the one that finds them; the rest wait for the next run.
+  limit = Math.min(limit, Math.floor((roomOf(platform) - 1) / MESSAGE_CALLS));
+  if (limit < 1) return 0;
   const rows = await db.all<Pending>(
     `SELECT o.key, o.user_id, o.kind, o.ref, o.attempts, o.send_at, a.name AS actor_name, r.can_write, r.muted,
             s.title, s.emoji, s.currency, s.total, s.members, s.deleted_at,

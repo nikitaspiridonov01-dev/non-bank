@@ -71,10 +71,11 @@ async function handleCall(
       const picture = await botPicture(token, file, MAX_PHOTO_SIZE, env.TELEGRAM_API_URL || undefined);
       return new Response(picture.body, { headers: { "content-type": picture.type, "x-photos": String(count), "cache-control": "no-store" } });
     }
-    const result = await call(platformOf(env, new URL(req.url).origin), caller.user, method, body, bot(env, token));
+    const platform = platformOf(env, new URL(req.url).origin);
+    const result = await call(platform, caller.user, method, body, bot(env, token));
     // Changes may have left messages for others. The cron would send them
-    // within a minute; this makes it a second.
-    if (method !== "sync") ctx.waitUntil(send(env, token));
+    // within a minute; this makes it a second. It is the same run, so it has what room the request left.
+    if (method !== "sync") ctx.waitUntil(send(env, token, platform));
     return json({ result });
   } catch (error) {
     if (error instanceof ApiError) return json({ error: error.code, detail: error.detail }, STATUS[error.code]);
@@ -92,8 +93,9 @@ async function handleWebhook(req: Request, env: MiniAppEnv, ctx: ExecutionContex
   const update = await readJson(req);
   if (typeof update !== "object" || update === null) return json({ error: "bad_request" }, 400);
   try {
-    await handleUpdate(platformOf(env), bot(env, token), update as Update);
-    ctx.waitUntil(send(env, token));
+    const platform = platformOf(env);
+    await handleUpdate(platform, bot(env, token), update as Update);
+    ctx.waitUntil(send(env, token, platform));
   } catch (error) {
     // Telegram repeats an update until it gets a 200: a bug here must not
     // hold up everything after it.
@@ -102,11 +104,11 @@ async function handleWebhook(req: Request, env: MiniAppEnv, ctx: ExecutionContex
   return json({ ok: true });
 }
 
-/** Messages and reminders that are due. For the cron and after requests. */
-export async function send(env: MiniAppEnv, token = env.TELEGRAM_BOT_TOKEN): Promise<void> {
+/** Messages and reminders that are due. For the cron and after requests, where `platform` is the request's own. */
+export async function send(env: MiniAppEnv, token = env.TELEGRAM_BOT_TOKEN, platform = platformOf(env)): Promise<void> {
   if (!token) return;
   try {
-    await deliver(platformOf(env), bot(env, token));
+    await deliver(platform, bot(env, token));
   } catch (error) {
     logEvent(env, "error", { route: "bot", error: message(error) });
   }
@@ -119,16 +121,31 @@ function bot(env: MiniAppEnv, token: string): Bot {
   };
 }
 
-/** `site`: where the request came to, for links to web pages; not needed to send messages. */
+/**
+ * Cloudflare's free plan lets one run of a Worker ask D1 fifty times (a batch
+ * is one), and fails the run on the next. A few are kept back, so the bot's
+ * work after a request stops in time and goes on with the next run.
+ */
+export const DB_CALLS_PER_RUN = 44;
+
+/**
+ * One for each run of the Worker: it counts what the run has asked the
+ * database. `site`: where the request came to, for links to web pages; not
+ * needed to send messages.
+ */
 export function platformOf(env: MiniAppEnv, site = ""): Platform {
+  let asked = 0;
   return {
-    db: d1(env.DB), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes),
+    db: d1(env.DB, () => { asked += 1; }), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes),
     bot: env.TELEGRAM_BOT_USERNAME ?? "", site,
+    room: () => DB_CALLS_PER_RUN - asked,
   };
 }
 
-export function d1(database: D1Database): Db {
+/** `asking` is called before each question to the database. */
+export function d1(database: D1Database, asking: () => void = () => {}): Db {
   const prepare = (sql: string, params?: Parameters<typeof positional>[1]) => {
+    asking();
     const query = positional(sql, params);
     return database.prepare(query.sql).bind(...query.values);
   };
@@ -136,8 +153,12 @@ export function d1(database: D1Database): Db {
     all: async (sql, params) => (await prepare(sql, params).all()).results as never,
     get: async (sql, params) => (await prepare(sql, params).first()) as never,
     run: async (sql, params) => (await prepare(sql, params).run()).meta.changes,
-    batch: async (statements) =>
-      (await database.batch(statements.map(({ sql, params }) => prepare(sql, params)))).map((result) => result.meta.changes),
+    batch: async (statements) => {
+      // One question, however many statements.
+      asking();
+      const prepared = statements.map(({ sql, params }) => { const query = positional(sql, params); return database.prepare(query.sql).bind(...query.values); });
+      return (await database.batch(prepared)).map((result) => result.meta.changes);
+    },
   };
 }
 

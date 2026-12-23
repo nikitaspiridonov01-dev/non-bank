@@ -63,6 +63,12 @@ export async function deleteMe(ctx: Context, input: Input): Promise<Record<strin
              WHERE id IN (SELECT split_id FROM split_people WHERE user_id = :user)`,
       params: pick(values, ["user", "me", "stub", "ms"]),
     },
+    // The others in those splits get them anew, with the name in place of the account: that goes by these rows, see sync.ts.
+    {
+      sql: `UPDATE split_people SET changed_at = :ms
+             WHERE gone = 0 AND split_id IN (SELECT split_id FROM split_people WHERE user_id = :user)`,
+      params: pick(values, ["user", "ms"]),
+    },
     {
       sql: `UPDATE split_people SET person = CASE WHEN person = :me THEN :stub ELSE person END, user_id = NULL, changed_at = :ms
              WHERE user_id = :user`,

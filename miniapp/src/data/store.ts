@@ -80,6 +80,18 @@ export interface ScanHints {
 /** Reads up to three photos of one receipt. Rejects when nothing can be read. */
 export type Scan = (photos: readonly File[], hints: ScanHints) => Promise<Scanned>;
 
+/** After this many quiet looks (about three minutes) only every third one asks the server. */
+const QUIET_AFTER = 8;
+/**
+ * People and plans are asked for in full this often at most, unless something
+ * calls for it: in between, a look brings them whenever a split has changed,
+ * and that covers what matters at once (a friend who has joined). What is
+ * left for the full one is a friend's new name, and what the user did to
+ * their people and plans on another device.
+ */
+const FULL_EVERY_MS = 30 * 60 * 1000;
+const sameMe = (a: State["me"], b: State["me"]) =>
+  a.id === b.id && a.name === b.name && a.named === b.named && a.canWrite === b.canWrite && a.muted === b.muted;
 /** As many photos as the scanner reads of one receipt. */
 const MAX_PHOTOS = 3;
 const RATES_MAX_AGE = 6 * 3600;
@@ -109,6 +121,14 @@ export class Store {
   #details = new Map<string, SplitDetails>();
   #book!: Book;
   #syncing: Promise<void> | null = null;
+  /** The sync under way is a light one. */
+  #lightNow = false;
+  /** A full sync was asked for while a light one was under way: it is made right after it. */
+  #fullNext = false;
+  /** Looks out for news since the app came to the front, or since the last news. */
+  #polls = 0;
+  /** When the last full sync was answered, in milliseconds; zero before the first one. */
+  #fullAt = 0;
   #sentReminders = "";
   /** The Telegram cloud answered in this session: what is on the screen is all there is. */
   #cloudRead = false;
@@ -144,12 +164,13 @@ export class Store {
       this.#people = cached.people;
       this.#plans = cached.plans ?? [];
       this.#cursor = cached.cursor;
+      this.#fullAt = cached.plans ? cached.fullAt ?? 0 : 0;
       this.#showPersonal();
       this.#showSplits();
       this.#set({ ready: true, synced: true });
     }
     const fresh = this.refreshRates();
-    await Promise.all([this.sync(), this.#refreshPersonal()]);
+    await Promise.all([this.sync(this.#knowsPeople()), this.#refreshPersonal()]);
     // Totals don't jump if the rates are here first, but another service isn't worth a long wait.
     await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, RATES_WAIT_MS))]);
     this.#set({ ready: true });
@@ -160,33 +181,82 @@ export class Store {
   /** Everything that may have changed while the app was in the background. */
   async refresh(): Promise<void> {
     if (this.state.gone) return;
-    await Promise.all([this.sync(), this.#refreshPersonal(), this.refreshRates()]);
+    this.#polls = 0;
+    await Promise.all([this.sync(this.#knowsPeople()), this.#refreshPersonal(), this.refreshRates()]);
     void this.#copy();
   }
 
-  /** Brings in what others changed. Calls at the same time share one request. */
-  sync(): Promise<void> {
+  /**
+   * Brings in what others changed. Calls at the same time share one
+   * request. `light` asks only for what is new among the splits: that is
+   * the look the app takes while it is open, and it costs the server next
+   * to nothing when there is no news. People and plans come with a full one.
+   */
+  sync(light = false): Promise<void> {
     // After the account is deleted any request would start a new one.
     if (this.state.gone) return Promise.resolve();
-    this.#syncing ??= this.#sync().finally(() => { this.#syncing = null; });
+    if (this.#syncing) {
+      // The one under way answers this call as well, unless it leaves out what is asked for.
+      if (!light && this.#lightNow) this.#fullNext = true;
+      return this.#syncing;
+    }
+    this.#syncing = this.#syncAsAsked(light).finally(() => { this.#syncing = null; });
     return this.#syncing;
   }
 
-  async #sync(): Promise<void> {
+  /**
+   * The look out for news, every 25 seconds while the app is on the screen.
+   * After a few quiet minutes only every third of them asks: a friend's
+   * split still arrives within a minute or so. Once in half an hour it is
+   * a full sync, for what a light one leaves out.
+   */
+  poll(): Promise<void> {
+    this.#polls += 1;
+    if (this.#polls > QUIET_AFTER && this.#polls % 3 !== 0) return Promise.resolve();
+    return this.sync(this.#knowsPeople());
+  }
+
+  /** People and plans were asked for in full not long ago: a light look will do. */
+  #knowsPeople(): boolean {
+    const age = Date.now() - this.#fullAt;
+    // A clock set back makes the age negative: then it is not known how old they are.
+    return age >= 0 && age < FULL_EVERY_MS;
+  }
+
+  async #syncAsAsked(light: boolean): Promise<void> {
+    this.#lightNow = light;
+    await this.#sync(light);
+    if (!this.#fullNext) return;
+    this.#fullNext = false;
+    this.#lightNow = false;
+    if (!this.state.gone) await this.#sync(false);
+  }
+
+  async #sync(light: boolean): Promise<void> {
     try {
       let page;
+      let news = false;
       do {
-        page = await this.#api("sync", this.#cursor ? { cursor: this.#cursor } : {});
+        // Without a cursor there is no "since": everything is asked for.
+        page = await this.#api("sync", this.#cursor ? { cursor: this.#cursor, ...(light ? { light: true } : {}) } : {});
         for (const split of page.splits) this.#splits.set(split.id, split);
         for (const id of page.gone) this.#splits.delete(id);
+        news ||= page.splits.length > 0 || page.gone.length > 0;
         this.#cursor = page.cursor;
       } while (page.more);
-      this.#people = page.people;
-      this.#plans = page.plans;
+      // Null: as they were.
+      if (page.people) this.#people = page.people;
+      if (page.plans) this.#plans = page.plans;
+      const same = light && !news && page.people === null && this.state.synced && this.state.trouble === null && sameMe(this.state.me, page.me);
+      // Nothing new: the screen is left alone, and so is what this device keeps.
+      if (same) return;
+      if (news) this.#polls = 0;
+      if (page.people) this.#fullAt = Date.now();
       this.#set({ me: page.me, synced: true, trouble: null });
       this.#showSplits();
       await this.#remember();
-      void this.#keepPlansGoing();
+      // With the plans as the server has them: the ones running out of moments get more.
+      if (page.plans) void this.#keepPlansGoing();
     } catch (error) {
       if (!(error instanceof ApiFailure)) throw error;
       this.#set({ trouble: error.code });
@@ -210,7 +280,9 @@ export class Store {
 
   /** What this device keeps of the server's side, for a fast start. */
   #remember(): Promise<void> {
-    return this.#cache("splits", { cursor: this.#cursor ?? "", people: this.#people, plans: this.#plans, splits: [...this.#splits.values()] } satisfies Cache);
+    return this.#cache("splits", {
+      cursor: this.#cursor ?? "", people: this.#people, plans: this.#plans, splits: [...this.#splits.values()], fullAt: this.#fullAt,
+    } satisfies Cache);
   }
 
   // Splits
@@ -698,6 +770,8 @@ interface Cache {
   splits: Split[];
   /** Not in what older versions of the app kept. */
   plans?: Plan[];
+  /** When people and plans were last asked for in full, in milliseconds. Not in what older versions kept: they ask at once. */
+  fullAt?: number;
 }
 
 /** Several Telegram accounts may use the same phone. */

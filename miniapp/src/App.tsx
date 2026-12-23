@@ -33,7 +33,7 @@ export function App({ store, start }: { store: Store; start: string | null }) {
   useEffect(() => {
     void store.start();
     const visible = () => document.visibilityState === "visible";
-    const timer = setInterval(() => { if (visible()) void store.sync(); }, SYNC_EVERY_MS);
+    const timer = setInterval(() => { if (visible()) void store.poll(); }, SYNC_EVERY_MS);
     // Back from another chat, or from another device.
     const back = () => { if (visible()) void store.refresh(); };
     document.addEventListener("visibilitychange", back);

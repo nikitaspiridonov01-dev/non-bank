@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { deliver } from "../src/index.ts";
+import { type Platform, deliver } from "../src/index.ts";
 import { type User, World, code, splitOf } from "./world.ts";
 
 let world: World;
@@ -31,6 +31,68 @@ const plan = (id: string, at: number[], more: Record<string, unknown> = {}) =>
 const texts = async () => (await world.messages()).map((m) => [m.to, m.text]);
 const made = (id: string) => world.rows<{ id: string; date: number; total: number; created_by: number }>(
   `SELECT id, date, total, created_by FROM splits WHERE id LIKE '${id}-%' ORDER BY date`);
+
+/** The world's platform for one run that may ask the database `room` times, a batch being one question. */
+const counting = (room: number) => {
+  let asked = 0;
+  const { db } = world;
+  const platform: Platform = {
+    ...world.platform,
+    db: {
+      all: (sql, params) => { asked += 1; return db.all(sql, params); },
+      get: (sql, params) => { asked += 1; return db.get(sql, params); },
+      run: (sql, params) => { asked += 1; return db.run(sql, params); },
+      batch: (statements) => { asked += 1; return db.batch(statements); },
+    },
+    room: () => room - asked,
+  };
+  return { platform, asked: () => asked };
+};
+
+describe("a host that lets one run ask the database only so many times", () => {
+  it("gets the work in parts: what does not fit waits for the next run, and nothing is lost or sent twice", async () => {
+    // Three plans due at once, and a dozen messages waiting for Boris.
+    for (const id of ["planone1", "plantwo2", "planthree"]) await plan(id, days(1, 31));
+    for (let n = 0; n < 12; n++) await anna.split(`many${String(n).padStart(8, "0")}`, [["u1", 1000 + n, 500], ["u2", 0, 500 + n]]);
+    world.wait(DAY + 60);
+
+    const ROOM = 20;
+    world.sent = [];
+    const runs: number[] = [];
+    for (let run = 0; run < 12; run++) {
+      const { platform, asked } = counting(ROOM);
+      await deliver(platform, world.bot);
+      runs.push(asked());
+    }
+    // No run asked for more than it was given, and the first ones used what they had.
+    expect(Math.max(...runs)).toBeLessThanOrEqual(ROOM);
+    expect(runs[0]).toBeGreaterThan(ROOM - 6);
+    // All of it got done all the same.
+    expect(["planone1", "plantwo2", "planthree"].map((id) => made(id).length)).toEqual([1, 1, 1]);
+    const toBoris = world.sent.filter((m) => m.to === 2).map((m) => m.text);
+    // Twelve different splits he was added to, and the three that came by themselves; Anna hears of those three too.
+    expect(new Set(toBoris.filter((text) => text.includes("added you"))).size).toBe(12);
+    expect([toBoris.length, world.sent.length]).toEqual([12 + 3, 12 + 3 + 3]);
+    expect(world.rows("SELECT key FROM outbox WHERE send_at <= :now", { now: world.now })).toEqual([]);
+    // With nothing left a run costs three questions.
+    expect(runs[runs.length - 1]).toBe(3);
+  });
+
+  it("does not start what it has no room to finish", async () => {
+    await plan("rentplan", days(1, 31));
+    await anna.split("waiting00", [["u1", 1000, 500], ["u2", 0, 500]]);
+    world.wait(DAY + 60);
+    // Room for the reminders and one message, which is found and sent; not for a plan.
+    const some = counting(4);
+    expect([await deliver(some.platform, world.bot), some.asked(), made("rentplan")]).toEqual([1, 4, []]);
+    // No room for anything after the reminders.
+    await anna.split("waiting01", [["u1", 1000, 500], ["u2", 0, 500]]);
+    const none = counting(2);
+    expect([await deliver(none.platform, world.bot), none.asked(), made("rentplan")]).toEqual([0, 1, []]);
+    await world.messages();
+    expect(made("rentplan")).toHaveLength(1);
+  });
+});
 
 describe("a split that repeats", () => {
   it("is made at each of its moments, in the owner's name, and everyone in it is told", async () => {

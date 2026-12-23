@@ -113,12 +113,19 @@ const setting = (page, title) => page.locator(".settings .row", { has: page.getB
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 /** The step in front: while one slides away, both are on the page. */
 const step = (page) => page.locator(".flow").last().locator(":scope > .layer").last();
+/** A friend typed in on the screen that is theirs, once it is open; it goes when they are added. */
+const befriend = async (page, name) => {
+  await page.locator("#new-person").fill(name);
+  await page.locator(".newfriend-form .button").click();
+  await page.locator(".newfriend").waitFor({ state: "detached" });
+};
 /** A first split with a friend who is typed in on the way: evenly, paid by the user. It begins where a newcomer's page says to. */
 const split = async (page, friend, amount, title) => {
   await page.locator(".starts .row", { hasText: "Split a bill" }).click();
   await step(page).locator(".ways-all .row", { hasText: "Split evenly" }).click();
-  await step(page).locator("#new-person").fill(friend);
-  await step(page).locator(".new-person button").click();
+  // With nobody to pick yet the way to a friend is a row of its own; later it is a line over the list.
+  await step(page).locator(".add-friend, .row:has(.add-friend-tile)").first().click();
+  await befriend(page, friend);
   await step(page).locator(".roster .row.on", { hasText: friend }).waitFor();
   await step(page).locator(".step-foot .button").click();
   await step(page).locator(".roster .row", { hasText: "You" }).click();
@@ -284,8 +291,7 @@ await run({
     await alex.locator(".who").click();
     await step(alex).locator(".ways-all .row", { hasText: "Split evenly" }).click();
     await step(alex).locator(".add-friend").click();
-    await step(alex).locator("#new-person").fill("Zoe");
-    await step(alex).locator(".new-person button").click();
+    await befriend(alex, "Zoe");
     await step(alex).locator(".roster .row.on", { hasText: "Zoe" }).waitFor();
     await step(alex).locator(".step-foot .button").click();
     await step(alex).locator(".roster .row", { hasText: "You" }).click();

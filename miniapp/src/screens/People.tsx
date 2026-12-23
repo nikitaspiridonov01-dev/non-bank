@@ -2,13 +2,12 @@ import { rankPeople } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
-import { explain, nameOf, useApp, useStore } from "../data/view.ts";
+import { nameOf, useApp } from "../data/view.ts";
 import { finder } from "../lib/find.ts";
-import { haptic } from "../telegram.ts";
-import { Avatar, Cat, isGrey } from "../ui/Cat.tsx";
+import { useNav } from "../nav.tsx";
+import { Avatar, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Search, Tap, spring } from "../ui/kit.tsx";
-import { toast } from "../ui/toast.tsx";
+import { Row, Search, Tap, spring } from "../ui/kit.tsx";
 import "./people.css";
 
 /** The user first, then friends: those they split with most often lead. */
@@ -69,38 +68,17 @@ export function Roster({ ids, picked, single = false, onPick }: {
   );
 }
 
-/** A quiet line that turns into a field for a new friend's name. */
-export function AddFriend({ open: first = false, onAdded }: { open?: boolean; onAdded: (id: string) => void }) {
-  const store = useStore();
-  const [open, setOpen] = useState(first);
-  if (!open) {
-    return <Tap className="link add-friend" onClick={() => setOpen(true)}><Icon name="friend" size={18} />{t.flow.people.add}</Tap>;
-  }
-  return <NewPerson focus={!first} add={(name) => store.addPerson(name)} onAdded={onAdded} />;
-}
-
-export function NewPerson({ add, onAdded, focus = false }: { add: (name: string) => Promise<string>; onAdded: (id: string) => void; focus?: boolean }) {
-  const [name, setName] = useState("");
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    if (!name.trim() || busy) return;
-    setBusy(true);
-    try {
-      onAdded(await add(name.trim()));
-      setName("");
-      haptic.success();
-    } catch (error) {
-      toast(explain(error));
-    } finally {
-      setBusy(false);
-    }
-  };
+/**
+ * The way to a new friend, who gets a screen of their own: a quiet line, or,
+ * where there is nobody to pick yet, a row like the ones people are in.
+ */
+export function AddFriend({ row = false, onAdded }: { row?: boolean; onAdded?: (id: string) => void }) {
+  const nav = useNav();
+  const open = () => nav.open({ name: "person", onAdded });
+  if (!row) return <Tap className="link add-friend" onClick={open}><Icon name="friend" size={18} />{t.flow.people.add}</Tap>;
   return (
-    <form className="new-person" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <Cat id={name.trim() ? `p-${name.trim()}` : "p"} size={40} />
-      <input id="new-person" value={name} maxLength={35} placeholder={t.flow.people.newName} autoComplete="off" autoFocus={focus} enterKeyHint="done"
-        onChange={(event) => setName(event.target.value)} />
-      <Button submit className="small" busy={busy} disabled={!name.trim()}>{t.add}</Button>
-    </form>
+    <div className="list">
+      <Row left={<span className="tile add-friend-tile"><Icon name="friend" /></span>} title={t.flow.people.add} right={<Icon name="next" size={18} />} onClick={open} />
+    </div>
   );
 }

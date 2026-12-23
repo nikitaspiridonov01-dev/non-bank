@@ -288,18 +288,23 @@ function People({ title, note, hint, first, onNext }: { title: string; note: str
   const search = useFriendSearch(ranked, "find-friend");
   const all = ranked.every((id) => picked.includes(id));
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id]);
+  const join = (id: string) => { setAdded((now) => [id, ...now]); setPicked((now) => [...now, id]); };
   // In the order of the list, so the same people always share the odd cent the same way.
   const chosen = ranked.filter((id) => picked.includes(id));
   return (
     <Step title={title} note={note}
       footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen)}>{chosen.length > 0 ? `${t.flow.next} · ${t.flow.people.selected(chosen.length)}` : t.flow.next}</Button>}>
-      <div className="step-tools">
-        <AddFriend open={friends === 0} onAdded={(id) => { setAdded((now) => [id, ...now]); setPicked((now) => [...now, id]); }} />
-        {/* "All" means all of them, also the ones a search has put out of sight: it waits until the search is over. */}
-        {ranked.length > 2 && !search.typed && <Tap className="link" feel="select" onClick={() => setPicked(all ? [] : ranked)}>{all ? t.flow.people.none : t.flow.people.all}</Tap>}
-      </div>
+      {/* A friend made on the way is in at once. With nobody to pick yet, the way to the first one is a row of its own under the user's. */}
+      {friends > 0 && (
+        <div className="step-tools">
+          <AddFriend onAdded={join} />
+          {/* "All" means all of them, also the ones a search has put out of sight: it waits until the search is over. */}
+          {ranked.length > 2 && !search.typed && <Tap className="link" feel="select" onClick={() => setPicked(all ? [] : ranked)}>{all ? t.flow.people.none : t.flow.people.all}</Tap>}
+        </div>
+      )}
       {search.field}
       <Roster ids={search.shown} picked={picked} onPick={toggle} />
+      {friends === 0 && <AddFriend row onAdded={join} />}
       {search.typed && search.shown.length === 0 && <p className="step-hint">{t.nothingFound}</p>}
       {hint && <p className="step-hint">{hint}</p>}
     </Step>

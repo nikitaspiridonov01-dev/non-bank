@@ -1,0 +1,12 @@
+/* Who is in an expense: cats on a plank, with coins next to whoever pays. Their sizes are set by Bench itself. */
+.bench { display: grid; justify-items: center; padding: 0; }
+.bench-row { display: flex; align-items: flex-end; justify-content: center; gap: 6px; padding: 0 14px; }
+.bench-seat { display: flex; align-items: flex-end; gap: 3px; }
+.bench-cat { display: block; }
+.bench-pile { display: flex; flex-direction: column-reverse; }
+.bench-coin { display: block; }
+.bench-more { align-self: center; padding: 0 2px; font: 600 15px/1 var(--display); color: var(--ink-2); }
+.bench-free { display: grid; place-items: center; margin-bottom: 3px; border: 2px dashed var(--press); border-radius: 12px; color: var(--ink-3); }
+/* The plank of the first screen, as long as those who stand on it. */
+.bench-plank { display: block; width: 100%; min-width: 132px; height: 9px; border-radius: 3px; background: linear-gradient(var(--wood) 0 6px, var(--wood-2) 6px); }
+.bench-plank.thin { height: 6px; background: linear-gradient(var(--wood) 0 4px, var(--wood-2) 4px); }

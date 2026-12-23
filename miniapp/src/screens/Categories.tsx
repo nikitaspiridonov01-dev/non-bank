@@ -1,13 +1,15 @@
 import { type Category, GENERAL, MAX_CATEGORY_TITLE, categoryOf } from "@nonbank/core";
-import { useState } from "react";
+import { motion } from "motion/react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { Header } from "../nav.tsx";
-import { categoryTitle, nameTaken, namedCategory } from "../lib/categories.ts";
+import { bubbleHue, categoryTitle, nameTaken, namedCategory, staggered } from "../lib/categories.ts";
 import { PICTURES, freePicture, lastEmoji } from "../lib/pictures.ts";
 import { haptic } from "../telegram.ts";
+import { burst } from "../ui/burst.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, IconButton, Row, Sheet, Tap } from "../ui/kit.tsx";
+import { Button, IconButton, Row, Sheet, Tap, spring } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import "./categories.css";
 
@@ -18,20 +20,69 @@ function ordered(categories: readonly Category[]): Category[] {
   return [...categories.filter(({ id }) => id !== GENERAL), ...categories.filter(({ id }) => id === GENERAL)];
 }
 
-export function CategoryGrid({ value, onChoose, onNew }: { value: string; onChoose: (category: Category) => void; onNew?: () => void }) {
+/** How long a chosen bubble is looked at before the field closes. */
+const POP_MS = 260;
+
+/**
+ * The categories as a field of pixel bubbles, every one in a color of its
+ * own from red at the top to violet at the bottom. The one in use is ringed
+ * and in view; a tapped one swells and bursts into pixels, and that was the
+ * choice.
+ */
+export function CategoryField({ value, onChoose, onNew }: { value: string; onChoose: (category: Category) => void; onNew: () => void }) {
   const categories = useApp((s) => s.categories);
+  const all = ordered(categories);
+  const field = useRef<HTMLDivElement>(null);
+  const [popped, setPopped] = useState<string | null>(null);
+  const rows = staggered<Category | null>([...all, null]);
+  // "Other" is what an expense is until something is picked: the field then opens at its top, where the likely ones are.
+  const chosen = value !== GENERAL;
+  // The bubbles come in around the one in use: it first, the far ones last.
+  const center = chosen ? Math.max(0, all.findIndex(({ id }) => id === value)) : 0;
+  useLayoutEffect(() => {
+    const box = field.current;
+    const on = chosen ? box?.querySelector<HTMLElement>(".category.on") : null;
+    const scroller = box?.parentElement;
+    if (on && scroller) scroller.scrollTop = on.offsetTop - (scroller.clientHeight - on.offsetHeight) / 2;
+  }, [chosen]);
+  const choose = (category: Category, element: HTMLElement) => {
+    if (popped !== null) return;
+    setPopped(category.id);
+    const box = element.getBoundingClientRect();
+    burst(box.left + box.width / 2, box.top + box.height / 2, undefined, 18);
+    setTimeout(() => onChoose(category), POP_MS);
+  };
+  let order = -1;
   return (
-    <div className="categories">
-      {ordered(categories).map((category) => (
-        <Tap key={category.id} className={category.id === value ? "category on" : "category"} feel="select" aria-pressed={category.id === value} onClick={() => onChoose(category)}>
-          <i>{category.emoji}</i><span>{categoryTitle(category)}</span>
-        </Tap>
+    <div className="bubbles" ref={field}>
+      {rows.map((row, i) => (
+        <div key={i}>
+          {row.map((category) => {
+            order += 1;
+            const delay = Math.min(Math.abs(order - center), 12) * 0.022;
+            if (!category) {
+              return (
+                <motion.button key="new" type="button" className="category new" initial={{ scale: 0 }} animate={{ scale: 1 }} whileTap={{ scale: 0.92 }}
+                  transition={{ ...spring.bouncy, delay }} onClick={() => { haptic.tap(); onNew(); }}>
+                  <span className="bubble-face"><i><Icon name="plus" size={26} /></i><span>{t.category.add}</span></span>
+                </motion.button>
+              );
+            }
+            const on = category.id === value;
+            const title = categoryTitle(category);
+            return (
+              <motion.button key={category.id} type="button" className={`category${on ? " on" : ""}${popped === category.id ? " popped" : ""}`} aria-pressed={on}
+                style={{ "--hue": bubbleHue(order, all.length) } as React.CSSProperties}
+                initial={{ scale: 0 }} animate={{ scale: popped === category.id ? 1.22 : 1 }} whileTap={{ scale: 0.92 }}
+                transition={popped === category.id ? { type: "spring", stiffness: 520, damping: 14 } : { ...spring.bouncy, delay }}
+                onClick={(event) => { haptic.select(); choose(category, event.currentTarget); }}>
+                <span className="bubble-ring" />
+                <span className="bubble-face"><i>{category.emoji}</i><span className={title.length > 11 ? "long" : undefined}>{title}</span></span>
+              </motion.button>
+            );
+          })}
+        </div>
       ))}
-      {onNew && (
-        <Tap className="category new" onClick={onNew}>
-          <i><Icon name="plus" size={22} /></i><span>{t.category.add}</span>
-        </Tap>
-      )}
     </div>
   );
 }
@@ -43,8 +94,8 @@ export function CategorySheet({ open, value, onChoose, onClose }: {
   const [adding, setAdding] = useState(false);
   return (
     <>
-      <Sheet open={open} onClose={onClose} title={t.compose.category}>
-        <div className="scroll"><CategoryGrid value={value} onChoose={(category) => { onChoose(category); onClose(); }} onNew={() => setAdding(true)} /></div>
+      <Sheet open={open} onClose={onClose} title={t.compose.category} tall>
+        <div className="scroll bubbles-scroll"><CategoryField value={value} onChoose={(category) => { onChoose(category); onClose(); }} onNew={() => setAdding(true)} /></div>
       </Sheet>
       <CategoryEditor open={open && adding} category={null} onClose={() => setAdding(false)} onSaved={(category) => { onChoose(category); onClose(); }} />
     </>

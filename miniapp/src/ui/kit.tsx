@@ -1,7 +1,7 @@
 import type { Minor } from "@nonbank/core";
 import { moneyParts } from "@nonbank/core";
 import { AnimatePresence, type HTMLMotionProps, animate, motion, useDragControls, useMotionValue, useTransform } from "motion/react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
@@ -250,21 +250,24 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
     keypads.push(latest);
     return () => { keypads.splice(keypads.indexOf(latest), 1); };
   }, []);
+  // A key is a block of pixels with an edge under it: pressed, its face goes down onto the edge.
+  const face = (content: ReactNode) => <motion.span className="key-face" variants={PRESSED} transition={{ duration: 0.05 }}>{content}</motion.span>;
   return (
     <div className="keypad">
       {KEYS.map((key) => (key === "back" && onDone ? (
-        <Tap key="done" className={ready ? "keypad-done ready" : "keypad-done"} aria-label={done} feel={null} whileTap={{ scale: 0.9 }} onClick={onDone}>
-          <Icon name="check" size={28} />
+        <Tap key="done" className={ready ? "keypad-done ready" : "keypad-done"} aria-label={done} feel={null} whileTap="down" onClick={onDone}>
+          {face(<Icon name="check" size={28} />)}
         </Tap>
       ) : (
-        <Tap key={key} aria-label={key === "back" ? t.erase : key} disabled={key === "." && !decimals} whileTap={{ scale: 0.9 }}
+        <Tap key={key} aria-label={key === "back" ? t.erase : key} disabled={key === "." && !decimals} whileTap="down"
           onClick={() => onKey(key)}>
-          {key === "back" ? <Icon name="backspace" /> : key === "." && !decimals ? "" : key}
+          {face(key === "back" ? <Icon name="backspace" /> : key === "." && !decimals ? "" : key)}
         </Tap>
       )))}
     </div>
   );
 }
+const PRESSED = { down: { y: 4 } };
 
 /** A panel from below: pull it down, tap outside or go back to close it. */
 export function Sheet({ open, onClose, title, label, tall = false, children }: {
@@ -312,8 +315,29 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0 }: {
     if (shaking > 0 && ref.current) animate(ref.current, { x: [0, -9, 8, -6, 4, 0] }, { duration: 0.35 });
   }, [shaking]);
   const length = (parts.before + parts.typed + parts.ghost + parts.after).length;
+  const size = length > 9 ? 38 : length > 7 ? 46 : 56;
+  // A long amount on a narrow phone: the digits get as small as the line needs, the currency next to them stays as it is.
+  useLayoutEffect(() => {
+    const row = ref.current;
+    if (!row || row.offsetWidth === 0) return;
+    row.style.fontSize = `${size}px`;
+    let digits = 0;
+    let rest = 0;
+    for (const child of row.children) {
+      if (!(child instanceof HTMLElement)) continue;
+      const style = getComputedStyle(child);
+      // A digit on its way out no longer takes room.
+      if (style.position === "absolute") continue;
+      if (child.classList.contains("typed-currency")) rest += child.offsetWidth + parseFloat(style.marginLeft);
+      else digits += child.offsetWidth;
+    }
+    // Small screens draw the line smaller than it is laid out: that leaves it room at its sides.
+    const drawn = row.getBoundingClientRect().width / row.offsetWidth;
+    const room = row.offsetWidth / drawn - rest;
+    if (digits > room && room > 0) row.style.fontSize = `${Math.max(22, Math.floor((size * room) / digits))}px`;
+  });
   return (
-    <div className="typed" ref={ref} style={{ fontSize: length > 9 ? 38 : length > 7 ? 46 : 56 }}>
+    <div className="typed" ref={ref} style={{ fontSize: size }}>
       <span>{parts.before}</span>
       <AnimatePresence initial={false} mode="popLayout">
         {[...parts.typed].map((char, i) => (

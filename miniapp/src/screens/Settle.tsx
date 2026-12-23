@@ -155,9 +155,10 @@ export function CoinTrack({ from, to, disabled, hint, onPaid, onDone }: {
   );
 }
 
-function Coin() {
+/** The coin that pays a debt back. Sizes in elevens keep its squares whole. */
+export function Coin({ size = 44 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 11 11" width="44" height="44" shapeRendering="crispEdges" aria-hidden="true">
+    <svg viewBox="0 0 11 11" width={size} height={size} shapeRendering="crispEdges" aria-hidden="true">
       <path fill="#c9652b" d="M3 0h5v1h2v2h1v5h-1v2h-2v1h-5v-1h-2v-2h-1v-5h1v-2h2z" />
       <path fill="#ffb547" d="M3 1h5v1h1v1h1v5h-1v1h-1v1h-5v-1h-1v-1h-1v-5h1v-1h1z" />
       <path fill="#ffd98a" d="M3 1h4v1h-3v1h-1v1h-1v-2h1z" />

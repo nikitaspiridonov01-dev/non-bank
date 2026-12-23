@@ -78,11 +78,22 @@
 .switch.on { justify-content: flex-end; background: var(--accent); }
 .switch > span { width: 24px; height: 24px; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
 
-.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.keypad > button { display: grid; place-items: center; height: 50px; border-radius: 16px; background: var(--fill); font: 500 24px/1 var(--display); }
-.keypad > button:disabled { background: none; }
-.keypad > .keypad-done { color: var(--ink-3); }
-.keypad > .keypad-done.ready { background: var(--accent); color: var(--on-accent); }
+/* Keys as blocks of pixels: a face with stepped corners on an edge of its own, onto which it goes down when pressed. */
+.keypad { --px: 3px; --edge: var(--press); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+/* In the dark an edge is darker than its face, like a shadow: a lighter one would read as a light from below. */
+:root[data-shade="dark"] .keypad { --edge: #08070b; }
+.keypad > button { display: block; height: 50px; padding: 0 0 4px; background: var(--edge); font: 500 24px/1 var(--display); }
+.key-face { display: grid; place-items: center; height: 100%; background: var(--fill); }
+.keypad > button, .key-face {
+  clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px)));
+}
+.keypad > button:disabled, .keypad > button:disabled .key-face { background: none; }
+/* Clipped to its shape, a key has no outline to show where the focus is: its face does. */
+.keypad > button:focus-visible { outline: none; }
+.keypad > button:focus-visible .key-face { background: var(--accent-soft); }
+.keypad > .keypad-done .key-face { color: var(--ink-3); }
+.keypad > .keypad-done.ready { background: color-mix(in srgb, var(--accent) 62%, #000); }
+.keypad > .keypad-done.ready .key-face { background: var(--accent); color: var(--on-accent); }
 
 .sheet-frame { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; }
 .sheet-shade { position: absolute; inset: 0; background: var(--shade); }
@@ -95,6 +106,8 @@
 .sheet-grip h2 { font: 600 21px/1.25 var(--display); }
 
 .typed { display: flex; align-items: baseline; justify-content: center; min-height: 68px; font-family: var(--display); font-weight: 600; letter-spacing: -0.02em; white-space: pre; }
+/* Nothing in it is squeezed: when the line is too long, its digits are set smaller, see TypedAmount. */
+.typed > * { flex: none; }
 .typed-ghost { color: var(--ink-3); opacity: 0.45; }
 .typed-currency { align-self: center; display: inline-flex; align-items: center; gap: 2px; margin-left: 10px; min-height: 32px; padding: 0 8px 0 10px; border-radius: 11px; background: var(--fill); font: 600 14px/1 var(--display); letter-spacing: 0; color: var(--ink-2); }
 

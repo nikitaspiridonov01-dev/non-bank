@@ -2,7 +2,7 @@ import {
   type Expense, type ExpenseLine, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, ahead, categoryOf, minorDigits, nextOccurrence, unassigned,
 } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { type Plan, type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
@@ -12,12 +12,13 @@ import {
 } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { day, money } from "../lib/format.ts";
+import { piles } from "../lib/bench.ts";
 import { guess } from "../lib/guess.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
+import { MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.ts";
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, haptic, inTelegram, requestWriteAccess } from "../telegram.ts";
-import { Avatars } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Keypad, Segmented, Sheet, Tap, TypedAmount, spring, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -25,6 +26,7 @@ import { CategorySheet, categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, repeatLabel } from "./DateSheet.tsx";
 import { Flow } from "./flow/Flow.tsx";
+import { Bench } from "./Bench.tsx";
 import "./compose.css";
 
 type Open = "words" | "category" | "currency" | "date" | "leave" | "mine" | null;
@@ -107,6 +109,8 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [shaking, shake] = useShake();
+  /** Every key that changed the amount: the cat that pays hops to it. */
+  const [beat, setBeat] = useState(0);
   const touched = useRef(false);
   const runs = useRef(0);
   const saving = useRef(false);
@@ -148,6 +152,7 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
     const next = press(draft.total, key, currency);
     if (next === draft.total) return key === "back" ? undefined : shake();
     change({ total: next });
+    setBeat((n) => n + 1);
   };
   const turn = (to: "out" | "in") => {
     setIncome(to === "in");
@@ -290,6 +295,8 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
   const title = draft.title.trim();
   const when = draft.date ?? now();
   const everyone = mine ? [me] : involved(draft, me);
+  // What was paid lies in coins next to whoever paid it.
+  const coins = piles(total, locked ? String(total) : draft.total, mine ? new Map([[me, total]]) : draftPaid(draft), minorDigits(currency));
 
   return (
     <div className="layer compose">
@@ -306,21 +313,16 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
       </header>
 
       <div className="compose-top">
+        {/* What comes in is nobody else's: the user's cat stands there alone, and the plank leads nowhere. */}
         <div className="compose-who">
-          {!income && (
-            <Tap className={`who${mine ? "" : " set"}${trouble ? " warn" : ""}`} aria-label={t.compose.who} onClick={share}>
-              <motion.span key={everyone.join()} initial={{ scale: 0.7 }} animate={{ scale: 1 }} transition={{ ...spring.bouncy, delay: 0.12 }}>
-                <Avatars ids={everyone} size={26} max={7} />
-              </motion.span>
-              {mine && <i><Icon name="plus" size={15} /></i>}
-            </Tap>
-          )}
+          <Bench people={everyone} piles={coins} beat={beat} free={mine && !income} label={t.compose.who} onClick={income ? undefined : share} />
         </div>
 
         <Tap className={title ? "compose-title" : "compose-title empty"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>
           <span style={{ fontSize: title.length > 28 ? 22 : title.length > 16 ? 26 : 30 }}>{title || t.compose.titleHint}</span>
           {!title && <Icon name="edit" size={22} />}
-          {title && draft.note.trim() && <small>{t.compose.hasNote}</small>}
+          {/* The note is the rest of the same paper: its first line shows under the title. */}
+          {draft.note.trim() && <small>{draft.note.trim().split("\n")[0]}</small>}
         </Tap>
 
         <div className="compose-amount">
@@ -408,18 +410,69 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
   );
 }
 
-/** What it was, in the user's words, and anything worth adding. */
+/**
+ * What it was, in the user's words, on one sheet of paper like a note: its
+ * first line is large and is the title, whatever comes under it is the note.
+ * A new line in the title is where the note begins; from the start of the
+ * note, erasing leads back into the title.
+ */
 function Words({ title, note, onTitle, onNote, onDone }: {
   title: string; note: string; onTitle: (title: string) => void; onNote: (note: string) => void; onDone: () => void;
 }) {
+  const head = useRef<HTMLTextAreaElement>(null);
+  const body = useRef<HTMLTextAreaElement>(null);
+  /** Where the caret goes once the text that moved has been drawn. */
+  const caret = useRef<{ field: "head" | "body"; at: number } | null>(null);
+  useLayoutEffect(() => {
+    // The title is as tall as its lines: the note begins right under the last one.
+    const field = head.current;
+    if (field) {
+      field.style.height = "auto";
+      field.style.height = `${field.scrollHeight}px`;
+    }
+    const to = caret.current;
+    if (!to) return;
+    caret.current = null;
+    const next = to.field === "head" ? head.current : body.current;
+    next?.focus();
+    next?.setSelectionRange(to.at, to.at);
+  }, [title, note]);
+
+  /** Text goes from one part to the other, and the caret with it. */
+  const move = (nextTitle: string, nextNote: string, field: "head" | "body", at: number) => {
+    if (nextTitle === title && nextNote === note) {
+      // Nothing to draw anew: the caret goes at once.
+      const to = field === "head" ? head.current : body.current;
+      to?.focus();
+      to?.setSelectionRange(at, at);
+      return;
+    }
+    caret.current = { field, at };
+    onTitle(nextTitle);
+    onNote(nextNote);
+  };
+  const typeTitle = (text: string) => {
+    const next = typedTitle(text, note);
+    if (next.broke) move(next.title, next.note, "body", 0);
+    else onTitle(next.title);
+  };
+  const eraseIntoTitle = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const field = event.currentTarget;
+    if (event.key !== "Backspace" || field.selectionStart !== 0 || field.selectionEnd !== 0) return;
+    event.preventDefault();
+    const next = erasedIntoTitle(title, note);
+    move(next.title, next.note, "head", title.length);
+  };
   return (
     <form className="words" onSubmit={(event) => { event.preventDefault(); onDone(); }}>
-      <div className="words-title">
-        <input id="expense-title" value={title} maxLength={60} placeholder={t.compose.titleHint} autoComplete="off" autoFocus enterKeyHint="done"
-          onChange={(event) => onTitle(event.target.value)} />
+      {/* A tap on the empty paper below the text is a tap into the note. */}
+      <div className="words-paper" onClick={(event) => { if (event.target === event.currentTarget) body.current?.focus(); }}>
         <Button submit className="small">{t.done}</Button>
+        <textarea id="expense-title" ref={head} rows={1} value={title} placeholder={t.compose.titleHint} autoComplete="off" autoFocus enterKeyHint="next"
+          onChange={(event) => typeTitle(event.target.value)} />
+        <textarea id="expense-note" ref={body} value={note} maxLength={MAX_NOTE} placeholder={t.compose.noteHint} onChange={(event) => onNote(event.target.value)}
+          onKeyDown={eraseIntoTitle} />
       </div>
-      <textarea id="expense-note" value={note} maxLength={1000} placeholder={t.compose.noteHint} onChange={(event) => onNote(event.target.value)} />
     </form>
   );
 }

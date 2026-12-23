@@ -148,6 +148,8 @@ function dayStamp(unix: number): string {
   return `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
 }
 export const newId = (length = 16) => randomId(length, (bytes) => crypto.getRandomValues(bytes));
+/** The id of a friend known by name, made on the phone: the server takes it as it is, see `person_save`. */
+export const newPersonId = () => `p${newId(12)}`;
 
 /** Everything the screens show and everything they can do. */
 export class Store {
@@ -624,9 +626,12 @@ export class Store {
 
   // People
 
-  /** A friend by name. Without a connection they are kept here and sent before the first split they are in. */
-  async addPerson(name: string): Promise<string> {
-    const made: Unsent = { kind: "person", id: `p${newId(12)}`, name };
+  /**
+   * A friend by name. Without a connection they are kept here and sent before the first split they are in.
+   * The id may be made beforehand, see `newPersonId`: a cat is drawn from it, and the one shown is the one that stays.
+   */
+  async addPerson(name: string, id = newPersonId()): Promise<string> {
+    const made: Unsent = { kind: "person", id, name };
     this.#unsent = [...this.#unsent, made];
     this.#showSplits();
     await this.#keepUnsent();

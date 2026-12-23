@@ -130,8 +130,16 @@ export const en = {
     partOf: (percent: string) => `${percent} of the bill`,
     /** A share given in parts: "2 parts of 5". */
     partsOf: (parts: number, all: number) => many(parts, { one: `# part of ${all}`, other: `# parts of ${all}` }),
-    share: "Share",
     paidUpfront: "Paid upfront",
+    /** The upshot of a split for one of its people, at the foot of their part. */
+    part: {
+      owes: (whom: string, sum: string) => `Owes ${whom} ${sum}`,
+      owesYou: (sum: string) => `Owes you ${sum}`,
+      youOwe: (whom: string, sum: string) => `You owe ${whom} ${sum}`,
+      back: (sum: string) => `Gets ${sum} back`,
+      youBack: (sum: string) => `You get ${sum} back`,
+      even: "Owes nothing here",
+    },
     receipt: "Receipt",
     wholeReceipt: (n: number) => many(n, { one: "The whole receipt, # line", other: "The whole receipt, # lines" }),
     history: "History",
@@ -176,7 +184,6 @@ export const en = {
     titleHint: "What was it?",
     titleEdit: "Title and note",
     noteHint: "A note, if it needs one",
-    hasNote: "There is a note",
     who: "Who is in it",
     scan: "Scan a receipt",
     add: (amount: string) => `Add ${amount}`,
@@ -352,6 +359,12 @@ export const en = {
     removed: (who: string) => `${who} removed`,
     inUse: "They are in a split. Delete it first.",
     nothing: "Nothing shared yet",
+    /** A friend added by name, on a screen of their own. */
+    new: "New friend",
+    newNote: "A name is all it takes. Their cat stays grey until they open a link from you in Telegram.",
+    add: (who: string) => `Add ${who}`,
+    /** On the block their cat stands on, before a name is typed. */
+    noName: "?",
   },
 
   settle: {

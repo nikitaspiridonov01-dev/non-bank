@@ -1,13 +1,14 @@
-import { type SplitLine, breakdown, linesTotal, position, transfers } from "@nonbank/core";
+import { type MemberBreakdown, type Minor, type SplitLine, breakdown, linesTotal, position, transfers } from "@nonbank/core";
 import { formatQuantity } from "@nonbank/core/receipt";
 import type { Change, HistoryEntry } from "@nonbank/server";
-import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { categoryTitle } from "../lib/categories.ts";
 import { day, dayAndTime, each, list, money, percent } from "../lib/format.ts";
+import { upshot } from "../lib/upshot.ts";
 import { keptShare } from "../lib/weights.ts";
 import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
@@ -18,6 +19,7 @@ import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { repeatLabel } from "./DateSheet.tsx";
 import { Podium } from "./Podium.tsx";
+import { Coin } from "./Settle.tsx";
 import { useShareSplit } from "./share.ts";
 import "./paper.css";
 import "./split.css";
@@ -39,6 +41,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   /** The sheet about the plan this split came from; "stopped" once it has been ended from here. */
   const [coming, setComing] = useState<"closed" | "open" | "stopped">("closed");
   const [trying, setTrying] = useState(false);
+  const hero = useRef<HTMLDivElement>(null);
   const share = useShareSplit();
   /** Made without a connection and not on the server yet: null while it waits, or why the server wouldn't take it. */
   const unsent = state.unsent.get(id);
@@ -63,12 +66,14 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const payback = split.kind === "payback";
   const members = [...split.members].sort((a, b) => b.owed - a.owed);
   const debts = transfers(split.members);
+  // Someone's part is always open: the user's own to begin with, or the largest in a split they are not in.
+  const chosen = picked ?? (members.some((m) => m.id === state.me.id) ? state.me.id : members[0]?.id ?? null);
   const grey = split.members.filter(({ id: person }) => isGrey(person)).map(({ id: person }) => name(person));
   const lines = details?.lines ?? [];
   // Whose each line is counts only for a split by items; shared another way, the receipt is just what was bought.
   const byItems = split.mode === "items";
   const parts = byItems && lines.length > 0 ? breakdown(lines, members.map((m) => m.id)) : null;
-  const one = members.find((m) => m.id === picked) ?? null;
+  const one = members.find((m) => m.id === chosen) ?? null;
   const shown = one && parts ? parts.get(one.id) ?? null : null;
   const history = details?.history ?? [];
   // Made by a plan that is still there: it comes back, and anyone in it can stop that.
@@ -100,6 +105,18 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
     if (typed?.unit === "parts") return t.split.partsOf(typed.parts, typed.of);
     return t.split.partOf(typed ? percent(typed.percent / 100, true) : percent(owed / split.total));
   };
+  /** What the split comes to for one person, in words: whom they pay, or what comes back to them. */
+  const outcome = (person: string): { tone: "plus" | "minus" | ""; lines: string[] } => {
+    const me = state.me.id;
+    const { gives, back, tone } = upshot(debts, person, me);
+    const sum = (amount: number) => money(amount, currency);
+    if (gives.length > 0) {
+      return { tone, lines: gives.map(({ to, amount }) => (person === me ? t.split.part.youOwe(name(to), sum(amount)) : to === me ? t.split.part.owesYou(sum(amount)) : t.split.part.owes(name(to), sum(amount)))) };
+    }
+    if (back > 0) return { tone, lines: [person === me ? t.split.part.youBack(sum(back)) : t.split.part.back(sum(back))] };
+    return { tone, lines: [person === me ? t.split.stand.even : t.split.part.even] };
+  };
+  const friends = new Set(state.people.map(({ id: person }) => person));
   // A category of the friend who made the split may be unknown here: then its picture is all there is.
   const kind = state.categories.find((category) => category.id === split.category);
 
@@ -130,7 +147,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   return (
     <div className="layer split">
       <div className="scroll">
-        <div className="hero">
+        <div className="hero" ref={hero}>
           <Sky />
           <Header plain>
             {!payback && (
@@ -155,7 +172,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             </div>
           </div>
           {!payback ? (
-            <Podium currency={currency} picked={picked} onPick={(person) => setPicked(picked === person ? null : person)}
+            <Podium currency={currency} picked={chosen} onPick={setPicked}
               places={members.map((m) => ({ ...m, name: name(m.id) }))} />
           ) : <Handover from={split.members.find((m) => m.paid > 0)!.id} to={split.members.find((m) => m.owed > 0)!.id} name={name} />}
         </div>
@@ -168,33 +185,20 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
               {payback && <Tap className="link web-link" disabled={trying} onClick={() => void sendNow()}><Icon name="repeat" size={18} />{t.unsent.tryNow}</Tap>}
             </div>
           )}
-          {!payback && <p className="split-mode">{divided}</p>}
-          {plan?.rule && coming !== "stopped" && (
-            <Tap className="split-repeats" feel="select" onClick={() => setComing("open")}>
-              <Icon name="repeat" size={15} />{t.plan.card.repeats(repeatLabel(plan.rule, split.date))}<Icon name="next" size={13} />
-            </Tap>
+          {one && !payback && (
+            <Part key={one.id} hero={hero} blocks={members.length} id={one.id} name={name(one.id)} share={partOf(one.id, one.owed)} owed={one.owed} paid={one.paid} currency={currency}
+              items={shown?.items ?? []} charges={shown?.charges ?? []} outcome={outcome(one.id)} />
           )}
-          <AnimatePresence initial={false} mode="wait">
-            {one && !payback && (
-              <motion.div key={one.id} className="split-part" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22 }}>
-                <p className="split-part-head"><b>{name(one.id)}</b><span>{partOf(one.id, one.owed)}</span></p>
-                <ul>
-                  {shown?.items.map(({ line, amount }) => (
-                    <li key={line.id}>
-                      <span>{line.name}{line.quantity ? ` ×${formatQuantity(line.quantity)}` : ""}
-                        {line.assignees.length > 1 && <small> {t.split.sharedBy(line.assignees.length)}</small>}</span>
-                      <b>{money(amount, currency)}</b>
-                    </li>
-                  ))}
-                  {shown?.charges.map((charge) => (
-                    <li key={charge.kind} className="pale"><span>{charge.name || t.split.service[charge.kind]}</span><b>{money(charge.amount, currency)}</b></li>
-                  ))}
-                  <li className={shown && shown.items.length > 0 ? "sum" : ""}><span>{t.split.share}</span><b>{money(one.owed, currency)}</b></li>
-                  {one.paid > 0 && <li><span>{t.split.paidUpfront}</span><b>{money(one.paid, currency)}</b></li>}
-                </ul>
-              </motion.div>
-            )}
-          </AnimatePresence>
+          {!payback && (
+            <div className="split-how">
+              <p className="split-mode">{divided}</p>
+              {plan?.rule && coming !== "stopped" && (
+                <Tap className="split-repeats" feel="select" onClick={() => setComing("open")}>
+                  <Icon name="repeat" size={15} />{t.plan.card.repeats(repeatLabel(plan.rule, split.date))}<Icon name="next" size={13} />
+                </Tap>
+              )}
+            </div>
+          )}
 
           {grey.length > 0 && !payback && unsent === undefined && (
             <div className="notice">
@@ -205,12 +209,11 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
 
           {!payback && payers.length > 0 && (
             <Section title={t.split.whoPaid}>
-              <div className="list">
+              <div className="payers">
                 {payers.map(({ id: person, paid }) => (
-                  <div key={person} className="row payer">
-                    <Avatar id={person} /><span className="payer-name">{name(person)}</span>
-                    <Money amount={paid} currency={currency} />
-                  </div>
+                  <span key={person} className="payer">
+                    <Avatar id={person} size={30} /><b>{name(person)}</b><Money amount={paid} currency={currency} />
+                  </span>
                 ))}
               </div>
             </Section>
@@ -218,15 +221,22 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
 
           {debts.length > 0 && !payback && (
             <Section title={t.split.shares}>
-              <div className="list">
-                {debts.map(({ from, to, amount }) => (
-                  <div key={`${from}${to}`} className="row debt">
-                    <Avatar id={from} /><span className="debt-name">{name(from)}</span>
-                    <span className="debt-arrow" aria-label={t.split.to}><Icon name="next" size={18} /></span>
-                    <Avatar id={to} /><span className="debt-name">{name(to)}</span>
-                    <Money amount={amount} currency={currency} className={to === state.me.id ? "plus" : from === state.me.id ? "minus" : ""} />
-                  </div>
-                ))}
+              <div className="list debts">
+                {debts.map(({ from, to, amount }) => {
+                  // A debt of the user's own leads to the friend it is with: that is where it is paid back.
+                  const other = from === state.me.id ? to : to === state.me.id ? from : null;
+                  const content = (
+                    <>
+                      <Avatar id={from} size={32} /><span className="debt-name">{name(from)}</span>
+                      <span className="debt-arrow" aria-label={t.split.to}><PixelArrow /></span>
+                      <Avatar id={to} size={32} /><span className="debt-name">{name(to)}</span>
+                      <Money amount={amount} currency={currency} className={to === state.me.id ? "plus" : from === state.me.id ? "minus" : ""} />
+                    </>
+                  );
+                  return other !== null && friends.has(other)
+                    ? <Tap key={`${from}${to}`} className="row debt" whileTap={{ scale: 0.985 }} onClick={() => nav.open({ name: "friend", id: other })}>{content}<Icon name="next" size={16} /></Tap>
+                    : <div key={`${from}${to}`} className="row debt">{content}</div>;
+                })}
               </div>
             </Section>
           )}
@@ -279,6 +289,77 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
         <Button kind="danger" icon={payback ? "undo" : "trash"} onClick={() => void remove()}>{payback ? t.split.cancelYes : t.delete}</Button>
       </Sheet>
     </div>
+  );
+}
+
+/** An arrow of squares: who owes points at who is owed. */
+function PixelArrow() {
+  return <svg viewBox="0 0 9 7" width="18" height="14" shapeRendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="M0 3h5v1h-5zM5 0h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1z" /></svg>;
+}
+
+/**
+ * One person's part of a split, as a slip hanging from the block they stand
+ * on: what they had, what that comes to, what they paid, and at the foot
+ * the upshot, whom they owe or what comes back to them.
+ */
+function Part({ hero, blocks, id, name, share, owed, paid, currency, items, charges, outcome }: {
+  /** The podium is in it: the slip points at the block that is picked there. */
+  hero: RefObject<HTMLDivElement | null>;
+  /** How many blocks there are: with one more or one fewer, each stands somewhere else. */
+  blocks: number;
+  id: string; name: string; share: string; owed: Minor; paid: Minor; currency: string;
+  items: MemberBreakdown["items"]; charges: MemberBreakdown["charges"];
+  outcome: { tone: "plus" | "minus" | ""; lines: readonly string[] };
+}) {
+  const slip = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const podium = hero.current?.querySelector<HTMLElement>(".podium");
+    const point = () => {
+      const place = podium?.querySelector<HTMLElement>(".podium-place.on")?.getBoundingClientRect();
+      const box = slip.current?.getBoundingClientRect();
+      if (!place || !box) return setAt(null);
+      const x = place.left + place.width / 2 - box.left;
+      // A block scrolled out of sight has nothing to be pointed at.
+      setAt(x > 22 && x < box.width - 22 ? Math.round(x) : null);
+    };
+    point();
+    podium?.addEventListener("scroll", point, { passive: true });
+    window.addEventListener("resize", point);
+    return () => {
+      podium?.removeEventListener("scroll", point);
+      window.removeEventListener("resize", point);
+    };
+  }, [hero, id, blocks]);
+  return (
+    <motion.div className="split-part" ref={slip} initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }}>
+      {at !== null && <i className="split-part-point" style={{ left: at }} />}
+      <div className="split-part-slip">
+        <header className="split-part-head">
+          <Avatar id={id} size={44} />
+          <span className="split-part-who"><b>{name}</b><small>{share}</small></span>
+          <Money amount={owed} currency={currency} />
+        </header>
+        {(items.length > 0 || charges.length > 0) && (
+          <ul>
+            {items.map(({ line, amount }) => (
+              <li key={line.id}>
+                <span>{line.name}{line.quantity ? ` ×${formatQuantity(line.quantity)}` : ""}
+                  {line.assignees.length > 1 && <small> {t.split.sharedBy(line.assignees.length)}</small>}</span>
+                <i /><b>{money(amount, currency)}</b>
+              </li>
+            ))}
+            {charges.map((charge) => (
+              <li key={charge.kind} className="pale"><span>{charge.name || t.split.service[charge.kind]}</span><i /><b>{money(charge.amount, currency)}</b></li>
+            ))}
+          </ul>
+        )}
+        <footer>
+          {paid > 0 && <p className="split-part-paid"><span>{t.split.paidUpfront}</span><i /><b>{money(paid, currency)}</b></p>}
+          {outcome.lines.map((line) => <p key={line} className={`split-part-upshot ${outcome.tone}`}><Coin size={22} />{line}</p>)}
+        </footer>
+      </div>
+    </motion.div>
   );
 }
 

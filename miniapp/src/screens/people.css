@@ -1,7 +1,6 @@
-.new-person { flex: none; display: flex; align-items: flex-end; gap: 12px; padding: 8px 8px 0 12px; border-radius: 20px; background: var(--fill); overflow: hidden; }
-.new-person input { flex: 1; min-height: 44px; margin-bottom: 8px; }
-.new-person .button { width: auto; min-height: 44px; margin-bottom: 8px; padding: 0 16px; border-radius: 14px; font-size: 15px; }
 .add-friend { display: inline-flex; align-items: center; gap: 6px; }
+.add-friend-tile { color: var(--accent); background: var(--accent-soft); }
+:root[data-shade="dark"] .add-friend-tile { color: var(--on-field); }
 .check { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 9px; background: var(--fill); color: transparent; }
 .check.on { background: var(--accent); color: var(--on-accent); }
 

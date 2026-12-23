@@ -9,6 +9,7 @@ import { Compose } from "./screens/Compose.tsx";
 import { FriendScreen } from "./screens/FriendScreen.tsx";
 import { Home } from "./screens/Home.tsx";
 import { InviteScreen } from "./screens/InviteScreen.tsx";
+import { NewFriend } from "./screens/NewFriend.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
@@ -118,6 +119,7 @@ function screen(route: Route) {
   switch (route.name) {
     case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
     case "friend": return <FriendScreen id={route.id} />;
+    case "person": return <NewFriend onAdded={route.onAdded} />;
     case "compose": return <Compose split={route.split} expense={route.expense} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} scan={route.scan} />;
     case "invite": return <InviteScreen token={route.token} />;
     case "settings": return <Settings />;

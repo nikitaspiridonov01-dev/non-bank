@@ -9,6 +9,8 @@ import { IconButton, spring } from "./ui/kit.tsx";
 export type Route =
   | { name: "split"; id: string; fresh?: boolean }
   | { name: "friend"; id: string }
+  /** A new friend, by name. Whoever asked for them hears who it is. */
+  | { name: "person"; onAdded?: (id: string) => void }
   /** A new expense, or one to change: the user's own or a split. */
   | ({ name: "compose" } & Composing)
   | { name: "invite"; token: string }

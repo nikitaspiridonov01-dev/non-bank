@@ -1,11 +1,37 @@
-.categories { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
-.category { display: grid; justify-items: center; gap: 4px; padding: 10px 2px 8px; border-radius: 18px; font-size: 12.5px; line-height: 1.2; text-align: center; color: var(--ink-2); }
-.category i { font-size: 26px; line-height: 1.15; font-style: normal; }
-.category span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.category.on { background: var(--field); color: var(--on-field); }
+/* The categories as a field of pixel bubbles. A bubble is a circle drawn on twelve by twelve squares. */
+.bubbles-scroll { margin: 0 -16px; padding: 0 12px; }
+.bubbles { --d: 104px; --g: 8px; display: grid; justify-items: center; padding: 14px 0 28px; }
+@supports (width: 1cqw) {
+  .bubbles-scroll { container-type: inline-size; }
+  .bubbles { --d: min(124px, 30.6cqw); --g: min(9px, 2.2cqw); }
+}
+.bubbles > div { display: flex; justify-content: center; gap: var(--g); }
+/* Every row sits in the gaps of the one above it. */
+.bubbles > div + div { margin-top: calc(var(--d) * -0.134 + var(--g) * 0.87); }
+.category { position: relative; flex: none; width: var(--d); height: var(--d); padding: 0; color: var(--ink); }
+.bubble-face, .bubble-ring {
+  position: absolute; inset: 0;
+  clip-path: polygon(33.33% 0, 66.67% 0, 66.67% 8.33%, 83.33% 8.33%, 83.33% 16.67%, 91.67% 16.67%, 91.67% 33.33%, 100% 33.33%, 100% 66.67%, 91.67% 66.67%, 91.67% 83.33%, 83.33% 83.33%, 83.33% 91.67%, 66.67% 91.67%, 66.67% 100%, 33.33% 100%, 33.33% 91.67%, 16.67% 91.67%, 16.67% 83.33%, 8.33% 83.33%, 8.33% 66.67%, 0 66.67%, 0 33.33%, 8.33% 33.33%, 8.33% 16.67%, 16.67% 16.67%, 16.67% 8.33%, 33.33% 8.33%);
+}
+.bubble-face { display: grid; align-content: center; justify-items: center; gap: 3px; padding: 6% 9% 0; background: hsl(var(--hue) 78% 84%); background: oklch(0.87 0.095 var(--hue)); }
+/* The light on a bubble: two bars of its squares, up on the left. */
+.bubble-face::before, .bubble-face::after { content: ""; position: absolute; background: rgb(255 255 255 / 0.6); }
+.bubble-face::before { left: 25%; top: 16.67%; width: 16.67%; height: 8.33%; }
+.bubble-face::after { left: 16.67%; top: 25%; width: 8.33%; height: 16.67%; }
+.bubble-face i { font-size: calc(var(--d) * 0.31); line-height: 1.1; font-style: normal; }
+.bubble-face > span { max-width: 100%; font: 600 12.5px/1.15 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bubble-face > span.long { font-size: 11px; }
+/* The one in use is ringed, one square wide, and stands over its neighbours. */
+.bubble-ring { inset: -7%; background: var(--ink); opacity: 0; transition: opacity 0.15s; }
+.category.on, .category.popped { z-index: 1; }
+.category.on .bubble-ring, .category.popped .bubble-ring { opacity: 1; }
+.category.new .bubble-face { background: var(--fill); color: var(--ink-2); }
+.category.new .bubble-face::before, .category.new .bubble-face::after { display: none; }
+.category.new i { display: grid; place-items: center; height: calc(var(--d) * 0.34); }
+:root[data-shade="dark"] .bubble-face { background: hsl(var(--hue) 40% 30%); background: oklch(0.4 0.085 var(--hue)); }
+:root[data-shade="dark"] .bubble-face::before, :root[data-shade="dark"] .bubble-face::after { background: rgb(255 255 255 / 0.2); }
+:root[data-shade="dark"] .category.new .bubble-face { background: var(--fill); }
 
-.category.new { color: var(--ink-3); }
-.category.new i { display: grid; place-items: center; width: 30px; height: 30px; border: 1.5px dashed var(--press); border-radius: 50%; }
 .categories-page { padding: 4px 16px 30px; }
 .categories-page .tile { font-size: 22px; }
 .categories-note { padding: 14px 6px 0; font-size: 14px; color: var(--ink-2); }

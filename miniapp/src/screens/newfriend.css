@@ -1,0 +1,20 @@
+/* A new friend: their cat, large, on a block that says the name being typed. */
+.newfriend-hero { flex: none; }
+.newfriend-place { position: relative; display: grid; justify-items: center; padding-top: 2px; }
+.newfriend-place .cat { margin-bottom: -1px; }
+/* The block is the ground: the page begins where it ends. */
+.newfriend-block { display: block; min-width: 148px; max-width: calc(100% - 48px); padding: 12px 18px 11px; border-radius: 8px 8px 0 0; background: var(--field-3); color: var(--on-field); font: 600 19px/1.2 var(--display); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newfriend-block.empty { color: var(--on-field-2); opacity: 0.6; }
+.newfriend-form { position: relative; flex: 1; display: grid; align-content: start; gap: 12px; padding: 20px 16px calc(var(--bottom) + 12px); }
+.newfriend-form::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: var(--field-3); }
+.newfriend-form h1 { padding: 4px 4px 0; font: 650 26px/1.2 var(--display); letter-spacing: -0.01em; }
+.newfriend-form input { height: 58px; padding: 0 18px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font: 550 19px/1 var(--display); }
+.newfriend-form p { padding: 0 4px 4px; font-size: 14px; color: var(--ink-2); }
+.newfriend .moon { display: none; }
+
+/* A short screen keeps the field clear of the phone's keyboard: the cat gives way. */
+@media (max-height: 720px) {
+  .newfriend-place .cat { width: 100px; height: 90px; }
+  .newfriend-form { padding-top: 16px; gap: 10px; }
+  .newfriend-form h1 { font-size: 22px; }
+}

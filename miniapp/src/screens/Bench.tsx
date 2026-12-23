@@ -1,0 +1,94 @@
+import { AnimatePresence, motion, useAnimationControls } from "motion/react";
+import { useEffect, useSyncExternalStore } from "react";
+import { MOST, catSize } from "../lib/bench.ts";
+import { Cat } from "../ui/Cat.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { spring } from "../ui/kit.tsx";
+import "./bench.css";
+
+/** A short screen has no room to give: the cats there are as small as they were before they had a plank. */
+const SHORT = matchMedia("(max-height: 720px)");
+const onShort = (changed: () => void) => {
+  SHORT.addEventListener("change", changed);
+  return () => SHORT.removeEventListener("change", changed);
+};
+
+
+/**
+ * Who is in an expense, large: their cats on a plank like the one of the
+ * first screen. Next to whoever pays lies what was paid, a coin for every
+ * digit of it, and while the user is alone on the plank, a free place at
+ * its end asks for company.
+ */
+export function Bench({ people, piles, beat, free, label, onClick }: {
+  people: readonly string[];
+  /** How many coins lie next to whom. */
+  piles: ReadonlyMap<string, number>;
+  /** Goes up with every key that changed the amount: the cats that pay hear it. */
+  beat: number;
+  /** There is a place for someone else. */
+  free: boolean;
+  label: string;
+  /** Without it the plank is only to look at. */
+  onClick?: (() => void) | undefined;
+}) {
+  const shown = people.length > MOST ? people.slice(0, MOST - 1) : people;
+  const more = people.length - shown.length;
+  const short = useSyncExternalStore(onShort, () => SHORT.matches);
+  // The size goes to each cat itself, not down to it as a style: a cat that has hopped would keep the size it had when it did.
+  const cat = catSize(shown.length + (more > 0 ? 1 : 0), short);
+  // A square of a coin is half a square of a cat, or as near to it as whole pixels get.
+  const unit = cat >= 50 ? 3 : 2;
+  const scene = (
+    <>
+      <span className="bench-row">
+        <AnimatePresence initial={false} mode="popLayout">
+          {shown.map((id) => (
+            <motion.span key={id} layout className="bench-seat" initial={{ y: -70, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} transition={spring.bouncy}>
+              <Hopping beat={piles.has(id) ? beat : 0}><Cat id={id} size={cat} /></Hopping>
+              <Pile coins={piles.get(id) ?? 0} unit={unit} />
+            </motion.span>
+          ))}
+          {more > 0 && <motion.span key="more" layout className="bench-more">+{more}</motion.span>}
+          {free && (
+            <motion.span key="free" layout className="bench-free" style={{ width: Math.round(cat * 0.66), height: Math.round(cat * 0.66) }}
+              initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={spring.bouncy}><Icon name="plus" size={20} /></motion.span>
+          )}
+        </AnimatePresence>
+      </span>
+      <span className={short ? "bench-plank thin" : "bench-plank"} />
+    </>
+  );
+  const kind = "bench";
+  if (!onClick) return <div className={kind} aria-label={label} role="img">{scene}</div>;
+  return <motion.button type="button" className={`${kind} who`} aria-label={label} whileTap={{ scale: 0.97 }} transition={spring.quick} onClick={onClick}>{scene}</motion.button>;
+}
+
+/** A cat that hops once whenever the beat goes on. */
+function Hopping({ beat, children }: { beat: number; children: React.ReactNode }) {
+  const hop = useAnimationControls();
+  useEffect(() => {
+    if (beat > 0) void hop.start({ y: [0, -8, 0], transition: { duration: 0.2 } });
+  }, [beat, hop]);
+  return <motion.span className="bench-cat" animate={hop}>{children}</motion.span>;
+}
+
+/** Coins seen from the side, one on another. A new one drops onto the pile; one taken away flies off. */
+function Pile({ coins, unit }: { coins: number; unit: number }) {
+  return (
+    <span className="bench-pile" aria-hidden="true">
+      <AnimatePresence initial={false}>
+        {Array.from({ length: coins }, (_, i) => (
+          // A coin lies on the one below: of that one only the edge is seen.
+          <motion.svg key={i} className="bench-coin" viewBox="0 0 10 3" shapeRendering="crispEdges" width={unit * 10} height={unit * 3} style={{ marginBottom: i > 0 ? -unit : 0 }}
+            initial={{ y: -46, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -26, opacity: 0, transition: { duration: 0.14 } }}
+            transition={{ type: "spring", stiffness: 520, damping: 17 }}>
+            <path fill="#c9652b" d="M1 0h8v1h1v1h-1v1h-8v-1h-1v-1h1z" />
+            <path fill="#ffb547" d="M1 0h8v1h1v1h-10v-1h1z" />
+            <path fill="#ffd98a" d="M2 0h5v1h-5z" />
+          </motion.svg>
+        ))}
+      </AnimatePresence>
+    </span>
+  );
+}

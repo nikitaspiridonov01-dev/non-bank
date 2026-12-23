@@ -116,7 +116,7 @@ export function Home() {
                   </div>
                 )}
                 {/* Someone to split with later: a friend needs no split to be one. */}
-                <div className="home-add"><AddFriend onAdded={() => {}} /></div>
+                <div className="home-add"><AddFriend /></div>
               </Section>
             )}
             <Feed />

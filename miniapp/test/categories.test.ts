@@ -1,6 +1,6 @@
 import { type Category, DEFAULT_CATEGORIES, ownCategoryId } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { categoryTitle, nameTaken, namedCategory } from "../src/lib/categories.ts";
+import { bubbleHue, categoryTitle, nameTaken, namedCategory, staggered } from "../src/lib/categories.ts";
 
 const all = [...DEFAULT_CATEGORIES];
 const builtIn = (id: string) => all.find((category) => category.id === id)!;
@@ -53,5 +53,30 @@ describe("a category the user names", () => {
     expect(namedCategory(withoutPets, null, "Pet", "🐶")).toEqual({ id: "pet", emoji: "🐶", title: "Pet" });
     // While it is there, the same word is somebody else's name, and anything else is a new category.
     expect(namedCategory(all, null, "Petrol", "⛽").id).toBe(ownCategoryId("petrol"));
+  });
+});
+
+describe("the field of bubbles to pick a category from", () => {
+  it("lays them in rows of three and of two in turn, in their order", () => {
+    expect(staggered([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])).toEqual([[1, 2, 3], [4, 5], [6, 7, 8], [9, 10], [11]]);
+    expect(staggered([1, 2, 3])).toEqual([[1, 2, 3]]);
+    expect(staggered([1, 2, 3, 4])).toEqual([[1, 2, 3], [4]]);
+    expect(staggered([])).toEqual([]);
+    // Every one is in it once, however many there are.
+    for (let count = 0; count <= 40; count += 1) {
+      const items = Array.from({ length: count }, (_, i) => i);
+      const rows = staggered(items);
+      expect(rows.flat()).toEqual(items);
+      expect(rows.every((row, i) => row.length <= (i % 2 === 0 ? 3 : 2) && row.length > 0)).toBe(true);
+    }
+  });
+
+  it("colors them from red at the first to violet at the last, whatever their number", () => {
+    expect([bubbleHue(0, 21), bubbleHue(20, 21)]).toEqual([12, 330]);
+    expect([bubbleHue(0, 5), bubbleHue(4, 5)]).toEqual([12, 330]);
+    const hues = Array.from({ length: 21 }, (_, i) => bubbleHue(i, 21));
+    expect(hues.every((hue, i) => i === 0 || hue > hues[i - 1]!)).toBe(true);
+    // One alone is still a color.
+    expect(bubbleHue(0, 1)).toBe(12);
   });
 });

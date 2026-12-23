@@ -82,14 +82,22 @@ interface Opened {
   marks: ReadonlyMap<string, Mark>;
 }
 
+/** A split and the link it was reached by. */
+export interface Found {
+  split: SplitRow;
+  /** Who made the link: their id, and their name as they have it. */
+  owner: number;
+  inviter: string;
+}
+
 /** The split behind a link. Throws "invite_expired" for a link that doesn't work, whatever the reason. */
 export async function openWebSplit(platform: Platform, token: string): Promise<WebSplit> {
   return (await open(platform, token)).view;
 }
 
-/** Counts a visit to the page. */
-export async function countWebVisit(platform: Platform): Promise<void> {
-  const { sql, params } = countEvent(platform.now(), "web_views");
+/** Counts a visit to a page: of a split, or of everything shared with a friend. */
+export async function countWebVisit(platform: Platform, page: "split" | "debts" = "split"): Promise<void> {
+  const { sql, params } = countEvent(platform.now(), page === "split" ? "web_views" : "web_debts_views");
   await platform.db.run(sql, params);
 }
 
@@ -177,16 +185,25 @@ function markId(split: string, person: string, to: string): string {
 }
 
 async function open(platform: Platform, token: string): Promise<Opened> {
-  const { db } = platform;
   const now = Math.floor(platform.now() / 1000);
   if (!ID.test(token)) throw new ApiError("invite_expired");
-  const split = await db.get<SplitRow & { inviter: string; owner: number }>(
+  const split = await platform.db.get<SplitRow & { inviter: string; owner: number }>(
     `SELECT s.*, u.name AS inviter, i.owner FROM invites i JOIN splits s ON s.id = i.split_id AND s.deleted_at IS NULL
        JOIN users u ON u.id = i.owner
       WHERE i.token = :token AND i.expires_at > :now AND s.kind = 'expense'`,
     { token, now },
   );
   if (!split) throw new ApiError("invite_expired");
+  return viewOf(platform, { split, owner: split.owner, inviter: split.inviter });
+}
+
+/**
+ * What a split's page shows. With `only`, the visitor is known to be that
+ * one of its people: nobody else can be picked on the page.
+ */
+export async function viewOf(platform: Platform, { split, owner, inviter }: Found, only?: string): Promise<Opened> {
+  const { db } = platform;
+  const now = Math.floor(platform.now() / 1000);
 
   // Names as the one who sent the link calls people, then as they call themselves.
   const rows = await db.all<{ id: string; user_id: number | null; contact: string | null; owner: number | null; telegram: string | null; own: string | null }>(
@@ -194,7 +211,7 @@ async function open(platform: Platform, token: string): Promise<Opened> {
             (SELECT c.name FROM people c WHERE c.owner = :owner AND c.user_id = sp.user_id ORDER BY c.created_at, c.id LIMIT 1) AS own
        FROM split_people sp LEFT JOIN people p ON p.id = sp.person LEFT JOIN users u ON u.id = sp.user_id
       WHERE sp.split_id = :split AND sp.gone = 0`,
-    { split: split.id, owner: split.owner },
+    { split: split.id, owner },
   );
   const users = new Map(rows.map((row) => [row.id, row.user_id]));
   const current = (id: string) => {
@@ -204,7 +221,7 @@ async function open(platform: Platform, token: string): Promise<Opened> {
   const names = new Map<string, { name: string; rank: number }>();
   for (const row of rows) {
     const [name, rank] =
-      row.owner === split.owner && row.contact ? [row.contact, 0]
+      row.owner === owner && row.contact ? [row.contact, 0]
       : row.own ? [row.own, 1]
       : row.telegram ? [row.telegram, 2]
       : [row.contact ?? "Someone", 3];
@@ -215,7 +232,7 @@ async function open(platform: Platform, token: string): Promise<Opened> {
 
   const members = mergeMembers(JSON.parse(split.members) as Member[], current);
   const owes = transfers(members);
-  const free = members.filter((member) => member.id.startsWith("p"));
+  const free = members.filter((member) => member.id.startsWith("p") && (only === undefined || member.id === only));
   const debtsOf = (person: string) => owes.filter((transfer) => transfer.from === person);
 
   // What stands between each of them and whoever they owe, over everything
@@ -271,10 +288,10 @@ async function open(platform: Platform, token: string): Promise<Opened> {
   const lines = (JSON.parse(split.lines ?? "[]") as SplitLine[])
     .map((line) => ({ ...line, assignees: [...new Set(line.assignees.map(current))] }));
   return {
-    owner: split.owner, marks,
+    owner, marks,
     view: {
       id: split.id, kind: split.kind, mode: split.mode, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency,
-      date: split.date, from: split.inviter, bot: platform.bot,
+      date: split.date, from: inviter, bot: platform.bot,
       members: members.map((member) => ({ ...member, name: nameOf(member.id) })),
       transfers: owes, lines, people,
     },

@@ -3,7 +3,7 @@ import {
   type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
   DEFAULT_SETTINGS, balances, fetchRates, makeBackup, mergeMembers, randomId, reminders, restoreBackup, toCsv, writeBackup,
 } from "@nonbank/core";
-import type { Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
+import type { DebtLink, Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
 import { moreMoments } from "../lib/plan.ts";
 import { type Device, likelyCurrency } from "../lib/where.ts";
@@ -471,6 +471,11 @@ export class Store {
   /** A link that lets someone see a split and say which of its people they are. */
   invite(split: string): Promise<Invite> {
     return this.#api("invite_create", { split });
+  }
+
+  /** A link to everything shared with a friend who isn't on Telegram: a page for a browser, with what stands between the two. */
+  debtsLink(person: string): Promise<DebtLink> {
+    return this.#api("debts_link", { person });
   }
 
   openInvite(token: string): Promise<InvitePreview> {

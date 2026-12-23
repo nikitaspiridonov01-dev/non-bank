@@ -1229,6 +1229,29 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a friend without Telegram gets one link to everything they share": async () => {
+    const { page, app } = await alex();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await app.locator(".home-page .row", { hasText: "Dan" }).first().click();
+    await becomes(text(app.locator(".friend-invite p")), "Dan isn’t in Non Bank yet. Send a link so they see what you share.", "Dan is only a name");
+    const copied = async () => {
+      await app.locator(".friend-invite .link", { hasText: "No Telegram? All of it in a browser" }).click();
+      await app.locator(".toast", { hasText: "Link copied. It opens in any browser." }).waitFor();
+      return page.evaluate(() => navigator.clipboard.readText());
+    };
+    const link = await copied();
+    same(/^https:\/\/non-bank\.app\/d\/[0-9A-Za-z]{22}$/.test(link), true, `the link: ${link}`);
+    // It is Dan's for a while: asked for again, it is the same one.
+    await app.locator(".toast").waitFor({ state: "detached" });
+    same(await copied(), link, "the same link the second time");
+    // A friend who is on Telegram has the app instead.
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".home-page .row", { hasText: "Mila" }).first().click();
+    await app.locator(".friend-head").waitFor();
+    same(await app.locator(".friend-invite").count(), 0, "nothing to send to Mila");
+    same(page.errors, [], "errors");
+  },
+
   "a friend opens the link and becomes one of the cats": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();

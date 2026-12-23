@@ -36,6 +36,11 @@ export function webLink(site: string, token: string): string {
   return `${site}/s/${token}`;
 }
 
+/** Everything shared with one friend, in a browser. */
+export function debtsLink(site: string, token: string): string {
+  return `${site}/d/${token}`;
+}
+
 /** Counts an event of the day `ms` is in. */
 export function countEvent(ms: number, event: string, n = 1): Statement {
   return {

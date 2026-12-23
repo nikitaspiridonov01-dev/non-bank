@@ -13,6 +13,7 @@ import { deletePlan, extendPlan, savePlan } from "./plans.ts";
 import { saveReminders } from "./reminders.ts";
 import { getSplit, saveSplit, setDeleted } from "./splits.ts";
 import { sync, visit } from "./sync.ts";
+import { createDebtLink } from "./webdebts.ts";
 
 const METHODS = {
   sync,
@@ -26,6 +27,7 @@ const METHODS = {
   invite_create: createInvite,
   invite_open: openInvite,
   invite_accept: acceptInvite,
+  debts_link: createDebtLink,
   nudge,
   reminders_save: saveReminders,
   plan_save: savePlan,

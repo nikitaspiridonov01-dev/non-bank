@@ -29,17 +29,13 @@ export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: Execut
   const [, token = "", paying] = match;
   if (paying ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD") return null;
 
-  const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
-  const limit = Number.parseInt(env.PER_IP_SHARE_PER_MINUTE_LIMIT ?? "", 10) || 60;
-  const gate = await bumpIpShareQuota(
-    env.DB, await hashIpForShare(ip, env.IP_HASH_SALT ?? "non-bank-dev-salt"), limit, Math.floor(Date.now() / 1000),
-  );
-  if (!gate.ok) return html(notice(TEXT.busy, TEXT.busyNote), 429);
+  const busy = await tooBusy(req, env);
+  if (busy) return busy;
 
   const platform = platformOf(env, url.origin);
   try {
     if (paying) {
-      const form = Number(req.headers.get("content-length") ?? 0) > 4096 ? null : await req.formData().catch(() => null);
+      const form = await formOf(req);
       const me = String(form?.get("me") ?? "");
       await markPaidOnWeb(platform, token, me, String(form?.get("to") ?? ""));
       // The message to whoever gets the money: now, not with the next cron.
@@ -48,21 +44,41 @@ export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: Execut
     }
     const view = await openWebSplit(platform, token);
     ctx.waitUntil(countWebVisit(platform).catch(() => undefined));
-    const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
-    return html(page(view, token, url.searchParams.get("me"), url.origin, nonce), 200, nonce);
+    const nonce = newNonce();
+    return html(splitPage(view, { path: `/s/${token}`, token, asked: url.searchParams.get("me") }, url.origin, nonce), 200, nonce);
   } catch (error) {
-    if (!(error instanceof ApiError)) {
-      logEvent(env, "error", { route: "/s", error: error instanceof Error ? error.message : String(error) });
-      return html(notice(TEXT.broken, TEXT.brokenNote), 500);
-    }
     // A name that isn't in the split any more: the page says how it stands now.
-    if (paying && error.code === "not_found") return redirect(`/s/${token}`);
-    return html(notice(TEXT.gone, TEXT.goneNote), 404);
+    if (paying && error instanceof ApiError && error.code === "not_found") return redirect(`/s/${token}`);
+    return failed(env, "/s", error);
   }
 }
 
+/** The answer when too much comes from one address, or null. */
+export async function tooBusy(req: Request, env: WebSplitEnv): Promise<Response | null> {
+  const ip = req.headers.get("CF-Connecting-IP") ?? "unknown";
+  const limit = Number.parseInt(env.PER_IP_SHARE_PER_MINUTE_LIMIT ?? "", 10) || 60;
+  const gate = await bumpIpShareQuota(
+    env.DB, await hashIpForShare(ip, env.IP_HASH_SALT ?? "non-bank-dev-salt"), limit, Math.floor(Date.now() / 1000),
+  );
+  return gate.ok ? null : html(notice(TEXT.busy, TEXT.busyNote), 429);
+}
+
+/** What a small form of a page carries, or null. */
+export async function formOf(req: Request): Promise<FormData | null> {
+  return Number(req.headers.get("content-length") ?? 0) > 4096 ? null : req.formData().catch(() => null);
+}
+
+export const newNonce = (): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
+
+/** A link that leads nowhere any more, or something of ours that broke. */
+export function failed(env: WebSplitEnv, route: string, error: unknown): Response {
+  if (error instanceof ApiError) return html(notice(TEXT.gone, TEXT.goneNote), 404);
+  logEvent(env, "error", { route, error: error instanceof Error ? error.message : String(error) });
+  return html(notice(TEXT.broken, TEXT.brokenNote), 500);
+}
+
 // English for now. Another language is another object with the same keys.
-const TEXT = {
+export const TEXT = {
   from: (name: string) => `${name} shared this split with you`,
   description: (name: string) => `${name} split this with you in Non Bank. Open it to see your share.`,
   who: "Who are you?",
@@ -105,13 +121,27 @@ const TEXT = {
   brokenNote: "Try again in a minute.",
 };
 
-function page(view: WebSplit, token: string, asked: string | null, origin: string, nonce: string): string {
+/** Where a split's page is, and how it was reached. */
+export interface SplitPlace {
+  path: string;
+  /** The link's token: the way into the app. */
+  token: string;
+  /** Who the visitor said they are. */
+  asked: string | null;
+  /**
+   * The page of everything shared that this one was opened from. There is
+   * the way back, and there everything is paid at once: this page is to read.
+   * `text` names that page, `pay` the way to it from a debt.
+   */
+  above?: { href: string; text: string; pay: string };
+}
+
+export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPlace, origin: string, nonce: string): string {
   const money = (amount: number) => esc(formatMoney(amount, view.currency));
   const byItems = view.mode === "items";
   const name = (id: string) => esc(view.members.find((member) => member.id === id)?.name ?? "Someone");
   const title = view.title || "Split";
   const me = view.people.find(({ id }) => id === asked) ?? (asked === null && view.people.length === 1 ? view.people[0] : undefined);
-  const path = `/s/${token}`;
   const heading = `${view.emoji} ${title} · ${formatMoney(view.total, view.currency)}`;
 
   const row = (id: string, right: string, note = "") =>
@@ -154,13 +184,14 @@ function page(view: WebSplit, token: string, asked: string | null, origin: strin
 </head>
 <body data-key="nb-s-${token}" data-people="${view.people.map(({ id }) => id).join(" ")}">
 <div class="wrap">
-<header class="hero">
+<header class="hero">${above ? `
+  <a class="back" href="${above.href}">‹ ${esc(above.text)}</a>` : ""}
   <div class="emoji">${esc(view.emoji)}</div>
   <h1>${esc(title)}</h1>
   <p class="sum">${money(view.total)} · <time datetime="${new Date(view.date * 1000).toISOString()}" data-day>${day(view.date)}</time></p>
   <p class="from">${esc(TEXT.from(view.from))}</p>
 </header>
-${picker}${me ? mine(view, me, path, money, name) : ""}
+${picker}${me ? mine(view, me, path, money, name, above) : ""}
 <section>
   <h2>${TEXT.whoPaid}</h2>
   <div class="card">${view.members.filter((member) => member.paid > 0).map((member) => row(member.id, money(member.paid))).join("")}</div>
@@ -194,6 +225,7 @@ ${view.lines.length === 0 ? "" : `<section>
 /** What the visitor had, what they owe, and the way to say it is paid. */
 function mine(
   view: WebSplit, me: WebPerson, path: string, money: (amount: number) => string, name: (id: string) => string,
+  above: SplitPlace["above"],
 ): string {
   // Shared in any other way, the receipt is only what was bought: no line is anybody's.
   const part = view.mode === "items" && view.lines.length > 0 ? breakdown(view.lines, view.members.map((member) => member.id)).get(me.id) : undefined;
@@ -202,7 +234,8 @@ function mine(
       `<li><span>${esc(line.name || "—")}${quantity(line.quantity)}${line.assignees.length > 1 ? `<small>${TEXT.sharedLine(line.assignees.length)}</small>` : ""}</span><b>${money(amount)}</b></li>`).join("")}${
       part.charges.map((charge) => `<li class="pale"><span>${esc(charge.name || TEXT.charge[charge.kind])}</span><b>${money(charge.amount)}</b></li>`).join("")}</ul>`;
 
-  const pay = (debt: WebDebt) => `
+  const pay = (debt: WebDebt) => above ? `
+    <a class="button quiet above" href="${above.href}">${esc(above.pay)}</a>` : `
     <details class="pay">
       <summary><span class="button main">${TEXT.iPaid(name(debt.to))}</span><span class="link">${TEXT.notYet}</span></summary>
       <p class="note">${TEXT.ask(name(debt.to), money(debt.left))}</p>
@@ -237,7 +270,7 @@ function mine(
 }
 
 /** A page with one thing to say. */
-function notice(title: string, note: string): string {
+export function notice(title: string, note: string, button: { href: string; text: string } = { href: "/", text: "Non Bank" }): string {
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -252,14 +285,14 @@ function notice(title: string, note: string): string {
   ${cat("p-gone", 80)}
   <h1>${esc(title)}</h1>
   <p>${esc(note)}</p>
-  <a class="button quiet" href="/">Non Bank</a>
+  <a class="button quiet" href="${esc(button.href)}">${esc(button.text)}</a>
 </div>
 </body>
 </html>`;
 }
 
 /** The person's cat on a tile, as in the app: grey until they are on Telegram. */
-function cat(id: string, size: number): string {
+export function cat(id: string, size: number): string {
   const grey = !id.startsWith("u");
   const { grid, hue } = pixelCat(id, grey);
   const byColor = new Map<string, string>();
@@ -277,15 +310,15 @@ function quantity(value: number | undefined): string {
 }
 
 /** The date as the server knows it; the page's script puts it into the visitor's own time. */
-function day(seconds: number): string {
+export function day(seconds: number): string {
   return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(seconds * 1000);
 }
 
-function esc(text: string): string {
+export function esc(text: string): string {
   return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
 
-function html(body: string, status: number, nonce = ""): Response {
+export function html(body: string, status: number, nonce = ""): Response {
   return new Response(body, {
     status,
     headers: {
@@ -302,20 +335,26 @@ function html(body: string, status: number, nonce = ""): Response {
   });
 }
 
-function redirect(to: string): Response {
+export function redirect(to: string): Response {
   return new Response(null, { status: 303, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 }
+
+/** Writes dates in the visitor's own time zone. */
+const DATES = `document.querySelectorAll("time[data-day]").forEach(function(t){var d=new Date(t.dateTime);
+if(!isNaN(d))t.textContent=d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})})`;
+
+/** The script of a page that only has dates to put right. The page is complete without it. */
+export const DATES_SCRIPT = `(function(){${DATES}})();`;
 
 // Remembers who the visitor said they are, and writes dates in their own time
 // zone. The page is complete without it.
 const SCRIPT = `(function(){var b=document.body,k=b.dataset.key,u=new URL(location.href),m=u.searchParams.get("me");
 try{if(m==="-")localStorage.removeItem(k);else if(m)localStorage.setItem(k,m);else{var s=localStorage.getItem(k);
 if(s&&b.dataset.people.split(" ").indexOf(s)>=0&&!document.querySelector(".mine")){u.searchParams.set("me",s);location.replace(u);return}}}catch(e){}
-document.querySelectorAll("time[data-day]").forEach(function(t){var d=new Date(t.dateTime);
-if(!isNaN(d))t.textContent=d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})})})();`;
+${DATES}})();`;
 
 // The app's colors and shapes (miniapp/src/styles/base.css), light and dark by the browser's setting.
-const STYLE = `
+export const STYLE = `
 :root{color-scheme:light dark;--page:#fbf7f1;--card:#fff;--fill:#f2ebe1;--line:#ece3d8;--ink:#29211a;--ink-2:#6b5b4b;--field:#cfbdf5;--field-2:#bda7ee;--on-field:#2f1b56;--on-field-2:#57417f;--accent:#6e46b4;--on-accent:#fff;--accent-soft:#efe7fc;--on-soft:#6e46b4;--plus:#1b7a51;--minus:#b14d19;--lift:0 1px 2px rgb(60 40 20/.06),0 6px 18px rgb(60 40 20/.06);--tile:62% 90%;--display:ui-rounded,"SF Pro Rounded",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 @media(prefers-color-scheme:dark){:root{--page:#121016;--card:#1d1a24;--fill:#2a2633;--line:#2d2937;--ink:#f4effa;--ink-2:#b9afc6;--field:#35265b;--field-2:#45336f;--on-field:#f0e8ff;--on-field-2:#c3b2e6;--accent:#8b66d4;--accent-soft:#2f2548;--on-soft:#f0e8ff;--plus:#70d7a3;--minus:#f7a878;--lift:none;--tile:28% 22%}}
 *,*::before,*::after{box-sizing:border-box}
@@ -370,6 +409,16 @@ h2{margin:0 4px 8px;font:600 19px/1.2 var(--display)}
 .pay[open] summary .button{display:none}
 .pay[open] summary .link{display:inline-block}
 .pay form{margin-top:12px}
+.above{margin-top:14px}
+.back{display:inline-block;margin-bottom:14px;padding:6px 12px;border-radius:14px;background:rgb(255 255 255/.28);font-size:15px;font-weight:550;text-decoration:none}
+.pair{display:flex;justify-content:center;gap:10px}
+.tile{display:grid;flex:none;place-items:center;width:44px;height:44px;border-radius:32%;background:var(--fill);font-size:22px}
+.money small{display:block;margin-top:2px;font:400 13px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink-2);text-align:right}
+.plus{color:var(--plus)}
+.minus{color:var(--minus)}
+.sum-label{font-size:15px;color:var(--ink-2)}
+.warn+.sum-label{margin-top:12px}
+.sum-amount{display:block;font:650 34px/1.15 var(--display);overflow-wrap:anywhere}
 .receipt summary{padding:16px;font:600 17px/1.2 var(--display);cursor:pointer}
 .receipt .lines li:first-child{border-top:1px solid var(--line)}
 .cta{text-align:center}

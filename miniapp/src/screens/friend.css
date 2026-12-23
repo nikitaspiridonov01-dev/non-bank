@@ -9,3 +9,4 @@
 .friend-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; padding: 0 16px; }
 .friend-invite { display: grid; gap: 12px; margin: 0 16px; padding: 16px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }
 .friend-invite p { padding: 0 2px; color: var(--ink-2); }
+.friend-invite .link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; }

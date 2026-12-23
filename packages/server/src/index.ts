@@ -1,5 +1,5 @@
 export { type Method, type Result, call } from "./api.ts";
-export { type Platform, type TelegramUser, appLink, webLink } from "./context.ts";
+export { type Platform, type TelegramUser, appLink, debtsLink, webLink } from "./context.ts";
 export { type Db, type Params, type Statement, positional } from "./db.ts";
 export { ApiError, type ErrorCode } from "./errors.ts";
 export { type Bot, BotError, type CallBot, type Update, Upload, deliver, handleUpdate } from "./bot.ts";
@@ -11,4 +11,5 @@ export type { Change, HistoryEntry, Split, SplitData, SplitDetails } from "./spl
 export type { SyncResult } from "./sync.ts";
 export type { Invite, InvitePreview } from "./invites.ts";
 export { type WebDebt, type WebPerson, type WebSplit, countWebVisit, markPaidOnWeb, openWebSplit } from "./web.ts";
+export { type DebtLink, type WebDebts, type WebShared, type WebSum, markDebtsPaidOnWeb, openWebDebtSplit, openWebDebts } from "./webdebts.ts";
 export type { ImportResult } from "./import.ts";

@@ -204,6 +204,65 @@ await run({
     same((await fetch(`${link}/paid`)).status, 404, "paying is not a page");
   },
 
+  "a friend without Telegram sees everything they share on one page, pays all of it, and joins later by the same link": async () => {
+    const alex = await enter(5151, "Alex");
+    await alex.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await split(alex, "Mila", "30", "Lunch");
+    await becomes(text(alex.locator(".debt")), "Mila You $15", "the split is saved");
+    await alex.evaluate(() => window.telegramBack());
+    await alex.locator(".home-page .row", { hasText: "Mila" }).first().click();
+    await alex.locator(".friend-invite .link", { hasText: "No Telegram? All of it in a browser" }).click();
+    await alex.getByText("Link copied").waitFor();
+    const link = await alex.evaluate(() => navigator.clipboard.readText());
+    same(/^http:\/\/127\.0\.0\.1:\d+\/d\/[0-9A-Za-z]{22}$/.test(link), true, `the link: ${link}`);
+
+    // Alex lets the bot write, as the app asks on the first split that is sent.
+    await alex.evaluate(() => fetch("/v2/me_save", {
+      method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: JSON.stringify({ canWrite: true }),
+    }));
+
+    // An ordinary browser: no Telegram around the page, and nobody to pick: the link is hers.
+    const mila = await open(link);
+    await becomes(text(mila.locator(".hero h1")), "You and Alex", "whose page it is");
+    await becomes(text(mila.locator(".debt")), "You owe Alex $15 I paid Alex", "what she owes");
+    await becomes(text(mila.locator("a.row")), "🍽️ Lunch " + await text(mila.locator("a.row time"))() + " $15 you owe", "what it comes from");
+    // The split itself, to read, and back.
+    await mila.locator("a.row").click();
+    await becomes(text(mila.locator(".hero h1")), "Lunch", "the split");
+    await becomes(text(mila.locator(".me-sum")), "Mila, your share $15", "her share of it");
+    same(await mila.locator("form").count(), 0, "paid with everything else, not here");
+    await mila.locator(".back").click();
+    await becomes(text(mila.locator(".hero h1")), "You and Alex", "back on her page");
+    await mila.locator(".pay summary").click();
+    await mila.getByRole("button", { name: "Yes, I paid $15" }).click();
+    await mila.locator(".debt .state.ok").waitFor();
+    same((await text(mila.locator(".debt .state"))()).startsWith("✓ You marked $15 as paid to Alex"), true, "marked as paid");
+    same(await mila.locator(".pay").count(), 0, "nothing left to mark");
+    same(new URL(mila.url()).pathname, new URL(link).pathname, "back on the page");
+
+    await alex.evaluate(() => window.telegramBack());
+    await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(text(alex.locator(".hero-head h1").first()), "All square", "Alex sees it in the app");
+    const told = async () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === 5151).map(({ params }) => params.text);
+    await becomes(told, ["💸 <b>Mila</b> marked $15 as paid back, on the web page of everything you share."], "and hears of it from the bot");
+
+    const page = await fetch(link);
+    same([page.status, page.headers.get("cache-control"), page.headers.get("x-robots-tag"), page.headers.get("referrer-policy")],
+      [200, "no-store", "noindex, nofollow", "no-referrer"], "the page is not kept, indexed or passed on");
+    same(/<meta[^>]*\$/.test(await page.text()), false, "no amounts in the preview for messengers");
+    same((await fetch(`${link}/paid`)).status, 404, "paying is not a page");
+    same((await fetch(link.replace("/d/", "/s/"))).status, 404, "and it is not the link of a split");
+
+    // She gets Telegram after all: the same link opens the app, and she is in.
+    const joined = await enter(5152, "Mila", `i_${link.split("/d/")[1]}`);
+    await joined.locator(".invite-cat").click();
+    await joined.getByRole("button", { name: "I’m Mila" }).click();
+    await becomes(text(joined.locator(".split-head h1")), "Lunch", "the split, in her app");
+    const after = await fetch(link);
+    same([after.status, (await after.text()).includes("is on Telegram now")], [200, true], "the page has nothing more to show");
+    same([...alex.errors, ...mila.errors, ...joined.errors], [], "errors");
+  },
+
   "an expense stays in the Telegram cloud, not on the server": async () => {
     const page = await enter(6001, "Vera");
     const bodies = [];

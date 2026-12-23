@@ -109,6 +109,29 @@ describe("a friend who opens a link", () => {
   });
 });
 
+describe("a friend without Telegram", () => {
+  it("gets one link to everything shared, which is also their way into the app", async () => {
+    const [alex, dan] = [await open("alex"), await open("dan")];
+    const name = alex.state.people.find((person) => person.name === "Dan")!.id;
+    const link = await alex.debtsLink(name);
+    expect(link.web).toBe(`https://non-bank.app/d/${link.token}`);
+    expect(link.url).toBe(`https://t.me/nonbank_bot?startapp=i_${link.token}`);
+    // The same one while it lasts, and not the link of any split.
+    expect(await alex.debtsLink(name)).toEqual(link);
+    expect((await alex.invite(alex.state.splits.find(({ title }) => title === "Trattoria Gatto")!.id)).token).not.toBe(link.token);
+
+    // Dan is on Telegram after all: the link opens on the latest of what they share, with his name alone to take.
+    const preview = await dan.openInvite(link.token);
+    expect(preview).toMatchObject({ joined: false, from: "Alex", people: [{ id: name, name: "Dan" }] });
+    await dan.acceptInvite(link.token, name);
+    expect(dan.state.splits.length).toBeGreaterThan(0);
+    expect(dan.state.splits.every((split) => split.members.some(({ id }) => id === "u1004"))).toBe(true);
+    // From then on there is nothing to make a link for.
+    await alex.sync();
+    await expect(alex.debtsLink(name)).rejects.toMatchObject({ code: "not_found" });
+  });
+});
+
 describe("without a connection", () => {
   it("shows what the device remembers, and takes back what couldn't be saved", async () => {
     const { store, network } = withSwitch();

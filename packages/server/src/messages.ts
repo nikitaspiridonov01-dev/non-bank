@@ -55,6 +55,8 @@ export interface WebPaid {
   title: string;
   amount: number;
   currency: string;
+  /** Marked for everything the two share, not for one split. */
+  all?: boolean;
 }
 
 /** The message, or null when there is nothing left to say. */
@@ -71,10 +73,11 @@ export function render(row: Pending): Message | null {
     };
   }
   if (row.kind === "web_paid") {
-    const { id, name, to, title, amount, currency } = JSON.parse(row.ref) as WebPaid;
+    const { id, name, to, title, amount, currency, all } = JSON.parse(row.ref) as WebPaid;
     const whom = to === null ? "" : ` to <b>${escape(to)}</b>`;
+    const where = all ? ", on the web page of everything you share" : ` for “${escape(title || "Split")}”, on its web page`;
     return {
-      text: `💸 <b>${escape(name)}</b> marked ${money(amount, currency)} as paid back${whom} for “${escape(title || "Split")}”, on its web page.`,
+      text: `💸 <b>${escape(name)}</b> marked ${money(amount, currency)} as paid back${whom}${where}.`,
       buttons: [{ text: "Open", open: `s_${id}` }, { text: "That’s wrong", action: `undo ${id}` }],
     };
   }

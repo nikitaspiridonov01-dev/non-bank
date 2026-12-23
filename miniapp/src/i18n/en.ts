@@ -326,6 +326,9 @@ export const en = {
     remindedAlready: "You reminded them recently. Give it a couple of days.",
     invite: "Invite",
     inviteNote: (who: string) => `${who} isn’t in Non Bank yet. Send a link so they see what you share.`,
+    /** For a friend without Telegram: a page in a browser with everything the two share, and the words that go with its link. */
+    webLink: "No Telegram? All of it in a browser",
+    linkText: "Everything we’ve split in Non Bank, and how we stand.",
     together: "What you shared",
     rename: "Rename",
     removed: (who: string) => `${who} removed`,

@@ -6,9 +6,10 @@ import { ApiFailure } from "../data/api.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { day } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
-import { haptic } from "../telegram.ts";
+import { copyLink, haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
-import { Button, Empty, IconButton, Money, Row, Section, Sheet } from "../ui/kit.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { SettleSheet } from "./Settle.tsx";
@@ -44,6 +45,15 @@ export function FriendScreen({ id }: { id: string }) {
       toast(explain(error));
     }
   };
+  /** For a friend without Telegram: a page in a browser with everything the two share. */
+  const copyAll = async () => {
+    try {
+      const { web } = await store.debtsLink(id);
+      if (await copyLink(web, t.friend.linkText) === "copied") toast(t.split.linkCopied);
+    } catch (error) {
+      toast(explain(error));
+    }
+  };
   return (
     <div className="layer">
       <div className="scroll">
@@ -76,6 +86,7 @@ export function FriendScreen({ id }: { id: string }) {
             <div className="friend-invite">
               <p>{t.friend.inviteNote(name)}</p>
               <Button kind="quiet" icon="send" busy={share.busy} onClick={() => void share.send(together[0]!)}>{t.friend.invite}</Button>
+              <Tap className="link" onClick={() => void copyAll()}><Icon name="link" size={18} />{t.friend.webLink}</Tap>
             </div>
           )}
           <Section title={t.friend.together}>

@@ -49,13 +49,13 @@ export interface InvitePreview {
 }
 
 export async function openInvite(ctx: Context, input: Input): Promise<InvitePreview> {
-  const { split, from } = await findInvite(ctx, input);
+  const { split, from, only } = await findInvite(ctx, input);
   const joined = await isIn(ctx, split.id);
   return {
     joined,
     split: { id: split.id, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency, date: split.date },
     from,
-    people: joined ? [] : await freePeople(ctx, split),
+    people: joined ? [] : (await freePeople(ctx, split)).filter(({ id }) => only === null || id === only),
   };
 }
 
@@ -65,10 +65,10 @@ export async function openInvite(ctx: Context, input: Input): Promise<InvitePrev
  * one who added them gets a message and can undo it.
  */
 export async function acceptInvite(ctx: Context, input: Input): Promise<{ split: string }> {
-  const { split } = await findInvite(ctx, input);
+  const { split, only } = await findInvite(ctx, input);
   if (await isIn(ctx, split.id)) return { split: split.id };
   const person = matching(input, "person", PERSON);
-  if (!(await freePeople(ctx, split)).some(({ id }) => id === person)) throw new ApiError("taken");
+  if ((only !== null && person !== only) || !(await freePeople(ctx, split)).some(({ id }) => id === person)) throw new ApiError("taken");
   await link(ctx, person, ctx.user.id);
   return { split: split.id };
 }
@@ -163,7 +163,12 @@ export async function unlinkPerson(ctx: Context, input: Input): Promise<Record<s
   return {};
 }
 
-async function findInvite(ctx: Context, input: Input): Promise<{ split: SplitRow; from: string }> {
+/**
+ * The split a link leads to. A link to everything shared with one friend
+ * (see webdebts.ts) opens the latest of it, and only that friend's name can
+ * be taken by it: `only`.
+ */
+async function findInvite(ctx: Context, input: Input): Promise<{ split: SplitRow; from: string; only: string | null }> {
   const token = matching(input, "token", ID);
   const row = await ctx.db.get<SplitRow & { inviter: string }>(
     `SELECT s.*, u.name AS inviter FROM invites i JOIN splits s ON s.id = i.split_id AND s.deleted_at IS NULL
@@ -171,8 +176,17 @@ async function findInvite(ctx: Context, input: Input): Promise<{ split: SplitRow
       WHERE i.token = :token AND i.expires_at > :now`,
     { token, now: ctx.now },
   );
-  if (!row) throw new ApiError("invite_expired");
-  return { split: row, from: row.inviter };
+  if (row) return { split: row, from: row.inviter, only: null };
+  const shared = await ctx.db.get<SplitRow & { inviter: string; friend: string }>(
+    `SELECT s.*, u.name AS inviter, i.person AS friend FROM invites i JOIN users u ON u.id = i.owner
+       JOIN split_people sp ON sp.person = i.person AND sp.gone = 0
+       JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL AND s.kind = 'expense'
+      WHERE i.token = :token AND i.expires_at > :now AND i.person IS NOT NULL
+      ORDER BY s.date DESC, s.id DESC LIMIT 1`,
+    { token, now: ctx.now },
+  );
+  if (!shared) throw new ApiError("invite_expired");
+  return { split: shared, from: shared.inviter, only: shared.friend };
 }
 
 async function isIn(ctx: Context, split: string): Promise<boolean> {

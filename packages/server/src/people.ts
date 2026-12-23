@@ -158,7 +158,11 @@ export async function deletePerson(ctx: Context, input: Input): Promise<Record<s
     { id, user: ctx.user.id },
   );
   if (planned) throw new ApiError("in_use");
-  const deleted = await ctx.db.run(`DELETE FROM people WHERE ${column} AND owner = :user`, { id, user: ctx.user.id });
+  const [, deleted] = await ctx.db.batch([
+    // The link to what was shared with them has nobody to show anything to.
+    { sql: `DELETE FROM invites WHERE owner = :user AND person IN (SELECT id FROM people WHERE ${column} AND owner = :user)`, params: { id, user: ctx.user.id } },
+    { sql: `DELETE FROM people WHERE ${column} AND owner = :user`, params: { id, user: ctx.user.id } },
+  ]);
   if (deleted === 0) throw new ApiError("not_found", "person");
   return {};
 }

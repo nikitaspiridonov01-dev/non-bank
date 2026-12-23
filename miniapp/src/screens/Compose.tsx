@@ -8,7 +8,7 @@ import { type Plan, type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { goBack, useBack } from "../lib/back.ts";
 import {
-  type Draft, type Problem, type Way, draftPaid, draftProblem, draftTotal, draftWay, fromSplit, involved, payingFor, toSplit,
+  type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, draftWay, fromSplit, involved, payingFor, toSplit,
 } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { day, money } from "../lib/format.ts";
@@ -36,6 +36,8 @@ export interface Composing {
   split?: string;
   /** One of the user's own expenses to change, or one that repeats. */
   expense?: Expense;
+  /** The expense was opened from its card, which lies under this screen: when the expense is no more, the card goes too. */
+  card?: boolean;
   repeat?: Repeat;
   /** A split that is made by itself, planned or repeating, to change. */
   plan?: Plan;
@@ -54,7 +56,7 @@ export interface Composing {
  * else is in it: the same screen for both, and one way to get from one to
  * the other.
  */
-export function Compose({ split, expense, repeat, plan, people, flow = false, photo, scan = false }: Composing) {
+export function Compose({ split, expense, card = false, repeat, plan, people, flow = false, photo, scan = false }: Composing) {
   const store = useStore();
   const me = useApp((s) => s.me.id);
   const currency = useApp((s) => s.settings.currency);
@@ -73,7 +75,7 @@ export function Compose({ split, expense, repeat, plan, people, flow = false, ph
   // Should it become a split, its picture is the one of its category.
   const emoji = categories.find(({ id }) => id === from?.category)?.emoji ?? "🧾";
   // What repeats has no receipt: it is the same amount every time.
-  return <Composer draft={{ ...own(me, currency, from, date, repeat ? [] : expense?.lines), emoji }} expense={expense} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
+  return <Composer draft={{ ...own(me, currency, from, date, repeat ? [] : expense?.lines), emoji }} expense={expense} card={card} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
 }
 
 /** An expense of the user's own as a draft: nobody else in it, paid by them. With the receipt it was read from, if it has one. */
@@ -88,8 +90,8 @@ function own(me: string, currency: string, from?: ExpenseTemplate, date: number 
 
 const short = (name: string) => (name.length > 12 ? `${name.slice(0, 11)}…` : name);
 
-function Composer({ draft: first, saved, expense, repeat, plan, friends, asking = false, photo, scanning = false }: {
-  draft: Draft; saved?: SplitDetails; expense?: Expense; repeat?: Repeat; plan?: Plan; friends?: readonly string[]; asking?: boolean; photo?: string | undefined;
+function Composer({ draft: first, saved, expense, card = false, repeat, plan, friends, asking = false, photo, scanning = false }: {
+  draft: Draft; saved?: SplitDetails; expense?: Expense; card?: boolean; repeat?: Repeat; plan?: Plan; friends?: readonly string[]; asking?: boolean; photo?: string | undefined;
   scanning?: boolean;
 }) {
   const store = useStore();
@@ -174,6 +176,8 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
     nav.close();
     // The split it was is gone: its screen under this one has nothing to show.
     if (saved) nav.close();
+    // So is an expense that becomes a rule: the rule adds its own from now on.
+    if (card && rule) nav.close();
     try {
       if (saved) await store.deleteSplit(saved.id);
       // What it was going to make for others, it no longer does.
@@ -220,10 +224,15 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
       haptic.success();
       if (first) {
         if (saved) nav.close();
-        else nav.replace({ name: "split", id, fresh: true });
+        else {
+          // The card of the expense it was has nothing to show any more: the split takes its place.
+          if (card) nav.close();
+          nav.replace({ name: "split", id, fresh: true });
+        }
       } else {
         // Nothing to look at yet: it waits among what is coming up.
         nav.close();
+        if (card) nav.close();
         toast(plan ? t.plan.changed(day(at[0]!)) : rule ? t.plan.repeats(day(at[0]!)) : t.plan.planned(day(at[0]!)));
       }
       // On its day the bot tells everyone in it, the user included.
@@ -248,6 +257,7 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
   };
   const remove = () => {
     nav.close();
+    if (card) nav.close();
     if (repeat) void store.deleteRepeat(repeat.id);
     if (expense) void store.deleteExpense(expense.id);
     if (plan) {
@@ -295,8 +305,9 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
   const title = draft.title.trim();
   const when = draft.date ?? now();
   const everyone = mine ? [me] : involved(draft, me);
-  // What was paid lies in coins next to whoever paid it.
-  const coins = piles(total, locked ? String(total) : draft.total, mine ? new Map([[me, total]]) : draftPaid(draft), minorDigits(currency));
+  // The coins on the plank: everyone's share, whole where they paid for it themselves, an outline where they owe it.
+  const sums = mine ? new Map([[me, total]]) : draftPaid(draft);
+  const coins = piles(total, locked ? String(total) : draft.total, mine ? sums : problem === null ? draftShares(draft) : null, sums);
 
   return (
     <div className="layer compose">
@@ -315,7 +326,7 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
       <div className="compose-top">
         {/* What comes in is nobody else's: the user's cat stands there alone, and the plank leads nowhere. */}
         <div className="compose-who">
-          <Bench people={everyone} piles={coins} beat={beat} free={mine && !income} label={t.compose.who} onClick={income ? undefined : share} />
+          <Bench people={everyone} piles={coins} payers={[...sums.keys()]} beat={beat} free={mine && !income} label={t.compose.who} onClick={income ? undefined : share} />
         </div>
 
         <Tap className={title ? "compose-title" : "compose-title empty"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>

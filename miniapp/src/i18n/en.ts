@@ -391,6 +391,16 @@ export const en = {
     inDays: (n: number) => many(n, { one: "in # day", other: "in # days" }),
   },
 
+  /** An expense or income of the user's own, on its card. */
+  expense: {
+    split: "Split it with friends",
+    planned: (day: string) => `Planned for ${day}`,
+    plain: "Yours alone: nobody else sees it.",
+    plainIncome: "Came in to you: nobody else sees it.",
+    gone: "This expense is gone",
+    goneNote: "It was deleted, here or on another device.",
+  },
+
   repeat: {
     title: "Repeat",
     never: "Doesn’t repeat",

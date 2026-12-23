@@ -6,6 +6,7 @@ import { t } from "./i18n/index.ts";
 import { Navigation, type Route, useNav } from "./nav.tsx";
 import { CategoriesScreen } from "./screens/Categories.tsx";
 import { Compose } from "./screens/Compose.tsx";
+import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
 import { FriendScreen } from "./screens/FriendScreen.tsx";
 import { Home } from "./screens/Home.tsx";
 import { InviteScreen } from "./screens/InviteScreen.tsx";
@@ -110,7 +111,8 @@ function Due({ id }: { id: string }) {
     // Not here yet: the Telegram cloud may still bring it.
     if (!expense && !repeat) return;
     opened.current = true;
-    nav.open({ name: "compose", ...(expense ? { expense } : { repeat: repeat! }) });
+    // An expense is shown; a rule that has added nothing yet can only be changed.
+    nav.open(expense ? { name: "expense", id: expense.id } : { name: "compose", repeat: repeat! });
   }, [expenses, repeats, id, nav]);
   return null;
 }
@@ -119,8 +121,9 @@ function screen(route: Route) {
   switch (route.name) {
     case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
     case "friend": return <FriendScreen id={route.id} />;
+    case "expense": return <ExpenseScreen id={route.id} />;
     case "person": return <NewFriend onAdded={route.onAdded} />;
-    case "compose": return <Compose split={route.split} expense={route.expense} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} scan={route.scan} />;
+    case "compose": return <Compose split={route.split} expense={route.expense} card={route.card} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} scan={route.scan} />;
     case "invite": return <InviteScreen token={route.token} />;
     case "settings": return <Settings />;
     case "categories": return <CategoriesScreen />;

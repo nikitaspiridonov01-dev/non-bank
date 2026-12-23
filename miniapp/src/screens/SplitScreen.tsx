@@ -159,18 +159,21 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           </Header>
           <div className="split-head">
             <motion.span className="split-emoji" initial={fresh ? { scale: 0, rotate: -90 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 13 }}>{split.emoji}</motion.span>
+            {/* A line for each thing: what it was, what it cost and of what kind, when. */}
             <div>
               <h1>{payback ? t.split.payback : split.title}</h1>
-              <p>{!payback && kind && `${categoryTitle(kind)} · `}<Money amount={split.total} currency={currency} /> · <span className="together">{dayAndTime(split.date)}</span></p>
-              {!payback && (
-                <p className={`split-stand ${stand.kind}`}>
-                  {stand.kind === "lent" ? t.split.stand.lent(money(stand.amount, currency))
-                    : stand.kind === "borrowed" ? t.split.stand.borrowed(money(stand.amount, currency))
-                    : stand.kind === "even" ? t.split.stand.even : t.split.stand.none}
-                </p>
-              )}
+              <p className="split-sum"><Money amount={split.total} currency={currency} />{!payback && kind && <span> · {categoryTitle(kind)}</span>}</p>
+              <p className="split-when">{dayAndTime(split.date)}</p>
             </div>
           </div>
+          {/* What it means for the one who looks, on a plate of its own over the blocks. */}
+          {!payback && (
+            <p className={`split-stand ${stand.kind}`}>
+              {stand.kind === "lent" ? t.split.stand.lent(money(stand.amount, currency))
+                : stand.kind === "borrowed" ? t.split.stand.borrowed(money(stand.amount, currency))
+                : stand.kind === "even" ? t.split.stand.even : t.split.stand.none}
+            </p>
+          )}
           {!payback ? (
             <Podium currency={currency} picked={chosen} onPick={setPicked}
               places={members.map((m) => ({ ...m, name: name(m.id) }))} />
@@ -364,7 +367,7 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
 }
 
 /** A receipt to read: what was bought, for how much, and whose each line is. */
-function Paper({ lines, currency, total = false, short = false, owners }: {
+export function Paper({ lines, currency, total = false, short = false, owners }: {
   lines: readonly SplitLine[]; currency: string; total?: boolean; short?: boolean;
   /** Whether the lines belong to somebody: the split was shared by items. */
   owners: boolean;

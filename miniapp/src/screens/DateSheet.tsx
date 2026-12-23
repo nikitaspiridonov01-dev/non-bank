@@ -67,8 +67,9 @@ function Repeat({ value, rule, onRule, note, onDone }: Repeating & { value: numb
   }, [every]);
   return (
     <div className="repeat">
+      {/* A line of its own for what the row is about: the choices have the whole width. */}
+      <h3><Icon name="repeat" size={18} />{t.repeat.title}</h3>
       <div className="chips" role="radiogroup" aria-label={t.repeat.title} ref={chips}>
-        <span className="repeat-icon"><Icon name="repeat" size={18} /></span>
         {[{ label: t.repeat.never, rule: null }, ...repeatRules(value)].map((option) => {
           const on = option.rule?.every === rule?.every;
           return <Tap key={option.label} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} feel="select" onClick={() => onRule(option.rule)}>{option.label}</Tap>;

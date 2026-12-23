@@ -42,6 +42,11 @@ const save = async (app) => {
   await app.locator(".compose .keypad-done, .compose-bottom .button").click();
 };
 const share = (app, name) => step(app).locator(".share", { hasText: name }).locator(".share-row").click();
+/** The card of an expense or a split: to its pencil, and on to the screen that changes it. */
+const edit = async (app) => {
+  await app.getByRole("button", { name: "Edit" }).last().click();
+  await app.locator(".compose").waitFor();
+};
 /** A friend typed in on the screen that is theirs, once it is open; it goes when they are added. */
 const befriend = async (app, name) => {
   await app.locator("#new-person").fill(name);
@@ -566,8 +571,15 @@ await run({
     await app.locator("#expense-search").fill("tirami");
     await becomes(() => app.locator(".feed .row").count(), 1, "found by a line of its receipt");
     await app.getByRole("button", { name: "Close" }).click();
-    // Opened again it is still from a receipt: the lines are there to read and to correct.
+    // Its card shows the receipt it was read from: the first lines, and all of them one tap away.
     await row.click();
+    await becomes(() => app.locator(".expense .paper .paper-line").count(), 3, "the first lines of the receipt, on the card");
+    await app.locator(".expense .link", { hasText: "Show all" }).click();
+    await becomes(() => app.locator(".sheet .paper-line").count(), 9, "every line, to read");
+    await page.keyboard.press("Escape");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    // Opened to be changed it is still from a receipt: the lines are there to correct.
+    await edit(app);
     await becomes(text(app.locator(".compose-receipt")), "The amount comes from the receipt 8 items, tap to edit", "the receipt is still with it");
     same(await app.locator(".compose .keypad").count(), 0, "nothing to type");
     await app.locator(".compose-receipt").click();
@@ -577,11 +589,15 @@ await run({
     await becomes(text(app.locator(".paper-total")), "Total €79.65", "without the lemonade");
     await next(app);
     await saved();
+    // Back on its card, which has the corrected receipt; and so has the list behind it.
+    await becomes(text(app.locator(".expense-amount")), "€79.65", "the card follows the change");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".expense").waitFor({ state: "detached" });
     await becomes(text(row), "🍽️ Picnic 7 items €79.65", "the corrected receipt is kept");
 
-    // Shared evenly with Boris: the receipt goes along, and no line is anybody's.
+    // Shared evenly with Boris, straight from its card: the receipt goes along, and no line is anybody's.
     await row.click();
-    await app.locator(".who").click();
+    await app.getByRole("button", { name: "Split it with friends" }).click();
     await way(app, "Split evenly");
     await person(app, "Boris");
     await next(app);
@@ -589,6 +605,7 @@ await run({
     await becomes(text(app.locator(".way-line")), "You paid, split evenly between 2 people", "how it is shared");
     await save(app);
     await becomes(() => app.locator(".podium-place").count(), 2, "it is a split now");
+    await becomes(() => app.locator(".expense").count(), 0, "the card of the expense it was made way for the card of the split");
     same(await text(app.locator(".split-mode"))(), "Split 50/50", "how it was divided");
     await becomes(() => app.locator(".split-page .paper .paper-line").count(), 3, "the first lines of the receipt, on the card");
     const whole = async () => {
@@ -644,12 +661,35 @@ await run({
     await becomes(() => row.count(), 0, "deleted");
     await app.getByRole("button", { name: "Undo" }).click();
     await becomes(() => row.count(), 1, "back");
+    // A tap opens it to be looked at; changing it is the pencil on its card.
     await row.click();
+    await becomes(text(app.locator(".expense .split-head h1")), "Taxi home", "what it was");
+    same([await text(app.locator(".expense .split-sum"))(), (await text(app.locator(".expense .split-when"))()).startsWith("Today, ")], ["Transport", true], "of what kind, and when");
+    same([await text(app.locator(".expense-amount"))(), await app.locator(".compose").count()], ["€7.25", 0], "its amount, large, and nothing to type into");
+    same([await app.locator(".expense .bench-seat").count(), await app.locator(".expense .bench-coin").count(), await app.locator(".expense .coin-side.owed").count()], [1, 3, 0], "the user's cat with three coins, all paid");
+    same(await text(app.locator(".expense-none"))(), "Yours alone: nobody else sees it.", "nothing more to it");
+    await edit(app);
     await becomes(text(app.locator(".compose-title")), "Taxi home", "it opens to be changed");
     await page.keyboard.press("Backspace");
     await page.keyboard.type("9");
     await save(app);
-    await becomes(text(row), "🚗 Taxi home €7.29", "changed");
+    await app.locator(".compose").waitFor({ state: "detached" });
+    await becomes(text(app.locator(".expense-amount")), "€7.29", "back on the card, with the new amount");
+    // Deleted from where it is changed: the card under that screen goes too.
+    await edit(app);
+    await app.locator(".compose").getByRole("button", { name: "Delete" }).click();
+    await app.locator(".expense").waitFor({ state: "detached" });
+    await becomes(() => row.count(), 0, "gone from the list");
+    await app.getByRole("button", { name: "Undo" }).click();
+    await becomes(text(row), "🚗 Taxi home €7.29", "and back, as it was changed");
+    // Deleted from the card itself.
+    await row.click();
+    await app.locator(".expense").getByRole("button", { name: "Delete" }).click();
+    await app.locator(".expense").waitFor({ state: "detached" });
+    await becomes(() => row.count(), 0, "gone again");
+    await app.getByRole("button", { name: "Undo" }).click();
+    await becomes(() => row.count(), 1, "back once more");
+    await app.locator(".toast").waitFor({ state: "detached" });
     await app.locator(".plan", { hasText: "Rent" }).click();
     await becomes(text(app.locator(".compose-date")), "Monthly on the 1st", "the rule on its own day");
     await app.getByRole("button", { name: "Delete" }).click();
@@ -984,8 +1024,10 @@ await run({
     const { page, app } = await alex();
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
     await becomes(text(app.locator(".split-stand")), "You lent €57.33", "what it means for Alex");
-    same((await text(app.locator(".split-head p").first())()).startsWith("Food · €84.15 · "), true, "the category, the total, the day and the time");
-    same(/\d{1,2}:\d\d/.test(await text(app.locator(".split-head p").first())()), true, "with the time of day");
+    // A line for each thing: what it cost and of what kind, then when. What it means for the user is on a plate of its own.
+    same(await text(app.locator(".split-sum"))(), "€84.15 · Food", "the total and the category");
+    same(/\d{1,2}:\d\d/.test(await text(app.locator(".split-when"))()), true, "the day, with the time of day");
+    same(await app.locator(".split-head .split-stand").count(), 0, "the upshot is not among them");
     same(await text(app.locator(".split-mode"))(), "Split by items between 4", "how it was divided");
     same(await text(app.locator(".payer"))(), "You €84.15", "who paid");
     // The receipt: a few lines on the card, all of them one tap away, each with the cats of those who had it.
@@ -1271,7 +1313,11 @@ await run({
     await app.locator(".flow").waitFor({ state: "detached" });
     await becomes(() => seats.count(), 3, "three on the plank");
     await becomes(() => app.locator(".compose .bench-free").count(), 0, "no free place among company");
-    await becomes(async () => [await coins(0), await coins(1), await coins(2)], [0, 4, 0], "the coins are Mila's: she paid");
+    // Everyone's share is a pile, and they are equal. Mila paid: hers is whole, the others are outlines of what they owe her.
+    const paid = (seat) => seats.nth(seat).locator(".coin-side:not(.owed)").count();
+    await becomes(async () => [await coins(0), await coins(1), await coins(2)], [4, 4, 4], "three equal shares");
+    same([await paid(0), await paid(1), await paid(2)], [0, 4, 0], "Mila's is paid, the others are owed");
+    same([await seats.locator(".bench-paid").count(), await text(seats.nth(1).locator(".bench-paid"))()], [1, "paid"], "one of them is marked as the one who paid: Mila");
     same(await seats.evaluateAll((all) => all.map((seat) => seat.querySelector(".cat").getAttribute("width"))), ["50", "50", "50"], "three cats of one size");
     // Two paid: a pile each, by what each of them put in.
     await app.locator(".way-line").click();
@@ -1285,7 +1331,10 @@ await run({
     await page.keyboard.type("10");
     await page.keyboard.press("Enter");
     await app.locator(".flow").waitFor({ state: "detached" });
-    await becomes(async () => [await coins(0), await coins(1), await coins(2)], [1, 2, 0], "one coin for €2.50, two for €10");
+    // Two paid €12.50 between them, for three equal shares of €4.17: Mila's is covered, the user's by more than half, Boris's not at all.
+    await becomes(async () => [await paid(0), await paid(1), await paid(2)], [2, 4, 0], "each pile is whole as far as its owner paid for it");
+    same([await coins(0), await coins(1), await coins(2)], [4, 4, 4], "the shares are still equal");
+    same(await seats.locator(".bench-paid").count(), 2, "two are marked as having paid");
     // What comes in is nobody else's: the cat stands alone, and its plank leads nowhere.
     await app.getByRole("radio", { name: "Income" }).click();
     await becomes(() => seats.count(), 1, "alone again");

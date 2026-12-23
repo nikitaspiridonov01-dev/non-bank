@@ -11,10 +11,11 @@ import { list, money } from "../../lib/format.ts";
 import { guess } from "../../lib/guess.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
 import { haptic } from "../../telegram.ts";
-import { Avatar, Avatars } from "../../ui/Cat.tsx";
-import { Icon, type IconName } from "../../ui/Icon.tsx";
+import { Avatars } from "../../ui/Cat.tsx";
+import { Icon } from "../../ui/Icon.tsx";
 import { Button, Row, Tap, spring } from "../../ui/kit.tsx";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
+import { WayScene } from "./Scene.tsx";
 import { AmountsStep } from "./Amounts.tsx";
 import { ItemsStep, ReviewStep } from "./Items.tsx";
 import { ReceiptStep, ScanStep } from "./Receipt.tsx";
@@ -234,13 +235,6 @@ function Front({ children }: { children: ReactNode }) {
 }
 
 const WAYS: readonly Way[] = ["own", "equal", "items", "amounts", "for"];
-const ICONS: Readonly<Record<Exclude<Way, "own">, IconName>> = { equal: "equal", items: "receipt", amounts: "hash", for: "arrow" };
-
-/** Paying for oneself is the user's own cat; the ways of sharing have a sign each. */
-function WayTile({ way, me }: { way: Way; me: string }) {
-  return way === "own" ? <Avatar id={me} /> : <span className={`tile way ${way}`}><Icon name={ICONS[way]} /></span>;
-}
-
 /** The first question: is it the user's own, or shared, and how. */
 function Ways({ work, total, onChoose, onReuse }: { work: Draft; total: Minor; onChoose: (way: Way) => void; onReuse: (setup: Setup) => void }) {
   const state = useApp((s) => s);
@@ -254,6 +248,9 @@ function Ways({ work, total, onChoose, onReuse }: { work: Draft; total: Minor; o
     return recentSetups(past, new Set([me, ...state.people.map(({ id }) => id)]), Math.floor(Date.now() / 1000));
   }, [state.splits, state.people, me]);
   const names = (people: readonly string[]) => list([...people].sort((a, b) => Number(b === me) - Number(a === me)).map((id) => (id === me ? t.toYou : nameOf(state, id))));
+  // Each way is shown in cats: the user's own, and the friend they split with most. A way used before has the cats of those it was used with.
+  const ranked = useRanked();
+  const first = (people: readonly string[]) => [me, ...people.filter((id) => id !== me)];
   return (
     <Step className="ways" title={total > 0 ? t.flow.howMuch(money(total, work.currency)) : t.flow.how}>
       {recent.length > 0 && (
@@ -261,18 +258,23 @@ function Ways({ work, total, onChoose, onReuse }: { work: Draft; total: Minor; o
           <h2 className="step-label">{t.flow.recent}</h2>
           <div className="list ways-recent">
             {recent.map((setup) => (
-              <Row key={`${setup.mode}${setup.people.join()}`} left={<WayTile way={setup.mode} me={me} />}
-                title={t.flow.ways[setup.mode][0]} note={t.flow.between(names(setup.people))}
-                right={<Avatars ids={setup.people} size={26} max={3} />} onClick={() => onReuse(setup)} />
+              <Row key={`${setup.mode}${setup.people.join()}`} left={<Avatars ids={first(setup.people)} size={34} max={3} />}
+                title={t.flow.ways[setup.mode][0]} note={t.flow.between(names(setup.people))} right={<Icon name="next" size={18} />} onClick={() => onReuse(setup)} />
             ))}
           </div>
         </>
       )}
-      <div className="list ways-all">
-        {WAYS.map((way) => (
-          <Row key={way} left={<WayTile way={way} me={me} />}
-            title={t.flow.ways[way][0]} note={way === "items" && work.lines.length === 0 ? t.flow.itemsScan : t.flow.ways[way][1]}
-            right={way === current && <span className="check on"><Icon name="check" size={16} /></span>} onClick={() => onChoose(way)} />
+      {/* A card for each way, with its scene on top. They are rows to anything that reads the page: one tap is the answer. */}
+      <div className="ways-all">
+        {WAYS.map((way, i) => (
+          <Tap key={way} className={way === current ? "row way-card on" : "row way-card"} whileTap={{ scale: 0.97 }} onClick={() => onChoose(way)}>
+            <WayScene way={way} cats={ranked} order={i} />
+            {way === current && <span className="check on"><Icon name="check" size={16} /></span>}
+            <span className="row-text">
+              <span className="row-title">{t.flow.ways[way][0]}</span>
+              <span className="row-note">{way === "items" && work.lines.length === 0 ? t.flow.itemsScan : t.flow.ways[way][1]}</span>
+            </span>
+          </Tap>
         ))}
       </div>
     </Step>

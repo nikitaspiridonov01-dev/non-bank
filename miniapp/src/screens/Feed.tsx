@@ -27,7 +27,8 @@ const FIRST_PAGE = 30;
 export function Feed() {
   const store = useStore();
   const nav = useNav();
-  const onEdit = (what: { expense?: Expense; repeat?: Repeat; plan?: Plan }) => nav.open({ name: "compose", ...what });
+  /** What is still to come is a rule or a plan: there is nothing of it to look at yet, only to change. */
+  const onEdit = (what: { repeat?: Repeat; plan?: Plan }) => nav.open({ name: "compose", ...what });
   const state = useApp((s) => s);
   const { expenses, splits, plans, repeats, categories, settings, rates, me } = state;
   const [back, setBack] = useState(0);
@@ -109,7 +110,7 @@ export function Feed() {
               const { title, category: of, amount, currency, income } = repeat?.template ?? expense!;
               const kind = categoryOf(categories, of);
               return (
-                <Tap key={id} className="plan" onClick={() => onEdit(repeat ? { repeat } : { expense: expense! })}>
+                <Tap key={id} className="plan" onClick={() => (repeat ? onEdit({ repeat }) : nav.open({ name: "expense", id: expense!.id }))}>
                   <span><i>{kind.emoji}</i>{repeat && <Icon name="repeat" size={16} />}</span>
                   <b>{title || categoryTitle(kind)}</b>
                   <Money amount={amount} currency={currency} sign={income ? "always" : "auto"} className={income ? "plus" : ""} />
@@ -146,7 +147,7 @@ export function Feed() {
                     {ofDay.map((item) => (
                       <motion.div key={item.id} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
                         {item.expense
-                          ? <Swipe label={t.delete} icon="trash" danger onSwipe={() => remove(item.expense!)}><ExpenseRow expense={item.expense} onClick={() => onEdit({ expense: item.expense! })} /></Swipe>
+                          ? <Swipe label={t.delete} icon="trash" danger onSwipe={() => remove(item.expense!)}><ExpenseRow expense={item.expense} onClick={() => nav.open({ name: "expense", id: item.id })} /></Swipe>
                           : <SplitRow split={item.split!} onClick={() => nav.open({ name: "split", id: item.id })} />}
                       </motion.div>
                     ))}

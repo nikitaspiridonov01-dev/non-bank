@@ -1,0 +1,6 @@
+/* An expense of the user's own, to look at: its amount large over their cat, which stands on the ground of the page. */
+.expense-amount { position: relative; display: flex; justify-content: center; margin: 14px 20px 0; font: 650 44px/1.15 var(--display); letter-spacing: -0.02em; color: var(--on-field); }
+.expense-amount.plus { color: var(--plus); }
+.expense-bench { position: relative; display: grid; justify-items: center; padding-top: 12px; }
+.expense .moon { display: none; }
+.expense-none { margin: 8px 24px 0; text-align: center; font-size: 14px; color: var(--ink-3); }

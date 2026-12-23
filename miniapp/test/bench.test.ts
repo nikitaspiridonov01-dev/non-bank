@@ -1,40 +1,66 @@
 import { describe, expect, it } from "vitest";
 import { PILE, catSize, piles } from "../src/lib/bench.ts";
 
+const map = (entries: Record<string, number>) => new Map(Object.entries(entries));
+const pile = (coins: number, whole = coins) => ({ coins, whole });
+
 describe("the cats of an expense on their plank", () => {
   it("draws them in tens of pixels, smaller the more of them there are", () => {
-    expect([1, 2, 3, 4, 5, 6].map((count) => catSize(count, false))).toEqual([70, 60, 50, 50, 40, 40]);
+    expect([1, 2, 3, 4, 5, 6].map((count) => catSize(count, false))).toEqual([70, 60, 50, 50, 40, 30]);
     // A short screen has no room to give.
     expect([1, 2, 4, 5, 6].map((count) => catSize(count, true))).toEqual([40, 40, 40, 30, 30]);
     for (let count = 1; count <= 6; count += 1) expect(catSize(count, false) % 10 + catSize(count, true) % 10).toBe(0);
   });
+});
 
-  it("puts a coin for every digit typed next to the one who pays", () => {
-    const paid = (sum: number) => new Map([["me", sum]]);
-    expect(piles(0, "", paid(0), 2)).toEqual(new Map());
-    expect(piles(100, "1", paid(100), 2)).toEqual(new Map([["me", 1]]));
-    expect(piles(1250, "12.5", paid(1250), 2)).toEqual(new Map([["me", 3]]));
-    expect(piles(125_075, "1250.75", paid(125_075), 2)).toEqual(new Map([["me", 6]]));
+describe("the coins on the plank", () => {
+  it("drops a coin for every digit typed next to someone who pays for themselves", () => {
+    const own = (total: number, typed: string) => piles(total, typed, map({ me: total }), map({ me: total }));
+    expect(own(0, "")).toEqual(new Map());
+    expect(own(100, "1")).toEqual(map({ me: pile(1) } as never));
+    expect(own(1250, "12.5")).toEqual(new Map([["me", pile(3)]]));
+    expect(own(125_075, "1250.75")).toEqual(new Map([["me", pile(6)]]));
     // Zeros in front are no coins, and neither is the point: half a euro is one coin.
-    expect(piles(50, "0.5", paid(50), 2)).toEqual(new Map([["me", 1]]));
-    expect(piles(5, "0.05", paid(5), 2)).toEqual(new Map([["me", 1]]));
+    expect(own(50, "0.5")).toEqual(new Map([["me", pile(1)]]));
+    expect(own(5, "0.05")).toEqual(new Map([["me", pile(1)]]));
   });
 
   it("never piles them higher than the pile goes", () => {
-    expect(piles(123_456_789_012, "1234567890.12", new Map([["me", 123_456_789_012]]), 2).get("me")).toBe(PILE);
+    expect(piles(123_456_789_012, "1234567890.12", map({ me: 123_456_789_012 }), map({ me: 123_456_789_012 })).get("me")).toEqual(pile(PILE));
   });
 
-  it("gives several payers a pile each, as high as their own sum has digits before the point", () => {
-    const coins = piles(9000, "90", new Map([["me", 6000], ["mila", 3000], ["boris", 0]]), 2);
-    expect(coins).toEqual(new Map([["me", 2], ["mila", 2]]));
-    expect(piles(100_450, "1004.5", new Map([["me", 100_000], ["mila", 450]]), 2)).toEqual(new Map([["me", 4], ["mila", 1]]));
-    // Less than one of the currency is still a coin.
-    expect(piles(1050, "10.5", new Map([["me", 1000], ["mila", 50]]), 2)).toEqual(new Map([["me", 2], ["mila", 1]]));
-    // A currency without cents: every digit of the sum is before the point.
-    expect(piles(3000, "3000", new Map([["me", 2400], ["mila", 600]]), 0)).toEqual(new Map([["me", 4], ["mila", 3]]));
+  it("gives everyone their share: whole coins to the one who paid, outlines to those who owe", () => {
+    // Mila paid 60 for three, evenly: three piles of one height, hers alone is paid for.
+    expect(piles(6000, "60", map({ me: 2000, mila: 2000, boris: 2000 }), map({ mila: 6000 }))).toEqual(
+      new Map([["me", pile(2, 0)], ["mila", pile(2, 2)], ["boris", pile(2, 0)]]));
+    // An odd cent makes no pile higher.
+    expect(piles(1000, "10", map({ me: 334, mila: 333, boris: 333 }), map({ me: 1000 }))).toEqual(
+      new Map([["me", pile(2, 2)], ["mila", pile(2, 0)], ["boris", pile(2, 0)]]));
   });
 
-  it("counts one payer among people who paid nothing as one payer", () => {
-    expect(piles(1250, "12.5", new Map([["me", 0], ["mila", 1250]]), 2)).toEqual(new Map([["mila", 3]]));
+  it("makes a larger share a higher pile, and the smallest still a coin", () => {
+    const coins = piles(120_000, "1200", map({ me: 60_000, mila: 40_000, boris: 20_000, dan: 100 }), map({ me: 120_000 }));
+    expect(coins).toEqual(new Map([["me", pile(4, 4)], ["mila", pile(3, 0)], ["boris", pile(1, 0)], ["dan", pile(1, 0)]]));
+  });
+
+  it("leaves someone without a share without a pile, also the one who paid for another", () => {
+    // Paid for Mila: all of it is hers to give back.
+    expect(piles(3000, "30", map({ mila: 3000 }), map({ me: 3000 }))).toEqual(new Map([["mila", pile(2, 0)]]));
+    expect(piles(3000, "30", map({ me: 3000, mila: 0 }), map({ me: 3000 }))).toEqual(new Map([["me", pile(2, 2)]]));
+  });
+
+  it("fills a pile as far as its owner paid for it when two paid", () => {
+    // 90 shared by two: one paid 60 and is covered, the other paid 30 of their 45.
+    const coins = piles(9000, "9000", map({ me: 4500, mila: 4500 }), map({ me: 6000, mila: 3000 }));
+    expect(coins).toEqual(new Map([["me", pile(4, 4)], ["mila", pile(4, 3)]]));
+    // Paid more than a share: the pile is still the share, all of it whole.
+    expect(piles(9000, "90", map({ me: 1000, mila: 8000 }), map({ me: 9000 })).get("me")).toEqual(pile(1, 1));
+  });
+
+  it("shows only what was paid while the shares are not settled", () => {
+    expect(piles(1250, "12.5", null, map({ mila: 1250 }))).toEqual(new Map([["mila", pile(3)]]));
+    // Two paid: the larger sum is the higher pile.
+    expect(piles(9000, "9000", null, map({ me: 6000, mila: 3000, boris: 0 }))).toEqual(new Map([["me", pile(4)], ["mila", pile(2)]]));
+    expect(piles(1250, "12.5", null, new Map())).toEqual(new Map());
   });
 });

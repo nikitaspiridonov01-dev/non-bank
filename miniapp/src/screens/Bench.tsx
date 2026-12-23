@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useAnimationControls } from "motion/react";
 import { useEffect, useSyncExternalStore } from "react";
-import { MOST, catSize } from "../lib/bench.ts";
+import { t } from "../i18n/index.ts";
+import { MOST, type Pile, catSize } from "../lib/bench.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { spring } from "../ui/kit.tsx";
@@ -16,15 +17,18 @@ const onShort = (changed: () => void) => {
 
 /**
  * Who is in an expense, large: their cats on a plank like the one of the
- * first screen. Next to whoever pays lies what was paid, a coin for every
- * digit of it, and while the user is alone on the plank, a free place at
- * its end asks for company.
+ * first screen. Next to each lies their share in coins: whole ones where
+ * they paid for it themselves, outlines where they owe it to whoever paid.
+ * While the user is alone on the plank, a free place at its end asks for
+ * company.
  */
-export function Bench({ people, piles, beat, free, label, onClick }: {
+export function Bench({ people, piles, payers, beat, free, label, onClick }: {
   people: readonly string[];
-  /** How many coins lie next to whom. */
-  piles: ReadonlyMap<string, number>;
-  /** Goes up with every key that changed the amount: the cats that pay hear it. */
+  /** The coins next to each, see `piles` of the bench. */
+  piles: ReadonlyMap<string, Pile>;
+  /** Who put money in: among others they are marked, and they hop to the keys. */
+  payers: readonly string[];
+  /** Goes up with every key that changed the amount. */
   beat: number;
   /** There is a place for someone else. */
   free: boolean;
@@ -45,8 +49,12 @@ export function Bench({ people, piles, beat, free, label, onClick }: {
         <AnimatePresence initial={false} mode="popLayout">
           {shown.map((id) => (
             <motion.span key={id} layout className="bench-seat" initial={{ y: -70, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} transition={spring.bouncy}>
-              <Hopping beat={piles.has(id) ? beat : 0}><Cat id={id} size={cat} /></Hopping>
-              <Pile coins={piles.get(id) ?? 0} unit={unit} />
+              <Hopping beat={payers.includes(id) ? beat : 0}>
+                {/* Alone, it goes without saying who paid; and a short screen has no room to say it. */}
+                {payers.includes(id) && people.length > 1 && !short && <i className="bench-paid">{t.split.paidShort}</i>}
+                <Cat id={id} size={cat} />
+              </Hopping>
+              <Coins pile={piles.get(id) ?? NONE} unit={unit} />
             </motion.span>
           ))}
           {more > 0 && <motion.span key="more" layout className="bench-more">+{more}</motion.span>}
@@ -73,22 +81,46 @@ function Hopping({ beat, children }: { beat: number; children: React.ReactNode }
   return <motion.span className="bench-cat" animate={hop}>{children}</motion.span>;
 }
 
-/** Coins seen from the side, one on another. A new one drops onto the pile; one taken away flies off. */
-function Pile({ coins, unit }: { coins: number; unit: number }) {
+const NONE: Pile = { coins: 0, whole: 0 };
+
+/**
+ * Coins seen from the side, one on another: the whole ones below, the
+ * outlines of what is owed on them. A new one drops onto the pile; one taken
+ * away flies off.
+ */
+function Coins({ pile, unit }: { pile: Pile; unit: number }) {
   return (
     <span className="bench-pile" aria-hidden="true">
       <AnimatePresence initial={false}>
-        {Array.from({ length: coins }, (_, i) => (
+        {Array.from({ length: pile.coins }, (_, i) => (
           // A coin lies on the one below: of that one only the edge is seen.
-          <motion.svg key={i} className="bench-coin" viewBox="0 0 10 3" shapeRendering="crispEdges" width={unit * 10} height={unit * 3} style={{ marginBottom: i > 0 ? -unit : 0 }}
+          <motion.span key={i} className="bench-coin" style={{ marginBottom: i > 0 ? -unit : 0 }}
             initial={{ y: -46, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -26, opacity: 0, transition: { duration: 0.14 } }}
             transition={{ type: "spring", stiffness: 520, damping: 17 }}>
-            <path fill="#c9652b" d="M1 0h8v1h1v1h-1v1h-8v-1h-1v-1h1z" />
-            <path fill="#ffb547" d="M1 0h8v1h1v1h-10v-1h1z" />
-            <path fill="#ffd98a" d="M2 0h5v1h-5z" />
-          </motion.svg>
+            <Coin whole={i < pile.whole} unit={unit} />
+          </motion.span>
         ))}
       </AnimatePresence>
     </span>
+  );
+}
+
+/** One coin from the side. Whole, it is money someone put in; as an outline, money that is owed. */
+export function Coin({ whole, unit }: { whole: boolean; unit: number }) {
+  return (
+    <svg className={whole ? "coin-side" : "coin-side owed"} viewBox="0 0 10 3" shapeRendering="crispEdges" width={unit * 10} height={unit * 3}>
+      {whole ? (
+        <>
+          <path fill="#c9652b" d="M1 0h8v1h1v1h-1v1h-8v-1h-1v-1h1z" />
+          <path fill="#ffb547" d="M1 0h8v1h1v1h-10v-1h1z" />
+          <path fill="#ffd98a" d="M2 0h5v1h-5z" />
+        </>
+      ) : (
+        <>
+          <path className="coin-hole" d="M1 1h8v1h-8z" />
+          <path className="coin-rim" d="M1 0h8v1h-8zM0 1h1v1h-1zM9 1h1v1h-1zM1 2h8v1h-8z" />
+        </>
+      )}
+    </svg>
   );
 }

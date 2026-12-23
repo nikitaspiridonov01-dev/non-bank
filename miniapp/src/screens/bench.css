@@ -2,9 +2,15 @@
 .bench { display: grid; justify-items: center; padding: 0; }
 .bench-row { display: flex; align-items: flex-end; justify-content: center; gap: 6px; padding: 0 14px; }
 .bench-seat { display: flex; align-items: flex-end; gap: 3px; }
-.bench-cat { display: block; }
+.bench-cat { display: grid; justify-items: center; gap: 3px; }
+/* Over the one who paid, as on the blocks of a split. */
+.bench-paid { padding: 2px 6px; border-radius: 7px; background: var(--wood); color: #3d1a05; font: 600 11px/1.1 var(--display); font-style: normal; white-space: nowrap; }
 .bench-pile { display: flex; flex-direction: column-reverse; }
-.bench-coin { display: block; }
+.bench-coin, .coin-side { display: block; }
+/* A coin that is owed is only its rim: the place of money that has not come yet. */
+.coin-rim { fill: var(--wood-2); opacity: 0.75; }
+.coin-hole { fill: var(--wood); opacity: 0.16; }
+:root[data-shade="dark"] .coin-rim { fill: var(--wood); opacity: 0.7; }
 .bench-more { align-self: center; padding: 0 2px; font: 600 15px/1 var(--display); color: var(--ink-2); }
 .bench-free { display: grid; place-items: center; margin-bottom: 3px; border: 2px dashed var(--press); border-radius: 12px; color: var(--ink-3); }
 /* The plank of the first screen, as long as those who stand on it. */

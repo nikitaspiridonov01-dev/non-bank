@@ -1,26 +1,34 @@
-.calendar { display: grid; gap: 10px; padding-bottom: 6px; }
+/* A month, the days near today, and how often it comes back: each has room of its own. */
+.calendar { display: grid; gap: 14px; padding-bottom: 4px; }
 .calendar header { display: flex; align-items: center; }
 .calendar header h2 { flex: 1; text-align: center; font: 600 18px/1.2 var(--display); }
 .calendar header button { display: grid; place-items: center; width: 44px; height: 44px; }
-.calendar-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
-.calendar-days i { padding: 4px 0; font-size: 13px; font-style: normal; color: var(--ink-3); }
-.calendar-days button { height: 42px; border-radius: 14px; text-align: center; font: 500 16px/1 var(--display); }
+.calendar-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 2px; text-align: center; }
+.calendar-days i { padding: 2px 0 6px; font-size: 13px; font-style: normal; color: var(--ink-3); }
+.calendar-days button { height: 44px; border-radius: 14px; text-align: center; font: 500 16px/1 var(--display); }
 .calendar-days button:disabled { color: var(--ink-3); opacity: 0.45; }
 .calendar-days button.today { color: var(--accent); }
 .calendar-days button.on { background: var(--accent); color: var(--on-accent); }
 :root[data-shade="dark"] .calendar-days button.today:not(.on) { color: var(--on-field-2); }
-.repeat { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); margin-top: 8px; }
-.repeat .chips { align-items: center; margin: 0 -16px; padding: 2px 16px; }
-.repeat-icon { flex: none; display: grid; color: var(--ink-3); }
-.repeat-remind { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; color: var(--ink-2); }
+.calendar .chips { gap: 10px; }
+.repeat { display: grid; gap: 14px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.repeat h3 { display: flex; align-items: center; gap: 8px; padding: 0 4px; font: 600 16px/1.2 var(--display); }
+.repeat h3 svg { color: var(--ink-3); }
+.repeat .chips { gap: 10px; margin: 0 -16px; padding: 2px 16px; }
+.repeat .chip { min-height: 44px; padding: 0 16px; }
+.repeat-remind { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 2px 0; font-size: 14px; color: var(--ink-2); }
+.repeat .button { margin-top: 4px; }
 
 /* A short phone: the month, the ways it repeats and the button under them all have to fit. */
 @media (max-height: 720px) {
-  .calendar { gap: 4px; padding-bottom: 2px; }
+  .calendar { gap: 6px; padding-bottom: 2px; }
   .calendar header button { height: 38px; }
+  .calendar-days { gap: 2px; }
   .calendar-days i { padding: 2px 0; }
   .calendar-days button { height: 34px; border-radius: 12px; }
   .calendar .chip, .repeat .chip { min-height: 36px; }
-  .repeat { gap: 8px; padding-top: 8px; margin-top: 4px; }
+  .repeat { gap: 8px; padding-top: 10px; margin-top: 6px; }
+  .repeat h3 { font-size: 14px; }
+  .repeat .button { margin-top: 0; }
   .repeat-remind { font-size: 13px; }
 }

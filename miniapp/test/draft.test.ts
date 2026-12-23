@@ -61,6 +61,8 @@ describe("saving and editing", () => {
     "several payers": draft({ paid: { me: "4", bo: "6" } }),
     items: draft({ mode: "items", lines: [line("a", 700, ["me", "bo"]), line("b", 350, ["ana"]), line("d", -50, [], { kind: "discount" })] }),
     "a discount larger than an item": draft({ mode: "items", lines: [line("a", 100, ["me"]), line("b", 900, ["ana"]), line("d", -950, [], { kind: "discount" })] }),
+    "equally, from a receipt": draft({ total: "", lines: [line("a", 700, []), line("b", 350, []), line("s", 50, [], { kind: "fee" })] }),
+    "by amounts, from a receipt": draft({ mode: "amounts", total: "", people: ["me", "ana"], owed: { me: "5", ana: "6" }, lines: [line("a", 700, []), line("b", 400, [])] }),
   };
   for (const [name, d] of Object.entries(drafts)) {
     it(`adds up and comes back the same: ${name}`, () => {
@@ -71,6 +73,27 @@ describe("saving and editing", () => {
       expect(draftProblem(again)).toBeNull();
     });
   }
+});
+
+describe("a receipt", () => {
+  const lines = [line("a", 700, ["me", "bo"]), line("b", 350, ["ana"], { quantity: 2 }), line("s", 50, [], { kind: "fee" })];
+
+  it("stays with a split however it is shared, and names its amount", () => {
+    for (const d of [draft({ total: "99", lines }), draft({ mode: "amounts", total: "", owed: { me: "1", ana: "10" }, people: ["me", "ana"], lines })]) {
+      const saved = toSplit(d, 1000);
+      expect(saved.data.total).toBe(1100);
+      // What was bought, in the order of the receipt. Whose each line is says nothing here.
+      expect(saved.lines).toEqual(lines.map((each) => ({ ...each, assignees: [] })));
+      // Changed later, it is still from a receipt: the lines come back and go out again.
+      const again = fromSplit(saved.data, saved.lines);
+      expect(again).toMatchObject({ mode: d.mode, lines: saved.lines });
+      expect(toSplit(again, 2000)).toEqual(saved);
+    }
+  });
+
+  it("says whose each line is when it is shared by items", () => {
+    expect(toSplit(draft({ mode: "items", total: "", lines }), 1000).lines).toEqual(lines);
+  });
 });
 
 describe("typing an amount", () => {

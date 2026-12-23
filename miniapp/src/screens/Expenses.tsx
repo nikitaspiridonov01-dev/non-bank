@@ -42,7 +42,7 @@ export function Expenses() {
   const found = finder(search);
   const words = found !== null;
   const shown = found
-    ? entries.filter(({ title, note, category: id }) => found(title, note, ...categories.filter((c) => c.id === id).map(categoryTitle)))
+    ? entries.filter(({ title, note, category: id, expense }) => found(title, note, ...categories.filter((c) => c.id === id).map(categoryTitle), ...(expense?.lines ?? []).map((line) => line.name)))
     : ofMonth.filter((entry) => category === null || entry.category === category);
   const used = categories.filter(({ id }) => ofMonth.some((entry) => entry.category === id));
   const days = byDay(shown);
@@ -144,9 +144,15 @@ export function Expenses() {
 function Line({ entry, title, onClick }: { entry: Entry; title: string; onClick: () => void }) {
   return (
     <Row left={<Tile emoji={entry.emoji} repeats={entry.repeated} />} title={title}
-      note={entry.expense ? entry.expense.note : entry.of !== null && entry.of !== entry.amount ? t.expenses.shareOf(money(entry.of, entry.currency)) : t.expenses.share}
+      note={entry.expense ? about(entry.expense) : entry.of !== null && entry.of !== entry.amount ? t.expenses.shareOf(money(entry.of, entry.currency)) : t.expenses.share}
       right={<Money amount={entry.amount} currency={entry.currency} sign={entry.income ? "always" : "auto"} className={entry.income ? "plus" : ""} />} onClick={onClick} />
   );
+}
+
+/** Under the title of the user's own expense: how much its receipt lists, and the note. */
+function about({ lines = [], note }: Expense): string {
+  const items = lines.filter((line) => line.kind === "item").length;
+  return [items > 0 ? t.receipt.items(items) : "", note].filter(Boolean).join(" · ");
 }
 
 /** A bar for every day. Slide along them to see what each day cost. */

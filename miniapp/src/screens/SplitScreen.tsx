@@ -62,7 +62,9 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const debts = transfers(split.members);
   const grey = split.members.filter(({ id: person }) => isGrey(person)).map(({ id: person }) => name(person));
   const lines = details?.lines ?? [];
-  const parts = lines.length > 0 ? breakdown(lines, members.map((m) => m.id)) : null;
+  // Whose each line is counts only for a split by items; shared another way, the receipt is just what was bought.
+  const byItems = split.mode === "items";
+  const parts = byItems && lines.length > 0 ? breakdown(lines, members.map((m) => m.id)) : null;
   const one = members.find((m) => m.id === picked) ?? null;
   const shown = one && parts ? parts.get(one.id) ?? null : null;
   const history = details?.history ?? [];
@@ -209,7 +211,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
 
           {lines.length > 0 && (
             <Section title={t.split.receipt} action={lines.length > RECEIPT_FIRST ? <Tap className="link" onClick={() => setWhole(true)}>{t.split.showAll}</Tap> : null}>
-              <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency} short={lines.length > RECEIPT_FIRST} />
+              <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency} short={lines.length > RECEIPT_FIRST} owners={byItems} />
             </Section>
           )}
 
@@ -239,7 +241,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           : <Button icon="send" kind={fresh || grey.length > 0 ? "main" : "quiet"} busy={share.busy} onClick={() => void share.send(split)}>{t.split.send}</Button>}
       </div>
       <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
-        <div className="scroll"><Paper lines={lines} currency={currency} total /></div>
+        <div className="scroll"><Paper lines={lines} currency={currency} total owners={byItems} /></div>
       </Sheet>
       <Sheet open={coming === "open"} onClose={() => setComing("closed")} title={t.plan.card.title}>
         <p className="leave-note">{plan?.mine ? t.plan.card.mine : t.plan.card.theirs(name(split.createdBy))}</p>
@@ -257,7 +259,11 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
 }
 
 /** A receipt to read: what was bought, for how much, and whose each line is. */
-function Paper({ lines, currency, total = false, short = false }: { lines: readonly SplitLine[]; currency: string; total?: boolean; short?: boolean }) {
+function Paper({ lines, currency, total = false, short = false, owners }: {
+  lines: readonly SplitLine[]; currency: string; total?: boolean; short?: boolean;
+  /** Whether the lines belong to somebody: the split was shared by items. */
+  owners: boolean;
+}) {
   return (
     <div className={short ? "paper short" : "paper"}>
       {lines.map((line) => (
@@ -266,8 +272,8 @@ function Paper({ lines, currency, total = false, short = false }: { lines: reado
             {line.name || (line.kind === "item" ? t.receipt.line.new : t.split.service[line.kind])}
             {each(line, currency) && <small> {each(line, currency)}</small>}
             {line.kind === "item"
-              ? line.assignees.length > 0 && <span className="paper-who"><Avatars ids={line.assignees} max={6} size={22} /></span>
-              : <small>{t.receipt.charges}</small>}
+              ? owners && line.assignees.length > 0 && <span className="paper-who"><Avatars ids={line.assignees} max={6} size={22} /></span>
+              : owners && <small>{t.receipt.charges}</small>}
           </span>
           <Money amount={line.amount} currency={currency} />
         </div>

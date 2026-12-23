@@ -107,8 +107,14 @@ async function personal(world: World, at: (days: number) => number): Promise<voi
     const repeat = repeats.find(({ template }) => template.title === title);
     return repeat ? `${repeat.id}.${Math.floor(date / 60).toString(36)}` : world.newId().slice(0, 8);
   };
-  const expense = ([days, amount, category, title, currency = "EUR"]: (typeof spent)[number], income = false): Expense =>
-    ({ id: idOf(title, at(days)), income, amount, currency, date: at(days), category, title, note: "" });
+  // One of them was read from a receipt: what was bought is kept with it.
+  const receipts: Record<string, [name: string, amount: number, quantity?: number][]> = {
+    Maxi: [["Milk 1L", 258, 2], ["Bread", 149], ["Eggs", 319, 10], ["Cheese", 465], ["Tomatoes", 239, 0.6], ["Olive oil", 440]],
+  };
+  const expense = ([days, amount, category, title, currency = "EUR"]: (typeof spent)[number], income = false): Expense => ({
+    id: idOf(title, at(days)), income, amount, currency, date: at(days), category, title, note: "",
+    ...(receipts[title] ? { lines: receipts[title].map(([name, cost, quantity]) => ({ name, amount: cost, kind: "item" as const, ...(quantity ? { quantity } : {}) })) } : {}),
+  });
   await book.save(...spent.map((entry) => expense(entry)), expense([22.2, 240_000, "salary", "Salary"], true));
   await book.saveRepeat(...repeats);
   await book.saveSettings({ currency: "EUR" });

@@ -1,5 +1,7 @@
 /* An expense being put together: the amount and what it was, large; everything else one tap away. */
-.header.compose-head { display: grid; grid-template-columns: 1fr minmax(0, 236px) 1fr; gap: 4px; }
+/* The sides are never narrower than what is in them: with two buttons on the right the switch moves over rather than under them. */
+.header.compose-head { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 236px) minmax(max-content, 1fr); gap: 4px; }
+.compose-head .segmented > button { padding: 0 4px; }
 .header.compose-head > span:first-child { width: auto; display: flex; }
 .compose-head .header-actions { justify-content: flex-end; }
 .compose-head .icon-button.ready { color: var(--accent); }

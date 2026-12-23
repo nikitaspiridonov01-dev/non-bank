@@ -4,7 +4,7 @@
 // hears about it at once and can take it back.
 
 import {
-  type Member, type SplitKind, type SplitLine, type Transfer, between, mergeMembers, randomId, stableId, transfers,
+  type Member, type SplitKind, type SplitLine, type SplitMode, type Transfer, between, mergeMembers, randomId, stableId, transfers,
 } from "../../core/src/index.ts";
 import { type Platform, countEvent } from "./context.ts";
 import type { Statement } from "./db.ts";
@@ -50,6 +50,8 @@ export interface WebPerson {
 export interface WebSplit {
   id: string;
   kind: SplitKind;
+  /** Only by items does a line belong to somebody. */
+  mode: SplitMode;
   title: string;
   emoji: string;
   total: number;
@@ -271,7 +273,7 @@ async function open(platform: Platform, token: string): Promise<Opened> {
   return {
     owner: split.owner, marks,
     view: {
-      id: split.id, kind: split.kind, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency,
+      id: split.id, kind: split.kind, mode: split.mode, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency,
       date: split.date, from: split.inviter, bot: platform.bot,
       members: members.map((member) => ({ ...member, name: nameOf(member.id) })),
       transfers: owes, lines, people,

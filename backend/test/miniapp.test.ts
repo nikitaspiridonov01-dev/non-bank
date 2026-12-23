@@ -561,6 +561,35 @@ describe("the page of a split in a browser", () => {
     expect(headers.get("content-security-policy")).toContain("default-src 'none'");
   });
 
+  it("has the receipt however the split was shared, and whose each line is only by items", async () => {
+    const { app, friend, page } = await shared();
+    const lines = [
+      { id: "l1", name: "Margherita", amount: 2000, kind: "item", assignees: [friend] },
+      { id: "l2", name: "Tiramisu", amount: 900, kind: "item", assignees: ["u1001"] },
+      { id: "l3", name: "", amount: 100, kind: "fee", assignees: [] },
+    ];
+    const split = (mode: string) => ({
+      kind: "expense", mode, title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", total: 3000, date: NOW - 60,
+      members: [{ id: "u1001", paid: 3000, owed: 931 }, { id: friend, paid: 0, owed: 2069 }], lines,
+    });
+    const lists = (html: string) => html.split('<ul class="lines">').length - 1;
+
+    // By amounts, with the receipt it was read from: what was bought is there, nobody's in particular.
+    expect((await app.call(ana, "split_save", { id: "split0000001", base: 1, split: split("amounts") })).status).toBe(200);
+    const plain = (await page(`?me=${friend}`)).html;
+    expect(plain).toContain("Receipt · 3 lines");
+    expect(plain).toContain("Margherita");
+    expect(lists(plain)).toBe(1);
+    expect(plain).not.toContain("<small>Ana</small>");
+
+    // By items the visitor sees what they had, with their part of the service charge, and the receipt names who had what.
+    expect((await app.call(ana, "split_save", { id: "split0000001", base: 2, split: split("items") })).status).toBe(200);
+    const items = (await page(`?me=${friend}`)).html;
+    expect(lists(items)).toBe(2);
+    expect(items).toContain("<small>Ana</small>");
+    expect(items).toContain('<li class="pale"><span>Service</span><b>€0.69</b></li>');
+  });
+
   it("writes names and titles as text, whatever is in them", async () => {
     const { html } = await (await shared()).page();
     expect(html).not.toContain("<img");

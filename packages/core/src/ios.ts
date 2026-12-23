@@ -1,6 +1,7 @@
 // Reads the backup of the iPhone app (Settings → Export → JSON): personal
 // transactions, splits, friends and receipt lines.
 
+import { type ExpenseLine, receiptOf } from "./book.ts";
 import { type Category, DEFAULT_CATEGORIES, GENERAL, categoryByTitle, ownCategoryId } from "./categories.ts";
 import { type Minor, allocate, toMinor } from "./money.ts";
 import type { RepeatRule } from "./repeat.ts";
@@ -26,13 +27,15 @@ export interface ImportedExpense {
   category: string;
   title: string;
   note: string;
+  /** The receipt it was read from, when its lines come to the amount. */
+  lines?: ExpenseLine[];
 }
 
 export interface ImportedRepeat {
   id: string;
   rule: RepeatRule;
   start: number;
-  template: Omit<ImportedExpense, "id" | "date">;
+  template: Omit<ImportedExpense, "id" | "date" | "lines">;
 }
 
 export interface ImportedSplit {
@@ -144,7 +147,9 @@ export function importIos(data: unknown, { kindOf }: ImportOptions): IosImport {
       const { id, date, ...template } = expense;
       result.repeats.push({ id, rule, start: date, template });
     } else {
-      result.expenses.push(expense);
+      // What was bought, for an expense read from a receipt.
+      const lines = receiptOf(readLines(linesBySplit.get(base.id) ?? [], base, kindOf), expense.amount);
+      result.expenses.push(lines ? { ...expense, lines } : expense);
     }
   }
 
@@ -220,9 +225,7 @@ function readSplit(
   if (total === 0 || list.length === 0) return null;
   const { members: even, adjusted } = evenOut(list, total);
 
-  const lines = [...rawLines]
-    .sort((a, b) => number(a.position) - number(b.position))
-    .map((line, i) => readLine(line, i, base, kindOf));
+  const lines = readLines(rawLines, base, kindOf);
   return {
     id: base.id,
     title: base.title,
@@ -262,6 +265,11 @@ function evenOut(members: readonly Member[], total: Minor): { members: Member[];
   // One unit per person is rounding; more than that the user should look at.
   const adjusted = Math.abs(owed - total) > members.length || Math.abs(paid - total) > members.length;
   return { members: next, adjusted };
+}
+
+/** The lines of one transaction's receipt, in the order of the receipt. */
+function readLines(lines: readonly Json[], base: Base, kindOf: ImportOptions["kindOf"]): SplitLine[] {
+  return [...lines].sort((a, b) => number(a.position) - number(b.position)).map((line, i) => readLine(line, i, base, kindOf));
 }
 
 function readLine(line: Json, index: number, base: Base, kindOf: ImportOptions["kindOf"]): SplitLine {

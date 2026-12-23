@@ -47,7 +47,7 @@ describe("the web page of a split", () => {
   it("shows the split and what each friend without Telegram owes", async () => {
     world.queries = 0;
     expect(await open()).toEqual({
-      id: "split001", kind: "expense", title: "Dinner", emoji: "🍕", total: 3000, currency: "EUR", date: world.now - 60,
+      id: "split001", kind: "expense", mode: "amounts", title: "Dinner", emoji: "🍕", total: 3000, currency: "EUR", date: world.now - 60,
       from: "Anna", bot: "test_bot",
       members: [{ id: "u1", name: "Anna", paid: 3000, owed: 1000 }, { id: borya, name: "Borya", paid: 0, owed: 2000 }],
       transfers: [{ from: borya, to: "u1", amount: 2000 }],
@@ -79,7 +79,17 @@ describe("the web page of a split", () => {
     ];
     await anna.split("split003", [["u1", 3000, 1000], [borya, 0, 2000]], { mode: "items", lines });
     const link = (await anna.call("invite_create", { split: "split003" })).token;
-    expect((await open(link)).lines).toEqual(lines);
+    expect(await open(link)).toMatchObject({ mode: "items", lines });
+  });
+
+  it("has the receipt of a split that was shared another way, and says so", async () => {
+    const lines = [
+      { id: "l1", name: "Pizza", amount: 2000, kind: "item", assignees: [] },
+      { id: "l2", name: "Service", amount: 1000, kind: "fee", assignees: [] },
+    ];
+    await anna.split("split004", [["u1", 3000, 1500], [borya, 0, 1500]], { mode: "equal", lines });
+    const link = (await anna.call("invite_create", { split: "split004" })).token;
+    expect(await open(link)).toMatchObject({ mode: "equal", lines });
   });
 
   it("doesn't open by a link that is wrong, too old, or to a split that is gone", async () => {

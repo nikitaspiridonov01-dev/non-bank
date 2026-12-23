@@ -530,6 +530,75 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a receipt stays with what it was read for, one's own or shared without its lines": async () => {
+    const { page, app } = await alex();
+    await app.getByText("My expenses").click();
+    await add(app);
+    await app.getByRole("button", { name: "Scan a receipt" }).click();
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    await next(app);
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await title(app, "Picnic");
+    await becomes(text(app.locator(".compose-bottom .button")), "Add €84.15", "the receipt's total");
+    await save(app);
+    // The story has one already: its row says so.
+    same(await text(app.locator(".expenses .swipe .row", { hasText: "Maxi" }))(), "🛒 Maxi 6 items €18.70", "an expense that came with its receipt");
+    // The list says that there is a receipt behind it, and what was bought can be searched for.
+    const row = app.locator(".expenses .swipe .row", { hasText: "Picnic" });
+    await becomes(text(row), "🍽️ Picnic 8 items €84.15", "saved with what was bought");
+    await app.getByRole("button", { name: "Search" }).click();
+    await app.locator("#expense-search").fill("tirami");
+    await becomes(() => app.locator(".expenses .swipe").count(), 1, "found by a line of its receipt");
+    await app.getByRole("button", { name: "Close" }).click();
+    // Opened again it is still from a receipt: the lines are there to read and to correct.
+    await row.click();
+    await becomes(text(app.locator(".compose-receipt")), "The amount comes from the receipt 8 items, tap to edit", "the receipt is still with it");
+    same(await app.locator(".compose .keypad").count(), 0, "nothing to type");
+    await app.locator(".compose-receipt").click();
+    await becomes(() => step(app).locator(".paper-line").count(), 9, "every line");
+    await step(app).locator(".paper-line", { hasText: "Lemonade" }).click();
+    await app.locator(".sheet").getByRole("button", { name: "Delete" }).click();
+    await becomes(text(app.locator(".paper-total")), "Total €79.65", "without the lemonade");
+    await next(app);
+    await save(app);
+    await becomes(text(row), "🍽️ Picnic 7 items €79.65", "the corrected receipt is kept");
+
+    // Shared evenly with Boris: the receipt goes along, and no line is anybody's.
+    await row.click();
+    await app.locator(".who").click();
+    await way(app, "Split evenly");
+    await person(app, "Boris");
+    await next(app);
+    await person(app, "You");
+    await becomes(text(app.locator(".way-line")), "You paid, split evenly between 2 people", "how it is shared");
+    await save(app);
+    await becomes(() => app.locator(".podium-place").count(), 2, "it is a split now");
+    same(await text(app.locator(".split-mode"))(), "Split 50/50", "how it was divided");
+    await becomes(() => app.locator(".split-page .paper .paper-line").count(), 3, "the first lines of the receipt, on the card");
+    const whole = async () => {
+      await app.locator(".split-page .link", { hasText: "Show all" }).first().click();
+      const sheet = app.locator(".sheet", { hasText: "The whole receipt, 8 lines" });
+      await sheet.waitFor();
+      same(await sheet.locator(".paper-line", { hasText: "Tiramisu" }).count(), 1, "what was bought");
+      same(await sheet.locator(".avatar").count(), 0, "no line is anybody's");
+      same(await text(sheet.locator(".paper-line.charge"))(), "Service 10% €7.65", "the service is a line like any other");
+      same(await text(sheet.locator(".paper-total"))(), "Total €79.65", "and what it comes to");
+      await page.keyboard.press("Escape");
+      await sheet.waitFor({ state: "detached" });
+    };
+    await whole();
+    // A person's part is their share alone: there is nothing of theirs to list.
+    await app.locator(".podium-place", { hasText: "Boris" }).click();
+    await becomes(text(app.locator(".split-part")), "Boris 50% of the bill Share €39.82", "Boris's part");
+    // As Boris: the same receipt.
+    await page.locator(".stage-people button:visible", { hasText: "Boris" }).click();
+    await app.locator(".home-page .row", { hasText: "Picnic" }).click();
+    await becomes(text(app.locator(".split-stand")), "You owe €39.82", "what it means for Boris");
+    await whole();
+    same(page.errors, [], "errors");
+  },
+
   "a deleted split comes back": async () => {
     const { page, app } = await alex();
     const before = await debt(app, "Mila")();
@@ -915,6 +984,7 @@ await run({
     await sheet.waitFor();
     same(await sheet.locator(".paper-line").count(), 9, "every line");
     same(await sheet.locator(".paper-line", { hasText: "Sparkling water" }).locator(".avatar").count(), 4, "water was shared by four");
+    same(await text(sheet.locator(".paper-line.charge"))(), "Service 10% Shared by everyone in proportion €7.65", "how the service is shared");
     same(await text(sheet.locator(".paper-total"))(), "Total €84.15", "and what it comes to");
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });

@@ -170,7 +170,8 @@ export function toSplit(draft: Draft, now: number): { data: SplitData; lines: Sp
       members: everyone.map((id) => ({ id, paid: paid.get(id) ?? 0, owed: shares.get(id) ?? 0 })),
       ...(kept ? { weights: kept } : {}),
     },
-    lines: draft.mode === "items" ? [...draft.lines] : [],
+    // The receipt stays with the split however it is shared; whose each line is, only by items.
+    lines: draft.mode === "items" ? [...draft.lines] : draft.lines.map((line) => ({ ...line, assignees: [] })),
   };
 }
 

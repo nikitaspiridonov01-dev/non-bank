@@ -28,8 +28,10 @@ export function ScanStep({ onScanned, onType, given }: {
  * What was read from the receipt, to check before it is used: a tap on a
  * line changes its name, its price or what kind of line it is.
  */
-export function ReceiptStep({ lines, currency, printed, next, needed, onChange, onNext }: {
+export function ReceiptStep({ lines, currency, printed, next, needed, byItems, onChange, onNext }: {
   lines: readonly SplitLine[]; currency: string;
+  /** The receipt is shared line by line: service, tips and discounts follow what each person had. */
+  byItems: boolean;
   /** The receipt's own total, when it was read. */
   printed: Minor | null;
   /** What the button forward says. */
@@ -63,7 +65,7 @@ export function ReceiptStep({ lines, currency, printed, next, needed, onChange, 
         ))}
         {charges.map((line) => (
           <Tap key={line.id} className="paper-line charge" aria-label={`${line.name}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setEditing(line)}>
-            <span className="paper-name">{line.name || t.split.service[line.kind as "fee"]}<small>{t.receipt.charges}</small></span>
+            <span className="paper-name">{line.name || t.split.service[line.kind as "fee"]}{byItems && <small>{t.receipt.charges}</small>}</span>
             <Money amount={line.amount} currency={currency} />
           </Tap>
         ))}

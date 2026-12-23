@@ -405,6 +405,78 @@ describe("personal expenses", () => {
   });
 });
 
+describe("a receipt", () => {
+  const lines = [
+    { name: "Milk 1L", amount: 258, kind: "item" as const, quantity: 2 },
+    { name: "Bread", amount: 640, kind: "item" as const },
+    { name: "Bag", amount: 51, kind: "fee" as const },
+  ];
+
+  it("stays with an expense of one's own: on another device, in the copy, and never on the server", async () => {
+    const calls: [string, unknown][] = [];
+    const api = world.api(CAST.alex);
+    const spied = (async (method, input) => { calls.push([method, input]); return api(method, input); }) as Api;
+    const { cloud, local } = world.storage("alex");
+    const services = { api: spied, user: CAST.alex, cloud, local, fetch: async () => { throw new Error(); }, scan: async () => { throw new Error(); } };
+    const store = new Store(services);
+    await store.start();
+    const shop = { id: "shop0001", income: false, amount: 949, currency: "EUR", date: Math.floor(Date.now() / 60_000) * 60 - 60, category: "groceries", title: "Maxi", note: "", lines };
+    await store.saveExpense(shop);
+    await settle();
+    expect(store.state.expenses.find(({ id }) => id === "shop0001")).toEqual(shop);
+    expect(JSON.stringify(calls)).not.toMatch(/Milk|Bread/);
+
+    const again = new Store(services);
+    await again.start();
+    expect(again.state.expenses.find(({ id }) => id === "shop0001")).toEqual(shop);
+
+    // The copy that goes to the chat has what was bought, and gives it back.
+    await again.sendCopy();
+    const copy = readBackup(JSON.parse(messages.find(({ file }) => file)!.file!.text));
+    expect(copy.expenses.find(({ id }) => id === "shop0001")).toEqual(shop);
+    const dan = await open("dan");
+    await dan.restore(copy);
+    expect((await open("dan")).state.expenses.find(({ id }) => id === "shop0001")).toEqual(shop);
+
+    // Deleted and brought back, as the list does on a swipe and "Undo".
+    await again.deleteExpense("shop0001");
+    expect(again.state.expenses.some(({ id }) => id === "shop0001")).toBe(false);
+    await again.saveExpense(shop);
+    const third = new Store(services);
+    await third.start();
+    expect(third.state.expenses.find(({ id }) => id === "shop0001")).toEqual(shop);
+  });
+
+  it("stays with a split that isn't shared by items, for everyone in it", async () => {
+    const [alex, boris] = [await open("alex"), await open("boris")];
+    const friend = alex.state.people.find((person) => person.name === "Boris")!.id;
+    const draft: Draft = {
+      title: "Maxi", emoji: "🛒", category: "groceries", note: "", currency: "EUR", date: null, mode: "equal", total: "",
+      people: [alex.state.me.id, friend], owed: {}, paid: alex.state.me.id,
+      lines: lines.map((line, i) => ({ ...line, id: `l${i}`, assignees: i === 0 ? [friend] : [] })),
+    };
+    const saved = toSplit(draft, Math.floor(Date.now() / 1000));
+    await alex.saveSplit("receiptequal0001", 0, saved.data, saved.lines);
+    await boris.sync();
+    for (const store of [alex, boris]) {
+      const details = await store.details("receiptequal0001");
+      expect(details).toMatchObject({ mode: "equal", total: 949 });
+      expect(details.lines).toEqual(lines.map((line, i) => ({ ...line, id: `l${i}`, assignees: [] })));
+      expect(details.members.map(({ owed }) => owed).sort()).toEqual([474, 475]);
+    }
+    // Boris renames it: the receipt is still there afterwards.
+    const details = await boris.details("receiptequal0001");
+    const edited = toSplit({ ...fromSplit(details, details.lines), title: "Groceries" }, 0);
+    await boris.saveSplit("receiptequal0001", details.version, edited.data, edited.lines);
+    await alex.sync();
+    const after = await alex.details("receiptequal0001");
+    expect(after).toMatchObject({ title: "Groceries", total: 949 });
+    expect(after.lines).toHaveLength(3);
+    // Nothing about the receipt changed: the history says only what did.
+    expect(after.history[0]!.changes).toEqual([["title", "Maxi", "Groceries"]]);
+  });
+});
+
 describe("the account", () => {
   /** Alex's store, and what it asked the server for. */
   const watched = () => {

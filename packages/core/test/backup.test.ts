@@ -96,6 +96,27 @@ describe("a copy of the user's data", () => {
     expect(after.categories()).toHaveLength(DEFAULT_CATEGORIES.length + 1);
   });
 
+  it("takes the receipts of expenses along, and back", async () => {
+    const shop: Expense = {
+      ...lunch, id: "shop", amount: 949, title: "Maxi",
+      lines: [{ name: "Milk 1L", amount: 258, kind: "item", quantity: 2 }, { name: "Bread", amount: 640, kind: "item" }, { name: "", amount: 51, kind: "fee" }],
+    };
+    const before = await filled();
+    await before.save(shop);
+    const file = writeBackup(makeBackup(before, me, [], NOW));
+    expect(file).toContain('"lines":[{"name":"Milk 1L","amount":258,"kind":"item","quantity":2},');
+    const after = await open();
+    await restoreBackup(after, readBackup(JSON.parse(file)));
+    expect(after.expenses()).toEqual(before.expenses());
+    expect(after.expenses().find(({ id }) => id === "shop")).toEqual(shop);
+
+    // An amount changed by hand in the file wins: a list that says another sum is left in the file.
+    const edited = readBackup(JSON.parse(file.replace('"amount":949', '"amount":900')));
+    expect(edited.expenses.find(({ id }) => id === "shop")).toEqual({ ...lunch, id: "shop", amount: 900, title: "Maxi" });
+    const broken = readBackup(JSON.parse(file.replace('"kind":"fee"', '"kind":"tax"')));
+    expect(broken.expenses.find(({ id }) => id === "shop")).not.toHaveProperty("lines");
+  });
+
   it("replaces what it knows and leaves alone what it doesn't", async () => {
     const copy = makeBackup(await filled(), me, [], NOW);
     const book = await open();

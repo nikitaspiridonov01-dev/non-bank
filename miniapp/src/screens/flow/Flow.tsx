@@ -141,7 +141,7 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
         );
       case "receipt":
         return (
-          <ReceiptStep lines={work.lines} currency={currency} printed={printed} needed={place.then === "split"}
+          <ReceiptStep lines={work.lines} currency={currency} printed={printed} needed={place.then === "split"} byItems={place.then === "split" || work.mode === "items"}
             next={place.then === "split" ? t.flow.next : t.done}
             onChange={(lines) => setWork(withLines(work, lines))} onNext={() => keepReceipt(place.then)} />
         );

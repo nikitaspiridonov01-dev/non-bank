@@ -1,7 +1,16 @@
-import type { CloudLog } from "./log.ts";
+import { CHUNK, type CloudLog } from "./log.ts";
 import { type Category, DEFAULT_CATEGORIES, GENERAL } from "./categories.ts";
 import type { Minor } from "./money.ts";
 import { type RepeatRule, ahead, elapsed, isRepeatRule } from "./repeat.ts";
+import type { LineKind } from "./split.ts";
+
+/** A line of the receipt an expense was read from. A discount is negative. */
+export interface ExpenseLine {
+  name: string;
+  amount: Minor;
+  kind: LineKind;
+  quantity?: number;
+}
 
 /** One personal expense or income. Times are unix seconds, whole minutes. */
 export interface Expense {
@@ -15,9 +24,36 @@ export interface Expense {
   category: string;
   title: string;
   note: string;
+  /** The receipt it was read from. Only ever there when it comes to the amount exactly. */
+  lines?: readonly ExpenseLine[];
 }
 
-export type ExpenseTemplate = Omit<Expense, "id" | "date">;
+/** What comes back again and again has no receipt. */
+export type ExpenseTemplate = Omit<Expense, "id" | "date" | "lines">;
+
+const KINDS: readonly LineKind[] = ["item", "fee", "tip", "discount"];
+/** The longest name of a line, as in a split. */
+const NAME = 160;
+
+/**
+ * A receipt as it may be kept with an expense: lines of the known shape that
+ * come to the amount, or nothing. A list that says another sum would change
+ * the expense the next time it is opened, so it is left out instead.
+ */
+export function receiptOf(lines: readonly unknown[], amount: Minor): ExpenseLine[] | undefined {
+  const out: ExpenseLine[] = [];
+  for (const value of lines) {
+    if (typeof value !== "object" || value === null) return undefined;
+    const { name, amount: cost, kind = "item", quantity } = value as Record<string, unknown>;
+    if (typeof name !== "string" || typeof cost !== "number" || !Number.isSafeInteger(cost)) return undefined;
+    if (!KINDS.includes(kind as LineKind)) return undefined;
+    out.push({
+      name: name.slice(0, NAME), amount: cost, kind: kind as LineKind,
+      ...(typeof quantity === "number" && Number.isFinite(quantity) && quantity > 0 && quantity !== 1 ? { quantity } : {}),
+    });
+  }
+  return out.length > 0 && out.reduce((sum, line) => sum + line.amount, 0) === amount ? out : undefined;
+}
 
 /** An expense that adds itself again and again. */
 export interface Repeat {
@@ -54,17 +90,48 @@ export class Book {
     const out: Expense[] = [];
     for (const [id, value] of this.log.list<unknown[]>("e:")) {
       const expense = decodeExpense(id.slice(2), value);
-      if (expense) out.push(expense);
+      if (!expense) continue;
+      const lines = this.#receipt(expense, value[PIECES]);
+      out.push(lines ? { ...expense, lines } : expense);
     }
     return out.sort((a, b) => b.date - a.date || (a.id < b.id ? 1 : -1));
   }
 
+  /**
+   * The lines of an expense's receipt, when all of them are here. Another
+   * device writes them right after the expense: until the last piece has
+   * come, the expense is shown without its list.
+   */
+  #receipt({ id, amount }: Expense, pieces: unknown): ExpenseLine[] | undefined {
+    if (typeof pieces !== "number" || !Number.isInteger(pieces) || pieces < 1) return undefined;
+    const lines: unknown[] = [];
+    for (let i = 0; i < pieces; i++) {
+      const piece = this.log.get<unknown>(pieceKey(id, i));
+      if (!Array.isArray(piece)) return undefined;
+      for (const value of piece) lines.push(decodeLine(value));
+    }
+    return receiptOf(lines, amount);
+  }
+
   save(...expenses: Expense[]): Promise<void> {
-    return this.log.put(expenses.map((expense) => [`e:${expense.id}`, encodeExpense(expense)] as const));
+    const changes: [id: string, value: unknown][] = [];
+    const left: string[] = [];
+    for (const expense of expenses) {
+      const pieces = pack((expense.lines && receiptOf(expense.lines, expense.amount)) ?? [], CHUNK - HEAD - expense.id.length);
+      changes.push([`e:${expense.id}`, encodeExpense(expense, pieces.length)]);
+      pieces.forEach((piece, i) => changes.push([pieceKey(expense.id, i), piece]));
+      // What a longer receipt of the same expense had before.
+      for (let i = pieces.length; this.log.get(pieceKey(expense.id, i)) !== undefined; i++) left.push(pieceKey(expense.id, i));
+    }
+    const sent = this.log.put(changes);
+    return left.length > 0 ? Promise.all([sent, this.log.remove(left)]).then(() => undefined) : sent;
   }
 
   delete(...ids: string[]): Promise<void> {
-    return this.log.remove(ids.map((id) => `e:${id}`));
+    const gone = new Set(ids);
+    // Every piece there is, also one that an expense no longer counts.
+    const pieces = [...this.log.list("l:")].map(([key]) => key).filter((key) => gone.has(key.slice(2, key.lastIndexOf("/"))));
+    return this.log.remove([...ids.map((id) => `e:${id}`), ...pieces]);
   }
 
   repeats(): Repeat[] {
@@ -204,9 +271,56 @@ export function reminders(
   return out;
 }
 
-/** [minutes, amount, currency, category, title, note]; income is a negative amount. */
-function encodeExpense(expense: Expense): unknown[] {
-  return [Math.floor(expense.date / 60), ...encodeTemplate(expense)];
+/**
+ * [minutes, amount, currency, category, title, note, pieces]; income is a
+ * negative amount. The last one is there for an expense with a receipt: in
+ * how many pieces its lines are kept, each under a key of its own.
+ */
+function encodeExpense(expense: Expense, pieces: number): unknown[] {
+  const [amount, currency, category, title, note = ""] = encodeTemplate(expense);
+  const out = [Math.floor(expense.date / 60), amount, currency, category, title];
+  return pieces > 0 ? [...out, note, pieces] : note ? [...out, note] : out;
+}
+
+/** Where the number of pieces is in a stored expense. */
+const PIECES = 6;
+/** What a piece takes in the log besides its lines and the id of its expense: the rest of the key, the revision, the brackets. */
+const HEAD = 48;
+
+/** A receipt of any length goes into the log in pieces: "l:<expense>/<n>". */
+const pieceKey = (id: string, n: number) => `l:${id}/${n}`;
+
+/** [name, amount], with a quantity that isn't one after them, and then what the line is when it isn't an item. */
+function encodeLine({ name, amount, kind, quantity }: ExpenseLine): unknown[] {
+  const text = name.slice(0, NAME);
+  if (kind !== "item") return [text, amount, quantity ?? 1, kind];
+  return quantity === undefined || quantity === 1 ? [text, amount] : [text, amount, quantity];
+}
+
+function decodeLine(value: unknown): Record<string, unknown> | null {
+  if (!Array.isArray(value)) return null;
+  const [name, amount, quantity, kind] = value as unknown[];
+  return { name, amount, quantity, ...(kind === undefined ? {} : { kind }) };
+}
+
+/** Pieces of at most `room` characters each, so that every one fits into one value of the cloud storage. */
+function pack(lines: readonly ExpenseLine[], room: number): unknown[][] {
+  const pieces: unknown[][] = [];
+  let piece: unknown[] = [];
+  let size = 2;
+  for (const line of lines) {
+    const encoded = encodeLine(line);
+    const length = JSON.stringify(encoded).length + 1;
+    if (piece.length > 0 && size + length > room) {
+      pieces.push(piece);
+      piece = [];
+      size = 2;
+    }
+    piece.push(encoded);
+    size += length;
+  }
+  if (piece.length > 0) pieces.push(piece);
+  return pieces;
 }
 
 function decodeExpense(id: string, value: unknown): Expense | null {

@@ -93,6 +93,38 @@ describe("importIos", () => {
     ]);
   });
 
+  it("keeps the receipt of an expense of my own, when it comes to the amount", () => {
+    const line = (changes: Record<string, unknown>) => ({
+      assignedParticipantIDs: [], lastModified: "2026-12-19T10:00:05Z", name: "", position: 0, syncID: "L", transactionSyncID: "TX-1", ...changes,
+    });
+    const items = [
+      line({ syncID: "L2", position: 1, name: "Service fee", total: 1.5 }),
+      line({ syncID: "L1", position: 0, name: "Pizza", quantity: 2, price: 12.25, assignedParticipantIDs: ["__me__"] }),
+      line({ syncID: "L3", position: 2, name: "Card", total: -0.5 }),
+      line({ syncID: "L9", transactionSyncID: "TX-2", name: "Coffee", total: 3 }),
+    ];
+    const { expenses, repeats } = read(file([
+      transaction(),
+      // Its list says another sum: the amount was changed by hand afterwards.
+      transaction({ syncID: "TX-2", amount: 4 }),
+      // What repeats has no receipt.
+      transaction({ syncID: "TX-3", amount: 3, repeatInterval: { daily: { hour: 9, minute: 0 } } }),
+    ], { receiptItems: [...items, line({ syncID: "L8", transactionSyncID: "TX-3", name: "Tea", total: 3 })] }));
+    expect(expenses).toEqual([
+      {
+        id: "TX-1", income: false, amount: 2550, currency: "USD", date, category: "food", title: "Lunch", note: "",
+        lines: [
+          { name: "Pizza", amount: 2450, kind: "item", quantity: 2 },
+          { name: "Service fee", amount: 150, kind: "fee" },
+          { name: "Card", amount: -50, kind: "discount" },
+        ],
+      },
+      { id: "TX-2", income: false, amount: 400, currency: "USD", date, category: "food", title: "Lunch", note: "" },
+    ]);
+    expect(repeats).toHaveLength(1);
+    expect(repeats[0]!.template).not.toHaveProperty("lines");
+  });
+
   it("makes every split add up, whatever was stored", () => {
     const cases = {
       "thirds that were rounded": splitInfo({ paidByMe: 10, totalAmount: 10, myShare: 3.33, friends: [

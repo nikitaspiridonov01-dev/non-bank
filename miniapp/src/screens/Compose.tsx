@@ -1,4 +1,6 @@
-import { type Expense, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, ahead, categoryOf, minorDigits, nextOccurrence, unassigned } from "@nonbank/core";
+import {
+  type Expense, type ExpenseLine, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, ahead, categoryOf, minorDigits, nextOccurrence, unassigned,
+} from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
@@ -68,14 +70,17 @@ export function Compose({ split, expense, repeat, plan, people, flow = false, ph
   const from = repeat?.template ?? expense;
   // Should it become a split, its picture is the one of its category.
   const emoji = categories.find(({ id }) => id === from?.category)?.emoji ?? "🧾";
-  return <Composer draft={{ ...own(me, currency, from, date), emoji }} expense={expense} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
+  // What repeats has no receipt: it is the same amount every time.
+  return <Composer draft={{ ...own(me, currency, from, date, repeat ? [] : expense?.lines), emoji }} expense={expense} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
 }
 
-/** An expense of the user's own as a draft: nobody else in it, paid by them. */
-function own(me: string, currency: string, from?: ExpenseTemplate, date: number | null = null): Draft {
+/** An expense of the user's own as a draft: nobody else in it, paid by them. With the receipt it was read from, if it has one. */
+function own(me: string, currency: string, from?: ExpenseTemplate, date: number | null = null, receipt: readonly ExpenseLine[] = []): Draft {
   return {
     title: from?.title ?? "", emoji: "🧾", category: from?.category ?? GENERAL, note: from?.note ?? "", currency: from?.currency ?? currency, date,
-    mode: "equal", total: typing(from?.amount ?? 0, from?.currency ?? currency), people: [me], owed: {}, paid: me, lines: [],
+    mode: "equal", total: typing(from?.amount ?? 0, from?.currency ?? currency), people: [me], owed: {}, paid: me,
+    // Nobody's yet: should it become a split by items, each line gets its people then.
+    lines: receipt.map((line, i) => ({ ...line, id: `l${i}`, assignees: [] })),
   };
 }
 
@@ -177,7 +182,9 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
         await store.saveRepeat({ id: repeat?.id ?? newId(8), rule, template, done: same ? repeat.done : start });
         if (expense) await store.deleteExpense(expense.id);
       } else {
-        await store.saveExpense({ ...template, id: expense?.id ?? newId(8), date });
+        // The receipt stays with it: what was bought can be looked up later, and it can still be split by items.
+        const lines = draft.lines.map(({ name, amount, kind, quantity }): ExpenseLine => ({ name, amount, kind, ...(quantity === undefined ? {} : { quantity }) }));
+        await store.saveExpense({ ...template, id: expense?.id ?? newId(8), date, ...(lines.length > 0 ? { lines } : {}) });
         if (repeat) await store.deleteRepeat(repeat.id);
       }
       if ((rule !== null || date > now()) && state.settings.remind && !state.me.canWrite) await store.setCanWrite(await requestWriteAccess());

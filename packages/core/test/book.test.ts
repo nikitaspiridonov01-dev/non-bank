@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  Book, CloudLog, type CloudStore, DEFAULT_CATEGORIES, type Expense, GENERAL, type Repeat, categoryOf, dueExpenses, ownCategoryId, randomId,
-  reminders,
+  Book, CHUNK, CloudLog, type CloudStore, DEFAULT_CATEGORIES, type Expense, type ExpenseLine, GENERAL, type Repeat, categoryOf, dueExpenses,
+  ownCategoryId, randomId, receiptOf, reminders,
 } from "../src/index.ts";
 
 const memory = (): CloudStore => {
@@ -28,6 +28,17 @@ const lunch: Expense = {
   id: "abc", income: false, amount: 129_900, currency: "RSD", date: unix(2026, 12, 20, 13, 5),
   category: "food", title: "Lunch, “Ћирилица” 🍜", note: "",
 };
+/** Read from a receipt: what was bought, a bag, a service charge and a discount. */
+const shop: Expense = {
+  ...lunch, id: "shop", amount: 1049, title: "Maxi",
+  lines: [
+    { name: "Milk 1L", amount: 258, kind: "item", quantity: 2 },
+    { name: "Bread", amount: 640, kind: "item" },
+    { name: "Сыр, 0.432 kg", amount: 201, kind: "item", quantity: 0.432 },
+    { name: "", amount: 50, kind: "fee" },
+    { name: "Card", amount: -100, kind: "discount" },
+  ],
+};
 const rent: Repeat = {
   id: "rent", rule: { every: "month", days: [1], time: "09:00" }, done: unix(2026, 9, 15),
   template: { income: false, amount: 50_000, currency: "EUR", category: "rent", title: "Flat", note: "bank" },
@@ -50,6 +61,96 @@ describe("Book", () => {
     await book.save({ ...lunch, id: randomId(8, (bytes) => crypto.getRandomValues(bytes)), title: "Maxi supermarket" });
     const [entry] = [...book.log.list("e:")];
     expect(JSON.stringify(entry).length).toBeLessThan(100);
+  });
+
+  it("keeps the receipt an expense was read from, on every device", async () => {
+    const cloud = memory();
+    const book = await open(cloud);
+    await book.save(shop);
+    expect(book.expenses()).toEqual([shop]);
+    expect((await open(cloud, "laptop")).expenses()).toEqual([shop]);
+    // An expense without one is stored as it always was.
+    expect([...book.log.list("l:")]).toHaveLength(1);
+    expect(book.log.get("e:abc")).toBeUndefined();
+    await book.save(lunch);
+    expect([...book.log.list("l:")]).toHaveLength(1);
+    expect(book.log.get<unknown[]>("e:abc")).toHaveLength(5);
+
+    // Without its receipt from now on: the lines go with it.
+    const { lines: _, ...bare } = shop;
+    await book.save(bare);
+    expect(book.expenses().find(({ id }) => id === "shop")).toEqual(bare);
+    expect([...book.log.list("l:")]).toEqual([]);
+    expect((await open(cloud, "tablet")).expenses().find(({ id }) => id === "shop")).toEqual(bare);
+  });
+
+  it("keeps a receipt of any length, in pieces that fit into the cloud", async () => {
+    const cloud = memory();
+    const book = await open(cloud);
+    const long: ExpenseLine[] = Array.from({ length: 180 }, (_, i) => ({ name: `Товар № ${i}, “очень” длинное название с \"кавычками\" `.repeat(2), amount: 100 + i, kind: "item" }));
+    const big: Expense = { ...lunch, id: "ios8F2C4C0E-1B1D-4C56-9A47-3C9E5F0D7A11", amount: long.reduce((sum, line) => sum + line.amount, 0), lines: long };
+    await book.save(big);
+    const pieces = [...book.log.list("l:")];
+    expect(pieces.length).toBeGreaterThan(3);
+    // Every line of the log, with its key and its revision, fits into one value.
+    for (const [key, value] of pieces) expect(JSON.stringify([key, Date.now() * 10, value]).length).toBeLessThanOrEqual(CHUNK);
+    expect(book.expenses()).toEqual([big]);
+    expect((await open(cloud, "laptop")).expenses()).toEqual([big]);
+
+    // Lines that fill a piece to the last character: its key and its revision still fit next to it.
+    const tiny: Expense = { ...lunch, id: "sixsix", amount: 600, lines: Array.from({ length: 600 }, () => ({ name: "a", amount: 1, kind: "item" as const })) };
+    await book.save(tiny);
+    expect(book.expenses().find(({ id }) => id === "sixsix")).toEqual(tiny);
+    await book.delete("sixsix");
+
+    // A shorter one over it leaves nothing of the longer one behind.
+    const short = { ...big, amount: 100, lines: long.slice(0, 1) };
+    await book.save(short);
+    expect([...book.log.list("l:")].map(([key]) => key)).toEqual([`l:${big.id}/0`]);
+    expect((await open(cloud, "tablet")).expenses()).toEqual([short]);
+
+    await book.save(big, shop);
+    await book.delete(big.id);
+    expect([...book.log.list("l:")].map(([key]) => key)).toEqual(["l:shop/0"]);
+    const other = await open(cloud, "watch");
+    expect(other.expenses()).toEqual([shop]);
+    expect([...other.log.list("l:")]).toHaveLength(1);
+  });
+
+  it("never lets a receipt say another sum than the expense", async () => {
+    const book = await open(memory());
+    // One that doesn't come to the amount is left out when saving…
+    await book.save({ ...shop, amount: shop.amount + 1 });
+    expect(book.expenses()).toEqual([{ ...lunch, id: "shop", amount: shop.amount + 1, title: "Maxi" }]);
+    expect([...book.log.list("l:")]).toEqual([]);
+
+    // …and one whose pieces haven't all come yet, or came from another version, when reading.
+    await book.save(shop);
+    const [piece] = [...book.log.list<unknown[]>("l:")].map(([, value]) => value);
+    const stored = book.log.get<unknown[]>("e:shop")!;
+    await book.log.put([["e:shop", [...stored.slice(0, 6), 2]]]);
+    expect(book.expenses()[0]).not.toHaveProperty("lines");
+    await book.log.put([["l:shop/1", []]]);
+    expect(book.expenses()[0]!.lines).toEqual(shop.lines);
+    await book.log.put([["l:shop/0", [...piece!.slice(1)]]]);
+    expect(book.expenses()[0]).not.toHaveProperty("lines");
+    await book.log.put([["l:shop/0", "words"]]);
+    expect(book.expenses()[0]).toMatchObject({ id: "shop", amount: shop.amount });
+    expect(book.expenses()[0]).not.toHaveProperty("lines");
+  });
+
+  it("takes a receipt only in the shape it knows", () => {
+    const milk = { name: "Milk", amount: 129, kind: "item" };
+    expect(receiptOf([milk], 129)).toEqual([milk]);
+    // What a line is can be left out for an item; a quantity of one says nothing.
+    expect(receiptOf([{ name: "Milk", amount: 129, quantity: 1 }], 129)).toEqual([milk]);
+    expect(receiptOf([{ ...milk, quantity: 0.5 }, { name: "Card", amount: -29, kind: "discount" }], 100))
+      .toEqual([{ ...milk, quantity: 0.5 }, { name: "Card", amount: -29, kind: "discount" }]);
+    expect(receiptOf([{ ...milk, name: "x".repeat(500) }], 129)![0]!.name).toHaveLength(160);
+    for (const bad of [[], [milk, null], [{ ...milk, amount: 1.5 }], [{ ...milk, name: 5 }], [{ ...milk, kind: "tax" }], ["Milk"]]) {
+      expect(receiptOf(bad, 129), JSON.stringify(bad)).toBeUndefined();
+    }
+    expect(receiptOf([milk], 130)).toBeUndefined();
   });
 
   it("adds categories, changes and hides built-in ones", async () => {

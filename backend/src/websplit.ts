@@ -107,6 +107,7 @@ const TEXT = {
 
 function page(view: WebSplit, token: string, asked: string | null, origin: string, nonce: string): string {
   const money = (amount: number) => esc(formatMoney(amount, view.currency));
+  const byItems = view.mode === "items";
   const name = (id: string) => esc(view.members.find((member) => member.id === id)?.name ?? "Someone");
   const title = view.title || "Split";
   const me = view.people.find(({ id }) => id === asked) ?? (asked === null && view.people.length === 1 ? view.people[0] : undefined);
@@ -176,7 +177,7 @@ ${view.lines.length === 0 ? "" : `<section>
   <details class="card receipt">
     <summary>${TEXT.receipt(view.lines.length)}</summary>
     <ul class="lines">${view.lines.map((line) => `<li${line.kind === "item" ? "" : ' class="pale"'}><span>${esc(line.name || (line.kind === "item" ? "—" : TEXT.charge[line.kind]))}${quantity(line.quantity)}${
-      line.kind === "item" && line.assignees.length > 0 ? `<small>${line.assignees.map(name).join(", ")}</small>` : ""}</span><b>${money(line.amount)}</b></li>`).join("")}</ul>
+      byItems && line.kind === "item" && line.assignees.length > 0 ? `<small>${line.assignees.map(name).join(", ")}</small>` : ""}</span><b>${money(line.amount)}</b></li>`).join("")}</ul>
   </details>
 </section>`}
 <section class="cta">
@@ -194,7 +195,8 @@ ${view.lines.length === 0 ? "" : `<section>
 function mine(
   view: WebSplit, me: WebPerson, path: string, money: (amount: number) => string, name: (id: string) => string,
 ): string {
-  const part = view.lines.length > 0 ? breakdown(view.lines, view.members.map((member) => member.id)).get(me.id) : undefined;
+  // Shared in any other way, the receipt is only what was bought: no line is anybody's.
+  const part = view.mode === "items" && view.lines.length > 0 ? breakdown(view.lines, view.members.map((member) => member.id)).get(me.id) : undefined;
   const had = !part || part.items.length + part.charges.length === 0 ? "" : `
     <ul class="lines">${part.items.map(({ line, amount }) =>
       `<li><span>${esc(line.name || "—")}${quantity(line.quantity)}${line.assignees.length > 1 ? `<small>${TEXT.sharedLine(line.assignees.length)}</small>` : ""}</span><b>${money(amount)}</b></li>`).join("")}${

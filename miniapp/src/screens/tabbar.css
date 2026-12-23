@@ -1,6 +1,0 @@
-.tabbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; display: flex; align-items: flex-start; padding: 8px 10px var(--bottom); background: var(--card); box-shadow: 0 -1px 0 var(--line); }
-.tab { flex: 1; display: grid; justify-items: center; gap: 2px; padding: 4px 0 2px; color: var(--ink-3); font: 500 12px/1.2 var(--text); }
-.tab.on { color: var(--accent); }
-:root[data-shade="dark"] .tab.on { color: var(--on-field); }
-.tabbar-add { display: grid; place-items: center; width: 62px; height: 62px; margin: -26px 14px 0; border-radius: 22px; background: var(--ink); color: var(--page); box-shadow: 0 0 0 5px var(--card); }
-

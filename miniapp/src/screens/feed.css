@@ -1,9 +1,10 @@
-.expenses { padding-bottom: 120px; }
-.month { padding: calc(var(--top) + 16px) 20px 18px; }
+/* What the month cost, on a card of its own above everything that happened. */
+.month { padding: 16px 16px 14px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }
 .month header { display: flex; align-items: flex-start; }
-.month header > div { flex: 1; }
+.month header > div { flex: 1; min-width: 0; }
 .month header p { color: var(--ink-2); }
-.month h1 { font: 650 42px/1.15 var(--display); letter-spacing: -0.02em; }
+/* As tall as its largest digits: a longer sum is set smaller and must not move the bars. */
+.month header h2 { display: flex; align-items: center; min-height: 40px; font: 650 34px/1.15 var(--display); letter-spacing: -0.02em; }
 .month .icon-button { background: var(--fill); margin-left: 8px; }
 .month .icon-button:disabled { opacity: 0.35; }
 .month-note { margin-top: 10px; font-size: 14px; color: var(--ink-2); }

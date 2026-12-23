@@ -21,3 +21,8 @@ button.notice > span { flex: 1; }
 .home-add .new-person { margin: 0 -4px; }
 .home-find { margin-bottom: 10px; }
 .home-none { padding: 18px 4px; text-align: center; color: var(--ink-3); }
+
+/* The plus floats over the page: one tap from anywhere on it to a new expense. */
+.fab { position: absolute; right: 16px; bottom: calc(var(--bottom) + 14px); z-index: 4; display: grid; place-items: center; width: 60px; height: 60px; border-radius: 21px; background: var(--ink); color: var(--page); box-shadow: 0 2px 4px rgb(41 27 60 / 0.18), 0 10px 24px rgb(41 27 60 / 0.26); }
+:root[data-shade="dark"] .fab { box-shadow: 0 2px 4px rgb(0 0 0 / 0.4), 0 10px 24px rgb(0 0 0 / 0.5); }
+.section > header + .home-add { margin-top: 0; }

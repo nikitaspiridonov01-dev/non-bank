@@ -15,7 +15,6 @@
 .who > span { display: grid; }
 .who .avatars > .avatar { box-shadow: 0 0 0 2px var(--fill); }
 .who > i { display: grid; place-items: center; width: 26px; height: 26px; color: var(--ink-2); }
-.who.idle { opacity: 0.45; }
 .who.warn { background: color-mix(in srgb, var(--wood) 26%, var(--page)); }
 .who.warn .avatars > .avatar { box-shadow: 0 0 0 2px color-mix(in srgb, var(--wood) 26%, var(--page)); }
 

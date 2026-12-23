@@ -18,8 +18,13 @@ async function alex() {
 }
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 const debt = (app, name) => text(app.locator(".home-page .list").first().locator(".row", { hasText: name }));
-/** The plus between the tabs. Among the splits it asks at once how to share the expense. */
-const add = (app) => app.getByRole("button", { name: "Add", exact: true }).click();
+/** The plus over the page: a new expense, the user's own until someone else is in it. */
+const add = (app) => app.locator(".fab").click();
+/** A new expense, and from its cats the question of how to share it. */
+const split = async (app) => {
+  await add(app);
+  await app.locator(".who").click();
+};
 /** The step in front: while one slides away, both are on the page, and so are two runs of the steps. */
 const step = (app) => app.locator(".flow").last().locator(":scope > .layer").last();
 const way = (app, name) => step(app).locator(".ways-all .row", { hasText: name }).click();
@@ -134,7 +139,7 @@ await run({
 
   "a debt in a currency without a rate keeps its direction, and the total says it is left out": async () => {
     const { page, app } = await alex();
-    await add(app);
+    await split(app);
     await way(app, "Split evenly");
     await person(app, "Mila");
     await next(app);
@@ -158,10 +163,7 @@ await run({
   "a split by amounts, with two payers, is saved and edited": async () => {
     const { page, app } = await alex();
     await add(app);
-    await page.keyboard.press("Escape");
-    await app.locator(".flow").waitFor({ state: "detached" });
-    await app.locator(".who").click();
-    same(await app.locator(".flow").count(), 0, "the amount comes first");
+    same(await app.locator(".flow").count(), 0, "nothing is asked: an expense is the user's own until someone else is in it");
     await page.keyboard.type("90");
     await title(app, "Sushi night");
     same(await text(app.locator(".compose-pills .chip"))(), "🍽️ Food", "the category is guessed");
@@ -211,7 +213,7 @@ await run({
 
   "shares that no longer add up lead back to the step that fixes them": async () => {
     const { page, app } = await alex();
-    await add(app);
+    await split(app);
     await way(app, "Split unevenly");
     await person(app, "Boris");
     await next(app);
@@ -239,8 +241,6 @@ await run({
   "shares as percent follow the total, and parts are a tap each": async () => {
     const { page, app } = await alex();
     await add(app);
-    await page.keyboard.press("Escape");
-    await app.locator(".flow").waitFor({ state: "detached" });
     await page.keyboard.type("120");
     await title(app, "Cabin");
     await app.locator(".who").click();
@@ -346,15 +346,13 @@ await run({
 
   "leaving a half-typed expense asks first": async () => {
     const { page, app } = await alex();
-    await add(app);
+    await split(app);
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await becomes(() => app.locator(".flow").count(), 0, "the question is gone, the expense is still there");
     same(await app.locator(".compose").count(), 1, "the expense");
     await app.getByRole("button", { name: "Back", exact: true }).click();
     await becomes(() => app.locator(".compose").count(), 0, "nothing typed: gone at once");
     await add(app);
-    await page.keyboard.press("Escape");
-    await app.locator(".flow").waitFor({ state: "detached" });
     await page.keyboard.type("5");
     await app.getByRole("button", { name: "Back", exact: true }).click();
     await app.getByRole("button", { name: "Keep editing" }).click();
@@ -367,7 +365,7 @@ await run({
 
   "a scanned receipt is handed out person by person": async () => {
     const { page, app } = await alex();
-    await add(app);
+    await split(app);
     same(await text(app.locator(".ways-all .row", { hasText: "Split by items" }))(), "Split by items in receipt Scan a receipt to assign items", "no receipt yet");
     await way(app, "Split by items in receipt");
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
@@ -433,9 +431,8 @@ await run({
 
   "paying for someone is a split of two, and one's own expense can become it": async () => {
     const { page, app } = await alex();
-    await app.getByText("My expenses").click();
     await add(app);
-    same(await app.locator(".flow").count(), 0, "among one's own expenses nothing is asked");
+    same(await app.locator(".flow").count(), 0, "a new expense is one's own: nothing is asked");
     await page.keyboard.type("30");
     await title(app, "Ticket for Mila");
     await app.locator(".who").click();
@@ -452,7 +449,7 @@ await run({
 
   "a setup used before skips the questions, and the way back leads through them": async () => {
     const { page, app } = await alex();
-    await add(app);
+    await split(app);
     await step(app).locator(".ways-recent .row", { hasText: "Between you, Mila, and Boris" }).click();
     await becomes(text(step(app).locator(".step-title")), "Who paid", "straight to the last question");
     await page.keyboard.press("Escape");
@@ -491,23 +488,22 @@ await run({
     same(await app.locator(".compose").count(), 1, "nothing happened yet");
     await save(app);
     await app.getByRole("button", { name: "Make it mine" }).click();
-    await becomes(text(app.locator(".expenses .row", { hasText: "Concert tickets" })), "🍿 Concert tickets €96", "among the user's own expenses");
-    await app.getByText("Splits", { exact: true }).click();
-    await becomes(() => app.locator(".home-page .row", { hasText: "Concert tickets" }).count(), 0, "no longer a split");
+    // In the list it is the user's own now, to be swiped away like any other, and no split of that name is left.
+    await becomes(text(app.locator(".feed .swipe .row", { hasText: "Concert tickets" })), "🍿 Concert tickets €96", "among the user's own expenses");
+    same(await app.locator(".feed .row", { hasText: "Concert tickets" }).count(), 1, "no longer a split");
     same(await debt(app, "Mila")() === before, false, "and the debts are without it");
     same(page.errors, [], "errors");
   },
 
   "income, and a receipt scanned for oneself": async () => {
     const { page, app } = await alex();
-    await app.getByText("My expenses").click();
     await add(app);
     await app.getByRole("radio", { name: "Income" }).click();
     same(await app.locator(".who").count(), 0, "income isn't shared");
     await page.keyboard.type("500");
     await title(app, "Refund");
     await save(app);
-    await becomes(text(app.locator(".expenses .row", { hasText: "Refund" })), "💰 Refund +€500", "it came in");
+    await becomes(text(app.locator(".feed .row", { hasText: "Refund" })), "💰 Refund +€500", "it came in");
     await add(app);
     await app.getByRole("button", { name: "Scan a receipt" }).click();
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
@@ -525,14 +521,14 @@ await run({
     await next(app);
     await becomes(() => app.locator(".compose .keypad").count(), 1, "without the receipt the amount is typed again");
     await save(app);
-    // What the receipt came to stayed as the amount. The dinner of the story is in the list too, as the user's share of a split; this one can be swiped away.
-    await becomes(text(app.locator(".expenses .swipe .row", { hasText: "Trattoria Gatto" })), "🍽️ Trattoria Gatto €79.65", "saved as an expense");
+    // What the receipt came to stayed as the amount. The dinner of the story is in the list too, as a split; this one is the user's own, and can be swiped away.
+    await becomes(text(app.locator(".feed .swipe .row", { hasText: "Trattoria Gatto" })), "🍽️ Trattoria Gatto €79.65", "saved as an expense");
+    same(await app.locator(".feed .row", { hasText: "Trattoria Gatto" }).count(), 2, "next to the split of the same name");
     same(page.errors, [], "errors");
   },
 
   "a receipt stays with what it was read for, one's own or shared without its lines": async () => {
     const { page, app } = await alex();
-    await app.getByText("My expenses").click();
     await add(app);
     await app.getByRole("button", { name: "Scan a receipt" }).click();
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
@@ -548,13 +544,13 @@ await run({
     };
     await saved();
     // The story has one already: its row says so.
-    same(await text(app.locator(".expenses .swipe .row", { hasText: "Maxi" }))(), "🛒 Maxi 6 items €18.70", "an expense that came with its receipt");
+    same(await text(app.locator(".feed .swipe .row", { hasText: "Maxi" }))(), "🛒 Maxi 6 items €18.70", "an expense that came with its receipt");
     // The list says that there is a receipt behind it, and what was bought can be searched for.
-    const row = app.locator(".expenses .swipe .row", { hasText: "Picnic" });
+    const row = app.locator(".feed .swipe .row", { hasText: "Picnic" });
     await becomes(text(row), "🍽️ Picnic 8 items €84.15", "saved with what was bought");
     await app.getByRole("button", { name: "Search" }).click();
     await app.locator("#expense-search").fill("tirami");
-    await becomes(() => app.locator(".expenses .swipe").count(), 1, "found by a line of its receipt");
+    await becomes(() => app.locator(".feed .row").count(), 1, "found by a line of its receipt");
     await app.getByRole("button", { name: "Close" }).click();
     // Opened again it is still from a receipt: the lines are there to read and to correct.
     await row.click();
@@ -618,16 +614,17 @@ await run({
 
   "expenses: added, found, repeated, deleted and brought back": async () => {
     const { page, app } = await alex();
-    await app.getByText("My expenses").click();
     await add(app);
     await page.keyboard.type("7.25");
     await title(app, "Taxi home");
     await save(app);
-    const row = app.locator(".expenses .row", { hasText: "Taxi home" });
+    const row = app.locator(".feed .row", { hasText: "Taxi home" });
     await becomes(text(row), "🚗 Taxi home €7.25", "in the list, with a guessed category");
     await app.getByRole("button", { name: "Search" }).click();
     await app.locator("#expense-search").fill("taxi");
-    await becomes(() => app.locator(".expenses .swipe").count(), 1, "one own expense found");
+    await becomes(() => app.locator(".feed .swipe").count(), 1, "one own expense found");
+    // The list is one: the split with a taxi in its name is found along with it.
+    same(await text(app.locator(".feed .row", { hasText: "Taxi to the airport" }))(), "🚕 Taxi to the airport Boris paid RSD 2,400 RSD 1,200 you owe RSD 1,200", "and a split, by the same word");
     await app.getByRole("button", { name: "Close" }).click();
     await drag(page, row, -200);
     await becomes(() => row.count(), 0, "deleted");
@@ -649,7 +646,6 @@ await run({
   "small things the iPhone app had: a note is searched, a share names its total, a rate and a price for one": async () => {
     const { page, app } = await alex();
     // An expense is found by what its note says.
-    await app.getByText("My expenses").click();
     await add(app);
     await page.keyboard.type("4.80");
     await app.locator(".compose-title").click();
@@ -659,15 +655,15 @@ await run({
     await save(app);
     await app.getByRole("button", { name: "Search" }).click();
     await app.locator("#expense-search").fill("ibupro");
-    await becomes(() => app.locator(".expenses .swipe .row").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())),
+    await becomes(() => app.locator(".feed .row").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())),
       ["💊 Pharmacy ibuprofen for Mila €4.80"], "found by its note");
     await app.getByRole("button", { name: "Close" }).click();
-    // A share of a split says what it is a share of.
-    const share = app.locator(".expenses .row", { hasText: "Trattoria Gatto" }).first();
-    same(/your share of €\d/.test(await text(share)()), true, "the total a share belongs to");
+    // A split in the list says who paid its total, what of it is the user's own, and what that did to the debts.
+    await becomes(text(app.locator(".feed .row", { hasText: "Trattoria Gatto" })), "🍕 Trattoria Gatto You paid €84.15 €26.82 you lent €57.33", "a split among the expenses");
+    same(await text(app.locator(".feed .row", { hasText: "Weekend house" }))(), "🏡 Weekend house Boris paid €360 €120 you owe €120", "one that someone else paid");
+    same(await text(app.locator(".feed .row", { hasText: "paid Boris back" }))(), "💸 You paid Boris back Paid back €50", "and what was paid back");
 
     // The list of currencies says what the main one is worth in each.
-    await app.getByText("Splits", { exact: true }).click();
     await app.getByRole("button", { name: "Settings" }).click();
     await app.getByText("Main currency").click();
     await app.locator("#currency-search").fill("RSD");
@@ -760,7 +756,7 @@ await run({
     await becomes(async () => (await friends()).length, 8, "all of them again");
 
     // The same field is over the people of a new split. Whoever is ticked stays ticked while another is looked up.
-    await app.locator(".tabbar-add").click();
+    await split(app);
     await way(app, "Split evenly");
     await person(app, "Mila");
     await step(app).locator("#find-friend").fill("pet");
@@ -778,9 +774,8 @@ await run({
     await app.getByRole("button", { name: "Back", exact: true }).click();
     await becomes(() => app.locator(".compose").count(), 0, "closed");
 
-    // What a repeat has added is marked among the user's expenses, and nothing else is.
-    await app.getByText("My expenses").click();
-    const rows = app.locator(".expenses .section").last().locator(".row");
+    // What a repeat has added is marked in the list of everything, and nothing else is.
+    const rows = app.locator(".feed .row");
     await rows.first().waitFor();
     const marked = await rows.filter({ has: page.locator(".tile-mark") }).locator(".row-title").allInnerTexts();
     same([marked.length > 0, marked.every((title) => ["Music", "Rent", "Gym"].includes(title))], [true, true], `only what repeats is marked: ${marked.join(", ")}`);
@@ -789,7 +784,6 @@ await run({
 
   "an expense that repeats is set up in the date sheet": async () => {
     const { page, app } = await alex();
-    await app.getByText("My expenses").click();
     await add(app);
     await page.keyboard.type("12");
     await title(app, "Gym");
@@ -805,8 +799,6 @@ await run({
   "a split that repeats is set up with its date, changed by its owner and stopped by a friend": async () => {
     const { page, app } = await alex();
     await add(app);
-    await page.keyboard.press("Escape");
-    await app.locator(".flow").waitFor({ state: "detached" });
     await page.keyboard.type("900");
     await title(app, "Flat");
     await app.locator(".who").click();
@@ -832,7 +824,6 @@ await run({
     await becomes(() => app.locator(".home-page .row", { hasText: "Flat" }).first().locator(".tile-mark").count(), 1, "the mark of a split that repeats");
     same(await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).first().locator(".tile-mark").count(), 0, "none on an ordinary one");
     // Among what is coming up, with the user's own part of it.
-    await app.getByText("My expenses").click();
     const card = app.locator(".plan.shared", { hasText: "Flat" });
     await becomes(async () => / Flat €450 in \d+ days$/.test(await text(card)()), true, "coming up");
     same(await card.getAttribute("aria-label").then((label) => label.startsWith("Flat, split, €900, in ")), true, "a split, and its total");
@@ -862,7 +853,6 @@ await run({
     await page.locator(".note-card", { hasText: "“Flat” won’t be added by itself any more: Boris stopped it." }).waitFor();
 
     await as(page, app, "Alex");
-    await app.getByText("My expenses").click();
     await becomes(() => app.locator(".plan.shared").count(), 0, "nothing of it is coming up");
     same(page.errors, [], "errors");
   },
@@ -870,8 +860,6 @@ await run({
   "a split planned for a day ahead waits among what is coming up": async () => {
     const { page, app } = await alex();
     await add(app);
-    await page.keyboard.press("Escape");
-    await app.locator(".flow").waitFor({ state: "detached" });
     await page.keyboard.type("60");
     await title(app, "Karaoke");
     await app.locator(".who").click();
@@ -893,11 +881,9 @@ await run({
     same(await card.locator("svg").count(), 1, "no sign of repeating: it comes once");
     // Nothing is owed yet, and nobody has been told.
     same(await page.locator(".note-card").count(), 0, "no message");
-    await app.getByText("Splits", { exact: true }).click();
-    same(await app.locator(".home-page .row", { hasText: "Karaoke" }).count(), 0, "no split yet");
+    same(await app.locator(".feed .row", { hasText: "Karaoke" }).count(), 0, "no split yet");
 
     // Taken back, and brought back.
-    await app.getByText("My expenses").click();
     await card.click();
     await app.getByRole("button", { name: "Delete" }).click();
     await app.locator(".toast", { hasText: "It won’t be added any more" }).waitFor();
@@ -906,7 +892,6 @@ await run({
     await becomes(async () => (await text(card)()).endsWith(" Karaoke €30 Tomorrow"), true, "back");
 
     // A split that is saved stays on its day: neither ahead nor again.
-    await app.getByText("Splits", { exact: true }).click();
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
     await app.getByRole("button", { name: "Edit" }).last().click();
     await app.locator(".compose-date .chip").click();
@@ -946,7 +931,8 @@ await run({
 
   "the bars of the month tell what a day cost": async () => {
     const { page, app } = await alex();
-    await app.getByText("My expenses").click();
+    // The month is on a card under the friends: into the middle of the screen with it, clear of the plus.
+    await app.locator(".days-bars").evaluate((bars) => bars.scrollIntoView({ block: "center" }));
     await page.waitForTimeout(800);
     const box = await app.locator(".days-bars").boundingBox();
     const today = new Date().getDate();
@@ -1008,8 +994,7 @@ await run({
   "a category of one's own: made on the way, renamed, removed and brought back": async () => {
     const { page, app } = await alex();
     const form = app.locator(".category-form");
-    const first = text(app.locator(".expenses .swipe .row", { hasText: "€42" }));
-    await app.getByText("My expenses").click();
+    const first = text(app.locator(".feed .swipe .row", { hasText: "€42" }));
     await add(app);
     await page.keyboard.type("42");
     await app.locator(".compose-pills .chip").click();
@@ -1043,7 +1028,6 @@ await run({
     await becomes(first, "🎣 Fishing trips €42", "the expense has it");
 
     // Renamed in the settings: the expense follows.
-    await app.getByText("Splits").click();
     await app.getByRole("button", { name: "Settings" }).click();
     await setting(app, "Categories").click();
     const line = (name) => app.locator(".categories-page .row", { hasText: name });
@@ -1069,11 +1053,9 @@ await run({
     await app.locator(".toast", { hasText: "“Fishing” is removed" }).waitFor();
     await back();
     await back();
-    await app.getByText("My expenses").click();
     await becomes(first, "🙂 Other €42", "the expense of a removed category");
 
     // A built-in one can be renamed and removed as well; "Other" can only be renamed.
-    await app.getByText("Splits").click();
     await app.getByRole("button", { name: "Settings" }).click();
     await setting(app, "Categories").click();
     await line("Pets").click();
@@ -1110,7 +1092,7 @@ await run({
     await setting(app, "Delete account").click();
     await sheet.getByRole("button", { name: "Delete", exact: true }).click();
     await app.getByText("Everything is deleted").waitFor();
-    same(await app.locator(".tabbar").count(), 0, "nothing else is on the screen");
+    same(await app.locator(".fab").count(), 0, "nothing else is on the screen");
 
     // Boris keeps what was between them, under the name his friend had.
     await look("Boris");
@@ -1118,8 +1100,7 @@ await run({
     // Alex comes back to a clean page, under the name from Telegram.
     await look("Alex");
     await becomes(text(app.locator(".hero-head h1").first()), "Who owes whom?", "a first visit, with its example");
-    await app.getByText("My expenses").click();
-    same(await app.locator(".expenses .swipe").count(), 0, "no expenses of his own");
+    same(await app.locator(".feed").count(), 0, "no expenses of his own, and no list to show them in");
     same(page.errors, [], "errors");
   },
 
@@ -1206,16 +1187,17 @@ await run({
     same((await text(app.locator(".compose-amount"))()).includes("RSD"), true, "the amount is in the money of the place");
     await app.getByRole("button", { name: "Back", exact: true }).click();
     await becomes(() => app.locator(".compose").count(), 0, "closed");
-    // One's own spending lives on the other tab: that is where the expense is added, and seen.
+    // One's own spending needs no questions: the expense is added, and seen in the list.
     await begin("Track my own spending");
     await app.locator(".compose").waitFor();
     same(await app.locator(".flow").count(), 0, "nothing to ask about one's own");
     await page.keyboard.type("450");
     await save(app);
-    await becomes(() => app.locator(".expenses .swipe").count(), 1, "it is among the user's expenses, on their tab");
-    // With expenses of one's own that way in has done its work.
-    await app.getByText("Splits", { exact: true }).click();
-    await becomes(() => app.locator(".starts .row").count(), 2, "two ways are left to begin a split");
+    await becomes(() => app.locator(".feed .swipe").count(), 1, "it is in the list");
+    // With something on the page the ways to begin have done their work: the list has their place, the plus adds, and friends have theirs.
+    await becomes(() => app.locator(".starts").count(), 0, "the ways to begin are gone");
+    same(await app.locator(".fab").count(), 1, "the plus stays");
+    same(await app.locator(".home-add .add-friend").count(), 1, "a first friend can be added from the page");
 
     // Seen once: coming back, the example is not played again. Someone else has theirs to play.
     await as(page, app, "Boris");

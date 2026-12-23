@@ -280,7 +280,8 @@ await run({
 
     // The connection is gone. A second split, with a friend typed in on the way.
     await alex.context().setOffline(true);
-    await alex.getByRole("button", { name: "Add", exact: true }).click();
+    await alex.locator(".fab").click();
+    await alex.locator(".who").click();
     await step(alex).locator(".ways-all .row", { hasText: "Split evenly" }).click();
     await step(alex).locator(".add-friend").click();
     await step(alex).locator("#new-person").fill("Zoe");
@@ -333,32 +334,28 @@ await run({
     const page = await enter(6001, "Vera");
     const bodies = [];
     page.on("request", (sent) => { if (sent.url().includes("/v2/")) bodies.push(sent.postData()); });
-    await page.getByText("My expenses").click();
-    await page.getByRole("button", { name: "Add", exact: true }).click();
-    same(await page.locator(".flow").count(), 0, "among one's own expenses nothing is asked");
+    await page.locator(".fab").click();
+    same(await page.locator(".flow").count(), 0, "a new expense is one's own: nothing is asked");
     await page.keyboard.type("3.47");
     await page.locator(".compose .keypad-done").click();
     await becomes(() => page.evaluate(() => Object.keys(window.telegramStorage("cloud")).length), 2, "written to the cloud");
     await page.reload();
-    await page.getByText("My expenses").click();
-    await becomes(text(page.locator(".expenses .row .money").first()), "$3.47", "there after a restart");
+    await becomes(text(page.locator(".feed .row .money").first()), "$3.47", "there after a restart");
     same(bodies.some((body) => /347|3\.47/.test(body ?? "")), false, "the server never saw the amount");
     same(page.errors, [], "errors");
   },
 
   "everything goes to the chat as a file, and comes back from it in another account": async () => {
     const vera = await enter(6101, "Vera");
-    await vera.getByText("My expenses").click();
-    await vera.getByRole("button", { name: "Add", exact: true }).click();
+    await vera.locator(".fab").click();
     await vera.keyboard.type("12.30");
     await vera.locator(".compose-title").click();
     await vera.locator("#expense-title").fill("Кофе, “два”");
     await vera.getByRole("button", { name: "Done" }).click();
     await vera.locator(".sheet").waitFor({ state: "detached" });
     await vera.locator(".compose .keypad-done").click();
-    await becomes(text(vera.locator(".expenses .row .money").first()), "$12.30", "the expense is saved");
+    await becomes(text(vera.locator(".feed .row .money").first()), "$12.30", "the expense is saved");
 
-    await vera.getByText("Splits").click();
     await vera.getByRole("button", { name: "Settings" }).click();
     await setting(vera, "Export").click();
     await vera.locator(".sheet .row", { hasText: "Everything" }).click();
@@ -390,8 +387,7 @@ await run({
     await sheet.getByRole("button", { name: "Bring back" }).click();
     await nina.locator(".toast", { hasText: "1 expense is back" }).waitFor();
     await nina.evaluate(() => window.telegramBack());
-    await nina.getByText("My expenses").click();
-    await becomes(text(nina.locator(".expenses .row .money").first()), "$12.30", "Nina has the expense");
+    await becomes(text(nina.locator(".feed .row .money").first()), "$12.30", "Nina has the expense");
     same([...vera.errors, ...nina.errors], [], "errors");
   },
 
@@ -400,13 +396,13 @@ await run({
     await split(page, "Mila", "30", "Lunch");
     await becomes(text(page.locator(".debt")), "Mila You $15", "a split of hers");
     await page.evaluate(() => window.telegramBack());
-    await page.getByText("My expenses").click();
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.locator(".fab").click();
     await page.keyboard.type("5");
     await page.locator(".compose .keypad-done").click();
     await becomes(async () => Object.keys(await page.evaluate(() => window.telegramStorage("cloud"))).length >= 2, true, "an expense of her own, in the cloud");
+    // One list for both. Made in the same minute, either may come first.
+    await becomes(() => page.locator(".feed .row .row-title").allInnerTexts().then((titles) => titles.sort()), ["Lunch", "Other"], "her own expense and the split, in one list");
 
-    await page.getByText("Splits").click();
     await page.getByRole("button", { name: "Settings" }).click();
     await page.locator(".settings-name").click();
     await page.locator("#my-name").fill("Pet");
@@ -432,8 +428,7 @@ await run({
     await page.getByRole("button", { name: "Settings" }).click();
     await becomes(text(page.locator(".settings-name")), "Petra", "the name from Telegram");
     await page.evaluate(() => window.telegramBack());
-    await page.getByText("My expenses").click();
-    same(await page.locator(".expenses .swipe").count(), 0, "no expenses");
+    same(await page.locator(".feed").count(), 0, "no expenses, and no list to show them in");
     same(page.errors, [], "errors");
   },
 
@@ -539,13 +534,11 @@ await run({
 
   "a month later the copy comes by itself": async () => {
     const page = await enter(6201, "Olga");
-    await page.getByText("My expenses").click();
-    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.locator(".fab").click();
     await page.keyboard.type("8");
     await page.locator(".compose .keypad-done").click();
-    await becomes(text(page.locator(".expenses .row .money").first()), "$8", "the expense is saved");
+    await becomes(text(page.locator(".feed .row .money").first()), "$8", "the expense is saved");
     // The bot may write to her: she turns the monthly copy off and on again, and Telegram asks.
-    await page.getByText("Splits").click();
     await page.getByRole("button", { name: "Settings" }).click();
     const copies = page.getByRole("switch", { name: "Monthly copy" });
     same(await copies.getAttribute("aria-checked"), "false", "off until the bot may write");

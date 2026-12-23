@@ -15,11 +15,7 @@ export type Route =
   | { name: "settings" }
   | { name: "categories" };
 
-export type Tab = "splits" | "expenses";
-
 interface Nav {
-  tab: Tab;
-  setTab: (tab: Tab) => void;
   open: (route: Route) => void;
   /** The current screen gives way to another one. */
   replace: (route: Route) => void;
@@ -37,22 +33,19 @@ export function useNav(): Nav {
 let keys = 0;
 const entry = (route: Route) => ({ key: ++keys, route });
 
-/** Tabs at the bottom of the pile, screens sliding in over them. */
-export function Navigation({ first, tab: firstTab, tabs, screen }: {
-  first: Route | null; tab: Tab; tabs: (tab: Tab) => ReactNode; screen: (route: Route) => ReactNode;
+/** The home screen at the bottom of the pile, screens sliding in over it. */
+export function Navigation({ first, home, screen }: {
+  first: Route | null; home: ReactNode; screen: (route: Route) => ReactNode;
 }) {
   const [stack, setStack] = useState(() => (first ? [entry(first)] : []));
-  const [tab, setTab] = useState<Tab>(firstTab);
   const nav = useMemo<Nav>(() => ({
-    tab,
-    setTab,
     open: (route) => setStack((now) => [...now, entry(route)]),
     replace: (route) => setStack((now) => [...now.slice(0, -1), entry(route)]),
     close: () => setStack((now) => now.slice(0, -1)),
-  }), [tab]);
+  }), []);
   return (
     <NavContext value={nav}>
-      <Under depth={stack.length}>{tabs(tab)}</Under>
+      <Under depth={stack.length}>{home}</Under>
       <AnimatePresence initial={false}>
         {stack.map(({ key, route }, i) => (
           <Layer key={key} depth={stack.length - 1 - i} onBack={nav.close}>{screen(route)}</Layer>

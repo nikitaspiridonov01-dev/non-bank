@@ -80,7 +80,7 @@ export function Starts() {
         {start("scan", "scan", t.welcome.scan, 0, () => nav.open({ name: "compose", scan: true }))}
         {start("people", "split", t.welcome.split, 1, () => nav.open({ name: "compose", flow: true }))}
         {/* Someone who keeps their own expenses here already knows where they are. */}
-        {own && start("wallet", "own", t.welcome.own, 2, () => { nav.setTab("expenses"); nav.open({ name: "compose" }); })}
+        {own && start("wallet", "own", t.welcome.own, 2, () => nav.open({ name: "compose" }))}
       </div>
       <p className="starts-tip"><Icon name="camera" size={18} /><span>{t.welcome.tip}</span></p>
     </Section>

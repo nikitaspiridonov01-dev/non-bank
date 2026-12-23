@@ -1,39 +1,41 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
-import type { Split } from "../data/store.ts";
 import { nameOf, overview, sentence, useApp, useStore } from "../data/view.ts";
-import { day, money, plainAmount } from "../lib/format.ts";
+import { money, plainAmount } from "../lib/format.ts";
 import { exampleAmount } from "../lib/where.ts";
 import { useNav } from "../nav.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Rolling, Section, Swipe, Tap, fit } from "../ui/kit.tsx";
 import { Cat } from "../ui/Cat.tsx";
 import { Sky } from "../ui/Sky.tsx";
+import { Feed } from "./Feed.tsx";
 import { AddFriend, useFriendSearch } from "./People.tsx";
-import { PersonRow, SplitRow } from "./rows.tsx";
+import { PersonRow } from "./rows.tsx";
 import { Seesaw } from "./Seesaw.tsx";
 import { SettleSheet } from "./Settle.tsx";
 import { EXAMPLE, Starts, Tryout } from "./Welcome.tsx";
 import "./home.css";
 
-const FIRST_PAGE = 30;
-
+/**
+ * The one screen under everything: who owes whom on the seesaw, the
+ * friends, and below them all that happened, the user's own expenses and
+ * the splits in one list.
+ */
 export function Home() {
   const store = useStore();
   const nav = useNav();
   const state = useApp((s) => s);
-  const { me, debts, splits, synced, trouble, people, welcomed, rates, unsent } = state;
+  const { me, debts, splits, expenses, synced, trouble, people, welcomed, rates, unsent } = state;
   // Made without a connection: what still waits to be sent, and what the server wouldn't take.
   const waiting = [...unsent.values()].filter((why) => why === null).length;
   const refused = [...unsent].filter(([, why]) => why !== null).map(([id]) => id);
   const [settling, setSettling] = useState<string | null>(null);
-  const [pages, setPages] = useState(1);
 
   const { currency, open, net, about, missing } = useMemo(() => overview(state), [state]);
   const newcomer = synced && splits.length === 0 && people.length === 0;
   // Nothing to show yet: the page says where to begin instead.
-  const starting = synced && splits.length === 0;
+  const starting = synced && splits.length === 0 && expenses.length === 0;
   /** The coin of the example has landed: its debt is off the seesaw. It is remembered at once, the good news stays a moment longer. */
   const [played, setPlayed] = useState(false);
   const [over, setOver] = useState(false);
@@ -54,7 +56,6 @@ export function Home() {
   // With many friends one of them is looked up by name: those who owe come first, as in the list.
   const search = useFriendSearch([...open.map(({ id }) => id), ...settled.map(({ id }) => id)], "find-friend");
   const listed = (id: string) => search.shown.includes(id);
-  const days = byDay(splits.slice(0, pages * FIRST_PAGE));
   // The example asks the question the seesaw answers, and ends the way a real debt does.
   const first = played ? t.home.square : trying ? t.welcome.question : t.home.nothingYet;
   const title = !synced ? t.appName : newcomer ? first : open.length === 0 ? t.home.square : null;
@@ -94,10 +95,11 @@ export function Home() {
               {trying && <Tryout key="tryout" amount={sum} currency={currency} onPaid={landExample} onEnd={endExample} />}
             </AnimatePresence>
             {starting && <Starts />}
-            {people.length > 0 && (
+            {/* With something on the page already, friends have their place on it even before the first one. */}
+            {(people.length > 0 || !starting) && (
               <Section title={t.home.friends}>
                 {search.field && <div className="home-find">{search.field}</div>}
-                {search.shown.length === 0 ? <p className="home-none">{t.nothingFound}</p> : (
+                {people.length === 0 ? null : search.shown.length === 0 ? <p className="home-none">{t.nothingFound}</p> : (
                   <div className="list">
                     {open.filter(({ id }) => listed(id)).map(({ id, sums }, i) => (
                       <Appear key={id} order={i}>
@@ -117,19 +119,7 @@ export function Home() {
                 <div className="home-add"><AddFriend onAdded={() => {}} /></div>
               </Section>
             )}
-            {splits.length > 0 && (
-              <Section title={t.home.recent}>
-                {days.map(([date, ofDay]) => (
-                  <div key={date}>
-                    <h3 className="day">{date}</h3>
-                    <div className="list">
-                      {ofDay.map((split) => <SplitRow key={split.id} split={split} onClick={() => nav.open({ name: "split", id: split.id })} />)}
-                    </div>
-                  </div>
-                ))}
-                {splits.length > pages * FIRST_PAGE && <motion.div onViewportEnter={() => setPages((n) => n + 1)} style={{ height: 1 }} />}
-              </Section>
-            )}
+            <Feed />
           </>
         )}
       </div>
@@ -145,13 +135,4 @@ function Appear({ order, children }: { order: number; children: React.ReactNode 
       {children}
     </motion.div>
   );
-}
-
-function byDay(splits: readonly Split[]): [string, Split[]][] {
-  const days = new Map<string, Split[]>();
-  for (const split of splits) {
-    const title = day(split.date);
-    days.set(title, [...(days.get(title) ?? []), split]);
-  }
-  return [...days];
 }

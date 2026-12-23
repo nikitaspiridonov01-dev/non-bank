@@ -45,6 +45,8 @@
 .row-note { font-size: 14px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-right { flex: none; display: grid; justify-items: end; gap: 1px; text-align: right; }
 .row-right small.note { font-size: 13px; color: var(--ink-2); }
+.row-right small.note.plus { color: var(--plus); }
+.row-right small.note.minus { color: var(--minus); }
 .tile { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 15px; background: var(--fill); font-size: 22px; line-height: 1; }
 /* It came by itself: a small sign at the corner of the picture. */
 .tile-mark { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--card); color: var(--ink-2); box-shadow: 0 0 0 1px var(--line); }

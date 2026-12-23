@@ -3,20 +3,19 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { t } from "./i18n/index.ts";
-import { Navigation, type Route, type Tab, useNav } from "./nav.tsx";
+import { Navigation, type Route, useNav } from "./nav.tsx";
 import { CategoriesScreen } from "./screens/Categories.tsx";
 import { Compose } from "./screens/Compose.tsx";
-import { Expenses } from "./screens/Expenses.tsx";
 import { FriendScreen } from "./screens/FriendScreen.tsx";
 import { Home } from "./screens/Home.tsx";
 import { InviteScreen } from "./screens/InviteScreen.tsx";
 import { Settings } from "./screens/Settings.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
-import { TabBar } from "./screens/TabBar.tsx";
 import { onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
 import { Cat } from "./ui/Cat.tsx";
 import { useCopyOnHold } from "./ui/hold.ts";
-import { Empty } from "./ui/kit.tsx";
+import { Icon } from "./ui/Icon.tsx";
+import { Empty, Tap } from "./ui/kit.tsx";
 import { Toasts } from "./ui/toast.tsx";
 
 /** While the app is on the screen, news from others come in this often. */
@@ -50,14 +49,14 @@ export function App({ store, start }: { store: Store; start: string | null }) {
   const frame = useRef<HTMLDivElement>(null);
   useCopyOnHold(frame);
 
-  const { route, tab, due } = place(start);
+  const { route, due } = place(start);
   return (
     <StoreContext value={store}>
       <MotionConfig reducedMotion="user">
         {/* Browsers without `overflow: clip` scroll the app to a focused field: it goes back at once. */}
         <div className="app" ref={frame} onScroll={(event) => { event.currentTarget.scrollTop = 0; }}>
           <Ready>
-            <Navigation first={route} tab={tab} tabs={(current) => <Tabs tab={current} due={due} />} screen={screen} />
+            <Navigation first={route} home={<Main due={due} />} screen={screen} />
           </Ready>
           <Toasts />
           <div id="sheets" />
@@ -78,13 +77,16 @@ function Ready({ children }: { children: React.ReactNode }) {
   return isReady ? children : null;
 }
 
-function Tabs({ tab, due }: { tab: Tab; due: string | null }) {
+/** The home screen, and over it the plus that adds an expense: the user's own until someone else is in it. */
+function Main({ due }: { due: string | null }) {
   const nav = useNav();
   useEffect(() => onSettings(() => nav.open({ name: "settings" })), [nav]);
   return (
     <>
-      {tab === "splits" ? <Home /> : <Expenses />}
-      <TabBar />
+      <Home />
+      <Tap className="fab" aria-label={t.create.title} feel="thud" whileTap={{ scale: 0.92 }} onClick={() => nav.open({ name: "compose" })}>
+        <Icon name="plus" size={28} />
+      </Tap>
       {due && <Due id={due} />}
     </>
   );
@@ -124,13 +126,13 @@ function screen(route: Route) {
 }
 
 /** Where a link leads: `s_<split>`, `p_<person>`, `i_<invite>`, `r_<reminder>`. */
-function place(start: string | null): { route: Route | null; tab: Tab; due: string | null } {
+function place(start: string | null): { route: Route | null; due: string | null } {
   const [, kind, id = ""] = /^([spirf])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
-  if (kind === "s") return { route: { name: "split", id }, tab: "splits", due: null };
+  if (kind === "s") return { route: { name: "split", id }, due: null };
   // A photo of a receipt from the bot's chat: straight to reading it.
-  if (kind === "f") return { route: { name: "compose", photo: id }, tab: "splits", due: null };
-  if (kind === "p") return { route: { name: "friend", id }, tab: "splits", due: null };
-  if (kind === "i") return { route: { name: "invite", token: id }, tab: "splits", due: null };
+  if (kind === "f") return { route: { name: "compose", photo: id }, due: null };
+  if (kind === "p") return { route: { name: "friend", id }, due: null };
+  if (kind === "i") return { route: { name: "invite", token: id }, due: null };
   // What a reminder is about is the user's own, and may not have come from their cloud yet.
-  return { route: null, tab: kind === "r" ? "expenses" : "splits", due: kind === "r" ? id : null };
+  return { route: null, due: kind === "r" ? id : null };
 }

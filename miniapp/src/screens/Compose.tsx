@@ -141,8 +141,8 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
 
   // Each run is a new one, also while the last one is still sliding away.
   const begin = (start: Start) => setFlow({ start, run: ++runs.current, still: false });
-  /** The amount comes first: the steps divide it. */
-  const share = () => (total <= 0 ? shake() : begin(mine ? "ways" : (trouble ?? "focus")));
+  /** With an amount or before it: without one the steps ask who and how, and the amount is typed after them. */
+  const share = () => begin(mine ? "ways" : (trouble ?? "focus"));
 
   const onKey = (key: Key) => {
     const next = press(draft.total, key, currency);
@@ -166,7 +166,6 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
     // Planned for a day ahead, it comes in the morning of that day, like what repeats: the bot writes then, not at the hour it was typed in.
     const date = draft.date !== null && isAhead(draft.date, now()) ? onDay(draft.date) : draft.date ?? now();
     haptic.success();
-    nav.setTab("expenses");
     nav.close();
     // The split it was is gone: its screen under this one has nothing to show.
     if (saved) nav.close();
@@ -215,12 +214,10 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
       if (repeat) await store.deleteRepeat(repeat.id);
       haptic.success();
       if (first) {
-        nav.setTab("splits");
         if (saved) nav.close();
         else nav.replace({ name: "split", id, fresh: true });
       } else {
         // Nothing to look at yet: it waits among what is coming up.
-        nav.setTab("expenses");
         nav.close();
         toast(plan ? t.plan.changed(day(at[0]!)) : rule ? t.plan.repeats(day(at[0]!)) : t.plan.planned(day(at[0]!)));
       }
@@ -311,7 +308,7 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
       <div className="compose-top">
         <div className="compose-who">
           {!income && (
-            <Tap className={`who${mine ? "" : " set"}${trouble ? " warn" : ""}${mine && total <= 0 ? " idle" : ""}`} aria-label={t.compose.who} onClick={share}>
+            <Tap className={`who${mine ? "" : " set"}${trouble ? " warn" : ""}`} aria-label={t.compose.who} onClick={share}>
               <motion.span key={everyone.join()} initial={{ scale: 0.7 }} animate={{ scale: 1 }} transition={{ ...spring.bouncy, delay: 0.12 }}>
                 <Avatars ids={everyone} size={26} max={7} />
               </motion.span>

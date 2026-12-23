@@ -1,7 +1,7 @@
 import { DEFAULT_CATEGORIES, type Expense, type Rates } from "@nonbank/core";
 import type { Plan, Split } from "@nonbank/server";
 import { describe, expect, it } from "vitest";
-import { feed, monthTotals, planned } from "../src/lib/feed.ts";
+import { feed, monthTotals, planned, timeline } from "../src/lib/feed.ts";
 
 const at = (day: number, hour = 12) => Math.floor(new Date(2026, 11, day, hour).getTime() / 1000);
 const expense = (id: string, date: number, amount: number, more: Partial<Expense> = {}): Expense =>
@@ -23,6 +23,20 @@ describe("the feed", () => {
     expect(entries.map(({ id, amount, expense: own }) => [id, amount, own !== null])).toEqual([["dinner", 2000, false], ["coffee", 300, true]]);
     // A share says what it is a share of; an expense of one's own is all of it.
     expect(entries.map(({ of }) => of)).toEqual([2100, null]);
+  });
+
+  it("lists everything once, newest first: own expenses and every split, whatever the user's part in it", () => {
+    const items = timeline(
+      [expense("coffee", at(20), 300), expense("pay", at(21, 9), 9000, { income: true }), expense("later", at(28), 500), expense("a", at(18), 100)],
+      [split("dinner", at(21), 2000), split("for them", at(19), 0), split("paid back", at(21, 15), 700, { kind: "payback" }), split("planned", at(30), 900), split("b", at(18), 100)],
+      NOW,
+    );
+    // A split is in it even when none of it is the user's own, and so is what was paid back: the month's total leaves those out.
+    expect(items.map(({ id, expense: own, split: shared }) => [id, own !== null, shared !== null])).toEqual([
+      ["paid back", false, true], ["dinner", false, true], ["pay", true, false], ["coffee", true, false], ["for them", false, true],
+      // At the same minute the order still never changes between two looks.
+      ["b", false, true], ["a", true, false],
+    ]);
   });
 
   it("marks what came by itself: an expense a repeat has added, a split a plan has made", () => {

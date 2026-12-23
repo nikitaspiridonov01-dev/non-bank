@@ -48,7 +48,6 @@ export const en = {
   notCounted: (codes: string) => `${codes} not counted: no market rate`,
   people: (n: number) => many(n, { one: "# person", other: "# people" }),
 
-  tabs: { splits: "Splits", expenses: "My expenses" },
   create: { title: "Add" },
 
   home: {
@@ -60,7 +59,6 @@ export const en = {
     squareNote: "Nobody owes anybody. Enjoy it.",
     friends: "Friends",
     findFriend: "Search friends",
-    recent: "Splits",
     owesYou: "owes you",
     youOwe: "you owe",
     settled: "settled up",
@@ -104,6 +102,9 @@ export const en = {
     severalPaid: (n: number) => many(n, { one: "# person paid", other: "# people paid" }),
     youLent: "you lent",
     youBorrowed: "you owe",
+    /** Under the user's share of a split, in the list of everything. */
+    lent: (sum: string) => `you lent ${sum}`,
+    owe: (sum: string) => `you owe ${sum}`,
     even: "nothing owed",
     notYours: "not in it",
     paidBack: (from: string, to: string) => `${from} paid ${to} back`,
@@ -369,13 +370,10 @@ export const en = {
   expenses: {
     spent: (month: string) => `Spent in ${month}`,
     earned: (amount: string) => `${amount} came in`,
-    share: "your share",
-    shareOf: (total: string) => `your share of ${total}`,
     planned: "Coming up",
     search: "Search",
     all: "All",
-    empty: "Nothing here yet",
-    emptyNote: "Your own spending stays in your Telegram cloud. Only you see it.",
+    emptyMonth: "Nothing that month",
     deleted: "Expense deleted",
     inDays: (n: number) => many(n, { one: "in # day", other: "in # days" }),
   },

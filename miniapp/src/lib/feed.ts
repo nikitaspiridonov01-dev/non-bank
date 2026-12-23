@@ -23,7 +23,7 @@ export interface Entry {
 }
 
 /** An expense a repeat has added carries the repeat in its id: "<repeat>.<its minute>". See `dueExpenses`. */
-const addedByRepeat = (id: string): boolean => /^.+\.[0-9a-z]+$/.test(id);
+export const addedByRepeat = (id: string): boolean => /^.+\.[0-9a-z]+$/.test(id);
 
 /** Newest first; what is still ahead isn't in it. */
 export function feed(
@@ -43,6 +43,33 @@ export function feed(
     }];
   });
   return [...own, ...shares].sort((a, b) => b.date - a.date || (a.id < b.id ? 1 : -1));
+}
+
+/** One thing that happened, once in the list: an expense or income of the user's own, or a split they can see. */
+export interface Item {
+  id: string;
+  date: number;
+  /** One of the two. */
+  expense: Expense | null;
+  split: Split | null;
+  title: string;
+  category: string;
+  note: string;
+}
+
+/**
+ * Everything up to now in one list, newest first: the user's own expenses
+ * and every split, whatever their part in it, with what was paid back. What
+ * a month cost is still counted from `feed`: a split costs its share there.
+ */
+export function timeline(expenses: readonly Expense[], splits: readonly Split[], now: number): Item[] {
+  const own = expenses.filter(({ date }) => date <= now).map((expense): Item => ({
+    id: expense.id, date: expense.date, expense, split: null, title: expense.title, category: expense.category, note: expense.note,
+  }));
+  const shared = splits.filter(({ date }) => date <= now).map((split): Item => ({
+    id: split.id, date: split.date, expense: null, split, title: split.title, category: split.category, note: split.note,
+  }));
+  return [...own, ...shared].sort((a, b) => b.date - a.date || (a.id < b.id ? 1 : -1));
 }
 
 /** The feed as lines of a spreadsheet. `titleOf` names a category in the user's language. */

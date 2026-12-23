@@ -24,6 +24,8 @@ const DESCRIPTION = [
   "Split bills with friends: equally, by amounts, or item by item from a photo of the receipt.",
   "Non Bank remembers who owes whom, in any currency, and converts at the market rate.",
   "",
+  "Got a receipt? Send a photo of it right here, and it opens in the app with its lines read.",
+  "",
   "Your own expenses stay in your Telegram cloud: only you see them.",
 ].join("\n");
 const SHORT_DESCRIPTION = "Split bills with friends and see who owes whom, in any currency.";

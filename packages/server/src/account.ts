@@ -58,6 +58,7 @@ export async function deleteMe(ctx: Context, input: Input): Promise<Record<strin
     {
       sql: `UPDATE splits SET members = replace(members, '"' || :me || '"', '"' || :stub || '"'),
                               lines = replace(lines, '"' || :me || '"', '"' || :stub || '"'),
+                              weights = replace(weights, '"' || :me || '"', '"' || :stub || '"'),
                               created_by = CASE WHEN created_by = :user THEN 0 ELSE created_by END,
                               updated_by = CASE WHEN updated_by = :user THEN 0 ELSE updated_by END, changed_at = :ms
              WHERE id IN (SELECT split_id FROM split_people WHERE user_id = :user)`,

@@ -62,8 +62,9 @@ export function weekday(n: number): string {
   return new Intl.DateTimeFormat(t.locale, { weekday: "long", timeZone: "UTC" }).format(Date.UTC(2026, 0, 4 + n));
 }
 
-export function percent(share: number): string {
-  return new Intl.NumberFormat(t.locale, { style: "percent", maximumFractionDigits: share < 0.1 ? 1 : 0 }).format(share);
+/** A share as a percent, rounded for the eye. `exact` is for one that was typed: it reads as it was typed, "12.5%". */
+export function percent(share: number, exact = false): string {
+  return new Intl.NumberFormat(t.locale, { style: "percent", maximumFractionDigits: exact ? 2 : share < 0.1 ? 1 : 0 }).format(share);
 }
 
 /** "Mila, Boris and Dan" the way the language joins a list. */

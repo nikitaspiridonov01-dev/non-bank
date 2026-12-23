@@ -8,6 +8,7 @@ import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { categoryTitle } from "../lib/categories.ts";
 import { day, dayAndTime, each, list, money, percent } from "../lib/format.ts";
+import { keptShare } from "../lib/weights.ts";
 import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Avatar, Avatars, Cat, isGrey } from "../ui/Cat.tsx";
@@ -84,9 +85,16 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const stand = position(split.members, state.me.id);
   const payers = split.members.filter((m) => m.paid > 0).sort((a, b) => b.paid - a.paid);
   const sharers = members.filter((m) => m.owed > 0);
+  // Shares typed as percent or as parts are named as they were typed.
+  const weights = split.mode === "amounts" ? details?.weights ?? null : null;
   const divided = sharers.length === 1
     ? (sharers[0]!.id === state.me.id ? t.split.mode.mine : t.split.mode.one(name(sharers[0]!.id)))
-    : t.split.mode[split.mode](sharers.length);
+    : t.split.mode[weights?.unit ?? split.mode](sharers.length);
+  const partOf = (person: string, owed: number) => {
+    const typed = weights && keptShare(weights, person);
+    if (typed?.unit === "parts") return t.split.partsOf(typed.parts, typed.of);
+    return t.split.partOf(typed ? percent(typed.percent / 100, true) : percent(owed / split.total));
+  };
   // A category of the friend who made the split may be unknown here: then its picture is all there is.
   const kind = state.categories.find((category) => category.id === split.category);
 
@@ -145,7 +153,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           <AnimatePresence initial={false} mode="wait">
             {one && !payback && (
               <motion.div key={one.id} className="split-part" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.22 }}>
-                <p className="split-part-head"><b>{name(one.id)}</b><span>{t.split.partOf(percent(one.owed / split.total))}</span></p>
+                <p className="split-part-head"><b>{name(one.id)}</b><span>{partOf(one.id, one.owed)}</span></p>
                 <ul>
                   {shown?.items.map(({ line, amount }) => (
                     <li key={line.id}>
@@ -304,6 +312,7 @@ function Changes({ changes, currency, name }: { changes: readonly Change[]; curr
       case "owed": return [t.split.change.owed(name(pair(after)[0]), sum(pair(before)[1]), sum(pair(after)[1]))];
       case "paid": return [t.split.change.paid(name(pair(after)[0]), sum(pair(before)[1]), sum(pair(after)[1]))];
       case "lines": return [t.split.change.lines];
+      case "weights": return [t.split.change.weights[after === "percent" || after === "parts" ? after : "amounts"]];
       case "web": return [t.split.change.web];
       default: return [];
     }

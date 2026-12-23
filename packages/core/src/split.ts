@@ -19,6 +19,43 @@ export interface Member {
   owed: Minor;
 }
 
+/** All of a split, in hundredths of a percent. */
+export const WHOLE_PERCENT = 10_000;
+/** The most parts one person can have. */
+export const MAX_PARTS = 99;
+
+/**
+ * How the shares of a split "by amounts" were given, when it was not as
+ * amounts: a percent of the bill for each person, in hundredths, or a
+ * whole number of parts. The members' amounts are what counts; this is
+ * kept so that the split can be changed the way it was made, and the
+ * amounts follow a new total.
+ */
+export interface ShareWeights {
+  unit: "percent" | "parts";
+  of: Record<string, number>;
+}
+
+/**
+ * Whether weights are well-formed and say what the members' shares are:
+ * the people with a weight, in their order among the members, get exactly
+ * what `allocate` gives them, and nobody else owes anything.
+ */
+export function weightsFit(weights: ShareWeights, total: Minor, members: readonly Member[]): boolean {
+  const { unit, of } = weights;
+  const ids = Object.keys(of);
+  if (ids.length === 0 || !ids.every((id) => members.some((member) => member.id === id))) return false;
+  const values = Object.values(of);
+  const most = unit === "percent" ? WHOLE_PERCENT : MAX_PARTS;
+  if (!values.every((value) => Number.isInteger(value) && value >= 0 && value <= most)) return false;
+  const sum = values.reduce((a, b) => a + b, 0);
+  if (unit === "percent" ? sum !== WHOLE_PERCENT : sum === 0) return false;
+  const sharing = members.filter((member) => member.id in of);
+  const amounts = allocate(total, sharing.map((member) => of[member.id]!));
+  return sharing.every((member, i) => member.owed === amounts[i])
+    && members.every((member) => member.id in of || member.owed === 0);
+}
+
 export type LineKind = "item" | "fee" | "tip" | "discount";
 
 /** A receipt line inside a split. Discounts are negative. */

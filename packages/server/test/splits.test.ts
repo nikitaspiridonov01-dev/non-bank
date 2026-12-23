@@ -294,3 +294,86 @@ describe("requests", () => {
     expect(await cost(async () => (await import("../src/index.ts")).deliver(world.platform, world.bot))).toBeLessThanOrEqual(40);
   });
 });
+
+describe("shares given as percent or as parts", () => {
+  const rent = (weights: unknown, owed: [number, number] = [54_000, 36_000], more: Record<string, unknown> = {}) =>
+    splitOf(world, [["u1", owed[0] + owed[1], owed[0]], ["u2", 0, owed[1]]], { title: "Rent", weights, ...more });
+  const kept = async (user: User, id: string) => (await user.call("split_get", { id })).weights;
+
+  it("are kept with the split as they were typed, for everyone in it", async () => {
+    await couple();
+    await anna.call("split_save", { id: "rent0001", base: 0, split: rent({ unit: "percent", of: { u1: 6000, u2: 4000 } }) });
+    expect(await kept(anna, "rent0001")).toEqual({ unit: "percent", of: { u1: 6000, u2: 4000 } });
+    expect(await kept(boris, "rent0001")).toEqual({ unit: "percent", of: { u1: 6000, u2: 4000 } });
+    // Lists don't carry them: the card asks for them.
+    expect((await boris.everything()).splits.find((split) => split.id === "rent0001")).not.toHaveProperty("weights");
+    // A split whose shares were typed as amounts has none.
+    expect(await kept(anna, "first000")).toBeNull();
+  });
+
+  it("are left out when they don't say what the amounts are, and the split is saved all the same", async () => {
+    await couple();
+    const cases: unknown[] = [
+      { unit: "percent", of: { u1: 5000, u2: 5000 } }, // the amounts are 60/40
+      { unit: "percent", of: { u1: 6000, u2: 3000 } }, // not a hundred
+      { unit: "thirds", of: { u1: 2, u2: 1 } },
+      { unit: "parts", of: { u1: 3, u9: 2 } }, // someone who is not in it
+      { unit: "parts", of: { u1: "3", u2: "2" } },
+      "percent", 42, [], { unit: "parts" },
+    ];
+    for (const [i, weights] of cases.entries()) {
+      const id = `rentbad${i}`.padEnd(8, "0");
+      expect(await anna.call("split_save", { id, base: 0, split: rent(weights) })).toEqual({ version: 1 });
+      expect(await kept(anna, id)).toBeNull();
+    }
+    // Only a split by amounts has them: an even one is even whatever comes with it.
+    await anna.call("split_save", { id: "evenrent", base: 0, split: rent({ unit: "parts", of: { u1: 1, u2: 1 } }, [45_000, 45_000], { mode: "equal" }) });
+    expect(await kept(anna, "evenrent")).toBeNull();
+  });
+
+  it("follow the split through its changes, and the history says when the way of sharing changed", async () => {
+    await couple();
+    await anna.call("split_save", { id: "rent0001", base: 0, split: rent({ unit: "percent", of: { u1: 6000, u2: 4000 } }) });
+    // The rent went up: the same percent of more.
+    await boris.call("split_save", { id: "rent0001", base: 1, split: rent({ unit: "percent", of: { u1: 6000, u2: 4000 } }, [60_000, 40_000]) });
+    expect(await kept(anna, "rent0001")).toEqual({ unit: "percent", of: { u1: 6000, u2: 4000 } });
+    // Typed as parts now, with the same amounts: that alone is a change worth a version.
+    expect(await anna.call("split_save", { id: "rent0001", base: 2, split: rent({ unit: "parts", of: { u1: 3, u2: 2 } }, [60_000, 40_000]) })).toEqual({ version: 3 });
+    // And as plain amounts again.
+    expect(await anna.call("split_save", { id: "rent0001", base: 3, split: rent(undefined, [60_000, 40_000]) })).toEqual({ version: 4 });
+    const details = await anna.call("split_get", { id: "rent0001" });
+    expect(details.weights).toBeNull();
+    expect(details.history.map(({ version, changes }) => [version, changes.filter(([field]) => field === "weights")])).toEqual([
+      [4, [["weights", "parts", null]]], [3, [["weights", "percent", "parts"]]], [2, []], [1, []],
+    ]);
+    // Saved once more as it is: nothing changed, no new version.
+    expect(await anna.call("split_save", { id: "rent0001", base: 4, split: rent(undefined, [60_000, 40_000]) })).toEqual({ version: 4 });
+  });
+
+  it("name people by the id they have now, when a friend joins and when a wrong one is taken out", async () => {
+    const lena = await anna.add("Lena");
+    await anna.call("split_save", { id: "rent0002", base: 0, split: splitOf(world, [["u1", 9000, 6000], [lena, 0, 3000]], { weights: { unit: "parts", of: { u1: 2, [lena]: 1 } } }) });
+    expect(await kept(anna, "rent0002")).toEqual({ unit: "parts", of: { u1: 2, [lena]: 1 } });
+    // Vera says the name is hers. A save with the old id is stored under the new one.
+    await vera.join((await anna.call("invite_create", { split: "rent0002" })).token);
+    await anna.call("split_save", { id: "rent0002", base: 1, split: splitOf(world, [["u1", 12_000, 8000], [lena, 0, 4000]], { weights: { unit: "parts", of: { u1: 2, [lena]: 1 } } }) });
+    expect(await kept(vera, "rent0002")).toEqual({ unit: "parts", of: { u1: 2, u3: 1 } });
+    // It was not her after all: the weights name the name again, as the members do.
+    await anna.call("person_unlink", { id: "u3" });
+    const details = await anna.call("split_get", { id: "rent0002" });
+    expect(details.members.map((member) => member.id).sort()).toEqual([lena, "u1"].sort());
+    expect(details.weights).toEqual({ unit: "parts", of: { u1: 2, [lena]: 1 } });
+  });
+
+  it("come along when the split is one that repeats", async () => {
+    await couple();
+    const { date: _, ...template } = rent({ unit: "percent", of: { u1: 6000, u2: 4000 } });
+    await anna.call("plan_save", { id: "rentplan", base: 0, rule: { every: "month", days: [1], time: "10:00" }, split: template, at: [world.now + 3600, world.now + 40 * 86_400] });
+    expect((await anna.everything()).plans[0]!.split.weights).toEqual({ unit: "percent", of: { u1: 6000, u2: 4000 } });
+    world.wait(3700);
+    await world.messages();
+    const made = (await boris.everything()).splits.find((split) => split.title === "Rent")!;
+    expect(await kept(boris, made.id)).toEqual({ unit: "percent", of: { u1: 6000, u2: 4000 } });
+  });
+});
+

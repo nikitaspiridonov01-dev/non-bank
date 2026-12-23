@@ -131,6 +131,7 @@ export async function unlinkPerson(ctx: Context, input: Input): Promise<Record<s
     {
       sql: `UPDATE splits SET members = replace(members, '"' || :telegram || '"', '"' || :name || '"'),
                               lines = replace(lines, '"' || :telegram || '"', '"' || :name || '"'),
+                              weights = replace(weights, '"' || :telegram || '"', '"' || :name || '"'),
                               changed_at = :ms, version = version + 1
              WHERE id IN (${saved})`,
       params: pick(values, ["name", "telegram", "owner", "ms"]),

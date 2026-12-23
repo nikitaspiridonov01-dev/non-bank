@@ -287,10 +287,14 @@ export class Store {
     const splits = [...this.#splits.values()]
       .map((split) => ({ ...split, members: mergeMembers(split.members, (id) => current.get(id) ?? id) }))
       .sort((a, b) => b.date - a.date || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
+    const now = (id: string) => current.get(id) ?? id;
     const plans = this.#plans.map((plan) => ({
       ...plan,
-      split: { ...plan.split, members: mergeMembers(plan.split.members, (id) => current.get(id) ?? id) },
-      lines: plan.lines.map((line) => ({ ...line, assignees: [...new Set(line.assignees.map((id) => current.get(id) ?? id))] })),
+      split: {
+        ...plan.split, members: mergeMembers(plan.split.members, now),
+        ...(plan.split.weights ? { weights: { ...plan.split.weights, of: Object.fromEntries(Object.entries(plan.split.weights.of).map(([id, weight]) => [now(id), weight])) } } : {}),
+      },
+      lines: plan.lines.map((line) => ({ ...line, assignees: [...new Set(line.assignees.map(now))] })),
     }));
     this.#set({ splits, plans, people: this.#people.filter(({ id }) => id !== me), debts: balances(splits, me), settings: this.#settings() });
   }
@@ -306,17 +310,20 @@ export class Store {
 
   /** A split with its receipt and history. */
   async details(id: string): Promise<SplitDetails> {
-    const known = this.#details.get(id);
-    if (known && known.version === this.#splits.get(id)?.version) return known;
-    const details = await this.#api("split_get", { id });
+    let details = this.#details.get(id);
+    if (!details || details.version !== this.#splits.get(id)?.version) {
+      details = await this.#api("split_get", { id });
+      this.#details.set(id, details);
+    }
+    // Kept as the server sent it and read with the ids people have now: a friend
+    // who joins after it was fetched is then the same person everywhere in it.
     const current = this.#currentId();
-    const shown = {
+    return {
       ...details,
       members: mergeMembers(details.members, current),
       lines: details.lines.map((line) => ({ ...line, assignees: [...new Set(line.assignees.map(current))] })),
+      weights: details.weights ? { ...details.weights, of: Object.fromEntries(Object.entries(details.weights.of).map(([person, weight]) => [current(person), weight])) } : null,
     };
-    this.#details.set(id, shown);
-    return shown;
   }
 
   #currentId(): (id: string) => string {

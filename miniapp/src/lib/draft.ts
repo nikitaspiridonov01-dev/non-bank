@@ -6,7 +6,7 @@ import {
 } from "@nonbank/core";
 import type { SplitData } from "@nonbank/server";
 import { typedAmount, typing } from "./typed.ts";
-import { type Weights, weighted, weightsLeft, weightsUnset } from "./weights.ts";
+import { type Weights, fromKept, toKeep, weighted, weightsLeft, weightsUnset } from "./weights.ts";
 
 /** Typed amounts by person. People who aren't here share what is left. */
 export type Typed = Readonly<Record<string, string>>;
@@ -161,11 +161,14 @@ export function toSplit(draft: Draft, now: number): { data: SplitData; lines: Sp
   }
   const paid = draftPaid(draft);
   const everyone = [...new Set([...draft.people, ...paid.keys()])];
+  // Shares typed as percent or as parts are kept as typed, next to the amounts they come to.
+  const kept = draft.mode === "amounts" && draft.weights ? toKeep(draft.weights, draft.people) : null;
   return {
     data: {
       kind: "expense", mode: draft.mode, title: draft.title.trim(), emoji: draft.emoji, category: draft.category, note: draft.note.trim(),
       currency: draft.currency, total, date: draft.date ?? now,
       members: everyone.map((id) => ({ id, paid: paid.get(id) ?? 0, owed: shares.get(id) ?? 0 })),
+      ...(kept ? { weights: kept } : {}),
     },
     lines: draft.mode === "items" ? [...draft.lines] : [],
   };
@@ -175,14 +178,17 @@ export function toSplit(draft: Draft, now: number): { data: SplitData; lines: Sp
 export function fromSplit(split: SplitData, lines: readonly SplitLine[]): Draft {
   const text = (amount: Minor) => typing(amount, split.currency);
   const paying = split.members.filter((m) => m.paid > 0);
-  // Someone with neither was there and had nothing; a payer without a share only paid.
-  const sharing = split.members.filter((m) => m.owed > 0 || m.paid === 0);
+  // Typed as percent or as parts when it was made: it is changed the same way, and the amounts follow the total.
+  const weights = split.mode === "amounts" ? fromKept(split.weights, split.total, split.members) : null;
+  // Someone with neither was there and had nothing; a payer without a share only paid. With weights, whoever has one shares.
+  const sharing = split.members.filter((m) => (weights ? m.id in weights.of : m.owed > 0 || m.paid === 0));
   return {
     title: split.title, emoji: split.emoji, category: split.category, note: split.note, currency: split.currency, date: split.date,
     mode: split.mode === "items" && lines.length === 0 ? "amounts" : split.mode,
     total: text(split.total),
     people: sharing.map((m) => m.id),
     owed: split.mode === "equal" ? {} : Object.fromEntries(sharing.map((m) => [m.id, text(m.owed) || "0"])),
+    ...(weights ? { weights } : {}),
     paid: paying.length === 1 ? paying[0]!.id : Object.fromEntries(paying.map((m) => [m.id, text(m.paid)])),
     lines,
   };

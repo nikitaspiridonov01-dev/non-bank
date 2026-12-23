@@ -104,10 +104,14 @@ export const en = {
       equal: (n: number) => (n === 2 ? "Split 50/50" : `Split evenly between ${n}`),
       amounts: (n: number) => `Split by amounts between ${n}`,
       items: (n: number) => `Split by items between ${n}`,
+      percent: (n: number) => `Split by percent between ${n}`,
+      parts: (n: number) => `Split by parts between ${n}`,
       one: (who: string) => `All of it is for ${who}`,
       mine: "All of it is yours",
     },
     partOf: (percent: string) => `${percent} of the bill`,
+    /** A share given in parts: "2 parts of 5". */
+    partsOf: (parts: number, all: number) => many(parts, { one: `# part of ${all}`, other: `# parts of ${all}` }),
     share: "Share",
     paidUpfront: "Paid upfront",
     receipt: "Receipt",
@@ -139,6 +143,8 @@ export const en = {
       joined: (who: string) => `${who} is in`,
       left: (who: string) => `${who} is out`,
       lines: "Who had what",
+      /** The same split, its shares typed another way from now on. */
+      weights: { percent: "Shares: by percent now", parts: "Shares: by parts now", amounts: "Shares: by amounts now" },
       web: "On the web page, without Telegram",
       other: "Details",
     },

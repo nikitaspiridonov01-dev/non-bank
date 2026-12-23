@@ -7,6 +7,7 @@ import { type Api, ApiFailure } from "../src/data/api.ts";
 import { Store } from "../src/data/store.ts";
 import { savedCc } from "../src/demo/cc.ts";
 import { fill } from "../src/demo/story.ts";
+import { type Draft, fromSplit, toSplit } from "../src/lib/draft.ts";
 import { feed, table } from "../src/lib/feed.ts";
 import { type BotMessage, CAST, World } from "../src/demo/world.ts";
 
@@ -83,6 +84,28 @@ describe("a friend who opens a link", () => {
     await alex.sync();
     expect(debts(alex).Dan).toEqual({ EUR: 3331 });
     expect(alex.state.people.find(({ name }) => name === "Dan")).toMatchObject({ id: "u1004", telegram: true });
+  });
+
+  it("keeps the part that was typed for them under the name they had", async () => {
+    const [alex, dan] = [await open("alex"), await open("dan")];
+    const name = alex.state.people.find((person) => person.name === "Dan")!.id;
+    // A cabin in three parts, two of them Alex's, saved while Dan is still only a name.
+    const draft: Draft = {
+      title: "Cabin", emoji: "🏡", category: "travel", note: "", currency: "EUR", date: null, mode: "amounts", total: "90",
+      people: [alex.state.me.id, name], owed: {}, weights: { unit: "parts", of: { [alex.state.me.id]: "2", [name]: "1" } }, paid: alex.state.me.id, lines: [],
+    };
+    const { data } = toSplit(draft, Math.floor(Date.now() / 1000));
+    await alex.saveSplit("cabinparts000001", 0, data);
+    expect((await alex.details("cabinparts000001")).weights).toEqual({ unit: "parts", of: { u1001: 2, [name]: 1 } });
+
+    await dan.acceptInvite(invite, (await dan.openInvite(invite)).people[0]!.id);
+    await alex.sync();
+    // The split itself was not saved again: it still names the name. The app reads it as the person Dan is now.
+    for (const store of [alex, dan]) {
+      const details = await store.details("cabinparts000001");
+      expect(details.weights).toEqual({ unit: "parts", of: { u1001: 2, u1004: 1 } });
+      expect(fromSplit(details, details.lines)).toMatchObject({ people: ["u1001", "u1004"], weights: { unit: "parts", of: { u1001: "2", u1004: "1" } } });
+    }
   });
 });
 

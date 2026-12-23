@@ -1,8 +1,9 @@
 // Shares given as percent or as parts instead of amounts. What was typed
 // stays as typed; the amounts are worked out from it, so they follow the
-// total when it changes. A saved split keeps the amounts only.
+// total when it changes. A saved split keeps the amounts, and next to them
+// what was typed: it opens for changes the way it was made.
 
-import { type Minor, allocate } from "@nonbank/core";
+import { type Member, type Minor, type ShareWeights, MAX_PARTS, WHOLE_PERCENT, allocate, weightsFit } from "@nonbank/core";
 import type { Typed } from "./draft.ts";
 import type { Key } from "./typed.ts";
 
@@ -15,8 +16,8 @@ export interface Weights {
 }
 
 /** All of it, in hundredths of a percent. */
-export const WHOLE = 10_000;
-export const MAX_PARTS = 99;
+export const WHOLE = WHOLE_PERCENT;
+export { MAX_PARTS };
 
 /** A typed percent in hundredths: "12.5" is 1250. */
 export function percentOf(text: string | undefined): number {
@@ -83,3 +84,28 @@ export function pressPercent(text: string, key: Key): string {
 export function typingPercent(hundredths: number): string {
   return hundredths === 0 ? "" : String(hundredths / 100);
 }
+
+/** What was typed, as a split keeps it: a number for everyone. Null until it adds up, for then there is nothing to keep. */
+export function toKeep(weights: Weights, people: readonly string[]): ShareWeights | null {
+  if (people.length === 0 || weightsLeft(weights, people) !== 0) return null;
+  return { unit: weights.unit, of: Object.fromEntries(people.map((id) => [id, weightOf(weights, id)])) };
+}
+
+/**
+ * What a saved split kept, as the text that types it. Null when it no
+ * longer says what the members' shares are: the amounts are then all there is.
+ */
+export function fromKept(kept: ShareWeights | null | undefined, total: Minor, members: readonly Member[]): Weights | null {
+  if (!kept || !weightsFit(kept, total, members)) return null;
+  const typed = (weight: number) => (kept.unit === "percent" ? typingPercent(weight) : String(weight));
+  return { unit: kept.unit, of: Object.fromEntries(Object.entries(kept.of).map(([id, weight]) => [id, typed(weight)])) };
+}
+
+/** One person's weight as a card says it: "60%", "12.5%", or "2 of 5 parts" through `parts`. */
+export function keptShare(kept: ShareWeights, id: string): { unit: "percent"; percent: number } | { unit: "parts"; parts: number; of: number } | null {
+  const weight = kept.of[id];
+  if (weight === undefined) return null;
+  if (kept.unit === "percent") return { unit: "percent", percent: weight / 100 };
+  return { unit: "parts", parts: weight, of: Object.values(kept.of).reduce((a, b) => a + b, 0) };
+}
+

@@ -293,15 +293,54 @@ await run({
     await person(app, "You");
     await becomes(text(app.locator(".way-line")), "You paid, split by parts between 3 people", "by parts now");
     await save(app);
-    await becomes(() => app.locator(".debt").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["Mila You €300", "Boris You €300"], "who owes what");
-    // What is kept is the amounts: that is what everyone agreed to.
-    same(await text(app.locator(".split-mode"))(), "Split by amounts between 3", "how it was divided");
+    const debts = () => app.locator(".debt").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim()));
+    await becomes(debts, ["Mila You €300", "Boris You €300"], "who owes what");
+    // The amounts are what everyone agreed to; next to them the split keeps how they were typed.
+    await becomes(text(app.locator(".split-mode")), "Split by parts between 3", "how it was divided");
+    await app.locator(".podium-place", { hasText: "You" }).click();
+    await becomes(text(app.locator(".split-part-head")), "You 2 parts of 4", "a share in the words it was given in");
     await page.locator(".note-card").first().waitFor();
     await clearNotes(page);
+
+    // It opens for changes the way it was made: in parts, each with as many as before.
+    await app.getByRole("button", { name: "Edit" }).last().click();
+    await becomes(text(app.locator(".way-line")), "You paid, split by parts between 3 people", "the expense says so too");
+    await app.locator(".way-line").click();
+    same(await step(app).getByRole("radio", { name: "Parts" }).getAttribute("aria-checked"), "true", "parts are what was saved");
+    await becomes(text(step(app).locator(".shares-list")), "You €600 2 Mila €300 1 Boris €300 1", "the parts as they were");
+    await next(app);
+    await person(app, "You");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    // The cabin got dearer: a new total, and nobody types a share again.
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("600");
+    await becomes(text(app.locator(".way-line")), "You paid, split by parts between 3 people", "still by parts");
+    await save(app);
+    await becomes(debts, ["Mila You €400", "Boris You €400"], "the same parts of the new total");
+    same(await text(app.locator(".split-mode"))(), "Split by parts between 3", "by parts as before");
+    await clearNotes(page);
+
+    // A friend sees it the same way, and can change it the same way.
+    await as(page, app, "Boris");
+    await app.locator(".home-page .row", { hasText: "Cabin" }).first().click();
+    await becomes(text(app.locator(".split-mode")), "Split by parts between 3", "for Boris too");
+    await app.locator(".podium-place", { hasText: "You" }).click();
+    await becomes(text(app.locator(".split-part-head")), "You 1 part of 4", "his own share");
     await app.getByRole("button", { name: "Edit" }).last().click();
     await app.locator(".way-line").click();
-    await becomes(text(step(app).locator(".shares-list")), "You €600 Adds up Mila €300 Boris €300", "the amounts, to change as amounts");
-    same(await step(app).getByRole("radio", { name: "Amounts" }).getAttribute("aria-checked"), "true", "amounts are what was saved");
+    await becomes(text(step(app).locator(".shares-list")), "Alex €800 2 Mila €400 1 You €400 1", "the same parts, from his side");
+    // As amounts from now on: the sums are there already, and the history says that the way of sharing changed.
+    await step(app).getByRole("radio", { name: "Amounts" }).click();
+    await becomes(async () => (await text(step(app).locator(".shares-list"))()).replace(" Adds up", ""), "Alex €800 Mila €400 You €400", "the sums the parts came to");
+    await becomes(text(step(app).locator(".share-status")), "Adds up", "nothing to put right");
+    await page.keyboard.press("Enter");
+    await person(app, "Alex");
+    await becomes(text(app.locator(".way-line")), "Alex paid, split by amount between 3 people", "by amounts now");
+    await save(app);
+    await becomes(text(app.locator(".split-mode")), "Split by amounts between 3", "the card follows");
+    await becomes(async () => (await text(app.locator(".history li").first())()).includes("Shares: by amounts now"), true, "the history tells of it");
     same(page.errors, [], "errors");
   },
 

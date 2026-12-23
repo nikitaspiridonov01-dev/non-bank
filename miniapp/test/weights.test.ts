@@ -1,9 +1,9 @@
-import { checkSplit } from "@nonbank/core";
+import { checkSplit, weightsFit } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { type Draft, draftLeft, draftProblem, draftShares, toSplit, withPeople } from "../src/lib/draft.ts";
+import { type Draft, draftLeft, draftProblem, draftShares, fromSplit, toSplit, withPeople } from "../src/lib/draft.ts";
 import { typedPercent } from "../src/lib/typed.ts";
 import {
-  type Weights, onePart, partsOf, percentOf, pressPercent, typingPercent, weighted, weightsLeft, weightsUnset,
+  type Weights, keptShare, onePart, partsOf, percentOf, pressPercent, typingPercent, weighted, weightsLeft, weightsUnset,
 } from "../src/lib/weights.ts";
 
 const people = ["me", "ana", "bo"];
@@ -90,14 +90,59 @@ describe("shares as parts", () => {
 });
 
 describe("an expense with shares as percent or parts", () => {
-  it("is saved with the amounts they come to, as a split by amounts", () => {
+  it("is saved with the amounts they come to, as a split by amounts, and with what was typed next to them", () => {
     const d = draft({ weights: percent({ me: "50", ana: "30", bo: "20" }) });
     expect(Object.fromEntries(draftShares(d))).toEqual({ me: 6000, ana: 3600, bo: 2400 });
     expect(draftProblem(d)).toBeNull();
     const { data } = toSplit(d, 2000);
     expect(data).toMatchObject({ mode: "amounts", total: 12_000, members: [{ id: "me", paid: 12_000, owed: 6000 }, { id: "ana", paid: 0, owed: 3600 }, { id: "bo", paid: 0, owed: 2400 }] });
     expect(checkSplit(data.kind, data.total, data.members)).toBeNull();
-    expect("weights" in data).toBe(false);
+    // In hundredths of a percent, and such that the server agrees it says what the amounts are.
+    expect(data.weights).toEqual({ unit: "percent", of: { me: 5000, ana: 3000, bo: 2000 } });
+    expect(weightsFit(data.weights!, data.total, data.members)).toBe(true);
+    // Typed as amounts, or shared another way, there is nothing of the kind to keep.
+    expect("weights" in toSplit(draft({ owed: { me: "60", ana: "40", bo: "20" } }), 2000).data).toBe(false);
+    expect("weights" in toSplit({ ...d, mode: "equal" }, 2000).data).toBe(false);
+  });
+
+  it("opens for changes the way it was made, and the amounts follow a new total", () => {
+    const saved = toSplit(draft({ total: "99.99", weights: parts({ me: "2", ana: "1", bo: "1" }) }), 2000).data;
+    expect(saved.weights).toEqual({ unit: "parts", of: { me: 2, ana: 1, bo: 1 } });
+    const again = fromSplit(saved, []);
+    expect(again.weights).toEqual({ unit: "parts", of: { me: "2", ana: "1", bo: "1" } });
+    expect([again.people, Object.fromEntries(draftShares(again))]).toEqual([["me", "ana", "bo"], { me: 4999, ana: 2500, bo: 2500 }]);
+    // The bill turned out dearer: nobody types a share again.
+    const dearer = { ...again, total: "120" };
+    expect([draftProblem(dearer), Object.fromEntries(draftShares(dearer))]).toEqual([null, { me: 6000, ana: 3000, bo: 3000 }]);
+    expect(toSplit(dearer, 2000).data.weights).toEqual({ unit: "parts", of: { me: 2, ana: 1, bo: 1 } });
+    // A percent with a fraction comes back as it was typed.
+    const thirds = toSplit(draft({ total: "100", weights: percent({ me: "33.34", ana: "33.33", bo: "33.33" }) }), 2000).data;
+    expect(fromSplit(thirds, []).weights).toEqual({ unit: "percent", of: { me: "33.34", ana: "33.33", bo: "33.33" } });
+  });
+
+  it("keeps someone without a part among the people, and the one who only paid out of them", () => {
+    const d = draft({ paid: "bo", weights: parts({ me: "1", ana: "0" }), people: ["me", "ana"] });
+    const { data } = toSplit(d, 2000);
+    expect(data.members).toEqual([{ id: "me", paid: 0, owed: 12_000 }, { id: "ana", paid: 0, owed: 0 }, { id: "bo", paid: 12_000, owed: 0 }]);
+    expect(data.weights).toEqual({ unit: "parts", of: { me: 1, ana: 0 } });
+    const again = fromSplit(data, []);
+    expect([again.people, again.paid, again.weights]).toEqual([["me", "ana"], "bo", { unit: "parts", of: { me: "1", ana: "0" } }]);
+  });
+
+  it("falls back to the amounts when what was kept no longer says what they are", () => {
+    const saved = toSplit(draft({ weights: percent({ me: "50", ana: "30", bo: "20" }) }), 2000).data;
+    // Someone changed the amounts elsewhere and left the percents behind, or the split is even now.
+    const stale = { ...saved, members: saved.members.map((member) => (member.id === "ana" ? { ...member, owed: 3000 } : member.id === "bo" ? { ...member, owed: 3000 } : member)) };
+    const plain = fromSplit(stale, []);
+    expect([plain.weights, plain.owed]).toEqual([undefined, { me: "60", ana: "30", bo: "30" }]);
+    expect(fromSplit({ ...saved, mode: "equal" }, []).weights).toBeUndefined();
+    expect(fromSplit({ ...saved, weights: null }, []).weights).toBeUndefined();
+  });
+
+  it("is told on the card as it was typed", () => {
+    expect(keptShare({ unit: "percent", of: { me: 1250, ana: 8750 } }, "me")).toEqual({ unit: "percent", percent: 12.5 });
+    expect(keptShare({ unit: "parts", of: { me: 2, ana: 1, bo: 1 } }, "ana")).toEqual({ unit: "parts", parts: 1, of: 4 });
+    expect(keptShare({ unit: "parts", of: { me: 2 } }, "zoe")).toBeNull();
   });
 
   it("follows the total: the percents and the parts stay, the amounts change", () => {

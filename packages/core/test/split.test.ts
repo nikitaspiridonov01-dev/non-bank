@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type LineKind, type Member, type SplitLine,
-  breakdown, checkSplit, claimants, equalShares, itemShares, linesTotal, stableId, unassigned,
+  breakdown, checkSplit, claimants, equalShares, itemShares, linesTotal, stableId, unassigned, weightsFit,
 } from "../src/index.ts";
 import { seeded } from "./random.ts";
 
@@ -161,6 +161,41 @@ describe("checkSplit", () => {
     expect(checkSplit("expense", 3000, [member("a", 3000, 2999)])).toBe("owed_mismatch");
     expect(checkSplit("payback", 500, [member("a", 500, 500)])).toBe("bad_payback");
     expect(checkSplit("payback", 500, [member("a", 500, 0), member("b", 0, 300), member("c", 0, 200)])).toBe("bad_payback");
+  });
+});
+
+describe("shares given as percent or as parts", () => {
+  const members = (...owed: number[]) => owed.map((amount, i) => ({ id: ["me", "ana", "bo", "payer"][i]!, paid: i === 0 ? owed.reduce((a, b) => a + b, 0) : 0, owed: amount }));
+
+  it("fit when they come to the members' shares exactly, in their order", () => {
+    expect(weightsFit({ unit: "percent", of: { me: 6000, ana: 4000 } }, 90_000, members(54_000, 36_000))).toBe(true);
+    // A third each of €100: the odd cent goes to the first, as `allocate` hands it out.
+    const thirds = { unit: "percent" as const, of: { me: 3334, ana: 3333, bo: 3333 } };
+    expect(weightsFit(thirds, 10_000, members(3334, 3333, 3333))).toBe(true);
+    expect(weightsFit(thirds, 10_000, members(3333, 3334, 3333))).toBe(false);
+    // Parts: two parts and two single ones of €99.99. The cents left over go to the largest remainders.
+    expect(weightsFit({ unit: "parts", of: { me: 2, ana: 1, bo: 1 } }, 9999, members(4999, 2500, 2500))).toBe(true);
+    expect(weightsFit({ unit: "parts", of: { me: 2, ana: 1, bo: 1 } }, 9999, members(5000, 2500, 2499))).toBe(false);
+  });
+
+  it("let someone have no part, and someone pay without having a share", () => {
+    expect(weightsFit({ unit: "parts", of: { me: 1, ana: 0, bo: 1 } }, 1000, members(500, 0, 500))).toBe(true);
+    // The one who only paid is not among those who share it.
+    const paid = [{ id: "payer", paid: 1000, owed: 0 }, { id: "me", paid: 0, owed: 600 }, { id: "ana", paid: 0, owed: 400 }];
+    expect(weightsFit({ unit: "percent", of: { me: 6000, ana: 4000 } }, 1000, paid)).toBe(true);
+    // But nobody owes anything without a weight to show for it.
+    expect(weightsFit({ unit: "percent", of: { me: 10_000 } }, 1000, [{ id: "me", paid: 1000, owed: 600 }, { id: "ana", paid: 0, owed: 400 }])).toBe(false);
+  });
+
+  it("don't fit when they are not what they claim to be", () => {
+    const two = members(600, 400);
+    expect(weightsFit({ unit: "percent", of: { me: 6000, ana: 3000 } }, 1000, two)).toBe(false); // ninety percent
+    expect(weightsFit({ unit: "percent", of: { me: 60.5, ana: 39.5 } }, 1000, two)).toBe(false); // not in hundredths
+    expect(weightsFit({ unit: "percent", of: { me: 12_000, ana: -2000 } }, 1000, two)).toBe(false);
+    expect(weightsFit({ unit: "parts", of: { me: 0, ana: 0 } }, 1000, members(0, 0))).toBe(false); // nobody has a part
+    expect(weightsFit({ unit: "parts", of: { me: 100, ana: 1 } }, 1010, members(1000, 10))).toBe(false); // more parts than one may have
+    expect(weightsFit({ unit: "parts", of: { me: 3, zoe: 2 } }, 1000, two)).toBe(false); // someone who is not in the split
+    expect(weightsFit({ unit: "parts", of: {} }, 1000, two)).toBe(false);
   });
 });
 

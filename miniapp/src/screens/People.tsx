@@ -3,10 +3,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
+import { finder } from "../lib/find.ts";
 import { haptic } from "../telegram.ts";
 import { Avatar, Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Tap, spring } from "../ui/kit.tsx";
+import { Button, Search, Tap, spring } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import "./people.css";
 
@@ -17,6 +18,22 @@ export function useRanked(added: readonly string[] = []): string[] {
     const past = splits.filter((s) => s.kind === "expense").map((s) => ({ people: s.members.map((m) => m.id), date: s.date }));
     return [me.id, ...rankPeople(people, past, added).map(({ id }) => id)];
   }, [me, people, splits, added]);
+}
+
+/** From this many people on, a list of them gets a field to look one up. */
+const MANY = 8;
+
+/**
+ * Looking a friend up by name in a list too long to take in at a glance.
+ * `field` is null while the list is short; `shown` are the people to list.
+ */
+export function useFriendSearch(ids: readonly string[], id: string): { field: React.ReactNode; shown: readonly string[]; typed: boolean } {
+  const state = useApp((s) => s);
+  const [text, setText] = useState("");
+  const found = finder(text);
+  const shown = found ? ids.filter((person) => found(nameOf(state, person))) : ids;
+  const field = ids.length >= MANY ? <Search id={id} value={text} hint={t.home.findFriend} onChange={setText} /> : null;
+  return { field, shown, typed: found !== null };
 }
 
 /**

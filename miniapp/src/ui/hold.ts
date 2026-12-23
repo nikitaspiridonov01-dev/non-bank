@@ -1,0 +1,70 @@
+// Hold an amount to copy it, as the iPhone app did. One listener for the
+// whole app: anything that carries `data-copy` answers a long press with
+// that text on the clipboard.
+
+import { type RefObject, useEffect } from "react";
+import { t } from "../i18n/index.ts";
+import { copyText, haptic } from "../telegram.ts";
+import { toast } from "./toast.tsx";
+
+/** How long a finger rests before it is a hold, and how far it may slip meanwhile. */
+const HOLD_MS = 450;
+const SLIP_PX = 10;
+
+interface Hold { target: HTMLElement; x: number; y: number; timer: number; armed: boolean }
+
+export function useCopyOnHold(root: RefObject<HTMLElement | null>): void {
+  useEffect(() => {
+    const app = root.current;
+    if (!app) return;
+    let hold: Hold | null = null;
+    const drop = () => {
+      if (!hold) return;
+      clearTimeout(hold.timer);
+      hold.target.classList.remove("held");
+      hold = null;
+    };
+    const down = (event: PointerEvent) => {
+      drop();
+      if (event.button !== 0) return;
+      const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-copy]") : null;
+      if (!target) return;
+      const next: Hold = { target, x: event.clientX, y: event.clientY, timer: 0, armed: false };
+      next.timer = window.setTimeout(() => {
+        next.armed = true;
+        target.classList.add("held");
+        haptic.thud();
+      }, HOLD_MS);
+      hold = next;
+    };
+    // A finger that moves is scrolling or swiping, not holding.
+    const move = (event: PointerEvent) => {
+      if (hold && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > SLIP_PX) drop();
+    };
+    // Copied when the finger lifts: browsers let a page write to the clipboard only while a tap is being handled.
+    const up = () => {
+      const text = hold?.armed ? hold.target.dataset.copy : undefined;
+      drop();
+      if (!text) return;
+      // The tap that ends the hold must not open what the amount lies on.
+      const swallow = (click: MouseEvent) => {
+        click.stopPropagation();
+        click.preventDefault();
+      };
+      app.addEventListener("click", swallow, { capture: true, once: true });
+      setTimeout(() => app.removeEventListener("click", swallow, { capture: true }), 400);
+      void copyText(text).then(() => toast(t.copied(text)), () => {});
+    };
+    app.addEventListener("pointerdown", down);
+    app.addEventListener("pointermove", move);
+    app.addEventListener("pointerup", up);
+    app.addEventListener("pointercancel", drop);
+    return () => {
+      drop();
+      app.removeEventListener("pointerdown", down);
+      app.removeEventListener("pointermove", move);
+      app.removeEventListener("pointerup", up);
+      app.removeEventListener("pointercancel", drop);
+    };
+  }, [root]);
+}

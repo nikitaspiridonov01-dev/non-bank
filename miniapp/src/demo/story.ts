@@ -95,15 +95,21 @@ async function personal(world: World, at: (days: number) => number): Promise<voi
     [23.2, 890, "food", "Bakery"], [26.1, 6_900, "electronics", "Headphones"], [29.4, 4_100, "groceries", "Lidl"],
     [33.2, 1_250, "food", "Pho"], [36.4, 2_100, "pet", "Cat food"], [39.5, 3_300, "groceries", "Market"],
   ];
-  const expense = ([days, amount, category, title, currency = "EUR"]: (typeof spent)[number], income = false): Expense =>
-    ({ id: world.newId().slice(0, 8), income, amount, currency, date: at(days), category, title, note: "" });
-  await book.save(...spent.map((entry) => expense(entry)), expense([22.2, 240_000, "salary", "Salary"], true));
   const month = (day: number, amount: number, category: string, title: string) => ({
     id: world.newId().slice(0, 8),
     rule: { every: "month" as const, days: [day], time: "10:00" },
     template: { income: false, amount, currency: "EUR", category, title, note: "" },
     done: at(0),
   });
-  await book.saveRepeat(month(1, 45_000, "rent", "Rent"), month(28, 1_099, "subscription", "Music"));
+  const repeats = [month(1, 45_000, "rent", "Rent"), month(28, 1_099, "subscription", "Music")];
+  // What a repeat added last month has the id a repeat gives: the app marks such an expense as one that came by itself.
+  const idOf = (title: string, date: number) => {
+    const repeat = repeats.find(({ template }) => template.title === title);
+    return repeat ? `${repeat.id}.${Math.floor(date / 60).toString(36)}` : world.newId().slice(0, 8);
+  };
+  const expense = ([days, amount, category, title, currency = "EUR"]: (typeof spent)[number], income = false): Expense =>
+    ({ id: idOf(title, at(days)), income, amount, currency, date: at(days), category, title, note: "" });
+  await book.save(...spent.map((entry) => expense(entry)), expense([22.2, 240_000, "salary", "Salary"], true));
+  await book.saveRepeat(...repeats);
   await book.saveSettings({ currency: "EUR" });
 }

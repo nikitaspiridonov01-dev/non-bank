@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
+import { plainAmount } from "../lib/format.ts";
 import type { Key } from "../lib/typed.ts";
 import { haptic } from "../telegram.ts";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -57,15 +58,37 @@ export function IconButton({ icon, label, className = "", ...rest }: TapProps & 
   );
 }
 
-/** An amount with its decimals set smaller. */
+/** An amount with its decimals set smaller. Held for a moment, it is copied as a plain number (see hold.ts). */
 export function Money({ amount, currency, sign, className = "" }: {
   amount: Minor; currency: string; sign?: "auto" | "always" | "never"; className?: string;
 }) {
   return (
-    <span className={`money ${className}`}>
+    <span className={`money ${className}`} data-copy={plainAmount(amount, currency)}>
       {moneyParts(amount, currency, { locale: t.locale, sign }).map((part, i) =>
         part.type === "fraction" ? <small key={i}>{part.value}</small> : part.value)}
     </span>
+  );
+}
+
+/** The picture of a row. `repeats`: the thing came by itself, from an expense or a split that repeats. */
+export function Tile({ emoji, repeats = false }: { emoji: string; repeats?: boolean }) {
+  return (
+    <span className="tile">
+      {emoji}
+      {repeats && <i className="tile-mark" role="img" aria-label={t.repeats}><Icon name="repeat" size={12} /></i>}
+    </span>
+  );
+}
+
+/** A field to look something up in a long list. */
+export function Search({ id, value, hint, onChange }: { id: string; value: string; hint: string; onChange: (value: string) => void }) {
+  return (
+    <label className="search">
+      <Icon name="search" size={20} />
+      <input id={id} type="search" enterKeyHint="search" value={value} placeholder={hint} autoComplete="off" autoCorrect="off"
+        onChange={(event) => onChange(event.target.value)} />
+      {value !== "" && <Tap className="search-clear" aria-label={t.erase} feel={null} onClick={() => onChange("")}><Icon name="close" size={18} /></Tap>}
+    </label>
   );
 }
 

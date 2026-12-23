@@ -585,6 +585,95 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "more small things the iPhone app had: an amount is copied by holding it, a friend is looked up by name, what came by itself is marked": async () => {
+    const { page, app } = await alex();
+    await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    /** A finger that rests on something for that long. */
+    const hold = async (locator, ms) => {
+      const box = await locator.boundingBox();
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.waitForTimeout(ms);
+    };
+    const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
+    await page.evaluate(() => navigator.clipboard.writeText("nothing yet"));
+
+    // What Mila owes, held: it lights up, and lifting the finger copies it as a number a banking app takes.
+    const owed = app.locator(".home-page .row", { hasText: "Mila" }).locator(".money").first();
+    await hold(owed, 650);
+    same(await owed.evaluate((element) => element.classList.contains("held")), true, "it shows that it is taken");
+    await page.mouse.up();
+    await becomes(text(app.locator(".toast")), "Copied 75.77", "the app says what it copied");
+    same(await clipboard(), "75.77", "on the clipboard");
+    // The tap that ended the hold opened nothing; a tap of its own still does.
+    await page.waitForTimeout(450);
+    same(await app.getByRole("button", { name: "Back", exact: true }).count(), 0, "Mila's page stayed closed");
+    await hold(owed, 120);
+    await page.mouse.up();
+    await app.locator(".friend-head").waitFor();
+    same(await clipboard(), "75.77", "a short tap copies nothing");
+    // On her page the debt is copied the same way; a finger that slips is scrolling, not holding.
+    const debt = app.locator(".friend-head .money").first();
+    const box = await debt.boundingBox();
+    await hold(debt, 200);
+    await page.mouse.move(box.x + box.width / 2, box.y + 40, { steps: 4 });
+    await page.waitForTimeout(500);
+    await page.mouse.up();
+    same(await clipboard(), "75.77", "nothing new was copied");
+    await app.getByRole("button", { name: "Back", exact: true }).click();
+    await app.locator(".friend-head").waitFor({ state: "detached" });
+    // The total of the first screen too: all of it, as one number.
+    await hold(app.locator(".hero-head h1"), 650);
+    await page.mouse.up();
+    await becomes(clipboard, "67.74", "the total");
+
+    // With a handful of friends there is nothing to search; with eight there is a field.
+    same(await app.locator("#find-friend").count(), 0, "no field over a short list");
+    for (const name of ["Zoë", "Đorđe Petrović", "Ana", "Petra"]) {
+      await app.locator(".home-add .add-friend, .home-add #new-person").first().click();
+      await app.locator(".home-add #new-person").fill(name);
+      await app.locator(".home-add .new-person button").click();
+      await app.locator(".home-page .list").first().locator(".row", { hasText: name }).waitFor();
+    }
+    const friends = () => app.locator(".home-page .section").first().locator(".list .row .row-title").allInnerTexts();
+    same((await friends()).length, 8, "eight friends");
+    await app.locator("#find-friend").fill("petrovic");
+    await becomes(friends, ["Đorđe Petrović"], "found without the accents");
+    await app.locator("#find-friend").fill("ZOE");
+    await becomes(friends, ["Zoë"], "and without minding capitals");
+    await app.locator("#find-friend").fill("nobody like that");
+    await becomes(text(app.locator(".home-none")), "Nothing found", "nobody");
+    await app.locator(".home-find .search-clear").click();
+    await becomes(async () => (await friends()).length, 8, "all of them again");
+
+    // The same field is over the people of a new split. Whoever is ticked stays ticked while another is looked up.
+    await app.locator(".tabbar-add").click();
+    await way(app, "Split evenly");
+    await person(app, "Mila");
+    await step(app).locator("#find-friend").fill("pet");
+    const listed = () => step(app).locator(".roster .row .row-title").allInnerTexts();
+    await becomes(async () => (await listed()).sort(), ["Petra", "Đorđe Petrović"].sort(), "two of them");
+    same(await step(app).getByText("Select all").count(), 0, "all of them can't be meant while some are out of sight");
+    await person(app, "Petra");
+    await step(app).locator(".search-clear").click();
+    await becomes(() => step(app).locator(".roster .row.on .row-title").allInnerTexts().then((names) => names.sort()), ["Mila", "Petra", "You"].sort(), "both are still in");
+    // Back through the questions, and out of the expense nothing was typed into.
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(() => step(app).locator(".ways-all .row").count(), 5, "back at the ways");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).click();
+    await becomes(() => app.locator(".compose").count(), 0, "closed");
+
+    // What a repeat has added is marked among the user's expenses, and nothing else is.
+    await app.getByText("My expenses").click();
+    const rows = app.locator(".expenses .section").last().locator(".row");
+    await rows.first().waitFor();
+    const marked = await rows.filter({ has: page.locator(".tile-mark") }).locator(".row-title").allInnerTexts();
+    same([marked.length > 0, marked.every((title) => ["Music", "Rent", "Gym"].includes(title))], [true, true], `only what repeats is marked: ${marked.join(", ")}`);
+    same(page.errors, [], "errors");
+  },
+
   "an expense that repeats is set up in the date sheet": async () => {
     const { page, app } = await alex();
     await app.getByText("My expenses").click();
@@ -625,8 +714,11 @@ await run({
     await page.locator(".note-card").first().waitFor();
     await clearNotes(page);
 
-    // Among what is coming up, with the user's own part of it.
+    // In the list it is marked as one that comes by itself; a split saved by hand is not.
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(() => app.locator(".home-page .row", { hasText: "Flat" }).first().locator(".tile-mark").count(), 1, "the mark of a split that repeats");
+    same(await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).first().locator(".tile-mark").count(), 0, "none on an ordinary one");
+    // Among what is coming up, with the user's own part of it.
     await app.getByText("My expenses").click();
     const card = app.locator(".plan.shared", { hasText: "Flat" });
     await becomes(async () => / Flat €450 in \d+ days$/.test(await text(card)()), true, "coming up");

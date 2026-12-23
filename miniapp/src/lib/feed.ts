@@ -2,7 +2,7 @@
 
 import { type Category, type Expense, type Minor, type Rates, type Repeat, type TableRow, categoryOf, convert, nextOccurrence } from "@nonbank/core";
 import type { Plan, Split } from "@nonbank/server";
-import { planNext } from "./plan.ts";
+import { madeByPlan, planNext } from "./plan.ts";
 
 export interface Entry {
   id: string;
@@ -18,7 +18,12 @@ export interface Entry {
   note: string;
   /** For a share of a split: the total it is a share of. */
   of: Minor | null;
+  /** It came by itself: an expense that repeats added it, or a split that does. */
+  repeated: boolean;
 }
+
+/** An expense a repeat has added carries the repeat in its id: "<repeat>.<its minute>". See `dueExpenses`. */
+const addedByRepeat = (id: string): boolean => /^.+\.[0-9a-z]+$/.test(id);
 
 /** Newest first; what is still ahead isn't in it. */
 export function feed(
@@ -27,14 +32,14 @@ export function feed(
   const own = expenses.filter(({ date }) => date <= now).map((expense): Entry => ({
     id: expense.id, expense, date: expense.date, emoji: categoryOf(categories, expense.category).emoji,
     title: expense.title, category: expense.category, income: expense.income, amount: expense.amount, currency: expense.currency,
-    note: expense.note, of: null,
+    note: expense.note, of: null, repeated: addedByRepeat(expense.id),
   }));
   const shares = splits.flatMap((split): Entry[] => {
     const amount = split.members.find((member) => member.id === me)?.owed ?? 0;
     if (split.kind !== "expense" || amount === 0 || split.date > now) return [];
     return [{
       id: split.id, expense: null, date: split.date, emoji: split.emoji, title: split.title, category: split.category,
-      income: false, amount, currency: split.currency, note: split.note, of: split.total,
+      income: false, amount, currency: split.currency, note: split.note, of: split.total, repeated: madeByPlan(split.id),
     }];
   });
   return [...own, ...shares].sort((a, b) => b.date - a.date || (a.id < b.id ? 1 : -1));

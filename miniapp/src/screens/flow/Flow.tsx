@@ -14,7 +14,7 @@ import { haptic } from "../../telegram.ts";
 import { Avatar, Avatars } from "../../ui/Cat.tsx";
 import { Icon, type IconName } from "../../ui/Icon.tsx";
 import { Button, Row, Tap, spring } from "../../ui/kit.tsx";
-import { AddFriend, Roster, useRanked } from "../People.tsx";
+import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
 import { ItemsStep, ReviewStep } from "./Items.tsx";
 import { ReceiptStep, ScanStep } from "./Receipt.tsx";
@@ -285,6 +285,7 @@ function People({ title, note, hint, first, onNext }: { title: string; note: str
   const [picked, setPicked] = useState<readonly string[]>(first);
   const [added, setAdded] = useState<string[]>([]);
   const ranked = useRanked(added);
+  const search = useFriendSearch(ranked, "find-friend");
   const all = ranked.every((id) => picked.includes(id));
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id]);
   // In the order of the list, so the same people always share the odd cent the same way.
@@ -294,9 +295,12 @@ function People({ title, note, hint, first, onNext }: { title: string; note: str
       footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen)}>{chosen.length > 0 ? `${t.flow.next} · ${t.flow.people.selected(chosen.length)}` : t.flow.next}</Button>}>
       <div className="step-tools">
         <AddFriend open={friends === 0} onAdded={(id) => { setAdded((now) => [id, ...now]); setPicked((now) => [...now, id]); }} />
-        {ranked.length > 2 && <Tap className="link" feel="select" onClick={() => setPicked(all ? [] : ranked)}>{all ? t.flow.people.none : t.flow.people.all}</Tap>}
+        {/* "All" means all of them, also the ones a search has put out of sight: it waits until the search is over. */}
+        {ranked.length > 2 && !search.typed && <Tap className="link" feel="select" onClick={() => setPicked(all ? [] : ranked)}>{all ? t.flow.people.none : t.flow.people.all}</Tap>}
       </div>
-      <Roster ids={ranked} picked={picked} onPick={toggle} />
+      {search.field}
+      <Roster ids={search.shown} picked={picked} onPick={toggle} />
+      {search.typed && search.shown.length === 0 && <p className="step-hint">{t.nothingFound}</p>}
       {hint && <p className="step-hint">{hint}</p>}
     </Step>
   );
@@ -306,10 +310,13 @@ function People({ title, note, hint, first, onNext }: { title: string; note: str
 function One({ title, note, without, picked, onPick }: { title: string; note: string; without?: string; picked?: string; onPick: (id: string) => void }) {
   const [added, setAdded] = useState<string[]>([]);
   const ranked = useRanked(added).filter((id) => id !== without);
+  const search = useFriendSearch(ranked, "find-friend");
   return (
     <Step title={title} note={note}>
       <div className="step-tools"><AddFriend onAdded={(id) => setAdded((now) => [id, ...now])} /></div>
-      <Roster single ids={ranked} picked={picked !== undefined && picked !== without ? [picked] : []} onPick={onPick} />
+      {search.field}
+      <Roster single ids={search.shown} picked={picked !== undefined && picked !== without ? [picked] : []} onPick={onPick} />
+      {search.typed && search.shown.length === 0 && <p className="step-hint">{t.nothingFound}</p>}
     </Step>
   );
 }

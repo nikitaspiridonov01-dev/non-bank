@@ -16,3 +16,5 @@
 .home-add { display: grid; margin-top: 10px; padding: 0 4px; }
 .home-add .add-friend { min-height: 40px; font-size: 15px; }
 .home-add .new-person { margin: 0 -4px; }
+.home-find { margin-bottom: 10px; }
+.home-none { padding: 18px 4px; text-align: center; color: var(--ink-3); }

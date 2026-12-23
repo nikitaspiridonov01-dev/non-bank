@@ -25,6 +25,18 @@ describe("the feed", () => {
     expect(entries.map(({ of }) => of)).toEqual([2100, null]);
   });
 
+  it("marks what came by itself: an expense a repeat has added, a split a plan has made", () => {
+    const entries = feed(
+      // Ids as `dueExpenses` and the server's `runPlans` make them: the repeat or the plan, then the minute.
+      [expense("gymrepeat.t5k2w", at(20), 3000), expense("coffee01", at(19), 300), expense("0A1B2C3D-0000-4000-8000-00000000FFFF", at(18), 100)],
+      [split("rentplan1234-t5k2w", at(21), 45_000), split("dinner0000000001", at(17), 2000)],
+      "me", DEFAULT_CATEGORIES, NOW,
+    );
+    expect(entries.map(({ id, repeated }) => [id.slice(0, 8), repeated])).toEqual([
+      ["rentplan", true], ["gymrepea", true], ["coffee01", false], ["0A1B2C3D", false], ["dinner00", false],
+    ]);
+  });
+
   it("adds up a month in one currency, by day, and names what it can't convert", () => {
     const entries = feed(
       [expense("a", at(1, 0), 100), expense("b", at(1, 23), 50_000, { currency: "RSD" }), expense("c", at(31), 300, { currency: "XAF" }), expense("pay", at(2), 9000, { income: true })],

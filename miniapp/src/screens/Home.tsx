@@ -3,13 +3,13 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Split } from "../data/store.ts";
 import { nameOf, overview, sentence, useApp, useStore } from "../data/view.ts";
-import { day, money } from "../lib/format.ts";
+import { day, money, plainAmount } from "../lib/format.ts";
 import { exampleAmount } from "../lib/where.ts";
 import { useNav } from "../nav.tsx";
 import { Button, Empty, IconButton, Rolling, Section, Swipe, fit } from "../ui/kit.tsx";
 import { Cat } from "../ui/Cat.tsx";
 import { Sky } from "../ui/Sky.tsx";
-import { AddFriend } from "./People.tsx";
+import { AddFriend, useFriendSearch } from "./People.tsx";
 import { PersonRow, SplitRow } from "./rows.tsx";
 import { Seesaw } from "./Seesaw.tsx";
 import { SettleSheet } from "./Settle.tsx";
@@ -47,6 +47,9 @@ export function Home() {
     : open.filter(({ amount }) => amount !== 0).map(({ id, amount }) => ({ id, name: nameOf(state, id), amount }));
   const total = (about ? t.approximately : "") + money(Math.abs(net), currency);
   const settled = people.filter(({ id }) => !open.some((debt) => debt.id === id));
+  // With many friends one of them is looked up by name: those who owe come first, as in the list.
+  const search = useFriendSearch([...open.map(({ id }) => id), ...settled.map(({ id }) => id)], "find-friend");
+  const listed = (id: string) => search.shown.includes(id);
   const days = byDay(splits.slice(0, pages * FIRST_PAGE));
   // The example asks the question the seesaw answers, and ends the way a real debt does.
   const first = played ? t.home.square : trying ? t.welcome.question : t.home.nothingYet;
@@ -60,7 +63,8 @@ export function Home() {
           <div>
             {/* By the first name, as friends do; a name the user chose is said in full. */}
             <p>{newcomer || !synced ? t.home.hello(me.named ? me.name : me.name.split(" ")[0]!) : open.length === 0 ? t.home.squareNote : net >= 0 ? t.home.getBack : t.home.owe}</p>
-            {title !== null ? <h1 className={title.length > 12 ? "long" : undefined}>{title}</h1> : <h1 style={{ fontSize: fit(total, 42) }}><Rolling text={total} /></h1>}
+            {title !== null ? <h1 className={title.length > 12 ? "long" : undefined}>{title}</h1>
+              : <h1 style={{ fontSize: fit(total, 42) }} data-copy={plainAmount(net, currency)}><Rolling text={total} /></h1>}
             {missing.length > 0 && <p>{t.notCounted(missing.join(", "))}</p>}
           </div>
           <IconButton icon="sliders" label={t.settings.title} onClick={() => nav.open({ name: "settings" })} />
@@ -82,20 +86,23 @@ export function Home() {
             {starting && <Starts />}
             {people.length > 0 && (
               <Section title={t.home.friends}>
-                <div className="list">
-                  {open.map(({ id, sums }, i) => (
-                    <Appear key={id} order={i}>
-                      <Swipe label={t.friend.settle} icon="check" onSwipe={() => setSettling(id)}>
-                        <PersonRow id={id} sums={sums} onClick={() => nav.open({ name: "friend", id })} />
-                      </Swipe>
-                    </Appear>
-                  ))}
-                  {settled.map(({ id }, i) => (
-                    <Appear key={id} order={open.length + i}>
-                      <PersonRow id={id} sums={debts.get(id) ?? {}} onClick={() => nav.open({ name: "friend", id })} />
-                    </Appear>
-                  ))}
-                </div>
+                {search.field && <div className="home-find">{search.field}</div>}
+                {search.shown.length === 0 ? <p className="home-none">{t.nothingFound}</p> : (
+                  <div className="list">
+                    {open.filter(({ id }) => listed(id)).map(({ id, sums }, i) => (
+                      <Appear key={id} order={i}>
+                        <Swipe label={t.friend.settle} icon="check" onSwipe={() => setSettling(id)}>
+                          <PersonRow id={id} sums={sums} onClick={() => nav.open({ name: "friend", id })} />
+                        </Swipe>
+                      </Appear>
+                    ))}
+                    {settled.filter(({ id }) => listed(id)).map(({ id }, i) => (
+                      <Appear key={id} order={open.length + i}>
+                        <PersonRow id={id} sums={debts.get(id) ?? {}} onClick={() => nav.open({ name: "friend", id })} />
+                      </Appear>
+                    ))}
+                  </div>
+                )}
                 {/* Someone to split with later: a friend needs no split to be one. */}
                 <div className="home-add"><AddFriend onAdded={() => {}} /></div>
               </Section>

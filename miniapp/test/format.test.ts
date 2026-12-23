@@ -1,6 +1,6 @@
 import type { Rates } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { each, marketRate } from "../src/lib/format.ts";
+import { each, marketRate, plainAmount } from "../src/lib/format.ts";
 
 const rates: Rates = { base: "USD", updatedAt: 0, rates: { EUR: 0.93476733, RSD: 110.12562, JPY: 162.593, VND: 26105.626 } };
 
@@ -30,5 +30,16 @@ describe("what one of something on a receipt costs", () => {
 
   it("is left out for a line of one, or one that doesn't say", () => {
     expect([each({ amount: 900 }, "EUR"), each({ amount: 900, quantity: 1 }, "EUR"), each({ amount: 900, quantity: 0 }, "EUR"), each({ amount: -200, quantity: -1 }, "EUR")]).toEqual(["", "", "", ""]);
+  });
+});
+
+describe("an amount for the clipboard", () => {
+  it("is a number a banking app takes: no sign, no spaces, no currency, cents only when there are any", () => {
+    expect([plainAmount(169_438, "RSD"), plainAmount(58_500, "RSD"), plainAmount(2450, "EUR"), plainAmount(5, "EUR")]).toEqual(["1694.38", "585", "24.50", "0.05"]);
+    // What is owed is copied as the sum to send, whichever way it is owed.
+    expect(plainAmount(-120_000, "RSD")).toBe("1200");
+    // Currencies without cents, and with three decimals.
+    expect([plainAmount(3000, "JPY"), plainAmount(7250, "KWD"), plainAmount(7000, "KWD")]).toEqual(["3000", "7.250", "7"]);
+    expect(plainAmount(0, "EUR")).toBe("0");
   });
 });

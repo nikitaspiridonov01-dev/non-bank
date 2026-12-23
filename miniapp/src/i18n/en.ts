@@ -31,6 +31,10 @@ export const en = {
   tomorrow: "Tomorrow",
   approximately: "≈",
   nothingFound: "Nothing found",
+  /** What was put on the clipboard after an amount was held. */
+  copied: (what: string) => `Copied ${what}`,
+  /** Said of a row whose expense or split came by itself. */
+  repeats: "Repeats",
   notCounted: (codes: string) => `${codes} not counted: no market rate`,
   people: (n: number) => many(n, { one: "# person", other: "# people" }),
 
@@ -45,6 +49,7 @@ export const en = {
     nothingYet: "No debts yet",
     squareNote: "Nobody owes anybody. Enjoy it.",
     friends: "Friends",
+    findFriend: "Search friends",
     recent: "Splits",
     owesYou: "owes you",
     youOwe: "you owe",

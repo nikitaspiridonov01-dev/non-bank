@@ -5,12 +5,13 @@ import { t } from "../i18n/index.ts";
 import type { Plan } from "../data/store.ts";
 import { useApp, useStore } from "../data/view.ts";
 import { type Entry, feed, monthTotals, planned } from "../lib/feed.ts";
+import { finder } from "../lib/find.ts";
 import { day, daysFromToday, money, month as monthName } from "../lib/format.ts";
 import { useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Empty, IconButton, Money, Rolling, Row, Section, Swipe, Tap, fit } from "../ui/kit.tsx";
+import { Empty, IconButton, Money, Rolling, Row, Section, Swipe, Tap, Tile, fit } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import { categoryTitle } from "./Categories.tsx";
 import "./expenses.css";
@@ -38,10 +39,10 @@ export function Expenses() {
   const next = planned(expenses, repeats, plans, now);
   const titleOf = (entry: Entry) => entry.title || categoryTitle(categoryOf(categories, entry.category));
 
-  const words = search.trim().toLowerCase();
-  const shown = words
-    ? entries.filter(({ title, note, category: id }) => title.toLowerCase().includes(words) || note.toLowerCase().includes(words)
-      || categories.some((c) => c.id === id && categoryTitle(c).toLowerCase().includes(words)))
+  const found = finder(search);
+  const words = found !== null;
+  const shown = found
+    ? entries.filter(({ title, note, category: id }) => found(title, note, ...categories.filter((c) => c.id === id).map(categoryTitle)))
     : ofMonth.filter((entry) => category === null || entry.category === category);
   const used = categories.filter(({ id }) => ofMonth.some((entry) => entry.category === id));
   const days = byDay(shown);
@@ -142,7 +143,7 @@ export function Expenses() {
 
 function Line({ entry, title, onClick }: { entry: Entry; title: string; onClick: () => void }) {
   return (
-    <Row left={<span className="tile">{entry.emoji}</span>} title={title}
+    <Row left={<Tile emoji={entry.emoji} repeats={entry.repeated} />} title={title}
       note={entry.expense ? entry.expense.note : entry.of !== null && entry.of !== entry.amount ? t.expenses.shareOf(money(entry.of, entry.currency)) : t.expenses.share}
       right={<Money amount={entry.amount} currency={entry.currency} sign={entry.income ? "always" : "auto"} className={entry.income ? "plus" : ""} />} onClick={onClick} />
   );

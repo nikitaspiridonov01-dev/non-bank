@@ -15,6 +15,7 @@ import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { TabBar } from "./screens/TabBar.tsx";
 import { onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
 import { Cat } from "./ui/Cat.tsx";
+import { useCopyOnHold } from "./ui/hold.ts";
 import { Empty } from "./ui/kit.tsx";
 import { Toasts } from "./ui/toast.tsx";
 
@@ -43,12 +44,15 @@ export function App({ store, start }: { store: Store; start: string | null }) {
     };
   }, [store]);
 
+  const frame = useRef<HTMLDivElement>(null);
+  useCopyOnHold(frame);
+
   const { route, tab, due } = place(start);
   return (
     <StoreContext value={store}>
       <MotionConfig reducedMotion="user">
         {/* Browsers without `overflow: clip` scroll the app to a focused field: it goes back at once. */}
-        <div className="app" onScroll={(event) => { event.currentTarget.scrollTop = 0; }}>
+        <div className="app" ref={frame} onScroll={(event) => { event.currentTarget.scrollTop = 0; }}>
           <Ready>
             <Navigation first={route} tab={tab} tabs={(current) => <Tabs tab={current} due={due} />} screen={screen} />
           </Ready>

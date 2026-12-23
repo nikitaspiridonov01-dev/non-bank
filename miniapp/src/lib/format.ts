@@ -1,8 +1,19 @@
-import { type Minor, type Rates, formatMoney, rate } from "@nonbank/core";
+import { type Minor, type Rates, formatMoney, minorDigits, rate } from "@nonbank/core";
 import { t } from "../i18n/index.ts";
 
 export function money(amount: Minor, currency: string, sign?: "auto" | "always" | "never"): string {
   return formatMoney(amount, currency, { locale: t.locale, sign });
+}
+
+/**
+ * An amount as a banking app takes it in its amount field: digits and a
+ * point, no sign, no spaces, no currency. Cents only when there are any:
+ * "1694.38", "585".
+ */
+export function plainAmount(amount: Minor, currency: string): string {
+  const digits = minorDigits(currency);
+  const whole = Math.abs(amount) / 10 ** digits;
+  return Number.isInteger(whole) ? String(whole) : whole.toFixed(digits);
 }
 
 /** ["1 EUR", "117.81 RSD"], turned so that one buys at least one of the other. */

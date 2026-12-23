@@ -5,8 +5,9 @@ import { t } from "../i18n/index.ts";
 import type { Split } from "../data/store.ts";
 import { byValue, nameOf, payers, useApp } from "../data/view.ts";
 import { day } from "../lib/format.ts";
+import { madeByPlan } from "../lib/plan.ts";
 import { Avatar } from "../ui/Cat.tsx";
-import { Money, Row } from "../ui/kit.tsx";
+import { Money, Row, Tile } from "../ui/kit.tsx";
 
 /** What a person owes or is owed, each currency on its own line. */
 export function Sums({ sums }: { sums: ByCurrency }) {
@@ -44,14 +45,14 @@ export function SplitRow({ split, withDay = false, onClick }: { split: Split; wi
   if (split.kind === "payback") {
     const to = split.members.find((m) => m.owed > 0)?.id ?? "";
     return (
-      <Row left={<span className="tile">{split.emoji}</span>} title={t.split.paidBack(name(paid[0] ?? ""), name(to))}
+      <Row left={<Tile emoji={split.emoji} />} title={t.split.paidBack(name(paid[0] ?? ""), name(to))}
         note={date + t.split.payback} right={<Money amount={split.total} currency={split.currency} />} onClick={onClick} />
     );
   }
   const stand = position(split.members, me.id);
   return (
     <Row
-      left={<span className="tile">{split.emoji}</span>}
+      left={<Tile emoji={split.emoji} repeats={madeByPlan(split.id)} />}
       title={split.title || t.compose.new}
       note={<>{date}{paid.length === 1 ? t.split.paid(name(paid[0]!)) : t.split.severalPaid(paid.length)} <Money amount={split.total} currency={split.currency} className="inline" /></>}
       right={

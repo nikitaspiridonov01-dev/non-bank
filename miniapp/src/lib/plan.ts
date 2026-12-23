@@ -8,6 +8,9 @@ import type { Plan } from "@nonbank/server";
 /** The time of day at which what was planned is added, and the bot writes about it. */
 export const PLAN_TIME = "10:00";
 
+/** A split a plan has made carries the plan in its id: "<plan>-<its minute>". See `runPlans` on the server. */
+export const madeByPlan = (split: string): boolean => /^[0-9A-Za-z]{8,32}-[0-9a-z]{4,8}$/.test(split);
+
 const midnight = (unix: number): Date => {
   const date = new Date(unix * 1000);
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());

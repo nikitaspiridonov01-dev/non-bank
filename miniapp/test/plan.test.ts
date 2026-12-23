@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAhead, moreMoments, onDay, planFor, planNext } from "../src/lib/plan.ts";
+import { isAhead, madeByPlan, moreMoments, onDay, planFor, planNext } from "../src/lib/plan.ts";
 
 // Tuesday, 22 December 2026, a quarter past three in the afternoon.
 const at = (month: number, day: number, hour = 12, minute = 0, year = 2026) => Math.floor(new Date(year, month - 1, day, hour, minute).getTime() / 1000);
@@ -56,6 +56,15 @@ describe("what saving a split comes to", () => {
 
   it("tells a day ahead from today by the day, not by the hour", () => {
     expect([isAhead(null, NOW), isAhead(at(12, 22, 23, 59), NOW), isAhead(at(12, 23, 0, 0), NOW), isAhead(at(12, 21), NOW)]).toEqual([false, false, true, false]);
+  });
+});
+
+describe("a split that a plan has made", () => {
+  it("is known by its id, and nothing else is taken for one", () => {
+    expect([madeByPlan("rentplan1234-t5k2w"), madeByPlan("Ab12Cd34Ef56-0a1b2c3d")]).toEqual([true, true]);
+    // A split saved by hand, one that came from the iPhone app, and ids that only look alike.
+    expect([madeByPlan("dinner0000000001"), madeByPlan("0A1B2C3D-0000-4000-8000-00000000FFFF"), madeByPlan("short-t5k2w"), madeByPlan("rentplan1234-T5K2W")])
+      .toEqual([false, false, false, false]);
   });
 });
 

@@ -166,18 +166,23 @@ export async function copyLink(url: string, text: string): Promise<"shared" | "c
       if (error instanceof DOMException && error.name === "AbortError") return "shared";
     }
   }
+  await copyText(url);
+  return "copied";
+}
+
+/** Puts a text on the clipboard. It has to be called while the user's tap is being handled: browsers ask for that. */
+export async function copyText(text: string): Promise<void> {
   try {
-    await navigator.clipboard.writeText(url);
+    await navigator.clipboard.writeText(text);
   } catch {
     // An older WebView: the way that works without the clipboard permission.
-    const field = Object.assign(document.createElement("textarea"), { value: url, readOnly: true });
+    const field = Object.assign(document.createElement("textarea"), { value: text, readOnly: true });
     field.style.cssText = "position:fixed;opacity:0";
     document.body.append(field);
     field.select();
     document.execCommand("copy");
     field.remove();
   }
-  return "copied";
 }
 
 /** Opens a page of the web outside the app. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAhead, moreMoments, planFor, planNext } from "../src/lib/plan.ts";
+import { isAhead, moreMoments, onDay, planFor, planNext } from "../src/lib/plan.ts";
 
 // Tuesday, 22 December 2026, a quarter past three in the afternoon.
 const at = (month: number, day: number, hour = 12, minute = 0, year = 2026) => Math.floor(new Date(year, month - 1, day, hour, minute).getTime() / 1000);
@@ -48,6 +48,10 @@ describe("what saving a split comes to", () => {
     expect(planFor(at(12, 23, 1), daily, NOW).at[0]).toBe(at(12, 23, 10));
     // The 31st in a month that has none is its last day.
     expect(planFor(at(1, 31, 12, 0, 2027), monthly(31), NOW).at.slice(0, 3)).toEqual([at(1, 31, 10, 0, 2027), at(2, 28, 10, 0, 2027), at(3, 31, 10, 0, 2027)]);
+  });
+
+  it("comes at ten in the morning of its day, whatever the hour it was planned at", () => {
+    expect([onDay(at(12, 25, 23, 30)), onDay(at(12, 25, 0, 0)), onDay(at(12, 25, 10))]).toEqual([at(12, 25, 10), at(12, 25, 10), at(12, 25, 10)]);
   });
 
   it("tells a day ahead from today by the day, not by the hour", () => {

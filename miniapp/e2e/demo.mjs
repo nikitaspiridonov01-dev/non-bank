@@ -520,6 +520,58 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "small things the iPhone app had: a note is searched, a share names its total, a rate and a price for one": async () => {
+    const { page, app } = await alex();
+    // An expense is found by what its note says.
+    await app.getByText("My expenses").click();
+    await add(app);
+    await page.keyboard.type("4.80");
+    await app.locator(".compose-title").click();
+    await app.locator("#expense-title").fill("Pharmacy");
+    await app.locator("#expense-note").fill("ibuprofen for Mila");
+    await app.getByRole("button", { name: "Done" }).click();
+    await save(app);
+    await app.getByRole("button", { name: "Search" }).click();
+    await app.locator("#expense-search").fill("ibupro");
+    await becomes(() => app.locator(".expenses .swipe .row").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())),
+      ["💊 Pharmacy ibuprofen for Mila €4.80"], "found by its note");
+    await app.getByRole("button", { name: "Close" }).click();
+    // A share of a split says what it is a share of.
+    const share = app.locator(".expenses .row", { hasText: "Trattoria Gatto" }).first();
+    same(/your share of €\d/.test(await text(share)()), true, "the total a share belongs to");
+
+    // The list of currencies says what the main one is worth in each.
+    await app.getByText("Splits", { exact: true }).click();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await app.getByText("Main currency").click();
+    await app.locator("#currency-search").fill("RSD");
+    await becomes(async () => /^.*Serbian Dinar RSD · 1 EUR ≈ \d+(\.\d+)? RSD$/.test(await text(app.locator(".currencies .row").first())()), true, "a rate to the main currency");
+    await app.locator("#currency-search").fill("Euro");
+    same(await text(app.locator(".currencies .row", { hasText: "EUR" }).first())().then((row) => row.includes("≈")), false, "none to itself");
+    await page.keyboard.press("Escape");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).click();
+
+    // A line of a receipt says how many, and what one costs.
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.locator(".split .link", { hasText: "Show all" }).first().click();
+    const spritz = app.locator(".sheet .paper-line", { hasText: "Aperol spritz" });
+    await becomes(async () => (await text(spritz)()).startsWith("Aperol spritz 2 × €7.50"), true, "two, at so much each");
+    await page.keyboard.press("Escape");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+
+    // A friend can be added from the first screen, without a split to put them in.
+    const friends = app.locator(".home-page .list").first();
+    const before = await friends.locator(".row").count();
+    await app.locator(".home-add .add-friend").click();
+    await app.locator(".home-add #new-person").fill("Zoe");
+    await app.locator(".home-add .new-person button").click();
+    await becomes(() => friends.locator(".row").count(), before + 1, "one friend more");
+    await friends.locator(".row", { hasText: "Zoe" }).waitFor();
+    same(page.errors, [], "errors");
+  },
+
   "an expense that repeats is set up in the date sheet": async () => {
     const { page, app } = await alex();
     await app.getByText("My expenses").click();

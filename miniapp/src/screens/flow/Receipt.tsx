@@ -1,9 +1,8 @@
 import { type Minor, type SplitLine, linesTotal } from "@nonbank/core";
-import { formatQuantity } from "@nonbank/core/receipt";
 import { useState } from "react";
 import type { Scanned } from "../../data/store.ts";
 import { t } from "../../i18n/index.ts";
-import { money } from "../../lib/format.ts";
+import { each, money } from "../../lib/format.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Button, IconButton, Money, Tap } from "../../ui/kit.tsx";
 import { toast } from "../../ui/toast.tsx";
@@ -58,7 +57,7 @@ export function ReceiptStep({ lines, currency, printed, next, needed, onChange, 
       <div className="paper">
         {items.map((line) => (
           <Tap key={line.id} className="paper-line" aria-label={`${line.name}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setEditing(line)}>
-            <span className="paper-name">{line.name || t.receipt.line.new}{line.quantity ? <small> ×{formatQuantity(line.quantity)}</small> : null}</span>
+            <span className="paper-name">{line.name || t.receipt.line.new}{each(line, currency) && <small> {each(line, currency)}</small>}</span>
             <Money amount={line.amount} currency={currency} />
           </Tap>
         ))}

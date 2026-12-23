@@ -19,8 +19,8 @@ export function isAhead(date: number | null, now: number): boolean {
   return date !== null && midnight(date) > midnight(now);
 }
 
-/** The moment of that day at which a planned split is made. */
-function onDay(date: number): number {
+/** The moment of that day at which what was planned for it is added: a split, or an expense of one's own. */
+export function onDay(date: number): number {
   const [hour, minute] = PLAN_TIME.split(":").map(Number) as [number, number];
   const day = midnight(date);
   return seconds(new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour, minute));

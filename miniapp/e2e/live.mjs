@@ -337,13 +337,24 @@ await run({
       return route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"no_provider"}' });
     });
     await becomes(text(step(ira).locator(".step-title")), "Scan a receipt", "straight to the scanner");
-    await becomes(text(step(ira).locator(".scan-failed b")), "Couldn’t read this receipt", "the photo came; what reads it is not here", 20_000);
+    await becomes(text(step(ira).locator(".scan-failed")), "The reader isn’t answering It’s not your photo. Try again in a minute, or type the lines in.", "the photo came; what reads it is not here, and the app says which it is", 20_000);
     same(asked, 1, "one photo, asked for once");
     // It was a picture the browser could open, and it went on to be read like one from the camera.
     same([uploads.length > 0, uploads.every((type) => type.startsWith("multipart/form-data"))], [true, true], "handed to the scanner");
     same(botCalls.filter(({ method }) => method === "getFile").map(({ params }) => params.file_id), ["receipt-full"], "Telegram was asked for the largest size of it");
     // From here it is the scanner as ever: another photo, or the lines by hand.
     same(await step(ira).locator(".scan-choose .button").count(), 2, "camera and gallery");
+    // Other troubles have their own words: the day's scans used up, and no connection at all.
+    const picture = { name: "receipt.png", mimeType: "image/png", buffer: PICTURE };
+    await ira.unroute("**/v1/parse-receipt");
+    await ira.route("**/v1/parse-receipt", (route) => route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "device_rate_limited", reset_at: Math.floor(Date.now() / 1000) + 86_400 }) }));
+    await step(ira).locator("#scan-gallery").setInputFiles(picture);
+    await becomes(text(step(ira).locator(".scan-failed b")), "No scans left for today", "the limit of the day");
+    same((await text(step(ira).locator(".scan-failed p"))()).startsWith("There are more tomorrow."), true, "and when there are more");
+    await ira.unroute("**/v1/parse-receipt");
+    await ira.route("**/v1/parse-receipt", (route) => route.abort());
+    await step(ira).locator("#scan-gallery").setInputFiles(picture);
+    await becomes(text(step(ira).locator(".scan-failed b")), "No connection", "nothing went out");
 
     // Someone else with the same button gets nothing, and is told so in the app's words.
     const eve = await enter(5702, "Eve", start);

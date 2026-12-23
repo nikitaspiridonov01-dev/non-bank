@@ -7,7 +7,7 @@ import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { categoryTitle } from "../lib/categories.ts";
-import { day, dayAndTime, list, money, percent } from "../lib/format.ts";
+import { day, dayAndTime, each, list, money, percent } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Avatar, Avatars, Cat, isGrey } from "../ui/Cat.tsx";
@@ -256,7 +256,7 @@ function Paper({ lines, currency, total = false, short = false }: { lines: reado
         <div key={line.id} className={line.kind === "item" ? "paper-line" : "paper-line charge"}>
           <span className="paper-name">
             {line.name || (line.kind === "item" ? t.receipt.line.new : t.split.service[line.kind])}
-            {line.quantity ? <small> ×{formatQuantity(line.quantity)}</small> : null}
+            {each(line, currency) && <small> {each(line, currency)}</small>}
             {line.kind === "item"
               ? line.assignees.length > 0 && <span className="paper-who"><Avatars ids={line.assignees} max={6} size={22} /></span>
               : <small>{t.receipt.charges}</small>}

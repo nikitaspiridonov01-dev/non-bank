@@ -272,6 +272,16 @@ export const en = {
     found: (n: number) => many(n, { one: "# line found", other: "# lines found" }),
     failed: "Couldn’t read this receipt",
     failedNote: "Try again with more light and the whole receipt in the picture, or type the lines in.",
+    /** Why a photo could not be read, when it is not the photo's fault. */
+    offline: "No connection",
+    offlineNote: "The photo couldn’t be sent. Try again when you are online, or type the lines in.",
+    limit: "No scans left for today",
+    limitNote: (when: string) => `There are more ${when}. Until then the lines can be typed in.`,
+    limitSoon: "tomorrow",
+    busy: "The reader isn’t answering",
+    busyNote: "It’s not your photo. Try again in a minute, or type the lines in.",
+    empty: "No lines found in this photo",
+    emptyNote: "Is it a receipt? Try again with the whole of it in the picture, or type the lines in.",
     /** A photo sent to the bot's chat is on its way to the app. */
     fetching: "Getting your photo from the chat",
     gone: "That photo is no longer here",
@@ -313,6 +323,7 @@ export const en = {
     spent: (month: string) => `Spent in ${month}`,
     earned: (amount: string) => `${amount} came in`,
     share: "your share",
+    shareOf: (total: string) => `your share of ${total}`,
     planned: "Coming up",
     search: "Search",
     all: "All",
@@ -429,6 +440,8 @@ export const en = {
     storage: "Telegram cloud",
     storageNote: (percent: string) => `${percent} used by your expenses`,
     searchCurrency: "Search currencies",
+    /** What one currency is worth in another, at the market rate: "1 EUR ≈ 117.81 RSD". */
+    oneIs: (one: string, other: string) => `${one} ≈ ${other}`,
     noRate: (codes: string) => `No market rate for ${codes}`,
   },
 

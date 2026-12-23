@@ -16,6 +16,8 @@ export interface Entry {
   amount: Minor;
   currency: string;
   note: string;
+  /** For a share of a split: the total it is a share of. */
+  of: Minor | null;
 }
 
 /** Newest first; what is still ahead isn't in it. */
@@ -25,14 +27,14 @@ export function feed(
   const own = expenses.filter(({ date }) => date <= now).map((expense): Entry => ({
     id: expense.id, expense, date: expense.date, emoji: categoryOf(categories, expense.category).emoji,
     title: expense.title, category: expense.category, income: expense.income, amount: expense.amount, currency: expense.currency,
-    note: expense.note,
+    note: expense.note, of: null,
   }));
   const shares = splits.flatMap((split): Entry[] => {
     const amount = split.members.find((member) => member.id === me)?.owed ?? 0;
     if (split.kind !== "expense" || amount === 0 || split.date > now) return [];
     return [{
       id: split.id, expense: null, date: split.date, emoji: split.emoji, title: split.title, category: split.category,
-      income: false, amount, currency: split.currency, note: split.note,
+      income: false, amount, currency: split.currency, note: split.note, of: split.total,
     }];
   });
   return [...own, ...shares].sort((a, b) => b.date - a.date || (a.id < b.id ? 1 : -1));

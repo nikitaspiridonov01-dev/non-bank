@@ -59,3 +59,15 @@ export function percent(share: number): string {
 export function list(names: readonly string[]): string {
   return new Intl.ListFormat(t.locale, { type: "conjunction" }).format(names);
 }
+
+/**
+ * How many of something a receipt line is, and what one costs: "2 × €8.50",
+ * "0.385 × €12.99". Empty for a line of one.
+ */
+export function each(line: { amount: number; quantity?: number }, currency: string): string {
+  const { quantity } = line;
+  if (!quantity || quantity === 1 || quantity < 0) return "";
+  // Six digits, as a scale prints them.
+  const count = String(Number.isInteger(quantity) ? quantity : Number(quantity.toPrecision(6)));
+  return `${count} × ${money(Math.round(line.amount / quantity), currency)}`;
+}

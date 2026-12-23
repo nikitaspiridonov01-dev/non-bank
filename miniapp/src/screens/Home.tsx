@@ -8,6 +8,7 @@ import { useNav } from "../nav.tsx";
 import { Button, Empty, IconButton, Rolling, Section, Swipe, fit } from "../ui/kit.tsx";
 import { Cat } from "../ui/Cat.tsx";
 import { Sky } from "../ui/Sky.tsx";
+import { AddFriend } from "./People.tsx";
 import { PersonRow, SplitRow } from "./rows.tsx";
 import { Seesaw } from "./Seesaw.tsx";
 import { SettleSheet } from "./Settle.tsx";
@@ -75,6 +76,8 @@ export function Home() {
                     </Appear>
                   ))}
                 </div>
+                {/* Someone to split with later: a friend needs no split to be one. */}
+                <div className="home-add"><AddFriend onAdded={() => {}} /></div>
               </Section>
             )}
             <Section title={t.home.recent}>

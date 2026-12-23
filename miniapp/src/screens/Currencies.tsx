@@ -2,6 +2,7 @@ import { CURRENCIES, currencyFlag, currencyName, rate } from "@nonbank/core";
 import { useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { useApp } from "../data/view.ts";
+import { marketRate } from "../lib/format.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Sheet, Tap } from "../ui/kit.tsx";
 import "./currencies.css";
@@ -30,6 +31,12 @@ function Currencies({ value, from, onChoose }: { value: string; from?: string; o
   const wanted = search.trim().toLowerCase();
   const found = all.filter(({ code, name }) => code.toLowerCase().startsWith(wanted) || name.toLowerCase().includes(wanted));
   const shown = from ? found.filter(({ code }) => rate(from, code, rates) !== null) : found;
+  // What one of the main currency is in each: the reason to look a currency up, more often than not.
+  const main = from ?? settings.currency;
+  const worth = (code: string) => {
+    const pair = code === main ? null : marketRate(main, code, rates);
+    return pair === null ? "" : ` · ${t.settings.oneIs(...pair)}`;
+  };
   return (
     <>
       <label className="search">
@@ -40,7 +47,7 @@ function Currencies({ value, from, onChoose }: { value: string; from?: string; o
         {shown.map(({ code, name }) => (
           <Tap key={code} className="row" feel="select" whileTap={{ scale: 0.985 }} onClick={() => onChoose(code)}>
             <span className="tile">{currencyFlag(code)}</span>
-            <span className="row-text"><span className="row-title">{name}</span><span className="row-note">{code}</span></span>
+            <span className="row-text"><span className="row-title">{name}</span><span className="row-note">{code}{worth(code)}</span></span>
             {code === value && <Icon name="check" size={20} />}
           </Tap>
         ))}

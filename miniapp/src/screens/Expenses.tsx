@@ -40,7 +40,8 @@ export function Expenses() {
 
   const words = search.trim().toLowerCase();
   const shown = words
-    ? entries.filter(({ title, category: id }) => title.toLowerCase().includes(words) || categories.some((c) => c.id === id && categoryTitle(c).toLowerCase().includes(words)))
+    ? entries.filter(({ title, note, category: id }) => title.toLowerCase().includes(words) || note.toLowerCase().includes(words)
+      || categories.some((c) => c.id === id && categoryTitle(c).toLowerCase().includes(words)))
     : ofMonth.filter((entry) => category === null || entry.category === category);
   const used = categories.filter(({ id }) => ofMonth.some((entry) => entry.category === id));
   const days = byDay(shown);
@@ -87,13 +88,13 @@ export function Expenses() {
                   </Tap>
                 );
               }
-              const { title, category: of, amount, currency } = repeat?.template ?? expense!;
+              const { title, category: of, amount, currency, income } = repeat?.template ?? expense!;
               const kind = categoryOf(categories, of);
               return (
                 <Tap key={id} className="plan" onClick={() => onEdit(repeat ? { repeat } : { expense: expense! })}>
                   <span><i>{kind.emoji}</i>{repeat && <Icon name="repeat" size={16} />}</span>
                   <b>{title || categoryTitle(kind)}</b>
-                  <Money amount={amount} currency={currency} />
+                  <Money amount={amount} currency={currency} sign={income ? "always" : "auto"} className={income ? "plus" : ""} />
                   <small>{when}</small>
                 </Tap>
               );
@@ -141,7 +142,8 @@ export function Expenses() {
 
 function Line({ entry, title, onClick }: { entry: Entry; title: string; onClick: () => void }) {
   return (
-    <Row left={<span className="tile">{entry.emoji}</span>} title={title} note={entry.expense ? entry.expense.note : t.expenses.share}
+    <Row left={<span className="tile">{entry.emoji}</span>} title={title}
+      note={entry.expense ? entry.expense.note : entry.of !== null && entry.of !== entry.amount ? t.expenses.shareOf(money(entry.of, entry.currency)) : t.expenses.share}
       right={<Money amount={entry.amount} currency={entry.currency} sign={entry.income ? "always" : "auto"} className={entry.income ? "plus" : ""} />} onClick={onClick} />
   );
 }

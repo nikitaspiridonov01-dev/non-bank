@@ -11,7 +11,7 @@ import {
 import type { Start } from "../lib/flow.ts";
 import { day, money } from "../lib/format.ts";
 import { guess } from "../lib/guess.ts";
-import { isAhead, planFor, planNext } from "../lib/plan.ts";
+import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, haptic, inTelegram, requestWriteAccess } from "../telegram.ts";
@@ -154,7 +154,8 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
     if (saving.current) return;
     saving.current = true;
     const template = { income, amount: total, currency, category: draft.category, title: draft.title.trim(), note: draft.note.trim() };
-    const date = draft.date ?? now();
+    // Planned for a day ahead, it comes in the morning of that day, like what repeats: the bot writes then, not at the hour it was typed in.
+    const date = draft.date !== null && isAhead(draft.date, now()) ? onDay(draft.date) : draft.date ?? now();
     haptic.success();
     nav.setTab("expenses");
     nav.close();

@@ -1,5 +1,5 @@
 import { MotionConfig } from "motion/react";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { t } from "./i18n/index.ts";
@@ -43,14 +43,14 @@ export function App({ store, start }: { store: Store; start: string | null }) {
     };
   }, [store]);
 
-  const { route, tab } = place(start);
+  const { route, tab, due } = place(start);
   return (
     <StoreContext value={store}>
       <MotionConfig reducedMotion="user">
         {/* Browsers without `overflow: clip` scroll the app to a focused field: it goes back at once. */}
         <div className="app" onScroll={(event) => { event.currentTarget.scrollTop = 0; }}>
           <Ready>
-            <Navigation first={route} tab={tab} tabs={(current) => <Tabs tab={current} />} screen={screen} />
+            <Navigation first={route} tab={tab} tabs={(current) => <Tabs tab={current} due={due} />} screen={screen} />
           </Ready>
           <Toasts />
           <div id="sheets" />
@@ -71,15 +71,38 @@ function Ready({ children }: { children: React.ReactNode }) {
   return isReady ? children : null;
 }
 
-function Tabs({ tab }: { tab: Tab }) {
+function Tabs({ tab, due }: { tab: Tab; due: string | null }) {
   const nav = useNav();
   useEffect(() => onSettings(() => nav.open({ name: "settings" })), [nav]);
   return (
     <>
       {tab === "splits" ? <Home /> : <Expenses />}
       <TabBar />
+      {due && <Due id={due} />}
     </>
   );
+}
+
+/**
+ * The bot wrote that something is due, and its button led here: the thing
+ * itself is opened, once it is known. A planned expense by its id; one that
+ * repeats by the latest it has added, or by its rule if it has added none.
+ */
+function Due({ id }: { id: string }) {
+  const nav = useNav();
+  const expenses = useApp((state) => state.expenses);
+  const repeats = useApp((state) => state.repeats);
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    const expense = expenses.find((one) => one.id === id) ?? expenses.find((one) => one.id.startsWith(`${id}.`));
+    const repeat = repeats.find((one) => one.id === id);
+    // Not here yet: the Telegram cloud may still bring it.
+    if (!expense && !repeat) return;
+    opened.current = true;
+    nav.open({ name: "compose", ...(expense ? { expense } : { repeat: repeat! }) });
+  }, [expenses, repeats, id, nav]);
+  return null;
 }
 
 function screen(route: Route) {
@@ -94,12 +117,13 @@ function screen(route: Route) {
 }
 
 /** Where a link leads: `s_<split>`, `p_<person>`, `i_<invite>`, `r_<reminder>`. */
-function place(start: string | null): { route: Route | null; tab: Tab } {
+function place(start: string | null): { route: Route | null; tab: Tab; due: string | null } {
   const [, kind, id = ""] = /^([spirf])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
-  if (kind === "s") return { route: { name: "split", id }, tab: "splits" };
+  if (kind === "s") return { route: { name: "split", id }, tab: "splits", due: null };
   // A photo of a receipt from the bot's chat: straight to reading it.
-  if (kind === "f") return { route: { name: "compose", photo: id }, tab: "splits" };
-  if (kind === "p") return { route: { name: "friend", id }, tab: "splits" };
-  if (kind === "i") return { route: { name: "invite", token: id }, tab: "splits" };
-  return { route: null, tab: kind === "r" ? "expenses" : "splits" };
+  if (kind === "f") return { route: { name: "compose", photo: id }, tab: "splits", due: null };
+  if (kind === "p") return { route: { name: "friend", id }, tab: "splits", due: null };
+  if (kind === "i") return { route: { name: "invite", token: id }, tab: "splits", due: null };
+  // What a reminder is about is the user's own, and may not have come from their cloud yet.
+  return { route: null, tab: kind === "r" ? "expenses" : "splits", due: kind === "r" ? id : null };
 }

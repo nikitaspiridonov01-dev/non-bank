@@ -21,6 +21,8 @@ describe("the feed", () => {
       "me", DEFAULT_CATEGORIES, NOW,
     );
     expect(entries.map(({ id, amount, expense: own }) => [id, amount, own !== null])).toEqual([["dinner", 2000, false], ["coffee", 300, true]]);
+    // A share says what it is a share of; an expense of one's own is all of it.
+    expect(entries.map(({ of }) => of)).toEqual([2100, null]);
   });
 
   it("adds up a month in one currency, by day, and names what it can't convert", () => {

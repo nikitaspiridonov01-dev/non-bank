@@ -10,3 +10,7 @@
 .section > div:first-of-type > .day { margin-top: 0; }
 .money.inline { font: inherit; }
 .notice { margin: 0 16px 16px; padding: 12px 16px; border-radius: 16px; background: var(--fill); font-size: 14px; color: var(--ink-2); }
+
+.home-add { display: grid; margin-top: 10px; padding: 0 4px; }
+.home-add .add-friend { min-height: 40px; font-size: 15px; }
+.home-add .new-person { margin: 0 -4px; }

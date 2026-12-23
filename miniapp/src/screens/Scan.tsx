@@ -1,15 +1,42 @@
+import { ReceiptReadError } from "@nonbank/core/receipt";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Scanned } from "../data/store.ts";
 import { useStore } from "../data/view.ts";
-import { money } from "../lib/format.ts";
+import { day, money } from "../lib/format.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Button } from "../ui/kit.tsx";
 import "./scan.css";
 
 const MAX_PHOTOS = 3;
+
+/**
+ * Why there are no lines: the photo itself, no way to the server, the day's
+ * scans used up (until `resetAt`), the server's own trouble, a photo with no
+ * receipt in it, or a photo from the bot's chat that is no longer there.
+ */
+type Failure = { why: "photo" | "offline" | "busy" | "empty" | "gone" } | { why: "limit"; resetAt: Date | null };
+
+function failureOf(error: unknown): Failure {
+  if (!(error instanceof ReceiptReadError)) return { why: "photo" };
+  if (error.reason === "network") return { why: "offline" };
+  if (error.reason === "rateLimited") return { why: "limit", resetAt: error.resetAt };
+  return { why: "busy" };
+}
+
+/** What the screen says about it: in a few words, and what to do. */
+function words(failure: Failure): [string, string] {
+  switch (failure.why) {
+    case "offline": return [t.scan.offline, t.scan.offlineNote];
+    case "limit": return [t.scan.limit, t.scan.limitNote(failure.resetAt ? day(Math.floor(failure.resetAt.getTime() / 1000)).toLowerCase() : t.scan.limitSoon)];
+    case "busy": return [t.scan.busy, t.scan.busyNote];
+    case "empty": return [t.scan.empty, t.scan.emptyNote];
+    case "gone": return [t.scan.gone, t.scan.goneNote];
+    default: return [t.scan.failed, t.scan.failedNote];
+  }
+}
 /** The reading is shown at least this long: a flash would look like a glitch. */
 const AT_LEAST_MS = 1600;
 
@@ -22,8 +49,7 @@ export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanne
   const store = useStore();
   const [reading, setReading] = useState<{ photos: File[] } | "sample" | "fetching" | null>(given ? "fetching" : null);
   const [found, setFound] = useState<Scanned | null>(null);
-  /** "gone": the photo from the chat could not be had. */
-  const [failed, setFailed] = useState<boolean | "gone">(false);
+  const [failed, setFailed] = useState<Failure | null>(null);
   const open = useRef(true);
   useEffect(() => {
     open.current = true;
@@ -32,20 +58,26 @@ export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanne
 
   const read = async (photos: File[]) => {
     if (photos.length === 0 && !store.sample) return;
-    setFailed(false);
+    setFailed(null);
     setReading(photos.length > 0 ? { photos } : "sample");
     try {
       const [result] = await Promise.all([store.scan(photos), new Promise((resolve) => setTimeout(resolve, AT_LEAST_MS))]);
       if (!open.current) return;
+      // A photo of something else reads as a receipt with nothing on it.
+      if (result.lines.length === 0) {
+        haptic.error();
+        setReading(null);
+        return setFailed({ why: "empty" });
+      }
       haptic.success();
       setFound(result);
       await new Promise((resolve) => setTimeout(resolve, 900));
       if (open.current) onScanned(result);
-    } catch {
+    } catch (error) {
       if (!open.current) return;
       haptic.error();
       setReading(null);
-      setFailed(true);
+      setFailed(failureOf(error));
     }
   };
   const choose = (event: React.ChangeEvent<HTMLInputElement>) => void read([...(event.target.files ?? [])].slice(0, MAX_PHOTOS));
@@ -58,7 +90,7 @@ export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanne
       if (!open.current) return;
       haptic.error();
       setReading(null);
-      setFailed("gone");
+      setFailed({ why: "gone" });
     };
     store.photos(given).then((photos) => {
       if (!open.current) return;
@@ -84,7 +116,7 @@ export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanne
           {failed && (
             <div className="scan-failed">
               <Cat id="p-scan" size={50} />
-              <div><b>{failed === "gone" ? t.scan.gone : t.scan.failed}</b><p>{failed === "gone" ? t.scan.goneNote : t.scan.failedNote}</p></div>
+              <div><b>{words(failed)[0]}</b><p>{words(failed)[1]}</p></div>
             </div>
           )}
           <Pick id="scan-camera" icon="camera" capture onChange={choose}>{t.scan.camera}</Pick>

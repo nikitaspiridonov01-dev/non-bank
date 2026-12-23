@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { type User, World, splitOf } from "./world.ts";
 
@@ -142,3 +143,26 @@ describe("the look for what is new", () => {
     expect(await look(vera, String(world.ms - 86_400_000))).toMatchObject({ splits: [], gone: [] });
   });
 });
+
+describe("a split that changed before the changed ones were found by their stamps", () => {
+  const STAMPS = readFileSync(new URL("../../../backend/migrations/0016_miniapp_sync_stamps.sql", import.meta.url), "utf8");
+
+  it("is told once more to a phone that had not looked since, by the migration that came with the index", async () => {
+    // Anna deleted the split the way the server did it then: the split got its moment, the rows of its people did not.
+    await anna.call("split_delete", { id: "first000", base: 1 });
+    world.sqlite.exec("UPDATE split_people SET changed_at = 1 WHERE split_id = 'first000'");
+    world.wait(86_400);
+    // Boris's phone last looked before that. Found by the stamps alone, the split would still be there for him:
+    // the check every sync of these tests goes through (see world.ts) says so.
+    await expect(look(boris, cursors.boris)).rejects.toThrow(/gone by the index \[\], by reading all \["first000"\]/);
+    world.sqlite.exec(STAMPS);
+    // The database stamps with its own clock; the test's clock is set to the same moment.
+    world.ms = Date.now() + 5_000;
+    expect(await look(boris, cursors.boris)).toMatchObject({ splits: [], gone: ["first000"] });
+    // A second run of it finds nothing to do, and a split that is up to date is left alone.
+    const before = world.rows("SELECT split_id, person, changed_at FROM split_people ORDER BY split_id, person");
+    world.sqlite.exec(STAMPS);
+    expect(world.rows("SELECT split_id, person, changed_at FROM split_people ORDER BY split_id, person")).toEqual(before);
+  });
+});
+

@@ -73,7 +73,7 @@ describe("a host that lets one run ask the database only so many times", () => {
     // Twelve different splits he was added to, and the three that came by themselves; Anna hears of those three too.
     expect(new Set(toBoris.filter((text) => text.includes("added you"))).size).toBe(12);
     expect([toBoris.length, world.sent.length]).toEqual([12 + 3, 12 + 3 + 3]);
-    expect(world.rows("SELECT key FROM outbox WHERE send_at <= :now", { now: world.now })).toEqual([]);
+    expect(world.rows(`SELECT key FROM outbox WHERE send_at <= ${world.now}`)).toEqual([]);
     // With nothing left a run costs three questions.
     expect(runs[runs.length - 1]).toBe(3);
   });

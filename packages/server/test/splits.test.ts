@@ -257,6 +257,25 @@ describe("people", () => {
     expect(await code(vera.call("person_save", { id: "u1", name: "X" }))).toBe("bad_request: members: u1");
   });
 
+  it("can come with the id the app gave them while there was no connection, once", async () => {
+    await anna.call("sync");
+    const id = "pOffline00001";
+    expect(await anna.call("person_save", { name: "Vera", as: id })).toEqual({ id });
+    // Sent again, because the answer never arrived: the same friend, under the name they have.
+    expect(await anna.call("person_save", { name: "Vera again", as: id })).toEqual({ id });
+    expect((await anna.everything()).people.filter((p) => p.id === id).map((p) => p.name)).toEqual(["Vera"]);
+    // The split that was made with them on the phone is taken as it is.
+    await anna.split("split001", [["u1", 100, 0], [id, 0, 100]]);
+    expect((await anna.everything()).splits[0]!.members[1]!.id).toBe(id);
+
+    // Not an id of somebody else's friend, and nothing that isn't one.
+    expect(await code(boris.call("person_save", { name: "Mine now", as: id }))).toBe("bad_request: as");
+    expect((await anna.everything()).people.find((p) => p.id === id)!.name).toBe("Vera");
+    for (const as of ["u2", "p123", "pOffline0000!", `p${"x".repeat(13)}`, 5, ""]) {
+      expect(await code(anna.call("person_save", { name: "X", as })), String(as)).toBe("bad_request: as");
+    }
+  });
+
   it("can be removed only while no split needs them", async () => {
     const [free, busy] = [await anna.add("Free"), await anna.add("Busy")];
     await anna.split("split001", [["u1", 100, 0], [busy, 0, 100]]);

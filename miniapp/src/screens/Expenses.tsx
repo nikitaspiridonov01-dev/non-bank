@@ -142,8 +142,10 @@ export function Expenses() {
 }
 
 function Line({ entry, title, onClick }: { entry: Entry; title: string; onClick: () => void }) {
+  // A share of a split that the server doesn't have yet.
+  const unsent = useApp((s) => (entry.expense ? undefined : s.unsent.get(entry.id)));
   return (
-    <Row left={<Tile emoji={entry.emoji} repeats={entry.repeated} />} title={title}
+    <Row left={<Tile emoji={entry.emoji} repeats={entry.repeated} unsent={unsent} />} title={title}
       note={entry.expense ? about(entry.expense) : entry.of !== null && entry.of !== entry.amount ? t.expenses.shareOf(money(entry.of, entry.currency)) : t.expenses.share}
       right={<Money amount={entry.amount} currency={entry.currency} sign={entry.income ? "always" : "auto"} className={entry.income ? "plus" : ""} />} onClick={onClick} />
   );

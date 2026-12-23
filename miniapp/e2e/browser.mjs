@@ -60,6 +60,19 @@ export async function open(url, { before, where = { locale: "en-US", timezoneId:
   return page;
 }
 
+/**
+ * What the page copies is kept in the page from here on, and the returned
+ * function reads the last of it. The clipboard itself belongs to the whole
+ * browser: checks that run at the same time would read each other's links.
+ */
+export async function ownClipboard(page) {
+  await page.evaluate(() => {
+    window.copied = [];
+    navigator.clipboard.writeText = async (text) => { window.copied.push(text); };
+  });
+  return () => page.evaluate(() => window.copied.at(-1));
+}
+
 export function same(actual, expected, what) {
   const [a, b] = [JSON.stringify(actual), JSON.stringify(expected)];
   if (a !== b) throw new Error(`${what}: expected ${b}, got ${a}`);

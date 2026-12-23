@@ -35,6 +35,16 @@ export const en = {
   copied: (what: string) => `Copied ${what}`,
   /** Said of a row whose expense or split came by itself. */
   repeats: "Repeats",
+  /** A split made without a connection, until the server has it. */
+  unsent: {
+    mark: "Not sent yet",
+    refusedMark: "Couldn’t be sent",
+    waiting: "Saved on this phone. It goes to the server by itself when there is a connection.",
+    refused: "This couldn’t be saved on the server. Change it and save it again, or delete it.",
+    failing: "The server didn’t answer for it several times. It stays on this phone until it does.",
+    tryNow: "Try now",
+    sent: "Sent",
+  },
   notCounted: (codes: string) => `${codes} not counted: no market rate`,
   people: (n: number) => many(n, { one: "# person", other: "# people" }),
 
@@ -55,6 +65,13 @@ export const en = {
     youOwe: "you owe",
     settled: "settled up",
     offline: "No connection. Showing what this device remembers.",
+    /** With something made in the meantime. */
+    offlineKept: (n: number) => many(n, {
+      one: "No connection. # split is saved on this phone and will be sent later.",
+      other: "No connection. # splits are saved on this phone and will be sent later.",
+    }),
+    sending: (n: number) => many(n, { one: "# split is on its way to the server.", other: "# splits are on their way to the server." }),
+    refused: (n: number) => many(n, { one: "# split couldn’t be sent. Open it to see what to do.", other: "# splits couldn’t be sent. Open them to see what to do." }),
     notLoaded: "Couldn’t load your splits",
   },
 

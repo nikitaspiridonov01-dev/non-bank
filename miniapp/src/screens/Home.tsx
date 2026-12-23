@@ -6,7 +6,8 @@ import { nameOf, overview, sentence, useApp, useStore } from "../data/view.ts";
 import { day, money, plainAmount } from "../lib/format.ts";
 import { exampleAmount } from "../lib/where.ts";
 import { useNav } from "../nav.tsx";
-import { Button, Empty, IconButton, Rolling, Section, Swipe, fit } from "../ui/kit.tsx";
+import { Icon } from "../ui/Icon.tsx";
+import { Button, Empty, IconButton, Rolling, Section, Swipe, Tap, fit } from "../ui/kit.tsx";
 import { Cat } from "../ui/Cat.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { AddFriend, useFriendSearch } from "./People.tsx";
@@ -22,7 +23,10 @@ export function Home() {
   const store = useStore();
   const nav = useNav();
   const state = useApp((s) => s);
-  const { me, debts, splits, synced, trouble, people, welcomed, rates } = state;
+  const { me, debts, splits, synced, trouble, people, welcomed, rates, unsent } = state;
+  // Made without a connection: what still waits to be sent, and what the server wouldn't take.
+  const waiting = [...unsent.values()].filter((why) => why === null).length;
+  const refused = [...unsent].filter(([, why]) => why !== null).map(([id]) => id);
   const [settling, setSettling] = useState<string | null>(null);
   const [pages, setPages] = useState(1);
 
@@ -73,7 +77,13 @@ export function Home() {
       </div>
 
       <div className="home-page">
-        {trouble && synced && <p className="notice">{trouble === "offline" ? t.home.offline : sentence(trouble)}</p>}
+        {trouble && synced && <p className="notice">{trouble !== "offline" ? sentence(trouble) : waiting > 0 ? t.home.offlineKept(waiting) : t.home.offline}</p>}
+        {!trouble && waiting > 0 && <p className="notice">{t.home.sending(waiting)}</p>}
+        {refused[0] && (
+          <Tap className="notice warn" onClick={() => nav.open({ name: "split", id: refused[0]! })}>
+            <span>{t.home.refused(refused.length)}</span><Icon name="next" size={14} />
+          </Tap>
+        )}
         {!synced ? (
           <Empty picture={<Cat id={me.id} size={80} asleep />} title={t.home.notLoaded} note={sentence(trouble ?? "offline")}>
             <Button icon="repeat" onClick={() => void store.refresh()}>{t.tryAgain}</Button>

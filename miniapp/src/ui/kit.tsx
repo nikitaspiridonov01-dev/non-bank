@@ -71,11 +71,17 @@ export function Money({ amount, currency, sign, className = "" }: {
 }
 
 /** The picture of a row. `repeats`: the thing came by itself, from an expense or a split that repeats. */
-export function Tile({ emoji, repeats = false }: { emoji: string; repeats?: boolean }) {
+export function Tile({ emoji, repeats = false, unsent }: {
+  emoji: string; repeats?: boolean;
+  /** Made without a connection and not on the server yet: null while it waits, or why it wasn't taken. Says more than that it repeats. */
+  unsent?: string | null | undefined;
+}) {
   return (
     <span className="tile">
       {emoji}
-      {repeats && <i className="tile-mark" role="img" aria-label={t.repeats}><Icon name="repeat" size={12} /></i>}
+      {unsent !== undefined
+        ? <i className={unsent === null ? "tile-mark" : "tile-mark warn"} role="img" aria-label={unsent === null ? t.unsent.mark : t.unsent.refusedMark}><Icon name="clock" size={12} /></i>
+        : repeats && <i className="tile-mark" role="img" aria-label={t.repeats}><Icon name="repeat" size={12} /></i>}
     </span>
   );
 }

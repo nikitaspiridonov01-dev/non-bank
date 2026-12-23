@@ -202,7 +202,8 @@ function Composer({ draft: first, saved, expense, repeat, plan, friends, asking 
     // A split that begins a plan is named after it, like the ones the plan makes: its card says that it comes back.
     const id = saved?.id ?? (at.length > 0 ? `${planId}-${Math.floor(data.date / 60).toString(36)}` : fresh.current.split);
     try {
-      if (first) await store.saveSplit(id, saved?.version ?? 0, data, lines);
+      // Without a connection a new split waits on the phone. One that begins a plan doesn't: the plan can't be set up then.
+      if (first) await store.saveSplit(id, saved?.version ?? 0, data, lines, { wait: at.length === 0 && !plan });
       if (at.length > 0) {
         const { date: _, ...template } = data;
         await store.savePlan(planId, plan?.version ?? 0, rule, template, lines, at);

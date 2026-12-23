@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { becomes, finish, open, run, same } from "./browser.mjs";
+import { becomes, finish, open, ownClipboard, run, same } from "./browser.mjs";
 import { signedIn, standIn } from "./telegram.mjs";
 
 const TOKEN = "123456:local-test-token";
@@ -169,13 +169,13 @@ await run({
 
   "a friend without Telegram sees their share in a browser and marks it as paid": async () => {
     const alex = await enter(5101, "Alex");
-    await alex.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const copied = await ownClipboard(alex);
     await split(alex, "Mila", "30", "Lunch");
     await becomes(text(alex.locator(".debt")), "Mila You $15", "the split is saved");
 
     await alex.getByRole("button", { name: "No Telegram? Link for a browser" }).click();
     await alex.getByText("Link copied").waitFor();
-    const link = await alex.evaluate(() => navigator.clipboard.readText());
+    const link = await copied();
     same(/^http:\/\/127\.0\.0\.1:\d+\/s\/[0-9A-Za-z]{22}$/.test(link), true, `the link: ${link}`);
 
     // An ordinary browser: no Telegram around the page.
@@ -206,14 +206,14 @@ await run({
 
   "a friend without Telegram sees everything they share on one page, pays all of it, and joins later by the same link": async () => {
     const alex = await enter(5151, "Alex");
-    await alex.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    const copied = await ownClipboard(alex);
     await split(alex, "Mila", "30", "Lunch");
     await becomes(text(alex.locator(".debt")), "Mila You $15", "the split is saved");
     await alex.evaluate(() => window.telegramBack());
     await alex.locator(".home-page .row", { hasText: "Mila" }).first().click();
     await alex.locator(".friend-invite .link", { hasText: "No Telegram? All of it in a browser" }).click();
     await alex.getByText("Link copied").waitFor();
-    const link = await alex.evaluate(() => navigator.clipboard.readText());
+    const link = await copied();
     same(/^http:\/\/127\.0\.0\.1:\d+\/d\/[0-9A-Za-z]{22}$/.test(link), true, `the link: ${link}`);
 
     // Alex lets the bot write, as the app asks on the first split that is sent.
@@ -261,6 +261,72 @@ await run({
     const after = await fetch(link);
     same([after.status, (await after.text()).includes("is on Telegram now")], [200, true], "the page has nothing more to show");
     same([...alex.errors, ...mila.errors, ...joined.errors], [], "errors");
+  },
+
+  "a split and a payback made without a connection wait on the phone and go by themselves": async () => {
+    const alex = await enter(5251, "Alex");
+    await split(alex, "Dan", "10", "First");
+    await becomes(text(alex.locator(".debt")), "Dan You $5", "a friend to split with");
+    await alex.evaluate(() => window.telegramBack());
+    /** What the server has of Alex's, asked for by hand. */
+    const onServer = () => alex.evaluate(async () => {
+      const response = await fetch("/v2/sync", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
+      });
+      const { result } = await response.json();
+      return result.splits.map(({ kind, title, total, version }) => `${kind} ${title} ${total} v${version}`).sort();
+    });
+    same(await onServer(), ["expense First 1000 v1"], "what the server has to begin with");
+
+    // The connection is gone. A second split, with a friend typed in on the way.
+    await alex.context().setOffline(true);
+    await alex.getByRole("button", { name: "Add", exact: true }).click();
+    await step(alex).locator(".ways-all .row", { hasText: "Split evenly" }).click();
+    await step(alex).locator(".add-friend").click();
+    await step(alex).locator("#new-person").fill("Zoe");
+    await step(alex).locator(".new-person button").click();
+    await step(alex).locator(".roster .row.on", { hasText: "Zoe" }).waitFor();
+    await step(alex).locator(".step-foot .button").click();
+    await step(alex).locator(".roster .row", { hasText: "You" }).click();
+    await alex.locator(".flow").waitFor({ state: "detached" });
+    await alex.keyboard.type("24");
+    await alex.locator(".compose-title").click();
+    await alex.locator("#expense-title").fill("Night bus");
+    await alex.getByRole("button", { name: "Done" }).click();
+    await alex.locator(".sheet").waitFor({ state: "detached" });
+    await alex.locator(".compose .keypad-done").click();
+    // Saved all the same: its card says where it is, and how it stands is counted at once.
+    await becomes(text(alex.locator(".debt")), "Zoe You $12", "the split is on the screen");
+    await becomes(text(alex.locator(".notice.unsent p")), "Saved on this phone. It goes to the server by itself when there is a connection.", "it waits");
+    same(await alex.getByRole("button", { name: "Send to friends" }).count(), 0, "not to be sent to friends before the server has it");
+    await alex.evaluate(() => window.telegramBack());
+    await becomes(() => alex.locator(".home-page .row", { hasText: "Night bus" }).locator(".tile-mark").getAttribute("aria-label"), "Not sent yet", "marked in the list");
+    // Dan pays his five back, also without a connection.
+    await alex.locator(".home-page .row", { hasText: "Dan" }).first().click();
+    await alex.getByRole("button", { name: "Settle up" }).click();
+    await alex.waitForTimeout(1400);
+    await alex.locator(".coin").focus();
+    await alex.keyboard.press("Enter");
+    await alex.locator(".toast", { hasText: "Dan paid you back" }).waitFor();
+    await becomes(text(alex.locator(".friend-head")), "You’re all square", "it counts at once");
+    await alex.locator(".sheet").waitFor({ state: "detached" });
+    await alex.evaluate(() => window.telegramBack());
+    await alex.locator(".friend-head").waitFor({ state: "detached" });
+    await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(text(alex.locator(".home-page .notice").first()), "No connection. 2 splits are saved on this phone and will be sent later.", "the home screen says what waits");
+
+    // The connection is back: nothing to press.
+    await alex.context().setOffline(false);
+    await becomes(() => alex.locator(".home-page .notice").count(), 0, "nothing waits any more");
+    same(await alex.locator(".tile-mark[aria-label='Not sent yet']").count(), 0, "no marks left");
+    await becomes(onServer, ["expense First 1000 v1", "expense Night bus 2400 v1", "payback  500 v1"], "the server has all of it, once");
+    // Its card is like any other now.
+    await alex.locator(".toast").waitFor({ state: "detached" });
+    await alex.locator(".home-page .row", { hasText: "Night bus" }).click();
+    await alex.getByRole("button", { name: "Send to friends" }).waitFor();
+    same(await alex.locator(".notice.unsent").count(), 0, "nothing to say about sending");
+    await becomes(text(alex.locator(".history li p").first()), "You added it", "with its history from the server");
+    same(alex.errors, [], "errors");
   },
 
   "an expense stays in the Telegram cloud, not on the server": async () => {

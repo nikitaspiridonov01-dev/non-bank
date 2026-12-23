@@ -9,7 +9,7 @@ import { Header, useNav } from "../nav.tsx";
 import { copyLink, haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap } from "../ui/kit.tsx";
+import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, Tile } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { SettleSheet } from "./Settle.tsx";
@@ -100,7 +100,7 @@ export function FriendScreen({ id }: { id: string }) {
                   const moved = between(split.members, me, id);
                   const payback = split.kind === "payback";
                   return (
-                    <Row key={split.id} left={<span className="tile">{split.emoji}</span>} title={payback ? t.split.payback : split.title}
+                    <Row key={split.id} left={<Tile emoji={split.emoji} unsent={state.unsent.get(split.id)} />} title={payback ? t.split.payback : split.title}
                       note={day(split.date)}
                       right={moved === 0 ? <small className="note">{t.split.even}</small> : (
                         <><small className="note">{payback ? (moved > 0 ? t.you : name) : moved > 0 ? t.split.youLent : t.split.youBorrowed}</small>

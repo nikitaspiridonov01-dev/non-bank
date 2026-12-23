@@ -3,6 +3,9 @@ import { type Context, personUser, userPerson } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { PERSON, type Input, bad, matching, text } from "./input.ts";
 
+/** What the app may call someone it adds: the letters and digits the server would have picked. */
+const NEW_PERSON = /^p[0-9A-Za-z]{12}$/;
+
 export const MAX_NAME = 35;
 
 /** Someone the user can split with, as this user sees them. */
@@ -109,15 +112,24 @@ export async function resolvePeople(
   return current;
 }
 
-/** Adds someone by name, or renames someone. Renaming is only for the user's own view. */
+/**
+ * Adds someone by name, or renames someone. Renaming is only for the user's
+ * own view. `as` is the id the app has given a new friend already: one added
+ * without a connection is in a split on the phone before the server hears
+ * of them. Sent again, it is the same friend.
+ */
 export async function savePerson(ctx: Context, input: Input): Promise<{ id: string }> {
   const name = text(input, "name", MAX_NAME);
   if (input.id === undefined) {
-    const id = `p${ctx.newId(12)}`;
+    const id = input.as === undefined ? `p${ctx.newId(12)}` : matching(input, "as", NEW_PERSON);
     await ctx.db.run(
-      "INSERT INTO people (id, owner, name, created_at) VALUES (:id, :user, :name, :now)",
+      "INSERT INTO people (id, owner, name, created_at) VALUES (:id, :user, :name, :now) ON CONFLICT (id) DO NOTHING",
       { id, user: ctx.user.id, name, now: ctx.now },
     );
+    // An id somebody else has is not the app's to give.
+    if (input.as !== undefined && !(await ctx.db.get("SELECT 1 FROM people WHERE id = :id AND owner = :user", { id, user: ctx.user.id }))) {
+      throw bad("as");
+    }
     return { id };
   }
 

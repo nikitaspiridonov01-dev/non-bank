@@ -38,7 +38,10 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const [whole, setWhole] = useState(false);
   /** The sheet about the plan this split came from; "stopped" once it has been ended from here. */
   const [coming, setComing] = useState<"closed" | "open" | "stopped">("closed");
+  const [trying, setTrying] = useState(false);
   const share = useShareSplit();
+  /** Made without a connection and not on the server yet: null while it waits, or why the server wouldn't take it. */
+  const unsent = state.unsent.get(id);
   const version = split?.version;
   useEffect(() => {
     if (version === undefined) return;
@@ -100,13 +103,25 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   // A category of the friend who made the split may be unknown here: then its picture is all there is.
   const kind = state.categories.find((category) => category.id === split.category);
 
+  /** Another try at sending it, asked for here. */
+  const sendNow = async () => {
+    setTrying(true);
+    await store.retry(id);
+    setTrying(false);
+    const now = store.state.unsent.get(id);
+    if (now === undefined) haptic.success();
+    else haptic.warning();
+    toast(now === undefined ? t.unsent.sent : now === null ? t.errors.offline : now === "internal" ? t.unsent.failing : t.unsent.refused);
+  };
   const remove = async () => {
     setDeleting(false);
     nav.close();
     try {
       await store.deleteSplit(id);
       haptic.success();
-      toast(t.split.deleted, { label: t.undo, run: () => void store.restoreSplit(id, split.version + 1).catch((error) => toast(explain(error))) });
+      // What was never sent is gone for good: there is no server to bring it back from.
+      if (unsent !== undefined) toast(t.split.deleted);
+      else toast(t.split.deleted, { label: t.undo, run: () => void store.restoreSplit(id, split.version + 1).catch((error) => toast(explain(error))) });
     } catch (error) {
       toast(explain(error));
     }
@@ -146,6 +161,13 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
         </div>
 
         <div className="split-page">
+          {unsent !== undefined && (
+            <div className={unsent === null ? "notice unsent" : "notice unsent warn"}>
+              <p>{unsent === null ? t.unsent.waiting : unsent === "internal" ? t.unsent.failing : t.unsent.refused}</p>
+              {/* What was paid back has its own button below: the way to try again is here. */}
+              {payback && <Tap className="link web-link" disabled={trying} onClick={() => void sendNow()}><Icon name="repeat" size={18} />{t.unsent.tryNow}</Tap>}
+            </div>
+          )}
           {!payback && <p className="split-mode">{divided}</p>}
           {plan?.rule && coming !== "stopped" && (
             <Tap className="split-repeats" feel="select" onClick={() => setComing("open")}>
@@ -174,7 +196,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             )}
           </AnimatePresence>
 
-          {grey.length > 0 && !payback && (
+          {grey.length > 0 && !payback && unsent === undefined && (
             <div className="notice">
               <p>{t.split.waiting(list(grey))}</p>
               <Tap className="link web-link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={18} />{t.split.webLink}</Tap>
@@ -238,6 +260,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
       <div className="footer">
         {payback
           ? <Button kind="danger" icon="undo" onClick={() => setDeleting(true)}>{t.split.cancelPayback}</Button>
+          // It can be sent to friends once the server has it: until then the way there is to send it to the server.
+          : unsent !== undefined ? <Button icon="repeat" kind="quiet" busy={trying} onClick={() => void sendNow()}>{t.unsent.tryNow}</Button>
           : <Button icon="send" kind={fresh || grey.length > 0 ? "main" : "quiet"} busy={share.busy} onClick={() => void share.send(split)}>{t.split.send}</Button>}
       </div>
       <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>

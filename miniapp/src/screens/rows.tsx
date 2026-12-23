@@ -40,19 +40,20 @@ export function SplitRow({ split, withDay = false, onClick }: { split: Split; wi
   const me = useApp((state) => state.me);
   const people = useApp((state) => state.people);
   const name = (id: string) => nameOf({ me, people }, id);
+  const unsent = useApp((state) => state.unsent.get(split.id));
   const paid = payers(split);
   const date = withDay ? `${day(split.date)} · ` : "";
   if (split.kind === "payback") {
     const to = split.members.find((m) => m.owed > 0)?.id ?? "";
     return (
-      <Row left={<Tile emoji={split.emoji} />} title={t.split.paidBack(name(paid[0] ?? ""), name(to))}
+      <Row left={<Tile emoji={split.emoji} unsent={unsent} />} title={t.split.paidBack(name(paid[0] ?? ""), name(to))}
         note={date + t.split.payback} right={<Money amount={split.total} currency={split.currency} />} onClick={onClick} />
     );
   }
   const stand = position(split.members, me.id);
   return (
     <Row
-      left={<Tile emoji={split.emoji} repeats={madeByPlan(split.id)} />}
+      left={<Tile emoji={split.emoji} repeats={madeByPlan(split.id)} unsent={unsent} />}
       title={split.title || t.compose.new}
       note={<>{date}{paid.length === 1 ? t.split.paid(name(paid[0]!)) : t.split.severalPaid(paid.length)} <Money amount={split.total} currency={split.currency} className="inline" /></>}
       right={

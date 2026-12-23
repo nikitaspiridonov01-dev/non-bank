@@ -31,13 +31,20 @@ const debts = ({ state }: Store) =>
   Object.fromEntries([...state.debts].filter(([, sums]) => Object.keys(sums).length > 0).map(([id, sums]) => [state.people.find((p) => p.id === id)?.name, sums]));
 const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
 
-/** Alex's store with a connection that can be cut. */
-function withSwitch(): { store: Store; network: { on: boolean } } {
-  const network = { on: true };
+/**
+ * Alex's store with a connection that can be cut. `lose`: what is asked
+ * arrives, the answer doesn't. `down`: the server answers that it is broken.
+ */
+function withSwitch(): { store: Store; network: { on: boolean; lose: boolean; down: boolean; asked: string[] } } {
+  const network = { on: true, lose: false, down: false, asked: [] as string[] };
   const api = world.api(CAST.alex);
   const flaky = (async (method, input) => {
+    network.asked.push(method);
     if (!network.on) throw new ApiFailure("offline");
-    return api(method, input);
+    if (network.down) throw new ApiFailure("internal");
+    const answer = await api(method, input);
+    if (network.lose) throw new ApiFailure("offline");
+    return answer;
   }) as Api;
   const { cloud, local } = world.storage("alex");
   const store = new Store({ api: flaky, user: CAST.alex, cloud, local, fetch: async () => { throw new Error("offline"); }, scan: async () => { throw new Error(); } });
@@ -133,24 +140,202 @@ describe("a friend without Telegram", () => {
 });
 
 describe("without a connection", () => {
-  it("shows what the device remembers, and takes back what couldn't be saved", async () => {
+  /** A dinner with one friend, paid by Alex. */
+  const dinner = (friend: string, title = "Late dinner"): Parameters<Store["saveSplit"]>[2] => ({
+    kind: "expense", mode: "equal", title, emoji: "🍜", category: "food", note: "", currency: "EUR", total: 3000,
+    date: Math.floor(Date.now() / 1000) - 60, members: [{ id: "u1001", paid: 3000, owed: 1500 }, { id: friend, paid: 0, owed: 1500 }],
+  });
+  const unsent = (store: Store) => [...store.state.unsent];
+  const taxi = (store: Store) => store.state.splits.find(({ title }) => title === "Taxi to the airport" || title === "Cab")!;
+
+  it("shows what the device remembers, keeps what is made, and sends it when the connection is back", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    network.on = false;
+    // Paid back without a connection: it counts at once, and waits.
+    const id = await store.payBack("u1001", "u1003", 1615, "EUR");
+    expect(debts(store).Boris).toEqual({ RSD: -120_000 });
+    expect(unsent(store)).toEqual([[id, null]]);
+    expect(store.state.splits.find((split) => split.id === id)).toMatchObject({ kind: "payback", total: 1615, version: 1, createdBy: "u1001" });
+    const boris = await open("boris");
+    expect(boris.state.splits.some((split) => split.id === id)).toBe(false);
+
+    // Closed and opened again, still without a connection: it is there, and it still counts.
+    const next = withSwitch();
+    next.network.on = false;
+    await next.store.start();
+    expect(next.store.state).toMatchObject({ ready: true, synced: true, trouble: "offline" });
+    expect(debts(next.store).Boris).toEqual({ RSD: -120_000 });
+    expect(unsent(next.store)).toEqual([[id, null]]);
+
+    // The connection is back: the next look sends it, and the other side hears of it.
+    messages = [];
+    next.network.on = true;
+    await next.store.poll();
+    expect(next.store.state.trouble).toBeNull();
+    expect(unsent(next.store)).toEqual([]);
+    expect(debts(next.store).Boris).toEqual({ RSD: -120_000 });
+    await boris.sync();
+    expect(boris.state.splits.find((split) => split.id === id)).toMatchObject({ kind: "payback", total: 1615 });
+    await settle();
+    expect(messages.filter(({ to }) => to === "boris").map(({ html }) => html)).toEqual(["💸 <b>Alex</b> paid you back €16.15."]);
+    // Nothing is left to send on another start.
+    const third = withSwitch();
+    await third.store.start();
+    expect(unsent(third.store)).toEqual([]);
+    expect(third.store.state.splits.filter((split) => split.id === id)).toHaveLength(1);
+  });
+
+  it("still needs one to change or delete what the server has, and for what must not wait", async () => {
     const { store, network } = withSwitch();
     await store.start();
     const before = debts(store);
     network.on = false;
-    const saving = store.payBack("u1001", "u1003", 1615, "EUR");
-    expect(debts(store).Boris).toEqual({ RSD: -120_000 });
-    await expect(saving).rejects.toMatchObject({ code: "offline" });
+    const { id, version, createdBy: _, createdAt: __, changedAt: ___, hasLines: ____, ...data } = taxi(store);
+    await expect(store.saveSplit(id, version, { ...data, title: "Cab" })).rejects.toMatchObject({ code: "offline" });
+    expect(taxi(store).title).toBe("Taxi to the airport");
+    await expect(store.deleteSplit(id)).rejects.toMatchObject({ code: "offline" });
+    expect(taxi(store)).toBeDefined();
+    // The first of a plan's splits: the plan itself can't be set up, so it isn't kept either.
+    await expect(store.saveSplit("plannedsplit0001", 0, dinner("u1003"), [], { wait: false })).rejects.toMatchObject({ code: "offline" });
+    expect(unsent(store)).toEqual([]);
     expect(debts(store)).toEqual(before);
+  });
 
+  it("sends a friend before the split they are in, and both once", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    network.on = false;
+    const zoe = await store.addPerson("Zoe");
+    expect(zoe).toMatch(/^p[0-9A-Za-z]{12}$/);
+    expect(store.state.people.find(({ id }) => id === zoe)).toMatchObject({ name: "Zoe", telegram: false });
+    await store.saveSplit("offlinedinner001", 0, dinner(zoe));
+    expect(debts(store).Zoe).toEqual({ EUR: 1500 });
+    expect(unsent(store)).toEqual([["offlinedinner001", null]]);
+    // The card of it has everything, though the server knows nothing.
+    expect(await store.details("offlinedinner001")).toMatchObject({ title: "Late dinner", lines: [], history: [], version: 1 });
+
+    // The first try reaches the server, but its answers are lost on the way back.
+    network.on = true;
+    network.lose = true;
+    await store.poll();
+    expect(unsent(store)).toEqual([["offlinedinner001", null]]);
+    network.lose = false;
+    await store.poll();
+    expect(unsent(store)).toEqual([]);
+
+    // As the server has it: one Zoe under the id she was given here, one dinner.
+    const fresh = await open("alex");
+    expect(fresh.state.people.filter(({ name }) => name === "Zoe").map(({ id }) => id)).toEqual([zoe]);
+    expect(fresh.state.splits.filter(({ title }) => title === "Late dinner").map(({ id, version }) => [id, version])).toEqual([["offlinedinner001", 1]]);
+    expect(debts(fresh).Zoe).toEqual({ EUR: 1500 });
+    expect((await fresh.details("offlinedinner001")).history.map(({ kind }) => kind)).toEqual(["created"]);
+  });
+
+  it("lets what waits be changed or thrown away before it goes", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    const before = debts(store);
+    network.on = false;
+    await store.saveSplit("offlinedinner001", 0, dinner("u1003"));
+    await store.saveSplit("offlinedinner002", 0, dinner("u1003", "Never mind"));
+    // Changed as the screen does it: from the version it shows.
+    await store.saveSplit("offlinedinner001", 1, { ...dinner("u1003", "Supper"), total: 2000, members: [{ id: "u1001", paid: 2000, owed: 1000 }, { id: "u1003", paid: 0, owed: 1000 }] });
+    await store.deleteSplit("offlinedinner002");
+    expect(unsent(store)).toEqual([["offlinedinner001", null]]);
+    expect(store.state.splits.find(({ id }) => id === "offlinedinner001")).toMatchObject({ title: "Supper", total: 2000 });
+
+    network.on = true;
+    await store.refresh();
+    expect(unsent(store)).toEqual([]);
+    const boris = await open("boris");
+    expect(boris.state.splits.filter(({ title }) => ["Late dinner", "Supper", "Never mind"].includes(title)).map(({ title, total, version }) => [title, total, version]))
+      .toEqual([["Supper", 2000, 1]]);
+    // From now on it is on the server, and is changed and deleted there.
+    await store.deleteSplit("offlinedinner001");
+    expect(debts(store)).toEqual(before);
+    await boris.sync();
+    expect(boris.state.splits.some(({ id }) => id === "offlinedinner001")).toBe(false);
+  });
+
+  it("keeps what the server won't take on the screen, with the reason, until it is put right or removed", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    const before = debts(store);
+    // With a connection a refusal is an error on the screen it was typed on, and nothing is kept.
+    await expect(store.saveSplit("refusedsplit0001", 0, dinner("pNobody000001"))).rejects.toMatchObject({ code: "bad_request", detail: "members: pNobody000001" });
+    expect([unsent(store), debts(store)]).toEqual([[], before]);
+
+    // Made without one, it is found out later: it stays, marked, and what was made after it still goes.
+    network.on = false;
+    await store.saveSplit("refusedsplit0001", 0, dinner("pNobody000001"));
+    await store.saveSplit("offlinedinner001", 0, dinner("u1003"));
+    network.on = true;
+    await store.poll();
+    expect(unsent(store)).toEqual([["refusedsplit0001", "bad_request"]]);
+    expect(store.state.splits.some(({ id }) => id === "refusedsplit0001")).toBe(true);
+    // Not tried again by itself, also after a restart: the answer would be the same.
     const next = withSwitch();
-    next.network.on = false;
     await next.store.start();
-    expect(debts(next.store)).toEqual(before);
-    expect(next.store.state).toMatchObject({ ready: true, synced: true, trouble: "offline" });
+    await next.store.poll();
+    await next.store.refresh();
+    expect(unsent(next.store)).toEqual([["refusedsplit0001", "bad_request"]]);
+    expect(next.network.asked.filter((method) => method === "split_save")).toEqual([]);
+
+    // Put right, it goes.
+    await next.store.saveSplit("refusedsplit0001", 1, dinner("u1003", "Put right"));
+    expect(unsent(next.store)).toEqual([]);
+    expect((await open("boris")).state.splits.find(({ id }) => id === "refusedsplit0001")).toMatchObject({ title: "Put right", version: 1 });
+
+    // Or it is removed: there was nobody to tell.
+    next.network.on = false;
+    await next.store.saveSplit("refusedsplit0002", 0, dinner("pNobody000001"));
     next.network.on = true;
-    await next.store.sync();
-    expect(next.store.state.trouble).toBeNull();
+    await next.store.poll();
+    expect(unsent(next.store)).toEqual([["refusedsplit0002", "bad_request"]]);
+    // A change that is refused as well leaves it as it was.
+    await expect(next.store.saveSplit("refusedsplit0002", 1, dinner("pNobody000002", "Still wrong"))).rejects.toMatchObject({ code: "bad_request" });
+    expect(next.store.state.splits.find(({ id }) => id === "refusedsplit0002")).toMatchObject({ title: "Late dinner" });
+    expect(unsent(next.store)).toEqual([["refusedsplit0002", "bad_request"]]);
+    await next.store.deleteSplit("refusedsplit0002");
+    expect(unsent(next.store)).toEqual([]);
+    expect(next.store.state.splits.some(({ id }) => id === "refusedsplit0002")).toBe(false);
+  });
+
+  it("starts whatever this device kept of what waits, and keeps the whole of it that is whole", async () => {
+    const { local } = world.storage("alex");
+    for (const kept of ["not json", "{}", JSON.stringify([null, 5, { kind: "split", id: "x" }, { kind: "person", id: "pOffline00001" }, { kind: "other", id: "y", name: "z" }])]) {
+      await local.set("u1001.unsent", kept);
+      const { store } = withSwitch();
+      await store.start();
+      expect(store.state, kept).toMatchObject({ ready: true, synced: true, trouble: null });
+      expect(unsent(store), kept).toEqual([]);
+    }
+    // One whole entry among the damaged ones is still sent.
+    await local.set("u1001.unsent", JSON.stringify([{ kind: "split" }, { kind: "split", id: "keptdinner000001", data: dinner("u1003", "Kept"), lines: [], at: Math.floor(Date.now() / 1000) }]));
+    const { store } = withSwitch();
+    await store.start();
+    expect(unsent(store)).toEqual([]);
+    expect((await open("boris")).state.splits.find(({ id }) => id === "keptdinner000001")).toMatchObject({ title: "Kept", version: 1 });
+  });
+
+  it("waits for a server that is down as well, and says so when it goes on for too long", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    network.down = true;
+    const id = await store.payBack("u1001", "u1003", 500, "EUR");
+    expect(unsent(store)).toEqual([[id, null]]);
+    for (let i = 0; i < 3; i++) await store.poll();
+    expect(unsent(store)).toEqual([[id, null]]);
+    await store.poll();
+    expect(unsent(store)).toEqual([[id, "internal"]]);
+    // It is not tried by itself any more; the user can ask for another try.
+    network.down = false;
+    await store.poll();
+    expect(unsent(store)).toEqual([[id, "internal"]]);
+    await store.retry(id);
+    expect(unsent(store)).toEqual([]);
+    expect((await open("boris")).state.splits.find((split) => split.id === id)).toMatchObject({ kind: "payback", total: 500 });
   });
 });
 

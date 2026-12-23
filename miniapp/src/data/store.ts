@@ -33,6 +33,12 @@ export interface State {
   plans: readonly Plan[];
   /** What stands between the user and each person; positive is owed to the user. */
   debts: ReadonlyMap<string, ByCurrency>;
+  /**
+   * Splits made without a connection that the server doesn't have yet, by
+   * id: null while one waits to be sent, or why the server wouldn't take it.
+   * They are among `splits` and counted in `debts` all the same.
+   */
+  unsent: ReadonlyMap<string, FailureCode | null>;
   rates: Rates | null;
   settings: Settings;
   categories: readonly Category[];
@@ -104,6 +110,30 @@ const RATES_WAIT_MS = 1000;
 const IMPORT_BATCH = 40;
 
 const seconds = () => Math.floor(Date.now() / 1000);
+
+/**
+ * Something made without a connection: a friend, or a new split. It is kept
+ * on this device and shown as if it were saved, and goes to the server by
+ * itself when the server can be reached, in the order it was made in.
+ */
+type Unsent = { refused?: FailureCode; detail?: string; tries?: number } & (
+  | { kind: "person"; id: string; name: string }
+  | { kind: "split"; id: string; data: SplitData; lines: SplitLine[]; at: number }
+);
+type UnsentSplit = Extract<Unsent, { kind: "split" }>;
+/** What this device kept of them, as far as it is whole: a damaged entry must not keep the app from starting. */
+function keptUnsent(value: unknown): Unsent[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((each): each is Unsent => {
+    if (typeof each !== "object" || each === null || typeof each.id !== "string") return false;
+    if (each.kind === "person") return typeof each.name === "string";
+    return each.kind === "split" && typeof each.at === "number" && Array.isArray(each.lines)
+      && typeof each.data === "object" && each.data !== null && Array.isArray(each.data.members);
+  });
+}
+/** The server didn't answer for itself this many times in a row: the user is told, the split stops waiting quietly. */
+const TRIES = 5;
+
 /** The currency most of these are in; null when there are none. */
 function mostUsed(things: Iterable<{ currency: string }>): string | null {
   const uses = new Map<string, number>();
@@ -131,6 +161,9 @@ export class Store {
   #plans: Plan[] = [];
   #cursor: string | undefined;
   #details = new Map<string, SplitDetails>();
+  /** What the server doesn't have yet, oldest first. */
+  #unsent: Unsent[] = [];
+  #sending: Promise<void> | null = null;
   #book!: Book;
   #syncing: Promise<void> | null = null;
   /** The sync under way is a light one. */
@@ -154,7 +187,7 @@ export class Store {
     this.state = {
       ready: false, synced: false, trouble: null, gone: false,
       me: { id: `u${services.user.id}`, name: services.user.first_name, named: false, canWrite: false, muted: false },
-      people: [], splits: [], plans: [], debts: new Map(), rates: null,
+      people: [], splits: [], plans: [], debts: new Map(), unsent: new Map(), rates: null,
       settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0, welcomed: false,
     };
   }
@@ -169,9 +202,11 @@ export class Store {
   /** Shows what this device remembers at once, then brings in what is new. */
   async start(): Promise<void> {
     const { local, cloud } = this.#services;
-    const [cached, rates, device, welcomed, likely] = await Promise.all([
+    const [cached, rates, device, welcomed, likely, unsent] = await Promise.all([
       this.#cached<Cache>("splits"), this.#cached<Rates>("rates"), this.#device(), this.#cached<boolean>("welcomed"), this.#whereabouts(),
+      this.#cached<unknown>("unsent"),
     ]);
+    this.#unsent = keptUnsent(unsent);
     this.#likely = likely;
     this.#book = new Book(new CloudLog({ cloud, local: prefixed(local, `${this.state.me.id}.`), device }));
     await this.#book.log.loadLocal();
@@ -187,7 +222,8 @@ export class Store {
       this.#set({ ready: true, synced: true });
     }
     const fresh = this.refreshRates();
-    await Promise.all([this.sync(this.#knowsPeople()), this.#refreshPersonal()]);
+    // What was made without a connection goes now, next to the look for news: neither waits for the other.
+    await Promise.all([this.#sendQuietly(), this.sync(this.#knowsPeople()), this.#refreshPersonal()]);
     // Totals don't jump if the rates are here first, but another service isn't worth a long wait.
     await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, RATES_WAIT_MS))]);
     this.#set({ ready: true });
@@ -199,7 +235,7 @@ export class Store {
   async refresh(): Promise<void> {
     if (this.state.gone) return;
     this.#polls = 0;
-    await Promise.all([this.sync(this.#knowsPeople()), this.#refreshPersonal(), this.refreshRates()]);
+    await Promise.all([this.#sendQuietly(), this.sync(this.#knowsPeople()), this.#refreshPersonal(), this.refreshRates()]);
     void this.#copy();
   }
 
@@ -227,10 +263,12 @@ export class Store {
    * split still arrives within a minute or so. Once in half an hour it is
    * a full sync, for what a light one leaves out.
    */
-  poll(): Promise<void> {
+  async poll(): Promise<void> {
     this.#polls += 1;
-    if (this.#polls > QUIET_AFTER && this.#polls % 3 !== 0) return Promise.resolve();
-    return this.sync(this.#knowsPeople());
+    // Something waits to be sent: every look is a try.
+    const waiting = this.#unsent.some((each) => !each.refused);
+    if (!waiting && this.#polls > QUIET_AFTER && this.#polls % 3 !== 0) return;
+    await Promise.all([waiting ? this.#sendQuietly() : null, this.sync(this.#knowsPeople())]);
   }
 
   /** People and plans were asked for in full not long ago: a light look will do. */
@@ -284,7 +322,11 @@ export class Store {
     const me = this.state.me.id;
     const current = new Map<string, string>();
     for (const { id, aliases } of this.#people) for (const alias of aliases) current.set(alias, id);
-    const splits = [...this.#splits.values()]
+    // What the server doesn't have yet is on the screen like everything else, and counts.
+    const waiting = this.#unsent.filter((each): each is UnsentSplit => each.kind === "split" && !this.#splits.has(each.id));
+    const friends = this.#unsent.flatMap((each): Person[] => (
+      each.kind === "person" && !this.#people.some(({ id }) => id === each.id) ? [{ id: each.id, name: each.name, telegram: false, own: true, aliases: [] }] : []));
+    const splits = [...this.#splits.values(), ...waiting.map((each) => this.#shown(each))]
       .map((split) => ({ ...split, members: mergeMembers(split.members, (id) => current.get(id) ?? id) }))
       .sort((a, b) => b.date - a.date || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
     const now = (id: string) => current.get(id) ?? id;
@@ -296,7 +338,10 @@ export class Store {
       },
       lines: plan.lines.map((line) => ({ ...line, assignees: [...new Set(line.assignees.map(now))] })),
     }));
-    this.#set({ splits, plans, people: this.#people.filter(({ id }) => id !== me), debts: balances(splits, me), settings: this.#settings() });
+    this.#set({
+      splits, plans, people: [...this.#people, ...friends].filter(({ id }) => id !== me), debts: balances(splits, me), settings: this.#settings(),
+      unsent: new Map(waiting.map((each) => [each.id, each.refused ?? null])),
+    });
   }
 
   /** What this device keeps of the server's side, for a fast start. */
@@ -306,10 +351,106 @@ export class Store {
     } satisfies Cache);
   }
 
+  // What was made without a connection
+
+  /** A split that waits to be sent, as the lists show it. */
+  #shown({ id, data, lines, at }: UnsentSplit): Split {
+    return { ...data, id, version: 1, hasLines: lines.length > 0, createdBy: this.state.me.id, createdAt: at, changedAt: at * 1000 };
+  }
+
+  #keepUnsent(): Promise<void> {
+    // Only a cache can be lost with the device's storage: then so is what was never sent, and nothing else.
+    return this.#cache("unsent", this.#unsent).catch(() => {});
+  }
+
+  /**
+   * Sends what waits, a friend before the split they are in. Each call
+   * makes a pass of its own after the one under way, so that something
+   * added in the meantime is not left out.
+   */
+  #send(): Promise<void> {
+    if (this.state.gone) return Promise.resolve();
+    const pass = (this.#sending ?? Promise.resolve()).then(() => this.#sendAll());
+    const done = pass.catch(() => {}).then(() => { if (this.#sending === done) this.#sending = null; });
+    this.#sending = done;
+    return pass;
+  }
+
+  /** A try in the background: whatever goes wrong with it, the app goes on, and the next try is another one. */
+  #sendQuietly(): Promise<void> {
+    return this.#send().catch(() => {});
+  }
+
+  async #sendAll(): Promise<void> {
+    let changed = false;
+    let known = true;
+    for (const each of [...this.#unsent]) {
+      // Refused ones wait for the user; one that was changed or removed during this pass is another one by now.
+      if (each.refused || !this.#unsent.includes(each)) continue;
+      try {
+        if (each.kind === "person") {
+          await this.#api("person_save", { name: each.name, as: each.id });
+          if (!this.#people.some(({ id }) => id === each.id)) this.#people = [...this.#people, { id: each.id, name: each.name, telegram: false, own: true, aliases: [] }];
+        } else {
+          const { version } = await this.#api("split_save", { id: each.id, base: 0, split: each.lines.length > 0 ? { ...each.data, lines: each.lines } : each.data });
+          this.#splits.set(each.id, { ...this.#shown(each), version });
+        }
+      } catch (error) {
+        if (!(error instanceof ApiFailure)) throw error;
+        // No way to the server, or Telegram's session is over: everything waits, in its order.
+        if (error.code === "offline" || error.code === "unauthorized") break;
+        if (error.code === "internal") {
+          each.tries = (each.tries ?? 0) + 1;
+          if (each.tries < TRIES) break;
+        }
+        // It is there already under this id, changed by someone since: the sync brings it as it is.
+        if (error.code === "conflict" && each.kind === "split") known = false;
+        else {
+          each.refused = error.code;
+          each.detail = error.detail;
+          changed = true;
+          continue;
+        }
+      }
+      this.#unsent = this.#unsent.filter((other) => other !== each);
+      changed = true;
+    }
+    if (!changed) return;
+    await this.#keepUnsent();
+    this.#showSplits();
+    // Only a cache: what is missing in it comes with the next sync.
+    await this.#remember().catch(() => {});
+    if (!known) await this.sync();
+  }
+
+  /** Tries again what the server wouldn't take, as it is: for a refusal that was about the moment, not about the split. */
+  async retry(id: string): Promise<void> {
+    const waiting = this.#unsent.find((each) => each.id === id);
+    if (!waiting) return;
+    // A friend who was refused keeps the splits with them from going: all of it gets another try.
+    for (const each of this.#unsent) {
+      delete each.refused;
+      delete each.detail;
+      each.tries = 0;
+    }
+    this.#showSplits();
+    await this.#send();
+  }
+
   // Splits
 
   /** A split with its receipt and history. */
   async details(id: string): Promise<SplitDetails> {
+    const waiting = this.#unsent.find((each): each is UnsentSplit => each.kind === "split" && each.id === id && !this.#splits.has(id));
+    // Not on the server yet: all there is to know about it is here.
+    if (waiting) {
+      const current = this.#currentId();
+      return {
+        ...this.#shown(waiting), members: mergeMembers(waiting.data.members, current), weights: waiting.data.weights ?? null,
+        lines: waiting.lines.map((line) => ({ ...line, assignees: [...new Set(line.assignees.map(current))] })),
+        history: [], deleted: false, plan: null,
+      };
+    }
     let details = this.#details.get(id);
     if (!details || details.version !== this.#splits.get(id)?.version) {
       details = await this.#api("split_get", { id });
@@ -331,8 +472,18 @@ export class Store {
     return (id) => current.get(id) ?? id;
   }
 
-  /** Shows the split at once and takes it back if the server refuses. `base` is 0 for a new one. */
-  async saveSplit(id: string, base: number, data: SplitData, lines: readonly SplitLine[] = []): Promise<void> {
+  /**
+   * Shows the split at once and takes it back if the server refuses. `base`
+   * is 0 for a new one. A new one made without a connection stays: it waits
+   * on this device and is sent when the server can be reached (`unsent`).
+   * With `wait: false` it is refused like a change is, for a split that
+   * needs more from the server right after.
+   */
+  async saveSplit(id: string, base: number, data: SplitData, lines: readonly SplitLine[] = [], { wait = true }: { wait?: boolean } = {}): Promise<void> {
+    // What is on its way now may be this very split: it is on the server afterwards, and this is a change of it.
+    if (this.#sending) await this.#sending;
+    const earlier = this.#unsent.find((each): each is UnsentSplit => each.kind === "split" && each.id === id && !this.#splits.has(id));
+    if (base === 0 || earlier) return this.#create(id, data, lines, earlier, wait);
     const before = this.#splits.get(id);
     this.#put(id, {
       ...data, id, version: base + 1, hasLines: lines.length > 0,
@@ -348,6 +499,24 @@ export class Store {
     }
   }
 
+  /** A new split, or one that is still only here, changed: sent now if it can be, kept if it can't. */
+  async #create(id: string, data: SplitData, lines: readonly SplitLine[], earlier: UnsentSplit | undefined, wait: boolean): Promise<void> {
+    const made: UnsentSplit = { kind: "split", id, data, lines: [...lines], at: earlier?.at ?? seconds() };
+    // In its place when it was there, so that its friends still go before it.
+    this.#unsent = earlier ? this.#unsent.map((each) => (each === earlier ? made : each)) : [...this.#unsent, made];
+    this.#showSplits();
+    await this.#keepUnsent();
+    await this.#send();
+    if (!this.#unsent.includes(made)) return;
+    // It waits for a connection, and may.
+    if (!made.refused && wait) return;
+    // Refused, or not allowed to wait: as it was before this try, and the screen it was typed on says why.
+    this.#unsent = earlier ? this.#unsent.map((each) => (each === made ? earlier : each)) : this.#unsent.filter((each) => each !== made);
+    this.#showSplits();
+    await this.#keepUnsent();
+    throw new ApiFailure(made.refused ?? "offline", made.detail);
+  }
+
   /** Money handed over between the user and someone else. */
   async payBack(from: string, to: string, amount: number, currency: string): Promise<string> {
     const id = newId();
@@ -360,6 +529,14 @@ export class Store {
   }
 
   async deleteSplit(id: string): Promise<void> {
+    if (this.#sending) await this.#sending;
+    // Never sent: there is nobody to tell.
+    if (!this.#splits.has(id) && this.#unsent.some((each) => each.kind === "split" && each.id === id)) {
+      this.#unsent = this.#unsent.filter((each) => !(each.kind === "split" && each.id === id));
+      this.#showSplits();
+      await this.#keepUnsent();
+      return;
+    }
     const before = this.#splits.get(id);
     if (!before) return;
     this.#put(id, undefined);
@@ -447,11 +624,20 @@ export class Store {
 
   // People
 
+  /** A friend by name. Without a connection they are kept here and sent before the first split they are in. */
   async addPerson(name: string): Promise<string> {
-    const { id } = await this.#api("person_save", { name });
-    this.#people = [...this.#people, { id, name, telegram: false, own: true, aliases: [] }];
+    const made: Unsent = { kind: "person", id: `p${newId(12)}`, name };
+    this.#unsent = [...this.#unsent, made];
     this.#showSplits();
-    return id;
+    await this.#keepUnsent();
+    await this.#send();
+    if (made.refused) {
+      this.#unsent = this.#unsent.filter((each) => each !== made);
+      this.#showSplits();
+      await this.#keepUnsent();
+      throw new ApiFailure(made.refused, made.detail);
+    }
+    return made.id;
   }
 
   async renamePerson(id: string, name: string): Promise<void> {
@@ -515,6 +701,8 @@ export class Store {
     // What this device kept of the splits for a fast start, and that the user has been here before.
     await this.#services.local.set(`${this.state.me.id}.splits`, "");
     await this.#services.local.set(`${this.state.me.id}.welcomed`, "");
+    await this.#services.local.set(`${this.state.me.id}.unsent`, "");
+    this.#unsent = [];
     this.#splits = new Map();
     this.#people = [];
     this.#plans = [];
@@ -522,7 +710,7 @@ export class Store {
     this.#details = new Map();
     this.#sentReminders = "";
     this.#set({
-      gone: true, people: [], splits: [], plans: [], debts: new Map(), settings: DEFAULT_SETTINGS, categories: this.#book.categories(),
+      gone: true, people: [], splits: [], plans: [], debts: new Map(), unsent: new Map(), settings: DEFAULT_SETTINGS, categories: this.#book.categories(),
       expenses: [], repeats: [], cloudUsed: 0, welcomed: false,
     });
   }

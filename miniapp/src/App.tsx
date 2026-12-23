@@ -38,9 +38,12 @@ export function App({ store, start }: { store: Store; start: string | null }) {
     // Back from another chat, or from another device.
     const back = () => { if (visible()) void store.refresh(); };
     document.addEventListener("visibilitychange", back);
+    // The connection is back: what was made without it goes now, and what others did comes.
+    window.addEventListener("online", back);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", back);
+      window.removeEventListener("online", back);
     };
   }, [store]);
 

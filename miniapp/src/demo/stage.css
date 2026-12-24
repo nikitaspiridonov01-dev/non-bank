@@ -27,6 +27,14 @@
 .stage-help { color: var(--on-field); position: absolute; inset: 0; z-index: 40; padding: 24px 20px; background: var(--field-3); overflow-y: auto; }
 .stage-help h2 { margin-top: 0; }
 
+/* Telegram's own buttons over a full-screen app, as an iPhone shows them. */
+.stage.framed { --bottom: 34px; }
+.chrome { position: absolute; inset: 0 0 auto; z-index: 45; height: 100px; pointer-events: none; font: 550 15px/36px var(--text); color: #fff; }
+.chrome > i { position: absolute; top: 5px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgb(255 255 255 / 0.35); }
+.chrome > button, .chrome > span { position: absolute; top: 59px; height: 36px; padding: 0 14px; border-radius: 18px; background: rgb(120 110 150 / 0.45); color: inherit; font: inherit; white-space: nowrap; pointer-events: auto; }
+.chrome > button { left: 16px; }
+.chrome > span { right: 16px; letter-spacing: 0.08em; }
+
 /* On a phone the app takes the whole screen under a thin bar. */
 @media (max-width: 760px) {
   .stage { flex-direction: column; gap: 0; }

@@ -9,6 +9,27 @@ import { burst } from "../ui/burst.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Pic } from "../ui/Pic.tsx";
 
+/** The categories in the order of the field: what is used most first, which is the middle; "Other" is last among what was never used. */
+export function useCategoriesByUse(): Category[] {
+  const categories = useApp((s) => s.categories);
+  const expenses = useApp((s) => s.expenses);
+  const splits = useApp((s) => s.splits);
+  return useMemo(() => {
+    const used = new Map<string, number>();
+    const count = (id: string) => used.set(id, (used.get(id) ?? 0) + 1);
+    expenses.forEach(({ category }) => count(category));
+    splits.forEach(({ kind, category }) => { if (kind === "expense") count(category); });
+    const known = [...categories.filter(({ id }) => id !== GENERAL), ...categories.filter(({ id }) => id === GENERAL)];
+    return byUse(known, used);
+  }, [categories, expenses, splits]);
+}
+
+/** The colour a category's bubble has in the field, wherever else that bubble is shown. */
+export function useBubbleHue(id: string): number {
+  const ordered = useCategoriesByUse();
+  return bubbleHue(Math.max(0, ordered.findIndex((category) => category.id === id)), ordered.length);
+}
+
 /** How long a chosen bubble is looked at before the field closes. */
 const POP_MS = 280;
 /** A finger that moved less than this, in pixels, has tapped. */
@@ -29,18 +50,9 @@ const overshoot = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
  * the choice: it swells, bursts into pixels, and the field closes.
  */
 export function CategoryField({ value, onChoose, onNew }: { value: string; onChoose: (category: Category) => void; onNew: () => void }) {
-  const categories = useApp((s) => s.categories);
-  const expenses = useApp((s) => s.expenses);
-  const splits = useApp((s) => s.splits);
-  // What is used most is in the middle; "Other" is last among what was never used, and the way to a new one closes the field.
-  const items = useMemo<(Category | null)[]>(() => {
-    const used = new Map<string, number>();
-    const count = (id: string) => used.set(id, (used.get(id) ?? 0) + 1);
-    expenses.forEach(({ category }) => count(category));
-    splits.forEach(({ kind, category }) => { if (kind === "expense") count(category); });
-    const known = [...categories.filter(({ id }) => id !== GENERAL), ...categories.filter(({ id }) => id === GENERAL)];
-    return [...byUse(known, used), null];
-  }, [categories, expenses, splits]);
+  const ordered = useCategoriesByUse();
+  // After them the way to a new one, which closes the field.
+  const items = useMemo<(Category | null)[]>(() => [...ordered, null], [ordered]);
   const places = useMemo(() => honeycomb(items.length), [items.length]);
 
   const box = useRef<HTMLDivElement>(null);

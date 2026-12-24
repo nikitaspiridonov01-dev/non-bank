@@ -18,11 +18,12 @@ import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
 import { MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.ts";
 import { Header, useNav } from "../nav.tsx";
-import { confirmClosing, haptic, inTelegram, requestWriteAccess } from "../telegram.ts";
+import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Keypad, Segmented, Sheet, Tap, TypedAmount, spring, useShake } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
+import { useBubbleHue } from "./Bubbles.tsx";
 import { CategorySheet, categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, repeatLabel } from "./DateSheet.tsx";
@@ -303,6 +304,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   };
   const parts = typedParts(locked ? typing(total, currency) : draft.total, currency, t.locale);
   const emoji = mine ? (kind?.emoji ?? draft.emoji) : draft.emoji;
+  const hue = useBubbleHue(draft.category);
   const title = draft.title.trim();
   const when = draft.date ?? now();
   const everyone = mine ? [me] : involved(draft, me);
@@ -313,7 +315,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   return (
     <div className="layer compose">
       <header className="header compose-head">
-        <span>{!inTelegram && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}</span>
+        <span>{!framed && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}</span>
         <Segmented label={t.compose.expense} value={income ? "in" : "out"} onChange={turn}
           options={[{ value: "out", label: t.compose.expense }, { value: "in", label: t.compose.income }]} />
         <span className="header-actions">
@@ -330,12 +332,24 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           <Bench people={everyone} piles={coins} payers={[...sums.keys()]} beat={beat} free={mine && !income} label={t.compose.who} onClick={income ? undefined : share} />
         </div>
 
-        <Tap className={title ? "compose-title" : "compose-title empty"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>
-          <span style={{ fontSize: title.length > 28 ? 22 : title.length > 16 ? 26 : 30 }}>{title || t.compose.titleHint}</span>
-          {!title && <Icon name="edit" size={22} />}
-          {/* The note is the rest of the same paper: its first line shows under the title. */}
-          {draft.note.trim() && <small>{draft.note.trim().split("\n")[0]}</small>}
-        </Tap>
+        {/* What it was and what it came to stand together, in the middle of the room between the plank and the keys. */}
+        <div className="compose-middle">
+        <div className="compose-what">
+          {/* What kind of thing it was: the bubble it is in the field of categories, which a tap on it opens. */}
+          <Tap className="compose-kind" aria-label={`${t.compose.category}: ${categoryTitle(kind)}`} onClick={() => setOpen("category")}>
+            <motion.span key={emoji} className="kind-bubble" style={{ "--hue": hue } as React.CSSProperties}
+              initial={{ scale: 0.3, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>
+              <span className="bubble-face"><Pic emoji={emoji} size={28} /></span>
+            </motion.span>
+            <span className="kind-name">{categoryTitle(kind)}</span>
+          </Tap>
+          <Tap className={title ? "compose-title" : "compose-title empty"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>
+            <span style={{ fontSize: title.length > 28 ? 22 : title.length > 16 ? 26 : 30 }}>{title || t.compose.titleHint}</span>
+            {!title && <Icon name="edit" size={22} />}
+            {/* The note is the rest of the same paper: its first line shows under the title. */}
+            {draft.note.trim() && <small>{draft.note.trim().split("\n")[0]}</small>}
+          </Tap>
+        </div>
 
         <div className="compose-amount">
           <TypedAmount parts={parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} />
@@ -349,13 +363,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
             </Tap>
           )}
         </div>
-
-        <div className="compose-pills">
-          <Tap className="chip" onClick={() => setOpen("category")}>
-            <motion.span key={emoji} initial={{ scale: 0.3, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}><Pic emoji={emoji} size={24} /></motion.span>
-            {categoryTitle(kind)}
-          </Tap>
         </div>
+
       </div>
 
       <div className="compose-bottom">

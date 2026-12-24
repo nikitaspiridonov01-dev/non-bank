@@ -1,4 +1,6 @@
 .hero { position: relative; padding-top: var(--top); background: linear-gradient(var(--field), var(--field-2)); color: var(--on-field); }
+/* The hero keeps clear of what Telegram draws at the top. A header inside it must not do so a second time. */
+.hero .header { padding-top: 0; }
 .hero-head { position: relative; display: flex; justify-content: space-between; align-items: flex-start; padding: 16px 10px 0 20px; }
 .hero-head p { color: var(--on-field-2); }
 /* As tall as its largest letters, whatever is in it: a shorter sum or a longer word must not move the page. */

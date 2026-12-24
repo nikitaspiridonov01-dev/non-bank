@@ -270,13 +270,14 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             </Section>
           )}
         </div>
-      </div>
-      <div className="footer">
-        {payback
-          ? <Button kind="danger" icon="undo" onClick={() => setDeleting(true)}>{t.split.cancelPayback}</Button>
-          // It can be sent to friends once the server has it: until then the way there is to send it to the server.
-          : unsent !== undefined ? <Button icon="repeat" kind="quiet" busy={trying} onClick={() => void sendNow()}>{t.unsent.tryNow}</Button>
-          : <Button icon="send" kind={fresh || grey.length > 0 ? "main" : "quiet"} busy={share.busy} onClick={() => void share.send(split)}>{t.split.send}</Button>}
+        {/* The button follows what the card says. Under a card longer than the screen it waits at the bottom. */}
+        <div className="footer">
+          {payback
+            ? <Button kind="danger" icon="undo" onClick={() => setDeleting(true)}>{t.split.cancelPayback}</Button>
+            // It can be sent to friends once the server has it: until then the way there is to send it to the server.
+            : unsent !== undefined ? <Button icon="repeat" kind="quiet" busy={trying} onClick={() => void sendNow()}>{t.unsent.tryNow}</Button>
+            : <Button icon="send" kind={fresh || grey.length > 0 ? "main" : "quiet"} busy={share.busy} onClick={() => void share.send(split)}>{t.split.send}</Button>}
+        </div>
       </div>
       <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
         <div className="scroll"><Paper lines={lines} currency={currency} total owners={byItems} /></div>
@@ -409,7 +410,7 @@ function Handover({ from, to, name }: { from: string; to: string; name: (id: str
           <b>{name(id)}</b>
         </span>
       ))}
-      <motion.i className="handover-coin" initial={{ x: -70, rotate: -300 }} animate={{ x: 54, rotate: 0 }} transition={{ duration: 0.9, delay: 0.3, ease: [0.3, 0.7, 0.3, 1] }}>💸</motion.i>
+      <motion.i className="handover-coin" initial={{ x: -70, rotate: -300 }} animate={{ x: 54, rotate: 0 }} transition={{ duration: 0.9, delay: 0.3, ease: [0.3, 0.7, 0.3, 1] }}><Coin size={30} /></motion.i>
     </div>
   );
 }

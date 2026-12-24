@@ -21,6 +21,8 @@ export const spring = {
 } as const;
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+/** Whether the phone was asked for less movement. */
+export const isCalm = (): boolean => calm.matches;
 /**
  * Lets what a finger has let go of come to rest where it belongs: with the
  * spring of a sliding screen, or at once for whoever asked the phone for

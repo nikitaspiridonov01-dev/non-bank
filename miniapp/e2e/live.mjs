@@ -627,7 +627,7 @@ await run({
     const felt = () => page.evaluate(() => window.telegramHaptics);
     await page.locator(".fab").click();
     await page.keyboard.type("7");
-    await page.locator(".compose-pills .chip").click();
+    await page.locator(".compose-kind").click();
     const field = page.locator(".bubbles");
     await field.locator(".category").first().waitFor();
     await page.waitForTimeout(1000);
@@ -653,7 +653,7 @@ await run({
     const at = await field.locator('.category[aria-label="Transport"]').boundingBox();
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
     await becomes(async () => (await felt()).includes("medium"), true, "the choice lands with weight");
-    await becomes(async () => (await page.locator(".compose-pills .chip").innerText()).replace(/\s+/g, " ").trim(), "🚗 Transport", "chosen");
+    await becomes(async () => (await page.locator(".compose-kind").innerText()).replace(/\s+/g, " ").trim(), "🚗 Transport", "chosen");
     same(page.errors, [], "errors");
   },
 

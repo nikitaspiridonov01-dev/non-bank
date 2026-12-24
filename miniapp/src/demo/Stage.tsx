@@ -1,10 +1,12 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { App } from "../App.tsx";
 import type { Store } from "../data/store.ts";
 import { thisDevice } from "../lib/where.ts";
 import { scanner } from "../receipt/scanner.ts";
+import { backButton, framed } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
+import { Pic } from "../ui/Pic.tsx";
 import { fill } from "./story.ts";
 import { type BotMessage, CAST, type Who, World } from "./world.ts";
 import "./stage.css";
@@ -102,7 +104,7 @@ export function Stage() {
     </>
   );
   return (
-    <div className="stage">
+    <div className={framed ? "stage framed" : "stage"}>
       <aside className="stage-text">
         <h1>Non Bank в&nbsp;Telegram</h1>
         <p>Черновик приложения на выдуманных данных. Серверный код настоящий, но работает прямо в браузере и никуда ничего не отправляет.</p>
@@ -114,6 +116,7 @@ export function Stage() {
       <div className="stage-bar">{people}<button type="button" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? "✕" : "?"}</button></div>
       <main>
         {store && <App key={view.visit} store={store} start={view.start} />}
+        {framed && <Chrome />}
         {help && <div className="stage-help stage-text"><h2>Что попробовать</h2>{tries}</div>}
         <div className="notes" role="status">
           <AnimatePresence>
@@ -130,7 +133,7 @@ export function Stage() {
                   <>
                     <small>{note.to === view.who ? "Бот пишет вам" : `Бот пишет: ${CAST[note.to].first_name}`}</small>
                     <p>{bold(note.html)}</p>
-                    {note.file && <a className="note-file" href={fileLink(note.file)} download={note.file.name}>📄 {note.file.name}<i>{size(note.file.text)}</i></a>}
+                    {note.file && <a className="note-file" href={fileLink(note.file)} download={note.file.name}><Pic emoji="📄" size={16} /> {note.file.name}<i>{size(note.file.text)}</i></a>}
                     <div>{note.buttons.map((button) => <button key={button.text} type="button" onClick={() => void press(note, button)}>{button.text}</button>)}</div>
                   </>
                 )}
@@ -166,3 +169,26 @@ const readForReal = new URLSearchParams(location.search).get("scan") === "stagin
     return fetch("https://staging.non-bank.app/v1/parse-receipt", { method: "POST", body, signal: AbortSignal.timeout(75_000) });
   })
   : null;
+
+/**
+ * What Telegram draws over an app that fills the screen of an iPhone: the
+ * handle, the way back or out, and its own menu. Shown with `?framed`, to
+ * see how the screens stand under it. The room it takes is said to the
+ * page the way Telegram says it.
+ */
+function Chrome() {
+  const back = useSyncExternalStore(backButton.listen, backButton.now);
+  useEffect(() => {
+    const root = document.documentElement.style;
+    const insets = { "--tg-safe-area-inset-top": "54px", "--tg-content-safe-area-inset-top": "46px", "--tg-safe-area-inset-bottom": "34px" };
+    for (const [name, value] of Object.entries(insets)) root.setProperty(name, value);
+    return () => { for (const name of Object.keys(insets)) root.removeProperty(name); };
+  }, []);
+  return (
+    <div className="chrome">
+      <i />
+      <button type="button" aria-label={back ? "Back" : "Close"} onClick={() => back?.()}>{back ? "‹ Назад" : "✕ Закрыть"}</button>
+      <span>⌄ ⋯</span>
+    </div>
+  );
+}

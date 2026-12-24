@@ -4,7 +4,7 @@ import { t } from "./i18n/index.ts";
 import { goBack, useBack } from "./lib/back.ts";
 import { ASIDE, aside, dim } from "./lib/swipe.ts";
 import type { Composing } from "./screens/Compose.tsx";
-import { inTelegram } from "./telegram.ts";
+import { framed } from "./telegram.ts";
 import { IconButton, settle, spring } from "./ui/kit.tsx";
 import { usePull } from "./ui/pull.ts";
 
@@ -129,11 +129,12 @@ function Shade({ at }: { at: MotionValue<string> }) {
   return <motion.div className="layer-shade" style={{ opacity }} />;
 }
 
-/** Title and actions of a screen. Telegram draws the back button itself. */
+/** Title and actions of a screen. Telegram draws the back button itself: a header with nothing else to show takes no room there. */
 export function Header({ title, children, plain = false }: { title?: ReactNode; children?: ReactNode; plain?: boolean }) {
+  const bare = framed && !title && !children;
   return (
-    <header className={plain ? "header plain" : "header"}>
-      {inTelegram ? <span /> : <IconButton icon="back" label={t.back} onClick={() => goBack()} />}
+    <header className={`header${plain ? " plain" : ""}${bare ? " bare" : ""}`}>
+      {framed ? <span /> : <IconButton icon="back" label={t.back} onClick={() => goBack()} />}
       <h1>{title}</h1>
       <span className="header-actions">{children}</span>
     </header>

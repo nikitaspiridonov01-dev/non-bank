@@ -11,7 +11,7 @@ import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Empty, IconButton, Money, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
+import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -75,12 +75,10 @@ export function ExpenseScreen({ id }: { id: string }) {
             <span className="split-emoji"><Pic emoji={kind.emoji} size={48} /></span>
             <div>
               <h1>{title}</h1>
-              {/* An expense without a name is called by its kind: that is said once. */}
-              {expense.title && <p className="split-sum"><span>{categoryTitle(kind)}</span></p>}
               <p className="split-when">{expense.date > now ? t.expense.planned(day(expense.date)) : dayAndTime(expense.date)}</p>
             </div>
           </div>
-          <p className={income ? "expense-amount plus" : "expense-amount"} style={{ fontSize: fit(text, 44) }}>
+          <p className={income ? "expense-amount plus" : "expense-amount"} style={{ fontSize: fit(text, 56) }}>
             <Money amount={amount} currency={currency} sign={income ? "always" : "auto"} />
           </p>
           {/* The user's cat with what it came to in coins, as on the screen it was typed on. */}
@@ -90,13 +88,14 @@ export function ExpenseScreen({ id }: { id: string }) {
         </div>
 
         <div className="split-page">
-          {repeat && (
-            <div className="split-how">
-              <Tap className="split-repeats" feel="select" onClick={() => nav.open({ name: "compose", repeat })}>
-                <Icon name="repeat" size={15} />{t.plan.card.repeats(repeatLabel(repeat.rule, expense.date))}<Icon name="next" size={13} />
-              </Tap>
-            </div>
-          )}
+          {/* What there is to say about it, a line each: its kind, and the repeat that added it, which leads to the rule. */}
+          <div className="list expense-facts">
+            <Row left={<span className="tile"><Pic emoji={kind.emoji} size={28} /></span>} title={t.expense.kind} right={categoryTitle(kind)} />
+            {repeat && (
+              <Row className="expense-repeats" left={<span className="tile"><Icon name="repeat" size={20} /></span>} title={t.repeats}
+                right={<>{repeatLabel(repeat.rule, expense.date)}<Icon name="next" size={18} /></>} onClick={() => nav.open({ name: "compose", repeat })} />
+            )}
+          </div>
           {lines.length > 0 && (
             <Section title={t.split.receipt} action={lines.length > RECEIPT_FIRST ? <Tap className="link" onClick={() => setWhole(true)}>{t.split.showAll}</Tap> : null}>
               <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency} short={lines.length > RECEIPT_FIRST} owners={false} />
@@ -105,13 +104,13 @@ export function ExpenseScreen({ id }: { id: string }) {
           {note && <Section><p className="split-note">{note}</p></Section>}
           {!repeat && lines.length === 0 && !note && <p className="expense-none">{income ? t.expense.plainIncome : t.expense.plain}</p>}
         </div>
+        {/* What comes in is nobody else's. The button follows what the card says; under a card longer than the screen it waits at the bottom. */}
+        {!income && (
+          <div className="footer">
+            <Button icon="people" kind="quiet" onClick={() => nav.open({ name: "compose", expense, flow: true, card: true })}>{t.expense.split}</Button>
+          </div>
+        )}
       </div>
-      {/* What comes in is nobody else's. */}
-      {!income && (
-        <div className="footer">
-          <Button icon="people" kind="quiet" onClick={() => nav.open({ name: "compose", expense, flow: true, card: true })}>{t.expense.split}</Button>
-        </div>
-      )}
       <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
         <div className="scroll"><Paper lines={lines} currency={currency} total owners={false} /></div>
       </Sheet>

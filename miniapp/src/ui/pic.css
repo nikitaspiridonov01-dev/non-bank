@@ -1,4 +1,4 @@
 /* A picture made of an emoji: squares, like the cats. */
 .pic { position: relative; flex: none; display: inline-grid; place-items: center; line-height: 1; vertical-align: middle; }
 .pic svg { display: block; }
-.pic.plain { font-style: normal; }
+

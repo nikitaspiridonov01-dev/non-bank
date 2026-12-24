@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { t } from "../../i18n/index.ts";
 import { goBack } from "../../lib/back.ts";
-import { inTelegram } from "../../telegram.ts";
+import { framed } from "../../telegram.ts";
 import { IconButton } from "../../ui/kit.tsx";
 
 /** One step: a question in large letters, what answers it, and at most one button forward. */
@@ -10,9 +10,9 @@ export function Step({ title, note, top, actions, footer, className = "", childr
 }) {
   return (
     <>
-      <header className="header step-head">
-        {/* Telegram draws the back button itself. */}
-        {inTelegram ? <span /> : <IconButton icon="back" label={t.back} onClick={() => goBack()} />}
+      {/* Telegram draws the back button itself: with nothing else in it, the row takes no room. */}
+      <header className={framed && !top && !actions ? "header step-head bare" : "header step-head"}>
+        {framed ? <span /> : <IconButton icon="back" label={t.back} onClick={() => goBack()} />}
         <p>{top}</p>
         <span className="header-actions">{actions}</span>
       </header>

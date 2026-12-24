@@ -9,8 +9,9 @@ const server = createServer((_, response) => response.writeHead(200, { "content-
 const url = `http://localhost:${server.address().port}/`;
 
 /** The app as Alex, ready to be used. */
-async function alex() {
-  const page = await open(url);
+async function alex({ framed = false } = {}) {
+  // Framed, the demo draws what Telegram draws over a full-screen app, and leaves it the same room at the top.
+  const page = await open(framed ? `${url}?framed` : url);
   const app = page.locator(".app");
   await app.locator(".home-page .row").first().waitFor();
   await page.waitForTimeout(900); // the cats have landed
@@ -219,7 +220,7 @@ await run({
     same(await app.locator(".flow").count(), 0, "nothing is asked: an expense is the user's own until someone else is in it");
     await page.keyboard.type("90");
     await title(app, "Sushi night");
-    same(await text(app.locator(".compose-pills .chip"))(), "🍽️ Food", "the category is guessed");
+    same(await text(app.locator(".compose-kind"))(), "🍽️ Food", "the category is guessed");
     await app.locator(".who").click();
     await becomes(text(step(app).locator(".step-title")), "How to track this €90 expense?", "the first question");
     await way(app, "Split unevenly");
@@ -244,7 +245,7 @@ await run({
     await page.keyboard.type("0");
     await page.keyboard.press("Enter");
     await becomes(text(app.locator(".way-line")), "2 people paid, split by amount between 2 people", "back on the expense");
-    same(await text(app.locator(".compose-pills .chip"))(), "🍣 Food", "a split has a picture of its own");
+    same(await text(app.locator(".compose-kind"))(), "🍣 Food", "a split has a picture of its own");
     await save(app);
     await becomes(text(app.locator(".debt")), "Mila You €20", "who owes whom");
     // The card says what it means for the one who looks, who put in how much, and how the bill was divided.
@@ -701,7 +702,7 @@ await run({
     // A tap opens it to be looked at; changing it is the pencil on its card.
     await row.click();
     await becomes(text(app.locator(".expense .split-head h1")), "Taxi home", "what it was");
-    same([await text(app.locator(".expense .split-sum"))(), (await text(app.locator(".expense .split-when"))()).startsWith("Today, ")], ["Transport", true], "of what kind, and when");
+    same([await text(app.locator(".expense-facts .row").first())(), (await text(app.locator(".expense .split-when"))()).startsWith("Today, ")], ["🚗 Category Transport", true], "of what kind, and when");
     same([await text(app.locator(".expense-amount"))(), await app.locator(".compose").count()], ["€7.25", 0], "its amount, large, and nothing to type into");
     same([await app.locator(".expense .bench-seat").count(), await app.locator(".expense .bench-coin").count(), await app.locator(".expense .coin-side.owed").count()], [1, 3, 0], "the user's cat with three coins, all paid");
     same(await text(app.locator(".expense-none"))(), "Yours alone: nobody else sees it.", "nothing more to it");
@@ -1149,6 +1150,101 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "under Telegram's own buttons every screen begins right below them: the room for them is counted once": async () => {
+    const { page, app } = await alex({ framed: true });
+    // What Telegram draws takes a hundred pixels at the top here. Where something of a screen begins, measured from the top of the app.
+    const TOP = 100;
+    const at = (selector) => page.evaluate((query) => {
+      const all = [...document.querySelectorAll(query)].filter((node) => !node.closest("[inert]"));
+      const node = all[all.length - 1];
+      return node ? Math.round(node.getBoundingClientRect().top - document.querySelector(".app").getBoundingClientRect().top) : null;
+    }, selector);
+    /** Begins under the buttons, and no further down than `slack` pixels below them. */
+    const under = async (selector, slack, what) => {
+      await app.locator(selector).last().waitFor();
+      await page.waitForTimeout(700);
+      const top = await at(selector);
+      same(top >= TOP && top <= TOP + slack, true, `${what}: begins at ${top}`);
+    };
+    const back = async () => {
+      await page.getByRole("button", { name: "Back", exact: true }).click();
+      await page.waitForTimeout(500);
+    };
+    same(await page.getByRole("button", { name: "Close", exact: true }).count(), 1, "on the first screen Telegram offers the way out");
+    await under(".hero-head", 24, "the home page");
+    // The card of a split: its pencil and bin, then its name.
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await under(".split .header-actions .icon-button", 12, "the buttons of a split");
+    await under(".split-head", 70, "the head of a split");
+    same(await app.getByRole("button", { name: "Back", exact: true }).count(), 0, "the app draws no way back of its own");
+    await back();
+    // The card of an expense of one's own.
+    await app.locator(".feed .row", { hasText: "Coffee and a croissant" }).first().click();
+    await under(".expense .header-actions .icon-button", 12, "the buttons of an expense");
+    await under(".expense .split-head", 70, "the head of an expense");
+    await back();
+    // A friend's page begins with their name, a new friend's with their cat: a header with nothing to show takes no room.
+    await app.locator(".home-page .list .row").first().click();
+    await under(".friend .header h1", 20, "the name of a friend");
+    await back();
+    await app.locator(".add-friend").first().click();
+    await under(".newfriend-place", 8, "the cat of a new friend");
+    await back();
+    // A new expense, and the steps of sharing it.
+    await add(app);
+    await under(".compose-head .segmented", 12, "the switch of a new expense");
+    await app.locator(".who").click();
+    await under(".step-title", 20, "the question of a step");
+    same(page.errors, [], "errors");
+  },
+
+  "money on its way back is a coin in squares, and a picked block of a split stays on the ground": async () => {
+    const { page, app } = await alex();
+    // A payback: its card shows the coin going from one cat to the other, drawn like everything else.
+    await drag(page, app.locator(".home-page .row", { hasText: "Mila" }), -190);
+    await app.locator(".coin").waitFor();
+    await page.waitForTimeout(1400);
+    await drag(page, app.locator(".coin"), 260);
+    await becomes(debt(app, "Mila"), "Mila settled up", "paid back");
+    await app.locator(".feed .row", { hasText: "paid you back" }).first().click();
+    await app.locator(".handover").waitFor();
+    same(await app.locator(".handover-coin svg").count(), 1, "the coin is drawn in squares");
+    same(/\p{Extended_Pictographic}/u.test(await app.locator(".handover").innerText()), false, "no emoji as the phone draws it");
+    // The button of a short card comes right after what it says, not across an empty page.
+    const gap = await page.evaluate(() => {
+      const [page, foot] = [document.querySelector(".split-page"), document.querySelector(".split .footer")];
+      return Math.round(foot.getBoundingClientRect().top - page.getBoundingClientRect().bottom);
+    });
+    same(gap >= 0 && gap < 8, true, `the button follows the card: ${gap}`);
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".handover").waitFor({ state: "detached" });
+
+    // A split: a block that is picked changes colour together with the name under it, and doesn't leave the ground.
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.locator(".podium-place").first().waitFor();
+    await page.waitForTimeout(1200);
+    const dan = app.locator(".podium-place", { hasText: "Dan" });
+    const ground = () => dan.evaluate((place) => Math.round(place.getBoundingClientRect().bottom));
+    const before = await ground();
+    await dan.click();
+    same(await ground(), before, "the block stayed where it stands");
+    await becomes(() => dan.getAttribute("aria-pressed"), "true", "Dan's block is the one");
+    same(await dan.evaluate((place) => {
+      const [block, name] = [place.querySelector(".podium-block"), place.querySelector(".podium-name")].map((part) => getComputedStyle(part));
+      return [block.transitionDuration, name.transitionDuration.split(",")[0].trim(), block.transitionProperty, name.transitionProperty.split(",")[0].trim()];
+    }), ["0.16s", "0.16s", "background-color", "background-color"], "block and name change colour as one");
+    await becomes(async () => dan.evaluate((place) => getComputedStyle(place.querySelector(".podium-block")).backgroundColor === getComputedStyle(place.querySelector(".podium-name")).backgroundColor), true, "and end up the same colour");
+    // A long sum is written smaller rather than cut off by its block.
+    same(await app.locator(".podium-block b").evaluateAll((sums) => sums.every((sum) => sum.scrollWidth <= sum.parentElement.clientWidth)), true, "every sum is within its block");
+    // On a long card the button waits at the bottom while the card scrolls under it.
+    const stuck = await page.evaluate(() => {
+      const [scroll, foot] = [document.querySelector(".split > .scroll"), document.querySelector(".split .footer")];
+      return [scroll.scrollHeight > scroll.clientHeight, Math.round(scroll.getBoundingClientRect().bottom - foot.getBoundingClientRect().bottom)];
+    });
+    same(stuck, [true, 0], "the button of a long card stays at the bottom");
+    same(page.errors, [], "errors");
+  },
+
   "the sign of the currency is text among the digits, and a long amount gets smaller where it stands": async () => {
     const { page, app } = await alex();
     await add(app);
@@ -1189,14 +1285,14 @@ await run({
     await page.setViewportSize({ width: 320, height: 780 });
     await becomes(async () => (await line()).size < long.size, true, "smaller on a narrow phone");
     same((await line()).fits, true, "and within its place");
-    // Letters where there is no sign are small, on the line of the digits.
+    // Letters where there is no sign are as large as the digits, on their line; the whole line gets smaller for them.
     await page.setViewportSize({ width: 390, height: 780 });
     await app.locator(".typed-currency").click();
     await app.locator("#currency-search").fill("RSD");
     await app.locator(".currencies .row").first().click();
     await becomes(text(app.locator(".typed-currency")), "RSD", "the letters of the dinar");
     const letters = await line();
-    same([letters.sign < letters.size * 0.6, letters.fits, letters.middle], [true, true, short.middle], "letters are smaller than the digits");
+    same([letters.sign, letters.fits, letters.middle], [letters.size, true, short.middle], "letters as large as the digits, within the line");
     same(page.errors, [], "errors");
   },
 
@@ -1250,7 +1346,7 @@ await run({
     const first = text(app.locator(".feed .swipe .row", { hasText: "€42" }));
     await add(app);
     await page.keyboard.type("42");
-    await app.locator(".compose-pills .chip").click();
+    await app.locator(".compose-kind").click();
     await app.locator(".category.new").click();
     // A name that is taken can't be saved. Going back closes the sheet on top, and only that one.
     await app.locator("#category-title").fill("food");
@@ -1276,7 +1372,7 @@ await run({
     await app.locator(".pictures button", { hasText: "🎣" }).click();
     await form.getByRole("button", { name: "Save" }).click();
     await becomes(() => app.locator(".sheet").count(), 0, "both sheets close");
-    await becomes(text(app.locator(".compose-pills .chip")), "🎣 Fishing trips", "the new category is chosen at once");
+    await becomes(text(app.locator(".compose-kind")), "🎣 Fishing trips", "the new category is chosen at once");
     await save(app);
     await becomes(first, "🎣 Fishing trips €42", "the expense has it");
 
@@ -1526,7 +1622,7 @@ await run({
     const { page, app } = await alex();
     await add(app);
     await page.keyboard.type("9");
-    await app.locator(".compose-pills .chip").click();
+    await app.locator(".compose-kind").click();
     const field = app.locator(".bubbles");
     await field.locator(".category").first().waitFor();
     await page.waitForTimeout(1000); // they have come in
@@ -1574,10 +1670,10 @@ await run({
     // A tap on any of them is the choice: the bubble swells, and the field closes on it.
     const pets = (await drawn()).find(({ name }) => name === "Pets");
     await page.mouse.click(cx + pets.x, cy + pets.y);
-    await becomes(text(app.locator(".compose-pills .chip")), "🐶 Pets", "the expense has it");
+    await becomes(text(app.locator(".compose-kind")), "🐶 Pets", "the expense has it");
     await app.locator(".sheet").waitFor({ state: "detached" });
     // Opened again, the field is on the one in use: ringed, in the middle, large.
-    await app.locator(".compose-pills .chip").click();
+    await app.locator(".compose-kind").click();
     await field.locator(".category").first().waitFor();
     await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, ["Pets", true], "the one in use is in the middle");
     same(await field.locator(".category.on").getAttribute("aria-label"), "Pets", "and ringed");
@@ -1589,7 +1685,7 @@ await run({
     await field.locator('.category[aria-label="Gifts"]').focus();
     await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, ["Gifts", true], "the one with the focus is brought to the middle");
     await page.keyboard.press("Enter");
-    await becomes(text(app.locator(".compose-pills .chip")), "🎁 Gifts", "chosen with a key");
+    await becomes(text(app.locator(".compose-kind")), "🎁 Gifts", "chosen with a key");
     await app.locator(".sheet").waitFor({ state: "detached" });
     await save(app);
     await becomes(text(app.locator(".feed .swipe .row").first()), "🎁 Gifts €9", "saved with it");
@@ -1623,7 +1719,7 @@ await run({
     // A pasted text is taken apart the same way.
     await head.fill("Groceries for the week\nmilk\neggs");
     await becomes(paper, ["Groceries for the week", "milk\neggs\nwith Mila, after the cinema"], "its first line is the title, the others go over the note");
-    same(await text(app.locator(".compose-pills .chip"))(), "🛒 Groceries", "the category is guessed from the title as before");
+    same(await text(app.locator(".compose-kind"))(), "🛒 Groceries", "the category is guessed from the title as before");
     // A long title wraps on the paper, and the note begins right under it.
     await head.fill("A very long name for a dinner that nobody will ever read to the end");
     same((await head.inputValue()).length, 60, "a title is as long as it could be before");

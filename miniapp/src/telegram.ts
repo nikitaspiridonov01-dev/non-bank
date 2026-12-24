@@ -58,6 +58,14 @@ const since = (version: string, use: (app: WebApp) => void) => {
   if (inTelegram && app!.isVersionAtLeast(version)) use(app!);
 };
 
+/**
+ * Whether Telegram draws its own buttons over the top of the app, the way
+ * back among them: then the app draws none of its own. The demo can pretend
+ * it does (`?framed` in its address), to show how the screens stand under
+ * those buttons; a page of the app that got no such address never does.
+ */
+export const framed = inTelegram || (__DEMO__ && new URLSearchParams(location.search).has("framed"));
+
 export const initData = app?.initData ?? "";
 export const language = app?.initDataUnsafe.user?.language_code ?? navigator.language;
 
@@ -111,12 +119,22 @@ export function paintBars(header: string, background: string): void {
 // Buttons of the header
 
 let goBack: (() => void) | null = null;
+const backWatchers = new Set<() => void>();
 
 /** Shows Telegram's back button while there is somewhere to go. */
 export function setBack(handler: (() => void) | null): void {
   goBack = handler;
   since("6.1", (tg) => (handler ? tg.BackButton.show() : tg.BackButton.hide()));
+  for (const changed of backWatchers) changed();
 }
+/** What the back button does now, for the demo's stand-in of Telegram's own. */
+export const backButton = {
+  now: () => goBack,
+  listen: (changed: () => void) => {
+    backWatchers.add(changed);
+    return () => { backWatchers.delete(changed); };
+  },
+};
 since("6.1", (tg) => tg.BackButton.onClick(() => goBack?.()));
 
 export function onSettings(handler: () => void): void {

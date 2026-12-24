@@ -167,10 +167,14 @@ input:focus { outline: none; }
 }
 
 .header { flex: none; display: flex; align-items: center; min-height: 52px; padding: var(--top) 8px 0; }
+/* Under Telegram's own buttons a header that has nothing to show is only the room they need. */
+.header.bare, .header.step-head.bare { min-height: 0; }
 .header h1 { flex: 1; padding: 0 4px; font: 600 19px/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .header > span:first-child { width: 12px; }
 .header-actions { display: flex; }
 .footer { flex: none; padding: 10px 16px calc(var(--bottom) + 8px); }
+/* On a card the button comes right after what the card says, not across an empty page from it. When there is more than the screen holds, it stays at the bottom and the rest scrolls under it. */
+.scroll > .footer { position: sticky; bottom: 0; z-index: 3; background: var(--page); }
 
 /* Small phones: under Telegram's header about 590 pixels are left. */
 :where(:root[data-short]) .header { min-height: 46px; }
@@ -185,11 +189,11 @@ input:focus { outline: none; }
 :where(:root[data-short]) .settle, :where(:root[data-short]) .line-sheet { gap: 8px; }
 :where(:root[data-short]) .line-name input { min-height: 42px; }
 :where(:root[data-short]) .compose-who { height: 42px; }
-:where(:root[data-short]) .compose-title { min-height: 58px; }
+:where(:root[data-short]) .compose-what { min-height: 62px; }
+:where(:root[data-short]) .kind-bubble { width: 48px; height: 48px; }
 :where(:root[data-short]) .compose-title > span { font-size: 24px !important; }
 :where(:root[data-short]) .compose-way { min-height: 36px; }
 :where(:root[data-short]) .way-line { font-size: 14px; }
-:where(:root[data-short]) .compose-pills { margin-top: 2px; }
 :where(:root[data-short]) .compose .chip { min-height: 34px; }
 :where(:root[data-short]) .compose-bottom { gap: 8px; padding-top: 4px; }
 :where(:root[data-short]) .compose .keypad > button { height: 41px; }

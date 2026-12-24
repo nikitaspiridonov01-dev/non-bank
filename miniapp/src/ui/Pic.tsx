@@ -26,25 +26,34 @@ function art(emoji: string): PixelArt | null {
       made = pixelArt(pen.getImageData(0, 0, SIDE, SIDE).data, SIDE);
     }
   } catch {
-    // No canvas to draw on, or one that may not be read: the emoji stays as it is.
+    // No canvas to draw on, or one that may not be read: the picture is the one that stands for any.
   }
   drawn.set(emoji, made);
   return made;
 }
 
+/** What is drawn where the phone has no picture for an emoji, or none that could be read: a tile with a question mark, in squares like the rest. */
+const UNKNOWN: PixelArt = {
+  size: 14,
+  shapes: [
+    ["#4d4460", "M4 2h6v1h1v1h1v6h-1v1h-1v1h-6v-1h-1v-1h-1v-6h1v-1h1z"],
+    ["#cfc6dc", "M4 3h6v1h1v6h-1v1h-6v-1h-1v-6h1z"],
+    ["#4d4460", "M6 5h2v1h-2zM8 6h1v1h-1zM7 7h1v1h-1zM7 9h1v1h-1z"],
+  ],
+};
+
 /**
  * A picture in the style of the cats, made of the emoji it stands for:
  * large squares, a few colors, a dark rim. Sizes in sixteens keep its
- * squares whole. Whoever reads the page instead of looking at it still
- * gets the emoji.
+ * squares whole. The emoji itself is never shown as the phone draws it;
+ * whoever reads the page instead of looking at it still gets it.
  */
 export const Pic = memo(function Pic({ emoji, size = 32 }: { emoji: string; size?: number }) {
-  const made = art(emoji);
-  if (!made) return <span className="pic plain" style={{ width: size, height: size, fontSize: Math.round(size * 0.72) }}>{emoji}</span>;
+  const made = art(emoji) ?? UNKNOWN;
   return (
     <span className="pic" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${made.size} ${made.size}`} shapeRendering="crispEdges" aria-hidden="true">
-        {made.shapes.map(([color, path]) => <path key={color} fill={color} d={path} />)}
+        {made.shapes.map(([color, path], i) => <path key={i} fill={color} d={path} />)}
       </svg>
       <span className="sr">{emoji}</span>
     </span>

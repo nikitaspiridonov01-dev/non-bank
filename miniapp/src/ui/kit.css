@@ -112,10 +112,9 @@
 .typed-line { position: relative; flex: none; display: inline-flex; align-items: baseline; font-size: 56px; line-height: 1.15; white-space: pre; }
 .typed-line > * { flex: none; }
 .typed-ghost { color: var(--ink-3); opacity: 0.45; }
-/* The sign of the currency changes the currency. It is text among the digits, in the colour of what can be tapped; its place to tap is larger than it looks. */
+/* The sign of the currency changes the currency. It is text among the digits, as large as they are, in the colour of what can be tapped; so are the letters of a currency that has no sign. Its place to tap is larger than it looks. */
 .typed-currency { position: relative; font: inherit; letter-spacing: inherit; color: var(--accent); }
 .typed-currency::after { content: ""; position: absolute; inset: -8px -12px; }
-.typed-currency.word { font-size: 0.48em; letter-spacing: 0; }
 :root[data-shade="dark"] .typed-currency { color: var(--on-field-2); }
 
 .empty { display: grid; justify-items: center; gap: 6px; padding: 36px 32px; text-align: center; }

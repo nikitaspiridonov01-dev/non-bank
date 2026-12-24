@@ -82,7 +82,8 @@
 .handover { position: relative; display: flex; justify-content: center; align-items: flex-end; gap: 116px; height: 130px; padding-bottom: 14px; }
 .handover span { display: grid; justify-items: center; gap: 8px; width: 90px; text-align: center; }
 .handover b { font: 550 14px/1.2 var(--display); }
-.handover-coin { position: absolute; left: calc(50% - 14px); bottom: 48px; font-size: 26px; font-style: normal; }
+/* The coin that was rolled to pay it back, on its way from one cat to the other. */
+.handover-coin { position: absolute; left: calc(50% - 15px); bottom: 50px; display: block; line-height: 0; }
 
 /* The title takes the place where the moon hangs. */
 .split .moon { display: none; }

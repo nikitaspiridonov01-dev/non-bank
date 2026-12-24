@@ -395,6 +395,8 @@ export const en = {
   expense: {
     split: "Split it with friends",
     planned: (day: string) => `Planned for ${day}`,
+    /** The facts of an expense, each on a line of its own. */
+    kind: "Category",
     plain: "Yours alone: nobody else sees it.",
     plainIncome: "Came in to you: nobody else sees it.",
     gone: "This expense is gone",

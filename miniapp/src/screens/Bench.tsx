@@ -2,7 +2,7 @@ import { AnimatePresence, motion, useAnimationControls } from "motion/react";
 import { useEffect, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
 import { MOST, type Pile, catSize } from "../lib/bench.ts";
-import { short as shortPhone } from "../ui/short.ts";
+import { short as shortPhone } from "../ui/frame.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { spring } from "../ui/kit.tsx";

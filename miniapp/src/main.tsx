@@ -4,7 +4,7 @@ import { App } from "./App.tsx";
 import { httpApi, httpPhoto } from "./data/api.ts";
 import { Store } from "./data/store.ts";
 import { setLanguage } from "./i18n/index.ts";
-import "./ui/short.ts";
+import "./ui/frame.ts";
 import { scanner } from "./receipt/scanner.ts";
 import { thisDevice } from "./lib/where.ts";
 import { within } from "./lib/within.ts";

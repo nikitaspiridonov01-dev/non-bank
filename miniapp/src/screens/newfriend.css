@@ -9,10 +9,10 @@
 .newfriend-form::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: var(--field-3); }
 .newfriend-form h1 { padding: 4px 4px 0; font: 650 26px/1.2 var(--display); letter-spacing: -0.01em; }
 .newfriend-form input { height: 58px; padding: 0 18px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font: 550 19px/1 var(--display); }
-.newfriend-form p { padding: 0 4px 4px; font-size: 14px; color: var(--ink-2); }
+.newfriend-form p { padding: 0 4px 4px; font-size: 14px; color: var(--ink-2); text-align: center; text-wrap: balance; }
 .newfriend .moon { display: none; }
 
-/* A low window, a short phone or one with its keyboard up, keeps the field clear of the keys: the cat gives way. */
-.newfriend.low .newfriend-place .cat { width: 100px; height: 90px; }
-.newfriend.low .newfriend-form { padding-top: 16px; gap: 10px; }
-.newfriend.low .newfriend-form h1 { font-size: 22px; }
+/* A short phone keeps the field and the button clear of the keys: the cat gives way. */
+:where(:root[data-short]) .newfriend-place .cat { width: 100px; height: 90px; }
+:where(:root[data-short]) .newfriend-form { padding-top: 16px; gap: 10px; }
+:where(:root[data-short]) .newfriend-form h1 { font-size: 22px; }

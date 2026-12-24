@@ -9,9 +9,10 @@ const server = createServer((_, response) => response.writeHead(200, { "content-
 const url = `http://localhost:${server.address().port}/`;
 
 /** The app as Alex, ready to be used. */
-async function alex({ framed = false } = {}) {
+async function alex({ framed = false, keys = 0 } = {}) {
   // Framed, the demo draws what Telegram draws over a full-screen app, and leaves it the same room at the top.
-  const page = await open(framed ? `${url}?framed` : url);
+  // With `keys` a keyboard that tall is expected whenever a field is typed into, as on a phone.
+  const page = await open(framed ? `${url}?framed` : keys ? `${url}?keys=${keys}` : url);
   const app = page.locator(".app");
   await app.locator(".home-page .row").first().waitFor();
   await page.waitForTimeout(900); // the cats have landed
@@ -695,6 +696,8 @@ await run({
     // The list is one: the split with a taxi in its name is found along with it.
     same(await text(app.locator(".feed .row", { hasText: "Taxi to the airport" }))(), "🚕 Taxi to the airport Boris paid RSD 2,400 RSD 1,200 you owe RSD 1,200", "and a split, by the same word");
     await app.getByRole("button", { name: "Close" }).click();
+    // The list went up for the search; it is at rest again before a row of it is pulled.
+    await page.waitForTimeout(400);
     await drag(page, row, -200);
     await becomes(() => row.count(), 0, "deleted");
     await app.getByRole("button", { name: "Undo" }).click();
@@ -1923,6 +1926,193 @@ await run({
     same(back.x - left < 16, true, "the button starts under the strip");
     await page.mouse.click(left + Math.max(back.x - left, 0) + 3, back.y + back.height / 2);
     await app.locator(".friend-head").waitFor({ state: "detached" });
+    same(page.errors, [], "errors");
+  },
+
+  "a sheet that is typed into stands on the keyboard, and the screen under it stays as it was": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await app.locator(".settings-name").click();
+    await becomes(() => page.evaluate(() => document.activeElement?.id), "my-name", "the name is typed at once");
+    await page.waitForTimeout(350);
+    const look = () => page.evaluate(() => {
+      const edge = (selector, side) => Math.round(document.querySelector(selector).getBoundingClientRect()[side]);
+      return { app: document.querySelector(".app").offsetHeight, row: edge(".settings .row", "top"), save: edge(".name-form .button", "bottom") };
+    });
+    const lift = () => page.evaluate(() => document.querySelector(".sheet")?.style.getPropertyValue("--lift") ?? null);
+    const down = await look();
+    // The keyboard: the window is 300 lower. The app isn't: the sheet alone rises, by what the keys cover.
+    await page.setViewportSize({ width: 390, height: 480 });
+    await becomes(lift, "298px", "the sheet stands on the keys");
+    await page.waitForTimeout(400);
+    const up = await look();
+    same([up.app, up.row], [down.app, down.row], "the app is as tall as it was, and the screen under the sheet hasn't moved");
+    same([up.save, up.save < 480], [down.save - 298, true], "the button of the sheet is right over the keys");
+    // The keys go and come again while the field is held.
+    await page.setViewportSize({ width: 390, height: 780 });
+    await becomes(lift, "0px", "down with the keys");
+    await page.setViewportSize({ width: 390, height: 480 });
+    await becomes(lift, "298px", "and up again");
+    await page.waitForTimeout(400);
+    // Saved from over the keys, the sheet goes from where it stands: it isn't seen dropping to the bottom first.
+    await page.evaluate(() => {
+      window.seen = [];
+      const watch = () => {
+        const sheet = document.querySelector(".sheet");
+        if (sheet) window.seen.push(Math.round(sheet.getBoundingClientRect().bottom));
+        if (sheet) requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await app.locator("#my-name").fill("Al");
+    await app.locator(".name-form").getByRole("button", { name: "Save" }).click();
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    const seen = await page.evaluate(() => window.seen);
+    same([seen.length > 3, Math.max(...seen) < 480 + 30], [true, true], "it leaves from over the keys");
+    await page.setViewportSize({ width: 390, height: 780 });
+    await becomes(text(app.locator(".settings-name")), "Al", "the name is saved");
+    same(page.errors, [], "errors");
+  },
+
+  "a keyboard that is expected has the sheet in its place before it comes, and one that doesn't come lets it down": async () => {
+    const { page, app } = await alex({ keys: 300 });
+    await app.getByRole("button", { name: "Settings" }).click();
+    await app.locator(".settings").waitFor();
+    const lift = () => page.evaluate(() => document.querySelector(".sheet")?.style.getPropertyValue("--lift") ?? null);
+    const bottom = () => page.evaluate(() => Math.round(document.querySelector(".sheet").getBoundingClientRect().bottom));
+    // Every frame the sheet is drawn in is watched: it must never be seen at the bottom of the screen.
+    await page.evaluate(() => {
+      window.seen = [];
+      const watch = () => {
+        const sheet = document.querySelector(".sheet");
+        if (sheet) window.seen.push(Math.round(sheet.getBoundingClientRect().bottom));
+        if (window.seen.length < 40) requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await app.locator(".settings-name").click();
+    same(await lift(), "298px", "as the field is taken, the sheet is told where the keys will be");
+    await page.waitForTimeout(450);
+    const stood = await bottom();
+    same([stood, Math.max(...(await page.evaluate(() => window.seen))) <= stood + 24], [780 - 298, true], "it is drawn there from its first frame");
+    // The window gets lower a moment later, as Telegram makes it: nothing moves.
+    await page.setViewportSize({ width: 390, height: 480 });
+    await page.waitForTimeout(300);
+    same([await bottom(), await lift()], [stood, "298px"], "the keys are where they were expected");
+    // The field is let go while the sheet stays: the sheet comes down with the keys.
+    await page.evaluate(() => document.activeElement.blur());
+    await page.setViewportSize({ width: 390, height: 780 });
+    await becomes(lift, "", "down with the keys");
+    // A keyboard that doesn't come: the phone has keys of its own. The sheet doesn't wait over an empty place.
+    await app.locator("#my-name").click();
+    same(await lift(), "298px", "expected again");
+    await becomes(lift, "0px", "no keys came", 4000);
+    await page.evaluate(() => document.activeElement.blur());
+    await page.waitForTimeout(200);
+    await app.locator("#my-name").click();
+    await page.waitForTimeout(150);
+    same(await lift(), "0px", "and none are expected the next time");
+    same(page.errors, [], "errors");
+  },
+
+  "a sheet too tall to stand on the keyboard stays where it is, with its field clear of the keys": async () => {
+    const { page, app } = await alex();
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.getByRole("button", { name: "Edit" }).click();
+    await app.locator(".compose-receipt").click();
+    await app.locator(".paper-add").click();
+    await app.locator(".sheet .keypad").waitFor();
+    await page.waitForTimeout(600);
+    const top = () => page.evaluate(() => Math.round(document.querySelector(".sheet").getBoundingClientRect().top));
+    const hung = await top();
+    await app.locator("#line-name").click();
+    await page.setViewportSize({ width: 390, height: 480 });
+    await page.waitForTimeout(450);
+    same([await top(), await page.evaluate(() => document.querySelector(".sheet").style.getPropertyValue("--lift"))], [hung, "0px"], "the sheet with keys of its own doesn't move");
+    same(await page.evaluate(() => document.querySelector("#line-name").getBoundingClientRect().bottom < innerHeight - 8), true, "the name is above the keys");
+    await page.setViewportSize({ width: 390, height: 780 });
+    same(page.errors, [], "errors");
+  },
+
+  "a new friend's name and the button to add them stand above the keyboard from the start": async () => {
+    const { page, app } = await alex();
+    await app.locator(".add-friend").first().click();
+    await becomes(() => page.evaluate(() => document.activeElement?.id), "new-person", "the name is typed at once");
+    await page.waitForTimeout(500);
+    const places = () => page.evaluate(() => ["#new-person", ".newfriend-form .button"].map((selector) => Math.round(document.querySelector(selector).getBoundingClientRect().bottom)));
+    const before = await places();
+    await page.setViewportSize({ width: 390, height: 480 });
+    await page.waitForTimeout(300);
+    same(await places(), before, "nothing moves when the keys come");
+    same(before[1] <= 480, true, "the button is above the keys");
+    await page.setViewportSize({ width: 390, height: 780 });
+    same(page.errors, [], "errors");
+  },
+
+  "what is looked for in the list goes to the top of the screen, and a finger on the list puts the keyboard away": async () => {
+    const { page, app, pull } = await touched();
+    const find = app.getByRole("button", { name: "Search" });
+    await find.scrollIntoViewIfNeeded();
+    await find.click();
+    const typedInto = () => page.evaluate(() => document.activeElement?.id ?? "");
+    await becomes(typedInto, "expense-search", "the search is typed at once");
+    await becomes(async () => (await app.locator("#expense-search").boundingBox()).y < 54 + 40, true, "the field is at the top, the findings have the room under it");
+    await app.locator("#expense-search").fill("coffee");
+    await becomes(async () => { const found = await app.locator(".feed .row-title").allInnerTexts(); return found.length > 0 && found.every((title) => title.includes("Coffee")); }, true, "what is found");
+    // The key that ends the typing has only the keyboard to put away.
+    await page.keyboard.press("Enter");
+    same([await typedInto(), await app.locator("#expense-search").inputValue()], ["", "coffee"], "the keyboard goes, what was looked for stays");
+    // So does a finger that moves the list.
+    await app.locator("#expense-search").fill("");
+    await app.locator("#expense-search").click();
+    await becomes(typedInto, "expense-search", "typed into again");
+    await page.waitForTimeout(500);
+    await pull(195, 420, 0, -160);
+    await becomes(typedInto, "", "the list moved by a finger put the keyboard away");
+    same(page.errors, [], "errors");
+  },
+
+  "a tap right after a sheet or a screen is closed reaches what is under it, and a tap made twice doesn't close what it opened": async () => {
+    const { page, app } = await alex();
+    const middle = async (locator) => {
+      const box = await locator.boundingBox();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    };
+    // A screen on its way out is no longer in the way.
+    const mila = await middle(app.locator(".home-page .row", { hasText: "Mila" }).first());
+    await app.getByRole("button", { name: "Settings" }).click();
+    await app.locator(".settings").waitFor();
+    await page.waitForTimeout(500);
+    await app.getByRole("button", { name: "Back", exact: true }).click();
+    await page.mouse.click(...mila);
+    await app.locator(".friend-head").waitFor();
+    // The screen that left may still be on its way: the way back of the one in front.
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".friend-head").waitFor({ state: "detached" });
+
+    // Nor is a sheet on its way out.
+    await app.getByRole("button", { name: "Settings" }).click();
+    await app.locator(".settings").waitFor();
+    await page.waitForTimeout(500);
+    const [categories, sending] = [await middle(setting(app, "Categories")), await middle(setting(app, "Export"))];
+    await setting(app, "Export").click();
+    await app.locator(".sheet").waitFor();
+    await page.waitForTimeout(600);
+    await page.mouse.click(195, 54 + 30);
+    await page.mouse.click(...categories);
+    await app.locator(".categories-page").waitFor();
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".categories-page").waitFor({ state: "detached" });
+    await app.locator(".sheet").waitFor({ state: "detached" });
+
+    // The tap that opens a sheet, made twice: the second lands on what is around the sheet, and doesn't close it.
+    await page.mouse.click(...sending);
+    await page.mouse.click(...sending);
+    await page.waitForTimeout(700);
+    same(await app.locator(".sheet").count(), 1, "the sheet is open");
+    // A tap of its own there does.
+    await page.mouse.click(195, 54 + 30);
+    await app.locator(".sheet").waitFor({ state: "detached" });
     same(page.errors, [], "errors");
   },
 

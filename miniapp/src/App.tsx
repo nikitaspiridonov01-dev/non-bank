@@ -15,6 +15,7 @@ import { Settings } from "./screens/Settings.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
 import { Cat } from "./ui/Cat.tsx";
+import { stands } from "./ui/frame.ts";
 import { useCopyOnHold } from "./ui/hold.ts";
 import { Icon } from "./ui/Icon.tsx";
 import { Empty, Tap } from "./ui/kit.tsx";
@@ -50,6 +51,8 @@ export function App({ store, start }: { store: Store; start: string | null }) {
 
   const frame = useRef<HTMLDivElement>(null);
   useCopyOnHold(frame);
+  // The app stands as tall as its place is with no keyboard, and stays so while something is typed.
+  useEffect(() => stands(frame.current!), []);
 
   const { route, due } = place(start);
   return (

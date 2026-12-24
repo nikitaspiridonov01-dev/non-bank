@@ -10,6 +10,7 @@ import { finder } from "../lib/find.ts";
 import { day, daysFromToday, money, month as monthName } from "../lib/format.ts";
 import { useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
+import { restKeys } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { IconButton, Money, Rolling, Section, Swipe, Tap, fit, typedInto } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
@@ -125,10 +126,13 @@ export function Feed() {
 
       {items.length > 0 && (
         <Section>
+          {/* The field of the search goes to the top of the screen as it is taken (ui/frame.ts): what is found has the room under it. */}
           <div className="filters">
-            <IconButton icon={searching ? "close" : "search"} label={searching ? t.close : t.expenses.search} onClick={() => { setSearching(!searching); setSearch(""); setPages(1); }} />
+            <IconButton icon={searching ? "close" : "search"} label={searching ? t.close : t.expenses.search}
+              onClick={() => { if (searching) restKeys(); setSearching(!searching); setSearch(""); setPages(1); }} />
             {searching ? (
-              <input id="expense-search" ref={typedInto} value={search} placeholder={t.expenses.search} autoComplete="off" onChange={(event) => setSearch(event.target.value)} />
+              <input id="expense-search" ref={typedInto} value={search} placeholder={t.expenses.search} autoComplete="off" enterKeyHint="search" data-finds=""
+                onChange={(event) => setSearch(event.target.value)} />
             ) : (
               <div className="chips">
                 <Tap className={category === null ? "chip on" : "chip"} feel="select" onClick={() => setCategory(null)}>{t.expenses.all}</Tap>
@@ -138,7 +142,7 @@ export function Feed() {
               </div>
             )}
           </div>
-          <div className="feed">
+          <div className={searching ? "feed searching" : "feed"}>
             {days.length === 0 && <p className="home-none">{found ? t.nothingFound : t.expenses.emptyMonth}</p>}
             {days.map(([title, ofDay]) => (
               <div key={title}>

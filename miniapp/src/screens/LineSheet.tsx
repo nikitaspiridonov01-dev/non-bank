@@ -3,6 +3,7 @@ import { useState } from "react";
 import { newId } from "../data/store.ts";
 import { t } from "../i18n/index.ts";
 import { type Key, press, typedAmount, typedParts, typing } from "../lib/typed.ts";
+import { restKeys } from "../ui/frame.ts";
 import { Button, IconButton, Keypad, Segmented, Sheet, TypedAmount, useShake } from "../ui/kit.tsx";
 
 /** One line of a receipt: its name, price and what kind of line it is. */
@@ -41,7 +42,9 @@ function Editor({ line, currency, onSave, onDelete }: {
       });
     }}>
       <div className="line-name">
-        <input id="line-name" value={name} maxLength={160} placeholder={t.receipt.line.name} autoComplete="off" onChange={(event) => setName(event.target.value)} />
+        {/* The price is typed with the keys of the sheet, and they are under the phone's keyboard: the key that ends the name puts the keyboard away, it doesn't save. */}
+        <input id="line-name" value={name} maxLength={160} placeholder={t.receipt.line.name} autoComplete="off" enterKeyHint="done" onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); restKeys(); } }} />
         {line && <IconButton icon="trash" label={t.delete} onClick={() => onDelete(line.id)} />}
       </div>
       <TypedAmount parts={typedParts(text, currency, t.locale)} currency={currency} shaking={shaking} />

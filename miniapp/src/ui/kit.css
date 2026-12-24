@@ -96,12 +96,17 @@
 .keypad > .keypad-done.ready .key-face { background: var(--accent); color: var(--on-accent); }
 
 .sheet-frame { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; }
+/* On its way out a sheet is no longer in the way: a tap goes to what is under it. */
+.sheet-frame.leaving { pointer-events: none; }
 .sheet-shade { position: absolute; inset: 0; background: var(--shade); }
-.sheet { position: relative; max-height: 92%; display: flex; flex-direction: column; padding: 0 16px calc(var(--bottom) + 8px); border-radius: 28px 28px 0 0; background: var(--page); }
-/* A tall one hangs from the top, at the same distance however tall the window is: when the keyboard comes and Telegram leaves the app less room, its top stays where it was. */
-.sheet.tall { height: calc(100% - max(var(--top) + 8px, 72px)); }
-/* Pulled up past its top it must not show a gap below. */
-.sheet::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 80px; background: inherit; }
+/* A sheet that is typed into stands on the keyboard: --lift is how far that is, said by ui/frame.ts when the field
+   is taken and before the keyboard is there. */
+.sheet { position: relative; max-height: 92%; display: flex; flex-direction: column; padding: 0 16px calc(var(--bottom) + 8px); border-radius: 28px 28px 0 0; background: var(--page); translate: 0 calc(-1 * var(--lift, 0px)); transition: translate 0.26s cubic-bezier(0.22, 0.9, 0.3, 1); }
+.sheet-frame[data-fresh] > .sheet { transition: none; }
+/* A tall one hangs from the top, at the same distance whatever the keyboard does, and makes room for the keys inside itself. */
+.sheet.tall { height: calc(100% - max(var(--top) + 8px, 72px)); padding-bottom: max(calc(var(--bottom) + 8px), calc(var(--keyboard, 0px) + 12px)); translate: none; }
+/* Pulled up past its top, or standing on the keyboard, it must not show a gap below. */
+.sheet::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background: inherit; }
 .sheet-grip { flex: none; padding: 8px 4px 12px; touch-action: none; cursor: grab; }
 .sheet-grip i { display: block; width: 38px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--press); }
 .sheet-grip h2 { font: 600 21px/1.25 var(--display); }

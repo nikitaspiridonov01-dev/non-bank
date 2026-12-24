@@ -13,7 +13,7 @@ import { typedAmount, typing } from "../../lib/typed.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Row, Tap, settle, spring } from "../../ui/kit.tsx";
+import { Button, Row, Tap, settle, spring, useLetGo } from "../../ui/kit.tsx";
 import { type Pulling, usePull } from "../../ui/pull.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
@@ -290,8 +290,10 @@ function Front({ pulling, children }: { pulling: (x: MotionValue<number>) => Pul
   const x = useMotionValue(0);
   const shadow = useTransform(x, lifted);
   usePull(sheet, pulling(x));
+  const present = useIsPresent();
+  useLetGo(sheet, !present);
   return (
-    <motion.div ref={sheet} className="layer" data-pull="" style={{ x, boxShadow: shadow }} inert={!useIsPresent()}>
+    <motion.div ref={sheet} className="layer" data-pull="" style={{ x, boxShadow: shadow }} inert={!present}>
       {children}
       <div className="edge" />
     </motion.div>

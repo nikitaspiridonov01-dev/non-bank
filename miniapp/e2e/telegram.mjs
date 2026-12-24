@@ -14,9 +14,20 @@ export function signedIn(token, user, start) {
   return { initData: new URLSearchParams({ ...fields, hash }).toString(), user, start };
 }
 
-/** Runs in the page before the app. */
-export function standIn({ initData, user, start }) {
+/**
+ * Runs in the page before the app. With `phone` it is Telegram on that kind
+ * of phone: it says how tall the app is and how much of the bottom the
+ * phone keeps for itself, and `telegramSays` changes its mind about either,
+ * the way a keyboard does.
+ */
+export function standIn({ initData, user, start, phone }) {
   const calls = (window.telegramCalls = []);
+  const room = { tall: innerHeight, bottom: phone ? 34 : 0 };
+  const heard = {};
+  window.telegramSays = (changes) => {
+    Object.assign(room, changes);
+    for (const name of ["viewportChanged", "safeAreaChanged"]) for (const handler of heard[name] ?? []) handler({ isStateStable: true });
+  };
   window.telegramHaptics = [];
   const note = (name) => (...args) => {
     calls.push([name, ...args.filter((arg) => typeof arg !== "function")]);
@@ -50,12 +61,16 @@ export function standIn({ initData, user, start }) {
   window.Telegram = {
     WebApp: {
       initData, initDataUnsafe: { user, start_param: start }, colorScheme: "light", isVersionAtLeast: () => true,
+      platform: phone ?? "tdesktop",
+      get viewportStableHeight() { return room.tall; },
+      get safeAreaInset() { return { top: 0, bottom: room.bottom, left: 0, right: 0 }; },
+      hideKeyboard: note("hideKeyboard"),
       ready: note("ready"), expand: note("expand"), disableVerticalSwipes: note("disableVerticalSwipes"),
       setHeaderColor: note("setHeaderColor"), setBackgroundColor: note("setBackgroundColor"), setBottomBarColor: note("setBottomBarColor"),
       enableClosingConfirmation: note("enableClosingConfirmation"), disableClosingConfirmation: note("disableClosingConfirmation"),
       openTelegramLink: note("openTelegramLink"), requestWriteAccess: note("requestWriteAccess"),
       openLink: note("openLink"), close: note("close"),
-      onEvent: silent, offEvent: silent,
+      onEvent: (name, handler) => { (heard[name] ??= []).push(handler); }, offEvent: silent,
       BackButton: { show: note("back.show"), hide: note("back.hide"), onClick: (handler) => { window.telegramBack = handler; } },
       SettingsButton: { show: note("settings.show"), onClick: silent },
       // What the phone would let the hand feel is kept apart from what it would do: most checks count the latter only.

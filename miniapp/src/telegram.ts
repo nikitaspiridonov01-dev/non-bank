@@ -14,6 +14,13 @@ interface WebApp {
   initData: string;
   initDataUnsafe: { start_param?: string; user?: { id: number; first_name: string; language_code?: string } };
   colorScheme: "light" | "dark";
+  /** "ios", "android", "tdesktop" and so on. */
+  platform?: string;
+  /** How tall Telegram says the app is; less while the keyboard is up. */
+  viewportStableHeight?: number;
+  /** What the phone keeps for itself at the edges of a full-screen app. */
+  safeAreaInset?: { top: number; bottom: number };
+  hideKeyboard?(): void;
   isVersionAtLeast(version: string): boolean;
   ready(): void;
   expand(): void;
@@ -65,6 +72,30 @@ const since = (version: string, use: (app: WebApp) => void) => {
  * those buttons; a page of the app that got no such address never does.
  */
 export const framed = inTelegram || (__DEMO__ && new URLSearchParams(location.search).has("framed"));
+
+/** A phone, where a keyboard comes up over the bottom of the app when something is typed. Null on a computer. */
+export const phone: "ios" | "android" | null = !inTelegram ? null
+  : app!.platform === "ios" ? "ios" : app!.platform?.startsWith("android") ? "android" : null;
+
+/**
+ * What Telegram says about the room the app has: how tall it is, which is
+ * less while the keyboard is up and is said before the window itself gets
+ * lower, and how much the phone keeps for itself at the bottom. Zero and
+ * null where it says nothing.
+ */
+export const room = {
+  tall: (): number => (inTelegram ? app!.viewportStableHeight ?? 0 : 0),
+  bottom: (): number | null => (inTelegram ? app!.safeAreaInset?.bottom ?? null : null),
+  listen: (changed: () => void): void => {
+    since("6.0", (tg) => tg.onEvent("viewportChanged", changed));
+    since("8.0", (tg) => tg.onEvent("safeAreaChanged", changed));
+  },
+};
+
+/** Puts the phone's keyboard away, where letting go of the field alone doesn't. */
+export function hideKeys(): void {
+  since("9.1", (tg) => tg.hideKeyboard?.());
+}
 
 export const initData = app?.initData ?? "";
 export const language = app?.initDataUnsafe.user?.language_code ?? navigator.language;

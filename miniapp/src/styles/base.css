@@ -22,19 +22,29 @@
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
-/* Telegram writes the height of its window into these two, on the root of the page, again and again while the
-   keyboard comes up. Nothing here reads them. Said not to be handed down, a new value costs the root alone;
-   handed down, as they are by default, every element of every screen is worked out anew each time. */
+/* Telegram writes the height of its window and the room the phone keeps at its edges into these, on the root of
+   the page, again and again while the keyboard comes up. Only the root reads them. Said not to be handed down,
+   a new value costs the root alone; handed down, as they are by default, every element of every screen is
+   worked out anew each time. */
 @property --tg-viewport-height { syntax: "*"; inherits: false; }
 @property --tg-viewport-stable-height { syntax: "*"; inherits: false; }
+@property --tg-safe-area-inset-top { syntax: "*"; inherits: false; }
+@property --tg-safe-area-inset-bottom { syntax: "*"; inherits: false; }
+@property --tg-safe-area-inset-left { syntax: "*"; inherits: false; }
+@property --tg-safe-area-inset-right { syntax: "*"; inherits: false; }
+@property --tg-content-safe-area-inset-top { syntax: "*"; inherits: false; }
+@property --tg-content-safe-area-inset-bottom { syntax: "*"; inherits: false; }
+@property --tg-content-safe-area-inset-left { syntax: "*"; inherits: false; }
+@property --tg-content-safe-area-inset-right { syntax: "*"; inherits: false; }
 
 :root {
   --display: "Rubik", ui-rounded, system-ui, sans-serif;
   --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 
-  /* Safe areas: the phone's, plus what Telegram draws over a full-screen app. */
+  /* Safe areas: the phone's, plus what Telegram draws over a full-screen app. The one at the bottom is kept by
+     ui/frame.ts (--safe-bottom): Telegram says there is none while the keyboard is up, and nothing here moves for that. */
   --top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
-  --bottom: max(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)), 8px);
+  --bottom: max(var(--safe-bottom, env(safe-area-inset-bottom, 0px)), 8px);
 
   color-scheme: light;
   --page: #fbf7f1;
@@ -94,6 +104,9 @@
 
 *, *::before, *::after { box-sizing: border-box; min-width: 0; }
 html, body, #root { height: 100%; margin: 0; }
+/* The app stands as tall as its window is with no keyboard (ui/frame.ts). While the keyboard is up the window is
+   lower than the app: what doesn't fit is cut off, and there is nothing the page could be scrolled by. */
+#root { overflow: hidden; overflow: clip; }
 body {
   background: var(--page);
   color: var(--ink);
@@ -149,6 +162,7 @@ input:focus { outline: none; }
 }
 /* The frame a screen slides in: clear, so that a screen pulled aside by a finger shows the one under it. */
 .layer.clear { background: none; }
+.layer.leaving { pointer-events: none; }
 .layer-shade { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 5; }
 .scroll {
   flex: 1;
@@ -172,7 +186,8 @@ input:focus { outline: none; }
 .header h1 { flex: 1; padding: 0 4px; font: 600 19px/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .header > span:first-child { width: 12px; }
 .header-actions { display: flex; }
-.footer { flex: none; padding: 10px 16px calc(var(--bottom) + 8px); }
+/* The button at the bottom of the screen that is typed into stands on the keyboard (--keyboard is said to that screen alone, see ui/frame.ts). */
+.footer { flex: none; padding: 10px 16px max(calc(var(--bottom) + 8px), calc(var(--keyboard, 0px) + 10px)); }
 /* On a card the button comes right after what the card says, not across an empty page from it. When there is more than the screen holds, it stays at the bottom and the rest scrolls under it. */
 .scroll > .footer { position: sticky; bottom: 0; z-index: 3; background: var(--page); }
 

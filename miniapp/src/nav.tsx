@@ -5,7 +5,7 @@ import { goBack, useBack } from "./lib/back.ts";
 import { ASIDE, aside, dim } from "./lib/swipe.ts";
 import type { Composing } from "./screens/Compose.tsx";
 import { framed } from "./telegram.ts";
-import { IconButton, settle, spring } from "./ui/kit.tsx";
+import { IconButton, settle, spring, useLetGo } from "./ui/kit.tsx";
 import { usePull } from "./ui/pull.ts";
 
 export type Route =
@@ -68,8 +68,10 @@ const covered = `-${ASIDE}%`;
 
 /** What is below moves aside a little and gets darker. */
 function Under({ depth, at, children }: { depth: number; at: MotionValue<string>; children: ReactNode }) {
+  const screen = useRef<HTMLDivElement>(null);
+  useLetGo(screen, depth > 0);
   return (
-    <motion.div className="layer" style={{ x: at }} initial={false} animate={{ x: depth > 0 ? covered : "0%" }} transition={slide} inert={depth > 0}>
+    <motion.div ref={screen} className="layer" style={{ x: at }} initial={false} animate={{ x: depth > 0 ? covered : "0%" }} transition={slide} inert={depth > 0}>
       {children}
       <Shade at={at} />
     </motion.div>
@@ -94,6 +96,7 @@ function Layer({ depth, at, under, onBack, children }: {
   const here = useRef(present);
   here.current = present;
   useBack(true, onBack);
+  useLetGo(sheet, depth > 0 || !present);
   usePull(sheet, {
     move: (by, width) => {
       x.set(by);
@@ -109,9 +112,9 @@ function Layer({ depth, at, under, onBack, children }: {
     },
   });
   return (
-    // The frame is clear: while the screen is pulled aside, the one under it shows.
+    // The frame is clear: while the screen is pulled aside, the one under it shows. On its way out it is no longer in the way: a tap goes to the screen that comes back.
     <motion.div
-      className="layer clear" style={{ x: at, zIndex: 1 }} inert={depth > 0}
+      className={present ? "layer clear" : "layer clear leaving"} style={{ x: at, zIndex: 1 }} inert={depth > 0 || !present}
       initial={{ x: "100%" }} animate={{ x: depth > 0 ? covered : "0%" }} exit={{ x: "100%" }} transition={slide}
     >
       <motion.div ref={sheet} className="layer" data-pull="" style={{ x, boxShadow: shadow }}>

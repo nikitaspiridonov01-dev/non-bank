@@ -99,12 +99,13 @@ for (let i = 0; ; i++) {
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
 
-const enter = (id, first_name, start, onCall, onRates = (route) => route.abort()) => open(url, {
+/** The app opened by someone in Telegram; with `phone`, in Telegram on that kind of phone. */
+const enter = (id, first_name, start, onCall, onRates = (route) => route.abort(), phone = undefined) => open(url, {
   before: async (page) => {
     if (onCall) await page.route("**/v2/**", onCall);
     await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
     await page.route(/^https:\/\/currency-backend\./, onRates);
-    await page.addInitScript(standIn, signedIn(TOKEN, { id, first_name, language_code: "en" }, start));
+    await page.addInitScript(standIn, { ...signedIn(TOKEN, { id, first_name, language_code: "en" }, start), phone });
   },
 });
 const calls = (page) => page.evaluate(() => window.telegramCalls);
@@ -654,6 +655,49 @@ await run({
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
     await becomes(async () => (await felt()).includes("medium"), true, "the choice lands with weight");
     await becomes(async () => (await page.locator(".compose-kind").innerText()).replace(/\s+/g, " ").trim(), "🚗 Transport", "chosen");
+    same(page.errors, [], "errors");
+  },
+
+  "on an iPhone a sheet that is typed into stands on the keyboard before it is there, and nothing else moves for it": async () => {
+    const page = await enter(6701, "Nora", undefined, undefined, undefined, "ios");
+    await page.locator(".fab").waitFor();
+    const said = (name) => page.evaluate((property) => document.documentElement.style.getPropertyValue(property), name);
+    await becomes(() => said("--safe-bottom"), "34px", "the room the phone keeps for itself at the bottom");
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.locator(".settings").waitFor();
+    const lift = () => page.evaluate(() => document.querySelector(".sheet")?.style.getPropertyValue("--lift") ?? null);
+    const places = () => page.evaluate(() => {
+      const edge = (selector, side) => Math.round(document.querySelector(selector).getBoundingClientRect()[side]);
+      return { app: document.querySelector(".app").offsetHeight, row: edge(".settings .row", "top"), sheet: edge(".sheet", "bottom"), save: edge(".name-form .button", "bottom") };
+    });
+    await page.locator(".settings-name").click();
+    // No keyboard was ever seen on this phone: one of the usual height is expected, less the room for the phone's own bar that may go under it.
+    same(await lift(), "308px", "the sheet is where the keys will be as soon as the field is taken");
+    // Telegram says the keyboard is coming, how tall it is, and that the phone keeps no room under it. The window is still whole.
+    await page.evaluate(() => window.telegramSays({ tall: innerHeight - 320, bottom: 0 }));
+    await becomes(lift, "292px", "the sheet stands on the keys as tall as they are");
+    same([await said("--safe-bottom"), (await places()).app], ["34px", 780], "the room at the bottom stays, and the app is as tall as it was");
+    await page.waitForTimeout(350);
+    const stood = await places();
+    same(stood.save < 780 - 320, true, "the button of the sheet is over the keys");
+    // 0.4 s later the window itself gets lower. Nothing moves.
+    await page.setViewportSize({ width: 390, height: 460 });
+    await page.waitForTimeout(300);
+    same(await places(), stood, "the sheet, the screen under it and the app are where they were");
+    // Saved: the keyboard goes, Telegram says so, and the window is whole again.
+    await page.locator("#my-name").fill("Nor");
+    await page.locator(".name-form").getByRole("button", { name: "Save" }).click();
+    await page.locator(".sheet").waitFor({ state: "detached" });
+    same(await page.evaluate(() => document.activeElement === document.body), true, "the field is let go with its sheet");
+    await page.evaluate(() => window.telegramSays({ tall: 780, bottom: 34 }));
+    await page.setViewportSize({ width: 390, height: 780 });
+    await becomes(text(page.locator(".settings-name")), "Nor", "the name is saved");
+    same([await said("--safe-bottom"), (await places().catch(() => null))], ["34px", null], "as before the keyboard");
+    same(await page.evaluate(() => localStorage.getItem("nb.keys.390")), "320", "how tall the keyboard is, remembered");
+    // The next time it is expected as tall as it was seen.
+    await page.waitForTimeout(1200);
+    await page.locator(".settings-name").click();
+    same(await lift(), "292px", "the sheet is in its place at once");
     same(page.errors, [], "errors");
   },
 

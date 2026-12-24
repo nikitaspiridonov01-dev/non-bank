@@ -5,5 +5,6 @@
 .check.on { background: var(--accent); color: var(--on-accent); }
 
 .line-sheet { display: grid; gap: 12px; }
-.line-name { display: flex; align-items: center; padding-left: 14px; border-radius: 16px; background: var(--fill); }
-.line-name input { flex: 1; min-height: 48px; font-weight: 550; }
+.line-name { display: flex; align-items: center; border-radius: 16px; background: var(--fill); }
+/* The field is all of its box: a tap anywhere on the box is a tap into it. */
+.line-name input { flex: 1; min-height: 48px; padding: 0 14px; font-weight: 550; }

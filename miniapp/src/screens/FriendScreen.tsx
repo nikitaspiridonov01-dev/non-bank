@@ -9,7 +9,7 @@ import { Header, useNav } from "../nav.tsx";
 import { copyLink, haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, Tile } from "../ui/kit.tsx";
+import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, Tile, typedInto } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { SettleSheet } from "./Settle.tsx";
@@ -141,9 +141,11 @@ function Rename({ open, id, name, onClose, onRemoved }: { open: boolean; id: str
     }
   };
   return (
-    <Sheet open={open} onClose={onClose} title={t.friend.rename}>
+    <Sheet open={open} onClose={onClose} title={t.friend.rename} typed>
       <form className="line-sheet" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <div className="line-name"><input id="friend-name" value={text} maxLength={35} autoComplete="off" onChange={(event) => setText(event.target.value)} /></div>
+        <div className="line-name">
+          <input id="friend-name" value={text} maxLength={35} autoComplete="off" autoCapitalize="words" enterKeyHint="done" ref={typedInto} onChange={(event) => setText(event.target.value)} />
+        </div>
         <Button submit>{t.save}</Button>
         {own && <Button kind="danger" icon="trash" onClick={() => void remove()}>{t.remove}</Button>}
       </form>

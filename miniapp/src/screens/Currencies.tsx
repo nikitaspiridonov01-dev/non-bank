@@ -42,7 +42,8 @@ function Currencies({ value, from, onChoose }: { value: string; from?: string; o
     <>
       <label className="search">
         <Icon name="search" size={20} />
-        <input id="currency-search" value={search} placeholder={t.settings.searchCurrency} onChange={(e) => setSearch(e.target.value)} autoComplete="off" />
+        <input id="currency-search" value={search} placeholder={t.settings.searchCurrency} onChange={(e) => setSearch(e.target.value)} autoComplete="off" autoCorrect="off"
+          enterKeyHint="search" data-finds="" />
       </label>
       <div className="scroll currencies">
         {shown.map(({ code, name }) => (

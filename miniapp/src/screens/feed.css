@@ -33,3 +33,5 @@
 .filters > .icon-button { width: 38px; height: 38px; border-radius: 13px; background: var(--fill); }
 .filters > .chips { flex: 1; margin-right: -16px; padding-right: 16px; }
 .filters > input { flex: 1; min-height: 44px; font-size: 17px; }
+/* While something is looked for, the list is tall enough for its field to stand at the top of the screen, however little is found. */
+.feed.searching { min-height: var(--tall, 100vh); }

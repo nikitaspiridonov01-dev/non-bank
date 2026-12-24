@@ -1,13 +1,14 @@
 import type { Minor } from "@nonbank/core";
 import { moneyParts } from "@nonbank/core";
-import { AnimatePresence, type HTMLMotionProps, type MotionValue, animate, motion, useDragControls, useMotionValue, useTransform } from "motion/react";
-import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, type HTMLMotionProps, type MotionValue, animate, motion, useDragControls, useIsPresent, useMotionValue, useTransform } from "motion/react";
+import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
 import { plainAmount } from "../lib/format.ts";
 import type { Key } from "../lib/typed.ts";
 import { haptic } from "../telegram.ts";
+import { letGo, restKeys, typing } from "./frame.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Pic } from "./Pic.tsx";
 import "./kit.css";
@@ -40,7 +41,13 @@ export function settle(value: MotionValue<number> | MotionValue<string>, to: num
 
 type TapProps = Omit<HTMLMotionProps<"button">, "type"> & { feel?: keyof typeof haptic | null; submit?: boolean };
 
-/** A button that gives under the finger. */
+/**
+ * A button that gives under the finger. It doesn't take the focus from a
+ * field that is typed into: the field keeps its keyboard until the app
+ * lets it go, on every phone alike. Otherwise a finger or a mouse doesn't
+ * leave the focus behind on it: on a computer the next Enter belongs to
+ * the keys on the screen.
+ */
 export function Tap({ feel = "tap", submit = false, onClick, disabled, ...rest }: TapProps) {
   return (
     <motion.button
@@ -48,8 +55,8 @@ export function Tap({ feel = "tap", submit = false, onClick, disabled, ...rest }
       disabled={disabled}
       whileTap={disabled ? undefined : { scale: 0.96 }}
       transition={spring.quick}
+      onMouseDown={(event) => { if (typing()) event.preventDefault(); }}
       onClick={(event) => {
-        // A finger or a mouse doesn't leave the focus behind: on a computer the next Enter belongs to the keys on the screen.
         if (event.detail > 0) event.currentTarget.blur();
         if (feel) haptic[feel]();
         onClick?.(event);
@@ -111,7 +118,7 @@ export function Search({ id, value, hint, onChange }: { id: string; value: strin
   return (
     <label className="search">
       <Icon name="search" size={20} />
-      <input id={id} type="search" enterKeyHint="search" value={value} placeholder={hint} autoComplete="off" autoCorrect="off"
+      <input id={id} type="search" enterKeyHint="search" value={value} placeholder={hint} autoComplete="off" autoCorrect="off" data-finds=""
         onChange={(event) => onChange(event.target.value)} />
       {value !== "" && <Tap className="search-clear" aria-label={t.erase} feel={null} onClick={() => onChange("")}><Icon name="close" size={18} /></Tap>}
     </label>
@@ -279,8 +286,9 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
           {face(<Icon name="check" size={28} />)}
         </Tap>
       ) : (
+        // These keys take over from a field that was typed into: its keyboard goes.
         <Tap key={key} aria-label={key === "back" ? t.erase : key} disabled={key === "." && !decimals} whileTap="down"
-          onClick={() => onKey(key)}>
+          onClick={() => { restKeys(); onKey(key); }}>
           {face(key === "back" ? <Icon name="backspace" /> : key === "." && !decimals ? "" : key)}
         </Tap>
       )))}
@@ -296,10 +304,56 @@ const atOnce = { initial: { y: 24, opacity: 0 }, animate: { y: 0, opacity: 1 }, 
 
 /**
  * A field that is typed into as soon as it is there: `ref={typedInto}`. The
- * page isn't moved to bring it into view, it stands where it will be.
+ * page isn't moved to bring it into view, it stands where it will be. What
+ * is in it already is added to, not typed in front of.
  */
 export function typedInto(field: HTMLInputElement | HTMLTextAreaElement | null): void {
-  field?.focus({ preventScroll: true });
+  if (!field) return;
+  field.focus({ preventScroll: true });
+  try {
+    field.setSelectionRange(field.value.length, field.value.length);
+  } catch { /* a field of a kind that has no caret to put */ }
+}
+
+/** A tap on what is around a sheet closes it, but not the tap that opened it, made twice. */
+const FRESH_MS = 350;
+
+/**
+ * A screen or a sheet that is covered, or on its way out, lets go of the
+ * field typed into on it: the keyboard leaves together with it, not after.
+ */
+export function useLetGo(holder: RefObject<HTMLElement | null>, away: boolean): void {
+  useLayoutEffect(() => {
+    if (away) letGo(holder.current);
+  }, [holder, away]);
+}
+
+/**
+ * What a sheet stands in. On its way out it is no longer in the way: a tap
+ * goes to what is under it, and the field in it is let go at once. A sheet
+ * that comes without a field of its own lets go of the one typed into under
+ * it: it would stand behind that field's keyboard otherwise.
+ */
+function SheetFrame({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  const present = useIsPresent();
+  const frame = useRef<HTMLDivElement>(null);
+  const born = useRef(0);
+  // New on the page, a sheet is put where it belongs at once: one that is typed into is drawn on the keyboard from its first frame, not on its way there.
+  const [fresh, setFresh] = useState(true);
+  useLayoutEffect(() => {
+    born.current = performance.now();
+    letGo(frame.current, true);
+    const timer = setTimeout(() => setFresh(false), 150);
+    return () => clearTimeout(timer);
+  }, []);
+  useLetGo(frame, !present);
+  return (
+    <div ref={frame} className={present ? "sheet-frame" : "sheet-frame leaving"} inert={!present} data-fresh={fresh ? "" : undefined}>
+      <motion.div className="sheet-shade" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        onClick={() => { if (performance.now() - born.current > FRESH_MS) onClose(); }} />
+      {children}
+    </div>
+  );
 }
 
 export function Sheet({ open, onClose, title, label, tall = false, typed = false, children }: {
@@ -318,10 +372,9 @@ export function Sheet({ open, onClose, title, label, tall = false, typed = false
   return createPortal(
     <AnimatePresence>
       {open && (
-        <div className="sheet-frame" key="sheet">
-          <motion.div className="sheet-shade" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
+        <SheetFrame key="sheet" onClose={onClose}>
           <motion.div
-            className={tall ? "sheet tall" : "sheet"} role="dialog" aria-modal="true" aria-label={title ?? label}
+            className={`sheet${tall ? " tall" : ""}${typed ? " typed-into" : ""}`} role="dialog" aria-modal="true" aria-label={title ?? label}
             {...(typed ? atOnce : rising)}
             drag="y" dragControls={controls} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.05, bottom: 0.9 }}
             onDragEnd={(_, { offset, velocity }) => {
@@ -334,7 +387,7 @@ export function Sheet({ open, onClose, title, label, tall = false, typed = false
             </div>
             {children}
           </motion.div>
-        </div>
+        </SheetFrame>
       )}
     </AnimatePresence>,
     root,

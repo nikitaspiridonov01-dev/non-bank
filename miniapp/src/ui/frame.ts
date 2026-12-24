@@ -1,0 +1,335 @@
+// Keeps the frame of the app: how tall the app stands, how much of its
+// bottom the keyboard covers and who is told about it, and the room the
+// phone keeps for itself at the bottom. Why the app doesn't follow its
+// window while something is typed is said in lib/frame.ts.
+
+import { type Frame, LATE_MS, SETTLES_MS, SHORT, type Seen, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, sized } from "../lib/frame.ts";
+import { hideKeys, phone, room } from "../telegram.ts";
+
+const root = document.documentElement;
+
+/** The app on the page, once it is there. */
+let place: HTMLElement | null = null;
+/** The sheet or the screen that holds the field typed into. It alone is told about the keyboard: nothing else on the page is worked out anew for it. */
+let host: HTMLElement | null = null;
+let frame: Frame = frameOf({ wide: innerWidth, tall: innerHeight, told: room.tall() });
+const listeners = new Set<() => void>();
+const listen = (changed: () => void) => {
+  listeners.add(changed);
+  return () => { listeners.delete(changed); };
+};
+
+/** The place of the app as it is right now. */
+function look(): Seen {
+  const box = place?.parentElement;
+  if (!box) return { wide: innerWidth, tall: innerHeight, told: room.tall() };
+  // Browsers that keep the window whole under a keyboard say it another way: the part of the page that is seen gets lower.
+  const view = window.visualViewport;
+  const hidden = view ? Math.max(0, Math.round(box.getBoundingClientRect().bottom - view.offsetTop - view.height)) : 0;
+  return { wide: box.clientWidth, tall: box.clientHeight - hidden, told: room.tall() };
+}
+
+/** The app stands as tall as its place is with no keyboard, whatever the window does while something is typed. */
+function stand(): void {
+  root.toggleAttribute("data-short", frame.tall <= SHORT);
+  if (!place) return;
+  place.style.height = `${frame.tall}px`;
+  place.style.setProperty("--tall", `${frame.tall}px`);
+}
+stand();
+
+function set(next: Frame): void {
+  const before = frame;
+  if ((Object.keys(next) as (keyof Frame)[]).every((key) => next[key] === before[key])) return;
+  frame = next;
+  if (next.tall !== before.tall || next.wide !== before.wide) stand();
+  if (next.keys !== before.keys) {
+    remember();
+    raise();
+  }
+  for (const changed of listeners) changed();
+}
+
+function measure(): void {
+  set(sized(frame, look(), performance.now()));
+  inset();
+}
+
+// How tall the keyboard is: remembered from the last time it was seen, for a window of this width.
+
+const memory = () => `nb.keys.${frame.wide}`;
+function known(): number | null {
+  try {
+    const keys = Number(localStorage.getItem(memory()));
+    return keys >= 120 && keys <= 700 ? keys : null;
+  } catch {
+    return null;
+  }
+}
+function remember(): void {
+  if (!frame.typing || frame.guessed || frame.keys < 120) return;
+  expected = true;
+  try {
+    localStorage.setItem(memory(), String(frame.keys));
+  } catch { /* guessed again the next time */ }
+}
+
+/** The demo can be given a keyboard to expect, `?keys=300`: a browser on a computer has none. */
+const asked = __DEMO__ ? Number(new URLSearchParams(location.search).get("keys")) || 0 : 0;
+/** A phone is expected to bring its keyboard, until one fails to come: then it has keys of its own. */
+let expected = true;
+function guess(): number {
+  if (!expected) return 0;
+  if (asked > 0) return asked;
+  if (!phone) return 0;
+  return known() ?? Math.min(likelyKeys(Math.max(screen.width, screen.height), phone), Math.round(frame.tall * 0.6));
+}
+
+// The one that holds the field.
+
+/** How much of the top Telegram's own buttons take: it says so on the page. */
+function topInset(): number {
+  const px = (name: string) => parseFloat(root.style.getPropertyValue(name)) || 0;
+  return px("--tg-safe-area-inset-top") + px("--tg-content-safe-area-inset-top");
+}
+
+/**
+ * Tells the one that holds the field how much the keyboard covers
+ * (`--keyboard`), and has the field stand clear of it: a sheet rises
+ * (`--lift`), a screen moves its list.
+ */
+function raise(): void {
+  if (!host) return;
+  const { keys, tall } = frame;
+  host.style.setProperty("--keyboard", `${keys}px`);
+  const active = document.activeElement;
+  const field = active instanceof HTMLElement && host.contains(active) ? active : null;
+  if (host.classList.contains("sheet")) {
+    // A tall one hangs from the top and makes room inside itself.
+    if (host.classList.contains("tall")) return;
+    // Both are counted as they are drawn, so whatever moves the sheet moves them alike.
+    const at = field ? { top: field.getBoundingClientRect().top - host.getBoundingClientRect().top, tall: field.offsetHeight } : null;
+    const pad = Math.max(0, (parseFloat(getComputedStyle(host).paddingBottom) || 0) - 14);
+    host.style.setProperty("--lift", `${rise({ keys, tall, top: topInset(), sheet: host.offsetHeight, pad, field: at })}px`);
+    return;
+  }
+  const list = field?.closest<HTMLElement>(".scroll");
+  // A field that finds things has been led to the top of its screen already, see `lead`.
+  if (!field || !list || !place || finds(field)) return;
+  const by = reveal({ keys, tall, field: { top: field.getBoundingClientRect().top - place.getBoundingClientRect().top, tall: field.offsetHeight } });
+  if (by > 0) list.scrollTop += by;
+}
+
+/**
+ * Brings a field that finds things to the top of its screen: what is found
+ * is listed under it, and needs the room between it and the keyboard. The
+ * list is there in a fifth of a second, well before Telegram looks where
+ * the field is.
+ */
+function lead(field: HTMLElement): void {
+  const list = field.closest<HTMLElement>(".scroll");
+  if (!list || !place) return;
+  const row = field.closest<HTMLElement>(".search, .filters") ?? field;
+  const ceiling = Math.max(list.getBoundingClientRect().top, place.getBoundingClientRect().top + topInset());
+  const by = Math.round(row.getBoundingClientRect().top - ceiling - 8);
+  cancelAnimationFrame(gliding);
+  if (Math.abs(by) <= 1) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    list.scrollTop += by;
+    return;
+  }
+  const [from, started] = [list.scrollTop, performance.now()];
+  const step = (now: number) => {
+    const done = Math.min(1, (now - started) / 200);
+    list.scrollTop = from + by * (1 - (1 - done) ** 3);
+    if (done < 1) gliding = requestAnimationFrame(step);
+  };
+  gliding = requestAnimationFrame(step);
+}
+let gliding = 0;
+
+function drop(from: HTMLElement): void {
+  from.style.removeProperty("--keyboard");
+  from.style.removeProperty("--lift");
+}
+
+/**
+ * The field in it is left: it comes down with the keyboard. A screen on its
+ * way out or under another one, and a sheet that fades where it stands,
+ * aren't moved any more: they forget the keyboard once they are out of sight.
+ */
+function leave(from: HTMLElement): void {
+  sizes.unobserve(from);
+  const still = from.closest("[inert]") !== null && (from.classList.contains("typed-into") || !from.classList.contains("sheet"));
+  if (!still) return drop(from);
+  window.setTimeout(() => { if (from !== host) drop(from); }, 700);
+}
+
+/** A sheet that gets taller or lower while something is typed into it finds its place anew. */
+const sizes = new ResizeObserver(() => raise());
+
+const TYPED = new Set(["text", "search", "email", "url", "tel", "password", "number"]);
+function isField(node: unknown): node is HTMLElement {
+  return node instanceof HTMLTextAreaElement || (node instanceof HTMLInputElement && TYPED.has(node.type))
+    || (node instanceof HTMLElement && node.isContentEditable);
+}
+
+let waiting = 0;
+let resting = 0;
+
+// The page hears of a field before the phone asks where it is: what is done here is in place by then.
+document.addEventListener("focusin", (event) => {
+  const field = event.target;
+  if (!isField(field)) return;
+  clearTimeout(resting);
+  const to = field.closest<HTMLElement>(".sheet, .layer");
+  if (host && host !== to) leave(host);
+  host = to;
+  if (host) sizes.observe(host);
+  if (!frame.typing) {
+    clearTimeout(waiting);
+    set(focused(frame, look(), guess()));
+    if (frame.guessed) {
+      waiting = window.setTimeout(() => {
+        if (!frame.guessed) return;
+        expected = false;
+        set(late(frame));
+      }, LATE_MS);
+    }
+  }
+  raise();
+  if (finds(field) && host && !host.classList.contains("sheet")) lead(field);
+});
+
+document.addEventListener("focusout", (event) => {
+  if (isField(event.target)) rest();
+});
+
+/** Lets go of the field that is typed into, if `within` holds it, or, with `outside`, if it doesn't. The keyboard goes with it. */
+export function letGo(within: HTMLElement | null, outside = false): void {
+  const field = document.activeElement;
+  if (within && isField(field) && within.contains(field) !== outside) field.blur();
+}
+
+// A field taken off the page while it is typed into may leave without a word: whatever was tapped or pressed, a look
+// right after it tells whether a field is still held.
+for (const done of ["click", "keyup"]) {
+  document.addEventListener(done, () => window.setTimeout(() => { if (frame.typing && !typing()) rest(); }, 0), true);
+}
+
+/** A moment after a field is left: unless another one is typed into by then, the keyboard is going. */
+function rest(tries = 0): void {
+  clearTimeout(resting);
+  resting = window.setTimeout(() => {
+    // A finger that is still down comes first: what it presses must not move from under it. It isn't waited for longer than a second.
+    if (pressing && tries < 20) return rest(tries + 1);
+    if (isField(document.activeElement) || !frame.typing) return;
+    clearTimeout(waiting);
+    const from = host;
+    host = null;
+    if (from) leave(from);
+    set(blurred(frame, performance.now()));
+    inset();
+    // The window is whole again by now. If it isn't, it is the window itself that got lower.
+    window.setTimeout(measure, SETTLES_MS + 30);
+  }, 50);
+}
+
+/** Whether something is typed into right now. */
+export const typing = (): boolean => isField(document.activeElement);
+
+/** Puts the keyboard away. */
+export function restKeys(): void {
+  const field = document.activeElement;
+  if (!isField(field)) return;
+  field.blur();
+  hideKeys();
+}
+
+// The window.
+
+window.addEventListener("resize", measure);
+window.visualViewport?.addEventListener("resize", measure);
+room.listen(measure);
+
+/** The app is on the page: from here on it stands as tall as its place is with no keyboard. */
+export function stands(app: HTMLElement): () => void {
+  place = app;
+  const box = new ResizeObserver(measure);
+  box.observe(app.parentElement!);
+  if (!frame.typing) frame = { ...frame, ...look() };
+  stand();
+  for (const changed of listeners) changed();
+  return () => {
+    box.disconnect();
+    if (place === app) place = null;
+  };
+}
+
+// The room at the bottom that the phone keeps for itself. Telegram says there is none while the keyboard is up:
+// taken at its word, every button at the bottom of every screen would move down and up again for each keyboard.
+
+let bottom: number | null = null;
+function inset(): void {
+  const seen = room.bottom();
+  if (seen === null) return;
+  const busy = frame.typing || frame.keys > 0 || performance.now() - frame.left < SETTLES_MS;
+  const next = kept(bottom ?? 0, seen, busy);
+  if (next === bottom) return;
+  bottom = next;
+  root.style.setProperty("--safe-bottom", `${next}px`);
+}
+inset();
+
+// Fingers.
+
+let pressing = false;
+let releasing = 0;
+/** A finger is down and has moved: a list that scrolls now is scrolled by it. */
+let dragged = false;
+document.addEventListener("pointerdown", () => {
+  clearTimeout(releasing);
+  pressing = true;
+  // A list on its way somewhere is the finger's from here on.
+  cancelAnimationFrame(gliding);
+}, true);
+for (const up of ["pointerup", "pointercancel"]) {
+  document.addEventListener(up, () => {
+    clearTimeout(releasing);
+    // What the finger pressed hears of it a moment after the finger is up.
+    releasing = window.setTimeout(() => { pressing = false; }, 80);
+  }, true);
+}
+document.addEventListener("touchmove", () => { dragged = true; }, { passive: true, capture: true });
+for (const up of ["touchend", "touchcancel"]) document.addEventListener(up, () => { dragged = false; }, true);
+
+/** A field that looks things up in the list under it: `data-finds`. */
+const finds = (node: unknown): boolean => node instanceof HTMLElement && node.matches("[data-finds]");
+
+document.addEventListener("scroll", (event) => {
+  // Neither the page nor the place of the app ever scrolls. If the phone moved one to bring a field into view, it goes back.
+  if (event.target === document) {
+    if (scrollX !== 0 || scrollY !== 0) scrollTo(0, 0);
+    return;
+  }
+  const box = place?.parentElement;
+  if (box && event.target === box) {
+    if (box.scrollTop !== 0 || box.scrollLeft !== 0) box.scrollTo(0, 0);
+    return;
+  }
+  // A list moved by a finger puts the keyboard of its search away, as the phone's own lists do.
+  const field = document.activeElement;
+  if (dragged && finds(field) && event.target !== field) restKeys();
+}, true);
+
+document.addEventListener("keydown", (event) => {
+  // What was looked up is on the screen already: the key that ends the typing has only the keyboard to put away.
+  if (event.key !== "Enter" || !finds(event.target)) return;
+  event.preventDefault();
+  restKeys();
+});
+
+/** How much of the bottom of the app the keyboard covers, and a way to hear when that changes. */
+export const keyboard = { now: () => frame.keys, listen };
+/** Whether the phone is a short one. */
+export const short = { now: () => frame.tall <= SHORT, listen };

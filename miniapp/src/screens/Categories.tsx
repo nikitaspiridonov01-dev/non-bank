@@ -6,6 +6,7 @@ import { Header } from "../nav.tsx";
 import { categoryTitle, nameTaken, namedCategory } from "../lib/categories.ts";
 import { PICTURES, freePicture, lastEmoji } from "../lib/pictures.ts";
 import { haptic } from "../telegram.ts";
+import { restKeys } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Row, Sheet, Tap, typedInto } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
@@ -121,7 +122,9 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
   return (
     <form className="category-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <div className="category-name">
-        <Tap className={picking ? "category-picture on" : "category-picture"} aria-label={t.category.picture} aria-expanded={picking} onClick={() => setPicking(!picking)}>
+        {/* The pictures need the room the keyboard takes: it goes when they come. */}
+        <Tap className={picking ? "category-picture on" : "category-picture"} aria-label={t.category.picture} aria-expanded={picking}
+          onClick={() => { if (!picking) restKeys(); setPicking(!picking); }}>
           <Pic emoji={emoji} size={32} /><i><Icon name="edit" size={13} /></i>
         </Tap>
         <input id="category-title" value={title} maxLength={MAX_CATEGORY_TITLE} placeholder={t.category.name} autoComplete="off" ref={category ? undefined : typedInto} enterKeyHint="done"

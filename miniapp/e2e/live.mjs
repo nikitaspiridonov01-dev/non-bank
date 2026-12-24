@@ -684,13 +684,25 @@ await run({
     await page.setViewportSize({ width: 390, height: 460 });
     await page.waitForTimeout(300);
     same(await places(), stood, "the sheet, the screen under it and the app are where they were");
-    // Saved: the keyboard goes, Telegram says so, and the window is whole again.
+    // The window is whole again while Telegram still says the keyboard is up, as in the first moments of one: its word alone holds the sheet.
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.waitForTimeout(150);
+    same(await lift(), "292px", "held by Telegram's word");
+    // Saved: the sheet lets go of its field as it leaves, the keyboard goes, and Telegram says so while the sheet is still fading.
+    // The sheet fades where it stands: it isn't seen dropping to the bottom of the screen on its way out.
     await page.locator("#my-name").fill("Nor");
+    const fading = page.evaluate(() => new Promise((done) => {
+      const watch = () => {
+        if (!document.querySelector(".sheet-frame.leaving")) return requestAnimationFrame(watch);
+        window.telegramSays({ tall: 780, bottom: 34 });
+        requestAnimationFrame(() => done(document.querySelector(".sheet")?.style.getPropertyValue("--lift") ?? "gone"));
+      };
+      watch();
+    }));
     await page.locator(".name-form").getByRole("button", { name: "Save" }).click();
+    same(await fading, "292px", "the sheet on its way out stays where it stood");
     await page.locator(".sheet").waitFor({ state: "detached" });
     same(await page.evaluate(() => document.activeElement === document.body), true, "the field is let go with its sheet");
-    await page.evaluate(() => window.telegramSays({ tall: 780, bottom: 34 }));
-    await page.setViewportSize({ width: 390, height: 780 });
     await becomes(text(page.locator(".settings-name")), "Nor", "the name is saved");
     same([await said("--safe-bottom"), (await places().catch(() => null))], ["34px", null], "as before the keyboard");
     same(await page.evaluate(() => localStorage.getItem("nb.keys.390")), "320", "how tall the keyboard is, remembered");

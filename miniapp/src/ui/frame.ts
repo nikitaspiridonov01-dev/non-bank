@@ -99,7 +99,7 @@ function topInset(): number {
  * (`--lift`), a screen moves its list.
  */
 function raise(): void {
-  if (!host) return;
+  if (!host || still(host)) return;
   const { keys, tall } = frame;
   host.style.setProperty("--keyboard", `${keys}px`);
   const active = document.activeElement;
@@ -154,14 +154,18 @@ function drop(from: HTMLElement): void {
 }
 
 /**
- * The field in it is left: it comes down with the keyboard. A screen on its
- * way out or under another one, and a sheet that fades where it stands,
- * aren't moved any more: they forget the keyboard once they are out of sight.
+ * A screen on its way out or under another one, and a sheet that fades
+ * where it stands, aren't moved any more, whatever the keyboard does
+ * meanwhile: it leaves together with them.
  */
+function still(holder: HTMLElement): boolean {
+  return holder.closest("[inert]") !== null && (holder.classList.contains("typed-into") || !holder.classList.contains("sheet"));
+}
+
+/** The field in it is left: it comes down with the keyboard, or, if it isn't moved any more, forgets the keyboard once it is out of sight. */
 function leave(from: HTMLElement): void {
   sizes.unobserve(from);
-  const still = from.closest("[inert]") !== null && (from.classList.contains("typed-into") || !from.classList.contains("sheet"));
-  if (!still) return drop(from);
+  if (!still(from)) return drop(from);
   window.setTimeout(() => { if (from !== host) drop(from); }, 700);
 }
 

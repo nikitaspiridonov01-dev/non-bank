@@ -77,7 +77,8 @@ const title = async (app, text) => {
 /** The key that saves, once nothing lies over the keys. */
 const save = async (app) => {
   await app.locator(".flow").waitFor({ state: "detached" });
-  await app.locator(".sheet").waitFor({ state: "detached" });
+  // A sheet on its way out is no longer in the way, and another may be leaving along with it: none is waited for one by one.
+  await becomes(() => app.locator(".sheet").count(), 0, "no sheet over the keys");
   await app.locator(".compose .keypad-done, .compose-bottom .button").click();
 };
 const share = (app, name) => step(app).locator(".share", { hasText: name }).locator(".share-row").click();
@@ -2113,6 +2114,33 @@ await run({
     // A tap of its own there does.
     await page.mouse.click(195, 54 + 30);
     await app.locator(".sheet").waitFor({ state: "detached" });
+    same(page.errors, [], "errors");
+  },
+
+  "the list of every currency has only the rows that are seen on the page, and scrolls through all of them": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await app.locator(".typed-currency").click();
+    await app.locator(".currencies .row").first().waitFor();
+    const list = () => page.evaluate(() => {
+      const box = document.querySelector(".currencies");
+      const rows = [...box.querySelectorAll(".row")];
+      const last = rows[rows.length - 1].getBoundingClientRect();
+      return {
+        all: Math.round(box.scrollHeight / 64), rows: rows.length, first: rows[0].querySelector(".row-title").textContent,
+        ends: Math.round(last.bottom) <= Math.round(box.getBoundingClientRect().bottom), top: box.scrollTop,
+      };
+    });
+    const start = await list();
+    same([start.all > 120, start.rows < 40, start.first], [true, true, "Euro"], "as long as every currency, with a screenful of rows in it");
+    // To the end of it: the last currencies are there, and still only a screenful.
+    await page.evaluate(() => { const box = document.querySelector(".currencies"); box.scrollTop = box.scrollHeight; });
+    await becomes(async () => { const end = await list(); return [end.rows < 40, end.ends, end.first !== "Euro"]; }, [true, true, true], "the end of the list");
+    // What is looked up is listed from its top.
+    await app.locator("#currency-search").fill("franc");
+    await becomes(async () => (await list()).top, 0, "from the top");
+    await app.locator(".currencies .row", { hasText: "Swiss Franc" }).click();
+    await becomes(text(app.locator(".typed-currency")), "CHF", "chosen");
     same(page.errors, [], "errors");
   },
 

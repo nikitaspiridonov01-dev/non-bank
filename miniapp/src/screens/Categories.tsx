@@ -1,5 +1,5 @@
 import { type Category, GENERAL, MAX_CATEGORY_TITLE, categoryOf } from "@nonbank/core";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { Header } from "../nav.tsx";
@@ -9,7 +9,7 @@ import { haptic } from "../telegram.ts";
 import { restKeys } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Row, Sheet, Tap, typedInto } from "../ui/kit.tsx";
-import { Pic } from "../ui/Pic.tsx";
+import { Pic, warm } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CategoryField } from "./Bubbles.tsx";
 import "./categories.css";
@@ -97,6 +97,8 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
     setPicking(false);
   };
 
+  // A hundred pictures to pick from are drawn while the name is typed: they are there at once when asked for.
+  useEffect(() => warm(PICTURES), []);
   const clash = nameTaken(categories, category, title);
   const ready = title.trim() !== "" && !clash && !taken.has(emoji);
   // The picture of a category brought from elsewhere may be none of ours.

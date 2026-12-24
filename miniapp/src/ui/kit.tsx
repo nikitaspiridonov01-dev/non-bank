@@ -186,6 +186,60 @@ export function Row({ left, title, note, right, onClick, className = "" }: {
     : <div className={`row ${className}`}>{content}</div>;
 }
 
+/** How many rows above and below the ones that are seen are kept on the page. */
+const MORE = 6;
+
+/**
+ * A long list of rows of one height, to scroll through. Only the rows that
+ * are seen, and a few above and below them, are on the page: every
+ * currency there is, each with a picture to draw, would take a second to
+ * come otherwise. A new `about` starts the list from its top.
+ */
+export function Rows<T>({ items, tall, about, className = "", empty, children }: {
+  items: readonly T[];
+  /** How tall a row is, in pixels. */
+  tall: number;
+  about?: unknown;
+  className?: string;
+  /** What stands there when there is nothing to list. */
+  empty?: ReactNode;
+  children: (item: T) => ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState({ from: 0, to: 16 });
+  const look = () => {
+    const list = box.current;
+    if (!list) return;
+    const from = Math.max(0, Math.floor(list.scrollTop / tall) - MORE);
+    const to = Math.ceil((list.scrollTop + list.clientHeight) / tall) + MORE;
+    setSeen((now) => (now.from === from && now.to === to ? now : { from, to }));
+  };
+  const latest = useRef(look);
+  latest.current = look;
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = 0;
+    latest.current();
+  }, [about]);
+  useLayoutEffect(() => latest.current(), [items.length]);
+  // The list gets taller or lower: the keyboard of its search comes and goes.
+  useEffect(() => {
+    if (!box.current) return;
+    const watch = new ResizeObserver(() => latest.current());
+    watch.observe(box.current);
+    return () => watch.disconnect();
+  }, []);
+  const from = Math.min(seen.from, Math.max(0, items.length - 1));
+  return (
+    <div ref={box} className={`scroll ${className}`} onScroll={look}>
+      {/* As tall as all of the rows: the list scrolls as if they were there. */}
+      <div style={{ height: items.length * tall }}>
+        <div style={{ transform: `translateY(${from * tall}px)` }}>{items.slice(from, seen.to).map(children)}</div>
+      </div>
+      {items.length === 0 && empty}
+    </div>
+  );
+}
+
 /** A row that can be pulled to the left to do something with it. */
 export function Swipe({ label, icon, danger = false, onSwipe, children }: {
   label: string; icon: IconName; danger?: boolean; onSwipe: () => void; children: ReactNode;

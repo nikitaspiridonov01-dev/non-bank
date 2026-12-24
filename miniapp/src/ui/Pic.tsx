@@ -32,6 +32,29 @@ function art(emoji: string): PixelArt | null {
   return made;
 }
 
+/**
+ * Makes the pictures of these emoji ahead of time, a few at a moment when
+ * nothing else is going on: a long list of them is then there at once when
+ * it is opened, and doesn't stutter when it is first scrolled.
+ */
+export function warm(emojis: readonly string[]): void {
+  const left = emojis.filter((emoji) => !drawn.has(emoji)).reverse();
+  const some = (idle?: IdleDeadline) => {
+    const until = performance.now() + Math.min(idle?.timeRemaining() ?? 8, 8);
+    do {
+      const next = left.pop();
+      if (next !== undefined) art(next);
+    } while (left.length > 0 && performance.now() < until);
+    if (left.length > 0) soon(some);
+  };
+  if (left.length > 0) soon(some);
+}
+/** Some browsers have no word for "when nothing else is going on": a short wait does there. */
+const soon = (run: (idle?: IdleDeadline) => void): void => {
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 500 });
+  else window.setTimeout(run, 50);
+};
+
 /** What is drawn where the phone has no picture for an emoji, or none that could be read: a tile with a question mark, in squares like the rest. */
 const UNKNOWN: PixelArt = {
   size: 14,

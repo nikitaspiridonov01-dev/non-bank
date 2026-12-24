@@ -11,7 +11,7 @@ import { Header, useNav } from "../nav.tsx";
 import { closeApp, haptic, openPage, requestWriteAccess } from "../telegram.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Row, Section, Sheet, Switch, Tap } from "../ui/kit.tsx";
+import { Button, Row, Section, Sheet, Switch, Tap, typedInto } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import { categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
@@ -83,7 +83,7 @@ export function Settings() {
       </div>
       <CurrencySheet open={choosing} value={settings.currency} onChoose={(currency) => void store.saveSettings({ currency })} onClose={() => setChoosing(false)} />
       <ExportSheet open={exporting} onClose={() => setExporting(false)} />
-      <Sheet open={naming} onClose={() => setNaming(false)} title={t.account.name}>
+      <Sheet open={naming} onClose={() => setNaming(false)} title={t.account.name} typed>
         <NameForm onClose={() => setNaming(false)} />
       </Sheet>
       <DeleteSheet open={deleting} onClose={() => setDeleting(false)} />
@@ -117,7 +117,7 @@ function NameForm({ onClose }: { onClose: () => void }) {
   };
   return (
     <form className="settings-sheet name-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-      <input id="my-name" value={name} maxLength={35} placeholder={me.named ? t.account.nameHint : me.name} autoComplete="off" autoFocus enterKeyHint="done"
+      <input id="my-name" value={name} maxLength={35} placeholder={me.named ? t.account.nameHint : me.name} autoComplete="off" ref={typedInto} enterKeyHint="done"
         onChange={(event) => setName(event.target.value)} />
       <p className="leave-note">{t.account.nameNote}</p>
       <Button submit busy={saving}>{t.save}</Button>

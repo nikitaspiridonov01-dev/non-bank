@@ -1,5 +1,6 @@
 import type { Minor } from "@nonbank/core";
 import { motion } from "motion/react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { money } from "../lib/format.ts";
 import { haptic } from "../telegram.ts";
@@ -22,8 +23,15 @@ export function Podium({ places, currency, picked, onPick }: {
   places: readonly Place[]; currency: string; picked: string | null; onPick: (id: string) => void;
 }) {
   const most = Math.max(...places.map(({ owed }) => owed), 1);
+  // Only a crowd that doesn't fit is scrolled sideways. One that fits leaves the sideways finger to the screen, which goes back by it.
+  const row = useRef<HTMLDivElement>(null);
+  const [crowded, setCrowded] = useState(false);
+  useLayoutEffect(() => {
+    const element = row.current;
+    if (element) setCrowded(element.scrollWidth > element.clientWidth + 1);
+  }, [places.length]);
   return (
-    <div className="podium" style={{ "--count": places.length } as React.CSSProperties}>
+    <div ref={row} className={crowded ? "podium crowded" : "podium"} style={{ "--count": places.length } as React.CSSProperties}>
       {places.map(({ id, name, owed, paid }, i) => (
         <motion.button key={id} type="button" className={picked === id ? "podium-place on" : "podium-place"} aria-pressed={picked === id}
           aria-label={`${name}: ${money(owed, currency)}${paid > 0 ? `, ${t.split.paid(money(paid, currency))}` : ""}`}

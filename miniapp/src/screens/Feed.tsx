@@ -11,7 +11,7 @@ import { day, daysFromToday, money, month as monthName } from "../lib/format.ts"
 import { useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { IconButton, Money, Rolling, Section, Swipe, Tap, fit } from "../ui/kit.tsx";
+import { IconButton, Money, Rolling, Section, Swipe, Tap, fit, typedInto } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { ExpenseRow, SplitRow } from "./rows.tsx";
@@ -128,7 +128,7 @@ export function Feed() {
           <div className="filters">
             <IconButton icon={searching ? "close" : "search"} label={searching ? t.close : t.expenses.search} onClick={() => { setSearching(!searching); setSearch(""); setPages(1); }} />
             {searching ? (
-              <input id="expense-search" autoFocus value={search} placeholder={t.expenses.search} autoComplete="off" onChange={(event) => setSearch(event.target.value)} />
+              <input id="expense-search" ref={typedInto} value={search} placeholder={t.expenses.search} autoComplete="off" onChange={(event) => setSearch(event.target.value)} />
             ) : (
               <div className="chips">
                 <Tap className={category === null ? "chip on" : "chip"} feel="select" onClick={() => setCategory(null)}>{t.expenses.all}</Tap>

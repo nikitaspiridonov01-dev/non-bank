@@ -7,7 +7,7 @@ import { categoryTitle, nameTaken, namedCategory } from "../lib/categories.ts";
 import { PICTURES, freePicture, lastEmoji } from "../lib/pictures.ts";
 import { haptic } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, IconButton, Row, Sheet, Tap } from "../ui/kit.tsx";
+import { Button, IconButton, Row, Sheet, Tap, typedInto } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CategoryField } from "./Bubbles.tsx";
@@ -70,7 +70,7 @@ export function CategoryEditor({ open, category, onClose, onSaved }: {
   open: boolean; category: Category | null; onClose: () => void; onSaved?: (category: Category) => void;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} title={category ? t.category.edit : t.category.new}>
+    <Sheet open={open} onClose={onClose} title={category ? t.category.edit : t.category.new} typed={!category}>
       {/* Mounted when it opens, and anew for another category: it starts from what that one is. */}
       <CategoryForm key={category?.id ?? ""} category={category} onClose={onClose} onSaved={onSaved} />
     </Sheet>
@@ -124,7 +124,7 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
         <Tap className={picking ? "category-picture on" : "category-picture"} aria-label={t.category.picture} aria-expanded={picking} onClick={() => setPicking(!picking)}>
           <Pic emoji={emoji} size={32} /><i><Icon name="edit" size={13} /></i>
         </Tap>
-        <input id="category-title" value={title} maxLength={MAX_CATEGORY_TITLE} placeholder={t.category.name} autoComplete="off" autoFocus={!category} enterKeyHint="done"
+        <input id="category-title" value={title} maxLength={MAX_CATEGORY_TITLE} placeholder={t.category.name} autoComplete="off" ref={category ? undefined : typedInto} enterKeyHint="done"
           onChange={(event) => setTitle(event.target.value)} />
       </div>
       {clash && <p className="category-warn">{t.category.taken}</p>}

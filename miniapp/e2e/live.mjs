@@ -113,6 +113,12 @@ const setting = (page, title) => page.locator(".settings .row", { has: page.getB
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 /** The step in front: while one slides away, both are on the page. */
 const step = (page) => page.locator(".flow").last().locator(":scope > .layer").last();
+/** A way of sharing: its slide is brought to the middle by its dot, and a tap on it there is the answer. */
+const way = async (page, name) => {
+  const at = await step(page).locator(".slide").evaluateAll((slides, text) => slides.findIndex((slide) => slide.textContent.includes(text)), name);
+  await step(page).locator(".slides-dots i").nth(at).click();
+  await step(page).locator(".slide.on", { hasText: name }).click();
+};
 /** A friend typed in on the screen that is theirs, once it is open; it goes when they are added. */
 const befriend = async (page, name) => {
   await page.locator("#new-person").fill(name);
@@ -122,7 +128,7 @@ const befriend = async (page, name) => {
 /** A first split with a friend who is typed in on the way: evenly, paid by the user. It begins where a newcomer's page says to. */
 const split = async (page, friend, amount, title) => {
   await page.locator(".starts .row", { hasText: "Split a bill" }).click();
-  await step(page).locator(".ways-all .row", { hasText: "Split evenly" }).click();
+  await way(page, "Split evenly");
   // With nobody to pick yet the way to a friend is a row of its own; later it is a line over the list.
   await step(page).locator(".add-friend, .row:has(.add-friend-tile)").first().click();
   await befriend(page, friend);
@@ -289,7 +295,7 @@ await run({
     await alex.context().setOffline(true);
     await alex.locator(".fab").click();
     await alex.locator(".who").click();
-    await step(alex).locator(".ways-all .row", { hasText: "Split evenly" }).click();
+    await way(alex, "Split evenly");
     await step(alex).locator(".add-friend").click();
     await befriend(alex, "Zoe");
     await step(alex).locator(".roster .row.on", { hasText: "Zoe" }).waitFor();

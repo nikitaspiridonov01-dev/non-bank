@@ -2,17 +2,11 @@ import { AnimatePresence, motion, useAnimationControls } from "motion/react";
 import { useEffect, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
 import { MOST, type Pile, catSize } from "../lib/bench.ts";
+import { short as shortPhone } from "../ui/short.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { spring } from "../ui/kit.tsx";
 import "./bench.css";
-
-/** A short screen has no room to give: the cats there are as small as they were before they had a plank. */
-const SHORT = matchMedia("(max-height: 720px)");
-const onShort = (changed: () => void) => {
-  SHORT.addEventListener("change", changed);
-  return () => SHORT.removeEventListener("change", changed);
-};
 
 
 /**
@@ -38,7 +32,8 @@ export function Bench({ people, piles, payers, beat, free, label, onClick }: {
 }) {
   const shown = people.length > MOST ? people.slice(0, MOST - 1) : people;
   const more = people.length - shown.length;
-  const short = useSyncExternalStore(onShort, () => SHORT.matches);
+  // A short screen has no room to give: the cats there are as small as they were before they had a plank.
+  const short = useSyncExternalStore(shortPhone.listen, shortPhone.now);
   // The size goes to each cat itself, not down to it as a style: a cat that has hopped would keep the size it had when it did.
   const cat = catSize(shown.length + (more > 0 ? 1 : 0), short);
   // A square of a coin is half a square of a cat, or as near to it as whole pixels get.

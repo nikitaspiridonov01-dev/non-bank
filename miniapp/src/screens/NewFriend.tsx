@@ -1,5 +1,5 @@
 import { motion, useAnimationControls } from "motion/react";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
 import { newPersonId } from "../data/store.ts";
 import { explain, useStore } from "../data/view.ts";
@@ -7,7 +7,8 @@ import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
-import { Button, spring } from "../ui/kit.tsx";
+import { Button, spring, typedInto } from "../ui/kit.tsx";
+import { low } from "../ui/short.ts";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import "./newfriend.css";
@@ -27,6 +28,7 @@ export function NewFriend({ onAdded }: { onAdded?: ((id: string) => void) | unde
   const cat = useRef<HTMLDivElement>(null);
   const hop = useAnimationControls();
   const typed = name.trim();
+  const isLow = useSyncExternalStore(low.listen, low.now);
 
   const type = (text: string) => {
     setName(text);
@@ -50,7 +52,7 @@ export function NewFriend({ onAdded }: { onAdded?: ((id: string) => void) | unde
   };
 
   return (
-    <div className="layer newfriend">
+    <div className={isLow ? "layer newfriend low" : "layer newfriend"}>
       <div className="hero newfriend-hero">
         <Sky />
         <Header plain />
@@ -63,7 +65,7 @@ export function NewFriend({ onAdded }: { onAdded?: ((id: string) => void) | unde
       </div>
       <form className="newfriend-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <h1>{t.friend.new}</h1>
-        <input id="new-person" value={name} maxLength={35} placeholder={t.flow.people.newName} autoComplete="off" autoCapitalize="words" autoFocus enterKeyHint="done"
+        <input id="new-person" value={name} maxLength={35} placeholder={t.flow.people.newName} autoComplete="off" autoCapitalize="words" ref={typedInto} enterKeyHint="done"
           onChange={(event) => type(event.target.value)} />
         <p>{t.friend.newNote}</p>
         <Button submit busy={busy} disabled={!typed}>{typed ? t.friend.add(typed.length > 18 ? `${typed.slice(0, 17)}…` : typed) : t.add}</Button>

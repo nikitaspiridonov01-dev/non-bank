@@ -1,4 +1,5 @@
-.podium { position: relative; display: flex; justify-content: safe center; align-items: flex-end; gap: 6px; height: 196px; padding: 0 16px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.podium { position: relative; display: flex; justify-content: safe center; align-items: flex-end; gap: 6px; height: 196px; padding: 0 16px; overflow: hidden; scrollbar-width: none; }
+.podium.crowded { overflow-x: auto; }
 .podium::-webkit-scrollbar { display: none; }
 .podium-place { flex: 0 1 92px; min-width: 66px; display: grid; justify-items: center; text-align: center; }
 .podium-cat { position: relative; display: grid; justify-items: center; gap: 4px; }

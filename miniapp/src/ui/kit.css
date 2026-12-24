@@ -98,23 +98,25 @@
 .sheet-frame { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; }
 .sheet-shade { position: absolute; inset: 0; background: var(--shade); }
 .sheet { position: relative; max-height: 92%; display: flex; flex-direction: column; padding: 0 16px calc(var(--bottom) + 8px); border-radius: 28px 28px 0 0; background: var(--page); }
-.sheet.tall { height: 88%; }
+/* A tall one hangs from the top, at the same distance however tall the window is: when the keyboard comes and Telegram leaves the app less room, its top stays where it was. */
+.sheet.tall { height: calc(100% - max(var(--top) + 8px, 72px)); }
 /* Pulled up past its top it must not show a gap below. */
 .sheet::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 80px; background: inherit; }
 .sheet-grip { flex: none; padding: 8px 4px 12px; touch-action: none; cursor: grab; }
 .sheet-grip i { display: block; width: 38px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--press); }
 .sheet-grip h2 { font: 600 21px/1.25 var(--display); }
 
-.typed { display: flex; align-items: baseline; justify-content: center; min-height: 68px; font-family: var(--display); font-weight: 600; letter-spacing: -0.02em; white-space: pre; }
-/* Nothing in it is squeezed: when the line is too long, its digits are set smaller, see TypedAmount. */
-.typed > * { flex: none; }
+/* Every digit is as wide as any other: typing one in place of a pale zero moves nothing. */
+.typed { display: flex; align-items: center; justify-content: center; height: 68px; font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+/* One line, set as large as fits. It stands in the middle of its place, so getting smaller it doesn't move up or down. */
+.typed-line { position: relative; flex: none; display: inline-flex; align-items: baseline; font-size: 56px; line-height: 1.15; white-space: pre; }
+.typed-line > * { flex: none; }
 .typed-ghost { color: var(--ink-3); opacity: 0.45; }
-/* The sign of the currency is the button that changes it. Letters in its place, as "RSD", are set smaller than a sign. */
-.typed-currency { align-self: center; display: inline-flex; align-items: center; gap: 3px; min-height: 44px; padding: 0 8px 0 13px; border-radius: 15px; background: var(--fill); font: 600 28px/1 var(--display); letter-spacing: 0; color: var(--ink); }
-.typed-currency.word { padding-left: 11px; font-size: 17px; }
-.typed-currency:first-child { margin-right: 10px; }
-.typed-currency:not(:first-child) { margin-left: 10px; }
-.typed-currency svg { color: var(--ink-3); }
+/* The sign of the currency changes the currency. It is text among the digits, in the colour of what can be tapped; its place to tap is larger than it looks. */
+.typed-currency { position: relative; font: inherit; letter-spacing: inherit; color: var(--accent); }
+.typed-currency::after { content: ""; position: absolute; inset: -8px -12px; }
+.typed-currency.word { font-size: 0.48em; letter-spacing: 0; }
+:root[data-shade="dark"] .typed-currency { color: var(--on-field-2); }
 
 .empty { display: grid; justify-items: center; gap: 6px; padding: 36px 32px; text-align: center; }
 .empty h2 { margin-top: 12px; font: 600 20px/1.25 var(--display); }

@@ -16,6 +16,38 @@ async function alex() {
   await page.waitForTimeout(900); // the cats have landed
   return { page, app };
 }
+/**
+ * The app as Alex on a phone that is touched, and the finger. `pull` puts it
+ * down at (x, y) and moves it by (dx, dy), a step every 16 ms; with `hold`
+ * it stays down until `lift`.
+ */
+async function touched() {
+  const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", hasTouch: true } });
+  const app = page.locator(".app");
+  await app.locator(".home-page .row").first().waitFor();
+  await page.waitForTimeout(900);
+  const wire = await page.context().newCDPSession(page);
+  const touch = (type, x, y) => wire.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
+  const lift = () => touch("touchEnd");
+  const pull = async (x, y, dx, dy = 0, { steps = 14, hold = false } = {}) => {
+    await touch("touchStart", x, y);
+    for (let i = 1; i <= steps; i += 1) {
+      await page.waitForTimeout(16);
+      await touch("touchMove", x + (dx * i) / steps, y + (dy * i) / steps);
+    }
+    if (!hold) await lift();
+  };
+  return { page, app, pull, lift };
+}
+/** Where the screens of the pile stand: each frame, and the screen inside it that a finger pulls. */
+const pile = (page) => page.evaluate(() => {
+  const left = document.querySelector(".app").getBoundingClientRect().left;
+  return [...document.querySelectorAll(".app > .layer")].map((frame) => ({
+    frame: Math.round(frame.getBoundingClientRect().left - left),
+    screen: Math.round((frame.querySelector(":scope > [data-pull]") ?? frame).getBoundingClientRect().left - left),
+    clear: getComputedStyle(frame).backgroundColor === "rgba(0, 0, 0, 0)",
+  }));
+});
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 const debt = (app, name) => text(app.locator(".home-page .list").first().locator(".row", { hasText: name }));
 /** The plus over the page: a new expense, the user's own until someone else is in it. */
@@ -27,7 +59,12 @@ const split = async (app) => {
 };
 /** The step in front: while one slides away, both are on the page, and so are two runs of the steps. */
 const step = (app) => app.locator(".flow").last().locator(":scope > .layer").last();
-const way = (app, name) => step(app).locator(".ways-all .row", { hasText: name }).click();
+/** A way of sharing: its slide is brought to the middle by its dot, and a tap on it there is the answer. */
+const way = async (app, name) => {
+  const at = await step(app).locator(".slide").evaluateAll((slides, text) => slides.findIndex((slide) => slide.textContent.includes(text)), name);
+  await step(app).locator(".slides-dots i").nth(at).click();
+  await step(app).locator(".slide.on", { hasText: name }).click();
+};
 const person = (app, name) => step(app).locator(".roster .row", { hasText: name }).click();
 const next = (app) => step(app).locator(".step-foot .button").click();
 const title = async (app, text) => {
@@ -265,7 +302,7 @@ await run({
     await page.keyboard.type("120");
     await title(app, "Cabin");
     await app.locator(".who").click();
-    same(await text(step(app).locator(".ways-all .row", { hasText: "Split unevenly" }))(), "Split unevenly By amounts, percent or parts", "where percent and parts are");
+    same(await text(step(app).locator(".slide", { hasText: "Split unevenly" }).locator(".slide-text"))(), "Split unevenly By amounts, percent or parts", "where percent and parts are");
     await way(app, "Split unevenly");
     await person(app, "Mila");
     await person(app, "Boris");
@@ -385,7 +422,7 @@ await run({
   "a scanned receipt is handed out person by person": async () => {
     const { page, app } = await alex();
     await split(app);
-    same(await text(app.locator(".ways-all .row", { hasText: "Split by items" }))(), "Split by items in receipt Scan a receipt to assign items", "no receipt yet");
+    same(await text(app.locator(".slide", { hasText: "Split by items" }).locator(".slide-text"))(), "Split by items in receipt Scan a receipt to assign items", "no receipt yet");
     await way(app, "Split by items in receipt");
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
     await app.locator(".paper-line").first().waitFor();
@@ -483,7 +520,7 @@ await run({
     await becomes(text(step(app).locator(".step-title")), "Who to split with", "a tap on the sentence opens what it is about");
     await page.keyboard.press("Escape");
     await becomes(text(step(app).locator(".step-title")), "How to track this €30 expense?", "and back from there is the first question");
-    same(await text(step(app).locator(".ways-all .row[class]", { has: page.locator(".check.on") }))(), "Split evenly Split equally between everyone", "the way in use is marked");
+    same(await text(step(app).locator(".slide.current", { has: page.locator(".check.on") }).locator(".slide-text"))(), "Split evenly Split equally between everyone", "the way in use is marked");
     await page.keyboard.press("Escape");
     await becomes(() => app.locator(".flow").count(), 0, "leaving the questions changes nothing");
     same(await text(app.locator(".way-line"))(), "Mila paid, split evenly between 2 people", "as it was");
@@ -828,7 +865,7 @@ await run({
     await becomes(() => step(app).locator(".roster .row.on .row-title").allInnerTexts().then((names) => names.sort()), ["Mila", "Petra", "You"].sort(), "both are still in");
     // Back through the questions, and out of the expense nothing was typed into.
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
-    await becomes(() => step(app).locator(".ways-all .row").count(), 5, "back at the ways");
+    await becomes(() => step(app).locator(".slide").count(), 5, "back at the ways");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await app.locator(".flow").waitFor({ state: "detached" });
     await app.getByRole("button", { name: "Back", exact: true }).click();
@@ -979,7 +1016,7 @@ await run({
     same(await step(app).locator(".reading").count(), 0, "it waits to be told");
     // Behind the scanner are the other ways.
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
-    await becomes(() => step(app).locator(".ways-all .row").count(), 5, "the ways to share it");
+    await becomes(() => step(app).locator(".slide").count(), 5, "the ways to share it");
     // It was sent to be split: with the receipt read, it goes on to who had what.
     await way(app, "Split by items in receipt");
     await step(app).getByRole("button", { name: "Try a sample receipt" }).click();
@@ -1017,6 +1054,116 @@ await run({
     });
     if (overflow > 0) throw new Error(`the total runs ${overflow}px into the button`);
     same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll");
+    same(page.errors, [], "errors");
+  },
+
+  "the ways to share are large slides: the one in the middle plays its scene, and the button under them names it": async () => {
+    const { page, app } = await alex();
+    await split(app);
+    const slides = step(app).locator(".slide");
+    await becomes(() => slides.count(), 5, "a slide for each way");
+    const middle = text(step(app).locator(".slide.on .slide-text"));
+    const button = text(step(app).locator(".step-foot .button"));
+    same([await middle(), await button()], ["Pay for yourself Your own expense", "Pay for yourself"], "it opens on the way in use");
+    same(await text(step(app).locator(".slide.current .slide-text"))(), "Pay for yourself Your own expense", "which is marked");
+    // Where the coins of a slide are, as one line: it changes while the scene plays.
+    const coins = (slide) => slide.locator(".scene-coin").evaluateAll((all) => all.map((coin) => `${coin.style.transform}${coin.style.opacity}`).join());
+    const playing = async (slide) => {
+      const seen = new Set();
+      for (let i = 0; i < 12; i += 1) {
+        seen.add(await coins(slide));
+        await page.waitForTimeout(250);
+      }
+      return seen.size > 1;
+    };
+    same([await playing(slides.nth(0)), await playing(slides.nth(1))], [true, false], "the one in the middle plays, the one beside it stands still");
+
+    // A tap on a slide at the side brings it over, and answers nothing yet.
+    const before = await coins(slides.nth(1));
+    await slides.nth(1).click({ position: { x: 8, y: 120 } });
+    await becomes(middle, "Split evenly Split equally between everyone", "the next one is in the middle");
+    await becomes(button, "Split evenly", "and the button names it");
+    same(await step(app).locator(".step-title").innerText(), "How to track this expense?", "still the same question");
+    await becomes(async () => (await coins(slides.nth(1))) !== before, true, "its scene has started");
+    // In its scene three cats end up with the same: two coins each, the payer's whole.
+    await becomes(() => slides.nth(1).locator(".scene-seat").count(), 3, "three cats");
+    // Dragged, the row moves on by one slide, however far it was dragged; and letting go of it is not a tap.
+    await drag(page, step(app).locator(".slides-row"), -260);
+    await becomes(middle, "Split by items in receipt Scan a receipt to assign items", "the third");
+    same(await step(app).locator(".slides-dots i.on").count(), 1, "one dot is on");
+    await drag(page, step(app).locator(".slides-row"), 30);
+    await page.waitForTimeout(400);
+    same(await middle(), "Split by items in receipt Scan a receipt to assign items", "a short drag falls back");
+    // Past the last slide the row gives a little and comes back.
+    await step(app).locator(".slides-dots i").nth(4).click();
+    await becomes(middle, "Pay for someone One person pays for another", "the last one, by its dot");
+    await drag(page, step(app).locator(".slides-row"), -200);
+    await page.waitForTimeout(400);
+    same(await middle(), "Pay for someone One person pays for another", "there is nothing after it");
+    // The button under the slides answers for the one in the middle.
+    await step(app).locator(".slides-dots i").nth(1).click();
+    await becomes(button, "Split evenly", "back on the second");
+    same(await step(app).locator(".step-title").innerText(), "How to track this expense?", "none of that was an answer");
+    await step(app).locator(".step-foot .button").click();
+    await becomes(text(step(app).locator(".step-title")), "Who to split with", "the answer leads on");
+    // On the way back the slide of the way just taken is in the middle.
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(middle, "Split evenly Split equally between everyone", "it remembers where it was");
+    // A narrow phone has the same slides, with smaller pictures that still fit.
+    await page.setViewportSize({ width: 320, height: 568 });
+    await becomes(() => step(app).locator(".slide.on .scene").evaluate((scene) => scene.offsetWidth <= scene.parentElement.clientWidth), true, "the scene fits its slide");
+    same(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "no sideways scroll of the page");
+    same(page.errors, [], "errors");
+  },
+
+  "the sign of the currency is text among the digits, and a long amount gets smaller where it stands": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    const line = () => page.evaluate(() => {
+      const row = document.querySelector(".compose .typed");
+      const text = row.querySelector(".typed-line");
+      const sign = row.querySelector(".typed-currency");
+      const [around, box] = [row.getBoundingClientRect(), text.getBoundingClientRect()];
+      return {
+        // Without the digits on their way out.
+        text: [...text.children].filter((part) => getComputedStyle(part).position !== "absolute").map((part) => part.textContent).join(""),
+        size: parseFloat(getComputedStyle(text).fontSize),
+        sign: parseFloat(getComputedStyle(sign).fontSize),
+        plain: getComputedStyle(sign).backgroundColor === "rgba(0, 0, 0, 0)",
+        middle: Math.round(box.top + box.height / 2 - around.top),
+        centred: Math.abs(box.left - around.left - (around.right - box.right)) <= 1,
+        fits: box.left >= around.left - 1 && box.right <= around.right + 1,
+      };
+    });
+    const short = await line();
+    same([short.text, short.size, short.sign, short.plain], ["€0", 56, 56, true], "the sign is set like the digits, with no plate under it");
+    await page.keyboard.type("123456");
+    await becomes(async () => (await line()).text, "€123,456", "six digits");
+    same((await line()).size, 56, "still as large: it fits");
+    await page.keyboard.type("7.89");
+    await becomes(async () => (await line()).text, "€1,234,567.89", "a long amount");
+    const long = await line();
+    same(long.size < 56 && long.size >= 22, true, `set smaller: ${long.size}`);
+    same([long.sign, long.middle, long.centred, long.fits], [long.size, short.middle, true, true], "the sign with it, on the same height, in the middle, within its place");
+    // Every digit is as wide as any other: another one in its place moves nothing.
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("11");
+    await becomes(async () => (await line()).text, "€1,234,567.11", "other digits");
+    same((await line()).size, long.size, "the same size with narrow digits");
+    // A narrower place, and the line is set again.
+    await page.setViewportSize({ width: 320, height: 780 });
+    await becomes(async () => (await line()).size < long.size, true, "smaller on a narrow phone");
+    same((await line()).fits, true, "and within its place");
+    // Letters where there is no sign are small, on the line of the digits.
+    await page.setViewportSize({ width: 390, height: 780 });
+    await app.locator(".typed-currency").click();
+    await app.locator("#currency-search").fill("RSD");
+    await app.locator(".currencies .row").first().click();
+    await becomes(text(app.locator(".typed-currency")), "RSD", "the letters of the dinar");
+    const letters = await line();
+    same([letters.sign < letters.size * 0.6, letters.fits, letters.middle], [true, true, short.middle], "letters are smaller than the digits");
     same(page.errors, [], "errors");
   },
 
@@ -1246,14 +1393,14 @@ await run({
     await becomes(text(step(app).locator(".step-title")), "Scan a receipt", "the scanner");
     await step(app).locator(".scan-choose").waitFor();
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
-    await becomes(() => step(app).locator(".ways-all .row").count(), 5, "the other ways are behind it");
+    await becomes(() => step(app).locator(".slide").count(), 5, "the other ways are behind it");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await app.locator(".flow").waitFor({ state: "detached" });
     await app.getByRole("button", { name: "Back", exact: true }).click();
     await becomes(() => app.locator(".compose").count(), 0, "back at the start");
     // A bill asks how to share it.
     await begin("Split a bill");
-    await becomes(() => step(app).locator(".ways-all .row").count(), 5, "how to share it");
+    await becomes(() => step(app).locator(".slide").count(), 5, "how to share it");
     await page.keyboard.press("Escape");
     await app.locator(".flow").waitFor({ state: "detached" });
     // New here, the first amount is in dinars without a visit to the settings.
@@ -1481,6 +1628,172 @@ await run({
     await app.locator(".home-page .row", { hasText: "Mila" }).first().click();
     await app.locator(".friend-head").waitFor();
     same(await app.locator(".friend-invite").count(), 0, "nothing to send to Mila");
+    same(page.errors, [], "errors");
+  },
+
+  "a finger pulls a screen back from anywhere on it, and the screen under it shows meanwhile": async () => {
+    const { page, app, pull, lift } = await touched();
+    const mila = async () => {
+      await app.locator(".home-page .row", { hasText: "Mila" }).first().click();
+      await app.locator(".friend-head").waitFor();
+      await becomes(async () => (await pile(page))[1]?.frame, 0, "her page is in");
+    };
+    await mila();
+    same((await pile(page))[0].frame, -86, "the home page waits aside");
+
+    // From the middle of the page, not from its edge.
+    await pull(200, 400, 190, 6, { hold: true });
+    const held = await pile(page);
+    same(held[1].clear, true, "the frame of the page is clear: no blank where the page was");
+    same(held[1].screen > 150, true, `the page follows the finger: ${held[1].screen}`);
+    same(held[0].frame > -60 && held[0].frame < 0, true, `the home page comes back by as much: ${held[0].frame}`);
+    await lift();
+    await app.locator(".friend-head").waitFor({ state: "detached" });
+    same(await pile(page), [{ frame: 0, screen: 0, clear: false }], "only the home page, in place");
+
+    // A short pull, let go at rest, is a change of mind.
+    await mila();
+    await pull(200, 400, 60, 0, { steps: 20, hold: true });
+    await page.waitForTimeout(200);
+    await lift();
+    await becomes(async () => (await pile(page))[1]?.screen, 0, "her page falls back");
+    await becomes(async () => (await pile(page))[0].frame, -86, "and the home page goes aside again");
+
+    // Up and down is the list's.
+    const list = app.locator(".friend-head").locator("xpath=ancestor::*[contains(@class, 'scroll')][1]");
+    await pull(200, 520, 5, -240);
+    await becomes(async () => (await list.evaluate((el) => el.scrollTop)) > 0, true, "the list has scrolled");
+    same((await pile(page))[1].screen, 0, "and the page stayed");
+
+    // From the very edge, where the pull begins at once.
+    await list.evaluate((el) => { el.scrollTop = 0; });
+    await pull(6, 300, 200, 0, { steps: 8 });
+    await app.locator(".friend-head").waitFor({ state: "detached" });
+    same(page.errors, [], "errors");
+  },
+
+  "the steps of a split are pulled back one by one, and the first of them leaves to the expense under it": async () => {
+    const { page, app, pull, lift } = await touched();
+    const steps = () => page.evaluate(() => [...document.querySelectorAll(".flow > .layer")].map((layer) => ({
+      title: layer.querySelector(".step-title")?.textContent ?? "",
+      at: Math.round((layer.querySelector(":scope > [data-pull]") ?? layer).getBoundingClientRect().left),
+      waits: layer.inert,
+    })));
+    await split(app);
+    await way(app, "Split equally");
+    await becomes(async () => (await steps()).map(({ title }) => title), ["Who to split with"], "the second step alone");
+
+    await pull(220, 420, 200, 4, { hold: true });
+    const held = await steps();
+    same(held.map(({ title, waits }) => [title, waits]), [["How to track this expense?", true], ["Who to split with", false]], "the step before shows under the pulled one");
+    same(held[1].at > 150, true, `the step follows the finger: ${held[1].at}`);
+    same(held[0].at > -101 && held[0].at < 0, true, `the one before comes closer: ${held[0].at}`);
+    await lift();
+    await becomes(async () => (await steps()).map(({ title, at }) => [title, at]), [["How to track this expense?", 0]], "back on the first step");
+
+    // A short pull is taken back, and the step shown under it goes.
+    await way(app, "Split equally");
+    await becomes(async () => (await steps()).map(({ title, at }) => [title, at]), [["Who to split with", 0]], "forward again");
+    await pull(220, 420, 50, 0, { steps: 20, hold: true });
+    await page.waitForTimeout(200);
+    await lift();
+    await becomes(async () => (await steps()).map(({ title, at }) => [title, at]), [["Who to split with", 0]], "the step fell back");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(async () => (await steps()).map(({ title, at }) => [title, at]), [["How to track this expense?", 0]], "the back button still leads one step back");
+
+    // The first step has the expense under it. Its slides are turned by the same finger, so it is pulled by its title.
+    await pull(220, 150, 200, 0, { hold: true });
+    same(await page.evaluate(() => Math.round(document.querySelector(".flow").getBoundingClientRect().left)) > 150, true, "the whole run follows the finger");
+    same(await app.locator(".compose .keypad").isVisible(), true, "the keys of the expense under it");
+    await lift();
+    await app.locator(".flow").waitFor({ state: "detached" });
+    same(await app.locator(".compose").count(), 1, "the expense stays");
+    same(page.errors, [], "errors");
+  },
+
+  "a finger turns the slides of the ways, and on the first of them going right is the way back": async () => {
+    const { page, app, pull, lift } = await touched();
+    await split(app);
+    const middle = text(step(app).locator(".slide.on .slide-title"));
+    await becomes(middle, "Pay for yourself", "the first slide");
+    // The steps have come up: only then is the row where a finger will find it.
+    const risen = () => page.evaluate(() => Math.round(document.querySelector(".flow").getBoundingClientRect().top - document.querySelector(".app").getBoundingClientRect().top));
+    await becomes(risen, 0, "the steps are in place");
+    const row = await step(app).locator(".slides-row").boundingBox();
+    const [x, y] = [row.x + row.width / 2, row.y + row.height / 2];
+    const run = () => page.evaluate(() => Math.round(document.querySelector(".flow").getBoundingClientRect().left));
+    // To the left: the next slide. The step itself stays.
+    await pull(x, y, -160);
+    await becomes(middle, "Split evenly", "turned to the second");
+    same(await run(), 0, "the step did not move");
+    // To the right on the second: back to the first slide, not out of the step.
+    await pull(x, y, 160);
+    await becomes(middle, "Pay for yourself", "turned back to the first");
+    same(await app.locator(".flow").count(), 1, "the steps are still there");
+    // To the right on the first: there is no slide before it, so the whole run follows the finger and leaves.
+    await pull(x, y, 200, 0, { hold: true });
+    same((await run()) > 150, true, "the run follows the finger");
+    same(await middle(), "Pay for yourself", "the slides stayed");
+    await lift();
+    await app.locator(".flow").waitFor({ state: "detached" });
+    // Up and down over the slides the page scrolls as anywhere.
+    await app.locator(".who").click();
+    await becomes(middle, "Pay for yourself", "open again");
+    await becomes(risen, 0, "in place again");
+    const scroller = step(app).locator(".scroll");
+    await page.setViewportSize({ width: 390, height: 600 });
+    await pull(x, y, 4, -180);
+    await becomes(async () => (await scroller.evaluate((el) => el.scrollTop)) > 0, true, "the step has scrolled");
+    same(await middle(), "Pay for yourself", "and no slide was turned");
+    same(page.errors, [], "errors");
+  },
+
+  "the keys keep a sideways finger for themselves, and a pull asks before it takes away what was typed": async () => {
+    const { page, app, pull } = await touched();
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await becomes(async () => (await pile(page))[1]?.frame, 0, "the expense is in");
+    await pull(80, 640, 240, 0);
+    await page.waitForTimeout(300);
+    same((await pile(page)).length, 2, "across the keys nothing is pulled");
+    await app.locator(".keypad button", { hasText: "7" }).click();
+    await pull(200, 200, 220, 0);
+    await app.locator(".sheet", { hasText: "Leave without saving?" }).waitFor();
+    await becomes(async () => (await pile(page))[1]?.screen, 0, "the expense falls back while it asks");
+    await becomes(async () => (await pile(page))[0].frame, -86, "and the home page stays aside");
+    same(page.errors, [], "errors");
+  },
+
+  "a mouse pulls a screen by its left edge only, and a click on that strip reaches what is under it": async () => {
+    const { page, app } = await alex();
+    const mila = async () => {
+      await app.locator(".home-page .row", { hasText: "Mila" }).first().click();
+      await app.locator(".friend-head").waitFor();
+      await becomes(async () => (await pile(page))[1]?.frame, 0, "her page is in");
+    };
+    const { x: left } = await app.boundingBox();
+    await mila();
+    // In the middle a mouse selects and drags what it finds.
+    await page.mouse.move(left + 200, 400);
+    await page.mouse.down();
+    await page.mouse.move(left + 380, 400, { steps: 10 });
+    same((await pile(page))[1].screen, 0, "nothing is pulled from the middle");
+    await page.mouse.up();
+    // By the edge it pulls like a finger.
+    await page.mouse.move(left + 8, 400);
+    await page.mouse.down();
+    await page.mouse.move(left + 208, 400, { steps: 12 });
+    const held = await pile(page);
+    same(held[1].screen > 150, true, `pulled by the edge: ${held[1].screen}`);
+    same(held[0].frame > -60, true, `the home page comes back: ${held[0].frame}`);
+    await page.mouse.up();
+    await app.locator(".friend-head").waitFor({ state: "detached" });
+    // The back button lies partly under the strip.
+    await mila();
+    const back = await app.getByRole("button", { name: "Back", exact: true }).last().boundingBox();
+    same(back.x - left < 22, true, "the button starts under the strip");
+    await page.mouse.click(left + Math.max(back.x - left, 0) + 3, back.y + back.height / 2);
+    await app.locator(".friend-head").waitFor({ state: "detached" });
     same(page.errors, [], "errors");
   },
 

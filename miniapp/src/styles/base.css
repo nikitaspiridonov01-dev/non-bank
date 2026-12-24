@@ -131,6 +131,8 @@ input:focus { outline: none; }
   background: var(--page);
   color: var(--ink);
   isolation: isolate;
+  /* Sideways a finger moves the app's own screens; up and down the lists scroll. */
+  touch-action: pan-y;
 }
 .layer {
   position: absolute;
@@ -139,15 +141,20 @@ input:focus { outline: none; }
   flex-direction: column;
   background: var(--page);
 }
+/* The frame a screen slides in: clear, so that a screen pulled aside by a finger shows the one under it. */
+.layer.clear { background: none; }
 .layer-shade { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 5; }
 .scroll {
   flex: 1;
   overflow-y: auto;
   overscroll-behavior-y: contain;
   scrollbar-width: none;
+  /* Said again: what scrolls starts from its own answer, not from the app's. */
+  touch-action: pan-y;
 }
 .scroll::-webkit-scrollbar { display: none; }
-.edge { position: absolute; inset: 0 auto 0 0; width: 18px; touch-action: none; z-index: 6; }
+/* The strip a screen is pulled back by for sure, whatever lies under the finger there. */
+.edge { position: absolute; inset: 0 auto 0 0; width: 22px; touch-action: none; z-index: 6; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
@@ -160,27 +167,25 @@ input:focus { outline: none; }
 .footer { flex: none; padding: 10px 16px calc(var(--bottom) + 8px); }
 
 /* Small phones: under Telegram's header about 590 pixels are left. */
-@media (max-height: 720px) {
-  .header { min-height: 46px; }
-  .keypad { gap: 5px; }
-  .keypad > button { height: 41px; border-radius: 13px; font-size: 21px; }
-  .button { min-height: 46px; }
-  .typed { min-height: 50px; scale: 0.82; margin-block: -4px; }
-  .segmented > button { min-height: 34px; }
-  .sheet { max-height: 97%; }
-  .sheet-grip { padding-bottom: 6px; }
-  .sheet-grip i { margin-bottom: 6px; }
-  .settle, .line-sheet { gap: 8px; }
-  .line-name input { min-height: 42px; }
-  .compose-who { height: 42px; }
-  .compose-title { min-height: 58px; }
-  .compose-title > span { font-size: 24px !important; }
-  .compose-way { min-height: 36px; }
-  .way-line { font-size: 14px; }
-  .compose-pills { margin-top: 2px; }
-  .compose .chip { min-height: 34px; }
-  .compose-bottom { gap: 8px; padding-top: 4px; }
-  .compose .keypad > button { height: 41px; }
-  .coin-row { padding-top: 14px; }
-}
+:where(:root[data-short]) .header { min-height: 46px; }
+:where(:root[data-short]) .keypad { gap: 5px; }
+:where(:root[data-short]) .keypad > button { height: 41px; border-radius: 13px; font-size: 21px; }
+:where(:root[data-short]) .button { min-height: 46px; }
+:where(:root[data-short]) .typed { height: 50px; scale: 0.82; margin-block: -4px; }
+:where(:root[data-short]) .segmented > button { min-height: 34px; }
+:where(:root[data-short]) .sheet { max-height: 97%; }
+:where(:root[data-short]) .sheet-grip { padding-bottom: 6px; }
+:where(:root[data-short]) .sheet-grip i { margin-bottom: 6px; }
+:where(:root[data-short]) .settle, :where(:root[data-short]) .line-sheet { gap: 8px; }
+:where(:root[data-short]) .line-name input { min-height: 42px; }
+:where(:root[data-short]) .compose-who { height: 42px; }
+:where(:root[data-short]) .compose-title { min-height: 58px; }
+:where(:root[data-short]) .compose-title > span { font-size: 24px !important; }
+:where(:root[data-short]) .compose-way { min-height: 36px; }
+:where(:root[data-short]) .way-line { font-size: 14px; }
+:where(:root[data-short]) .compose-pills { margin-top: 2px; }
+:where(:root[data-short]) .compose .chip { min-height: 34px; }
+:where(:root[data-short]) .compose-bottom { gap: 8px; padding-top: 4px; }
+:where(:root[data-short]) .compose .keypad > button { height: 41px; }
+:where(:root[data-short]) .coin-row { padding-top: 14px; }
 .farewell { display: grid; place-items: center; padding: 0 28px; }

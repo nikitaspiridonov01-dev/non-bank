@@ -394,7 +394,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         )}
       </AnimatePresence>
 
-      <Sheet open={open === "words"} onClose={() => setOpen(null)} label={t.compose.titleEdit} tall>
+      <Sheet open={open === "words"} onClose={() => setOpen(null)} label={t.compose.titleEdit} tall typed>
         {open === "words" && (
           <Words title={draft.title} note={draft.note} onDone={() => setOpen(null)}
             onTitle={(text) => change({ title: text, ...(picked ? {} : guess(text)) })} onNote={(note) => change({ note })} />
@@ -433,6 +433,8 @@ function Words({ title, note, onTitle, onNote, onDone }: {
 }) {
   const head = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
+  // The title is typed into at once, where it stands: the page isn't moved to it.
+  useLayoutEffect(() => head.current?.focus({ preventScroll: true }), []);
   /** Where the caret goes once the text that moved has been drawn. */
   const caret = useRef<{ field: "head" | "body"; at: number } | null>(null);
   useLayoutEffect(() => {
@@ -480,7 +482,7 @@ function Words({ title, note, onTitle, onNote, onDone }: {
       {/* A tap on the empty paper below the text is a tap into the note. */}
       <div className="words-paper" onClick={(event) => { if (event.target === event.currentTarget) body.current?.focus(); }}>
         <Button submit className="small">{t.done}</Button>
-        <textarea id="expense-title" ref={head} rows={1} value={title} placeholder={t.compose.titleHint} autoComplete="off" autoFocus enterKeyHint="next"
+        <textarea id="expense-title" ref={head} rows={1} value={title} placeholder={t.compose.titleHint} autoComplete="off" enterKeyHint="next"
           onChange={(event) => typeTitle(event.target.value)} />
         <textarea id="expense-note" ref={body} value={note} maxLength={MAX_NOTE} placeholder={t.compose.noteHint} onChange={(event) => onNote(event.target.value)}
           onKeyDown={eraseIntoTitle} />

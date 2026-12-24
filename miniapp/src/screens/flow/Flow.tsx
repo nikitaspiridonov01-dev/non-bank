@@ -1,5 +1,5 @@
 import { type Minor, type Setup, recentSetups } from "@nonbank/core";
-import { AnimatePresence, motion, useIsPresent } from "motion/react";
+import { AnimatePresence, type MotionValue, animate, motion, useIsPresent, useMotionValue, useTransform } from "motion/react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import type { Scanned } from "../../data/store.ts";
 import { nameOf, useApp } from "../../data/view.ts";
@@ -14,20 +14,27 @@ import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Button, Row, Tap, spring } from "../../ui/kit.tsx";
+import { type Pulling, usePull } from "../../ui/pull.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
-import { WayScene } from "./Scene.tsx";
 import { AmountsStep } from "./Amounts.tsx";
 import { ItemsStep, ReviewStep } from "./Items.tsx";
 import { ReceiptStep, ScanStep } from "./Receipt.tsx";
+import { WaySlides } from "./Slides.tsx";
 import { Step } from "./Step.tsx";
 import "./flow.css";
 
+/** Which way the steps turn. After a step was pulled aside by a finger, the one before it is already `from` of the way in. */
+interface Turn { forward: boolean; from: number }
+/** Where the step before stands while the one over it is `shown` of the way out, and how pale it is. */
+const behind = (shown: number) => `${-26 * (1 - shown)}%`;
+const pale = (shown: number) => 0.4 + 0.6 * shown;
 /** A step comes in from the side it lies on: forward from the right, back from the left. */
 const slide = {
-  enter: (forward: boolean) => ({ x: forward ? "100%" : "-26%", opacity: forward ? 1 : 0.4, zIndex: forward ? 1 : 0 }),
+  enter: ({ forward, from }: Turn) => ({ x: forward ? "100%" : behind(from), opacity: forward ? 1 : pale(from), zIndex: forward ? 1 : 0 }),
   rest: { x: "0%", opacity: 1, zIndex: 0 },
-  exit: (forward: boolean) => ({ x: forward ? "-26%" : "100%", opacity: forward ? 0.4 : 1, zIndex: forward ? 0 : 1 }),
+  exit: ({ forward }: Turn) => ({ x: forward ? "-26%" : "100%", opacity: forward ? 0.4 : 1, zIndex: forward ? 0 : 1 }),
 };
+const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
 
 /**
  * Who an expense is shared with, asked one step at a time. The run works on
@@ -55,8 +62,22 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
   const [printed, setPrinted] = useState(firstPrinted);
   /** What the receipt was before a new photo or typed lines, in case the user turns back from them. */
   const beforeScan = useRef<Pick<Draft, "lines" | "currency"> | null>(null);
-  const forward = useRef(true);
+  const turn = useRef<Turn>({ forward: true, from: 0 });
   const here = useIsPresent();
+  /** The whole run under the finger. On its first step there is no step before it to show: the expense under the run is. */
+  const runX = useMotionValue(0);
+  const runShadow = useTransform(runX, lifted);
+  /** Pulled all the way aside, the run leaves to that side. */
+  const [away, setAway] = useState<number | null>(null);
+  /** How far the step on top has been pulled aside, of 1. The step before it shows under it, and comes closer by as much. */
+  const pulled = useMotionValue(0);
+  const peekX = useTransform(pulled, behind);
+  const peekPale = useTransform(pulled, pale);
+  /** The step under whose finger the one before it is drawn. */
+  const [peeked, setPeeked] = useState<string | null>(null);
+  /** The slide of the ways that was last in the middle: on the way back the first step opens on it again. */
+  const [middle, setMiddle] = useState<number | null>(null);
+  const pulls = useRef(0);
   /** The run was opened to put one thing right: it ends as soon as that is done, who paid isn't asked again. */
   const fixing = start !== "ways" && start !== "focus" && start !== "scan" && start !== "photo" && start !== "receipt";
   const place = path[path.length - 1]!;
@@ -66,19 +87,44 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
   /** The photo from the chat is read by itself once: leaving the step makes it a choice again. */
   const leftScan = useRef(false);
   const leave = () => { if (place.name === "scan") leftScan.current = true; };
-  const go = (...steps: Place[]) => { leave(); forward.current = true; setPath((now) => [...now, ...steps]); };
-  const jump = (steps: Place[]) => { leave(); forward.current = true; setPath(steps); };
-  const back = () => {
+  const go = (...steps: Place[]) => { leave(); turn.current = { forward: true, from: 0 }; setPath((now) => [...now, ...steps]); };
+  const jump = (steps: Place[]) => { leave(); turn.current = { forward: true, from: 0 }; setPath(steps); };
+  const back = (from = 0) => {
     if (path.length === 1) return onClose();
     leave();
     if (place.name === "receipt" && beforeScan.current) {
       setWork({ ...work, ...beforeScan.current });
       beforeScan.current = null;
     }
-    forward.current = false;
+    turn.current = { forward: false, from };
     setPath((now) => now.slice(0, -1));
   };
-  useBack(true, back);
+  useBack(true, () => back());
+
+  const before = path.length > 1 ? path[path.length - 2]! : null;
+  /** A step is pulled to the right to go back, like a screen. */
+  const pulling = (x: MotionValue<number>): Pulling => (before ? {
+    start: () => { pulls.current += 1; setPeeked(stepKey(place)); },
+    move: (by, width) => { x.set(by); pulled.set(by / width); },
+    end: (gone, by, width) => {
+      if (gone) {
+        // The step leaves from where the finger left it, and the one before goes on from where it showed.
+        pulled.set(0);
+        setPeeked(null);
+        return back(by / width);
+      }
+      const mine = pulls.current;
+      animate(x, 0, spring.slide);
+      animate(pulled, 0, spring.slide).then(() => { if (pulls.current === mine) setPeeked(null); });
+    },
+  } : {
+    move: (by) => runX.set(by),
+    end: (gone, _, width) => {
+      if (!gone) return void animate(runX, 0, spring.slide);
+      setAway(width);
+      back();
+    },
+  });
   const done = (final: Draft) => { haptic.thud(); onDone(final); };
 
   /** A split starts with the user and whoever it was begun with. */
@@ -121,13 +167,14 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
     jump([{ name: "ways" }, { name: "people" }, ...(chosen ? afterPeople(split, draftTotal(split)) : [])]);
   };
 
-  const screen = () => {
+  /** What a step shows. One that only shows under a finger isn't `live`: it doesn't read a photo or listen to the keys. */
+  const screen = (place: Place, live: boolean) => {
     switch (place.name) {
       case "ways":
-        return <Ways work={work} total={total} onChoose={choose} onReuse={reuse} />;
+        return <Ways work={work} total={total} playing={live && here} slide={middle} onSlide={setMiddle} onChoose={choose} onReuse={reuse} />;
       case "scan":
         return (
-          <ScanStep given={start === "photo" && !leftScan.current ? photo : undefined}
+          <ScanStep given={live && start === "photo" && !leftScan.current ? photo : undefined}
             onScanned={(result) => {
               beforeScan.current = { lines: work.lines, currency };
               setScanned(result);
@@ -158,7 +205,7 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
       case "shares":
         return (
           <AmountsStep title={t.flow.shares.title} people={work.people} total={total} currency={currency} first={work.owed} weights={work.weights ?? null}
-            listening={here}
+            listening={here && live}
             onConfirm={(typed, _, weights) => {
               // Everyone gets a number, zero included: a share left open would be filled in for them.
               // With percent or parts the amounts come from those, and what was typed as amounts only waits.
@@ -199,7 +246,7 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
         );
       case "paid":
         return (
-          <AmountsStep title={t.flow.paid.title} people={draftPayers(work)} total={total} currency={currency} listening={here}
+          <AmountsStep title={t.flow.paid.title} people={draftPayers(work)} total={total} currency={currency} listening={here && live}
             first={typeof work.paid === "string" ? {} : work.paid} exceed={work.lines.length === 0}
             onConfirm={(typed, sum) => {
               const paid = Object.fromEntries(Object.entries(typed).filter(([, text]) => typedAmount(text, currency) > 0));
@@ -218,28 +265,57 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
   };
 
   return (
-    <motion.div className="layer flow" inert={!here} initial={still ? false : { y: "100%" }} animate={{ y: "0%" }} exit={{ y: "100%" }} transition={spring.soft}>
-      <AnimatePresence initial={false} custom={forward.current}>
-        <motion.div key={stepKey(place)} className="layer" custom={forward.current} variants={slide} initial="enter" animate="rest" exit="exit"
-          transition={{ ...spring.soft, stiffness: 380, damping: 38, zIndex: { duration: 0 } }}>
-          <Front>{screen()}</Front>
+    <motion.div className="layer flow" inert={!here} style={{ x: runX, boxShadow: runShadow }} initial={still ? false : { y: "100%" }} animate={{ y: "0%" }}
+      exit={away === null ? { y: "100%" } : { x: away }} transition={spring.soft}>
+      {before && peeked === stepKey(place) && (
+        <motion.div className="layer" inert style={{ x: peekX, opacity: peekPale }}>{screen(before, false)}</motion.div>
+      )}
+      <AnimatePresence initial={false} custom={turn.current}>
+        {/* The frame of a step is clear: pulled aside, the step shows the one before it. */}
+        <motion.div key={stepKey(place)} className="layer clear" custom={turn.current} variants={slide} initial="enter" animate="rest" exit="exit"
+          transition={{ ...spring.slide, zIndex: { duration: 0 } }}>
+          <Front pulling={pulling}>{screen(place, true)}</Front>
         </motion.div>
       </AnimatePresence>
     </motion.div>
   );
 }
 
-/** A step on its way out no longer answers: a second tap meant for it would count twice. */
-function Front({ children }: { children: ReactNode }) {
-  return <div className="layer" inert={!useIsPresent()}>{children}</div>;
+/**
+ * A step, with the strip at its left edge it is pulled back by. On its way
+ * out it no longer answers: a second tap meant for it would count twice.
+ */
+function Front({ pulling, children }: { pulling: (x: MotionValue<number>) => Pulling; children: ReactNode }) {
+  const sheet = useRef<HTMLDivElement>(null);
+  const x = useMotionValue(0);
+  const shadow = useTransform(x, lifted);
+  usePull(sheet, pulling(x));
+  return (
+    <motion.div ref={sheet} className="layer" data-pull="" style={{ x, boxShadow: shadow }} inert={!useIsPresent()}>
+      {children}
+      <div className="edge" />
+    </motion.div>
+  );
 }
 
 const WAYS: readonly Way[] = ["own", "equal", "items", "amounts", "for"];
-/** The first question: is it the user's own, or shared, and how. */
-function Ways({ work, total, onChoose, onReuse }: { work: Draft; total: Minor; onChoose: (way: Way) => void; onReuse: (setup: Setup) => void }) {
+/**
+ * The first question: is it the user's own, or shared, and how. Each way is
+ * a large slide with a scene of its own; the button under them names the
+ * one in the middle, and a tap on that slide answers as well.
+ */
+function Ways({ work, total, playing, slide, onSlide, onChoose, onReuse }: {
+  work: Draft; total: Minor;
+  /** The scenes move only while the step is the one in front. */
+  playing: boolean;
+  /** The slide in the middle, once one has been: before that it is the way in use. */
+  slide: number | null; onSlide: (slide: number) => void;
+  onChoose: (way: Way) => void; onReuse: (setup: Setup) => void;
+}) {
   const state = useApp((s) => s);
   const me = state.me.id;
   const current = draftWay(work, me);
+  const at = slide ?? Math.max(0, WAYS.indexOf(current));
   const recent = useMemo(() => {
     const past = state.splits.filter((split) => split.kind === "expense").map((split) => ({
       mode: split.mode, date: split.date, createdAt: split.createdAt,
@@ -248,11 +324,19 @@ function Ways({ work, total, onChoose, onReuse }: { work: Draft; total: Minor; o
     return recentSetups(past, new Set([me, ...state.people.map(({ id }) => id)]), Math.floor(Date.now() / 1000));
   }, [state.splits, state.people, me]);
   const names = (people: readonly string[]) => list([...people].sort((a, b) => Number(b === me) - Number(a === me)).map((id) => (id === me ? t.toYou : nameOf(state, id))));
-  // Each way is shown in cats: the user's own, and the friend they split with most. A way used before has the cats of those it was used with.
+  // The scenes are played by the user's own cat and those of the friends they split with most.
   const ranked = useRanked();
   const first = (people: readonly string[]) => [me, ...people.filter((id) => id !== me)];
+  const texts = (way: Way) => {
+    const [title = "", note = ""] = t.flow.ways[way];
+    // By items there is nothing to hand out before there is a receipt: the slide says what comes first.
+    return [title, way === "items" && work.lines.length === 0 ? t.flow.itemsScan : note] as const;
+  };
+  const shown = WAYS[at] ?? current;
   return (
-    <Step className="ways" title={total > 0 ? t.flow.howMuch(money(total, work.currency)) : t.flow.how}>
+    <Step className="ways" title={total > 0 ? t.flow.howMuch(money(total, work.currency)) : t.flow.how}
+      footer={<Button onClick={() => onChoose(shown)}>{texts(shown)[0]}</Button>}>
+      <WaySlides ways={WAYS} texts={texts} current={current} cats={ranked} playing={playing} at={at} onAt={onSlide} onChoose={onChoose} />
       {recent.length > 0 && (
         <>
           <h2 className="step-label">{t.flow.recent}</h2>
@@ -264,19 +348,6 @@ function Ways({ work, total, onChoose, onReuse }: { work: Draft; total: Minor; o
           </div>
         </>
       )}
-      {/* A card for each way, with its scene on top. They are rows to anything that reads the page: one tap is the answer. */}
-      <div className="ways-all">
-        {WAYS.map((way, i) => (
-          <Tap key={way} className={way === current ? "row way-card on" : "row way-card"} whileTap={{ scale: 0.97 }} onClick={() => onChoose(way)}>
-            <WayScene way={way} cats={ranked} order={i} />
-            {way === current && <span className="check on"><Icon name="check" size={16} /></span>}
-            <span className="row-text">
-              <span className="row-title">{t.flow.ways[way][0]}</span>
-              <span className="row-note">{way === "items" && work.lines.length === 0 ? t.flow.itemsScan : t.flow.ways[way][1]}</span>
-            </span>
-          </Tap>
-        ))}
-      </div>
     </Step>
   );
 }

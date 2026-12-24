@@ -12,9 +12,7 @@
 .newfriend-form p { padding: 0 4px 4px; font-size: 14px; color: var(--ink-2); }
 .newfriend .moon { display: none; }
 
-/* A short screen keeps the field clear of the phone's keyboard: the cat gives way. */
-@media (max-height: 720px) {
-  .newfriend-place .cat { width: 100px; height: 90px; }
-  .newfriend-form { padding-top: 16px; gap: 10px; }
-  .newfriend-form h1 { font-size: 22px; }
-}
+/* A low window, a short phone or one with its keyboard up, keeps the field clear of the keys: the cat gives way. */
+.newfriend.low .newfriend-place .cat { width: 100px; height: 90px; }
+.newfriend.low .newfriend-form { padding-top: 16px; gap: 10px; }
+.newfriend.low .newfriend-form h1 { font-size: 22px; }

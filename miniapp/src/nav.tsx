@@ -1,10 +1,12 @@
-import { AnimatePresence, motion, useDragControls, useMotionValue, useTransform } from "motion/react";
-import { type ReactNode, createContext, useContext, useMemo, useState } from "react";
+import { AnimatePresence, type MotionValue, animate, motion, motionValue, useIsPresent, useMotionValue, useTransform } from "motion/react";
+import { type ReactNode, createContext, useContext, useMemo, useRef, useState } from "react";
 import { t } from "./i18n/index.ts";
 import { goBack, useBack } from "./lib/back.ts";
+import { ASIDE, aside, dim } from "./lib/swipe.ts";
 import type { Composing } from "./screens/Compose.tsx";
 import { inTelegram } from "./telegram.ts";
 import { IconButton, spring } from "./ui/kit.tsx";
+import { usePull } from "./ui/pull.ts";
 
 export type Route =
   | { name: "split"; id: string; fresh?: boolean }
@@ -35,13 +37,15 @@ export function useNav(): Nav {
 }
 
 let keys = 0;
-const entry = (route: Route) => ({ key: ++keys, route });
+/** A screen of the pile, and where it stands: "100%" is out of sight to the right, "0%" is in place, "-22%" is aside under the next one. */
+const entry = (route: Route) => ({ key: ++keys, route, at: motionValue("100%") });
 
 /** The home screen at the bottom of the pile, screens sliding in over it. */
 export function Navigation({ first, home, screen }: {
   first: Route | null; home: ReactNode; screen: (route: Route) => ReactNode;
 }) {
   const [stack, setStack] = useState(() => (first ? [entry(first)] : []));
+  const homeAt = useMotionValue("0%");
   const nav = useMemo<Nav>(() => ({
     open: (route) => setStack((now) => [...now, entry(route)]),
     replace: (route) => setStack((now) => [...now.slice(0, -1), entry(route)]),
@@ -49,56 +53,80 @@ export function Navigation({ first, home, screen }: {
   }), []);
   return (
     <NavContext value={nav}>
-      <Under depth={stack.length}>{home}</Under>
+      <Under depth={stack.length} at={homeAt}>{home}</Under>
       <AnimatePresence initial={false}>
-        {stack.map(({ key, route }, i) => (
-          <Layer key={key} depth={stack.length - 1 - i} onBack={nav.close}>{screen(route)}</Layer>
+        {stack.map(({ key, route, at }, i) => (
+          <Layer key={key} depth={stack.length - 1 - i} at={at} under={stack[i - 1]?.at ?? homeAt} onBack={nav.close}>{screen(route)}</Layer>
         ))}
       </AnimatePresence>
     </NavContext>
   );
 }
 
-const slide = { ...spring.soft, stiffness: 380, damping: 38 };
+const { slide } = spring;
+const covered = `-${ASIDE}%`;
 
 /** What is below moves aside a little and gets darker. */
-function Under({ depth, children }: { depth: number; children: ReactNode }) {
+function Under({ depth, at, children }: { depth: number; at: MotionValue<string>; children: ReactNode }) {
   return (
-    <motion.div className="layer" initial={false} animate={{ x: depth > 0 ? "-22%" : "0%" }} transition={slide} inert={depth > 0}>
+    <motion.div className="layer" style={{ x: at }} initial={false} animate={{ x: depth > 0 ? covered : "0%" }} transition={slide} inert={depth > 0}>
       {children}
-      <Shade on={depth > 0} />
+      <Shade at={at} />
     </motion.div>
   );
 }
 
-function Layer({ depth, onBack, children }: { depth: number; onBack: () => void; children: ReactNode }) {
-  const pull = useDragControls();
+/**
+ * A screen over the ones before it. Pulled to the right it goes back like
+ * in the phone's own apps: the screen follows the finger, and what is under
+ * it comes back into place by as much.
+ */
+function Layer({ depth, at, under, onBack, children }: {
+  depth: number; at: MotionValue<string>;
+  /** Where the screen right under this one stands. */
+  under: MotionValue<string>;
+  onBack: () => void; children: ReactNode;
+}) {
+  const sheet = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0);
   const shadow = useTransform(x, (value) => (value > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none"));
+  const present = useIsPresent();
+  const here = useRef(present);
+  here.current = present;
   useBack(true, onBack);
+  usePull(sheet, {
+    move: (by, width) => {
+      x.set(by);
+      under.set(aside(1 - by / width));
+    },
+    end: (gone) => {
+      // Back is not always the way out: an expense with something typed asks first. Then the screen stays.
+      if (gone) goBack();
+      animate(x, 0, slide);
+      requestAnimationFrame(() => {
+        if (here.current) animate(under, covered, slide);
+      });
+    },
+  });
   return (
+    // The frame is clear: while the screen is pulled aside, the one under it shows.
     <motion.div
-      className="layer" style={{ zIndex: 1 }} inert={depth > 0}
-      initial={{ x: "100%" }} animate={{ x: depth > 0 ? "-22%" : "0%" }} exit={{ x: "100%" }} transition={slide}
+      className="layer clear" style={{ x: at, zIndex: 1 }} inert={depth > 0}
+      initial={{ x: "100%" }} animate={{ x: depth > 0 ? covered : "0%" }} exit={{ x: "100%" }} transition={slide}
     >
-      {/* Pulled from the left edge, a screen goes back like in the phone's own apps. */}
-      <motion.div
-        className="layer" style={{ x, boxShadow: shadow }} drag="x" dragListener={false} dragControls={pull}
-        dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0, right: 1 }} dragMomentum={false}
-        onDragEnd={(_, { offset, velocity }) => {
-          if (offset.x > 120 || velocity.x > 500) goBack();
-        }}
-      >
+      <motion.div ref={sheet} className="layer" data-pull="" style={{ x, boxShadow: shadow }}>
         {children}
-        <div className="edge" onPointerDown={(event) => pull.start(event)} />
+        <div className="edge" />
+        <Shade at={at} />
       </motion.div>
-      <Shade on={depth > 0} />
     </motion.div>
   );
 }
 
-function Shade({ on }: { on: boolean }) {
-  return <motion.div className="layer-shade" initial={false} animate={{ opacity: on ? 0.12 : 0 }} transition={{ duration: 0.25 }} />;
+/** Darkens a screen by how far aside it stands. */
+function Shade({ at }: { at: MotionValue<string> }) {
+  const opacity = useTransform(at, dim);
+  return <motion.div className="layer-shade" style={{ opacity }} />;
 }
 
 /** Title and actions of a screen. Telegram draws the back button itself. */

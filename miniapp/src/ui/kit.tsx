@@ -12,10 +12,11 @@ import { Icon, type IconName } from "./Icon.tsx";
 import { Pic } from "./Pic.tsx";
 import "./kit.css";
 
-/** Springs of the app: `quick` for controls, `soft` for things that travel. */
+/** Springs of the app: `quick` for controls, `soft` for things that travel, `slide` for screens that come in from the side. */
 export const spring = {
   quick: { type: "spring", stiffness: 520, damping: 34 },
   soft: { type: "spring", stiffness: 340, damping: 34 },
+  slide: { type: "spring", stiffness: 380, damping: 38 },
   bouncy: { type: "spring", stiffness: 420, damping: 18 },
 } as const;
 
@@ -254,7 +255,7 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
   // A key is a block of pixels with an edge under it: pressed, its face goes down onto the edge.
   const face = (content: ReactNode) => <motion.span className="key-face" variants={PRESSED} transition={{ duration: 0.05 }}>{content}</motion.span>;
   return (
-    <div className="keypad">
+    <div className="keypad" data-holds="">
       {KEYS.map((key) => (key === "back" && onDone ? (
         <Tap key="done" className={ready ? "keypad-done ready" : "keypad-done"} aria-label={done} feel={null} whileTap="down" onClick={onDone}>
           {face(<Icon name="check" size={28} />)}
@@ -271,11 +272,26 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
 const PRESSED = { down: { y: 4 } };
 
 /** A panel from below: pull it down, tap outside or go back to close it. */
-export function Sheet({ open, onClose, title, label, tall = false, children }: {
+/** How a sheet arrives. One that is typed into at once is there in a moment, in its place before the keyboard is: the two don't slide up side by side. */
+const rising = { initial: { y: "100%" }, animate: { y: "0%" }, exit: { y: "100%" }, transition: spring.soft };
+const atOnce = { initial: { y: 24, opacity: 0 }, animate: { y: 0, opacity: 1 }, exit: { y: 24, opacity: 0 }, transition: { duration: 0.16, ease: "easeOut" } } as const;
+
+/**
+ * A field that is typed into as soon as it is there: `ref={typedInto}`. The
+ * page isn't moved to bring it into view, it stands where it will be.
+ */
+export function typedInto(field: HTMLInputElement | HTMLTextAreaElement | null): void {
+  field?.focus({ preventScroll: true });
+}
+
+export function Sheet({ open, onClose, title, label, tall = false, typed = false, children }: {
   open: boolean; onClose: () => void; title?: string;
   /** What it is called when it has no title to show. */
   label?: string;
-  tall?: boolean; children: ReactNode;
+  tall?: boolean;
+  /** It opens with the keyboard: a field in it is typed into at once. */
+  typed?: boolean;
+  children: ReactNode;
 }) {
   const controls = useDragControls();
   useBack(open, onClose);
@@ -288,7 +304,7 @@ export function Sheet({ open, onClose, title, label, tall = false, children }: {
           <motion.div className="sheet-shade" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose} />
           <motion.div
             className={tall ? "sheet tall" : "sheet"} role="dialog" aria-modal="true" aria-label={title ?? label}
-            initial={{ y: "100%" }} animate={{ y: "0%" }} exit={{ y: "100%" }} transition={spring.soft}
+            {...(typed ? atOnce : rising)}
             drag="y" dragControls={controls} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.05, bottom: 0.9 }}
             onDragEnd={(_, { offset, velocity }) => {
               if (offset.y > 110 || velocity.y > 600) onClose();
@@ -307,59 +323,73 @@ export function Sheet({ open, onClose, title, label, tall = false, children }: {
   );
 }
 
+/** The size the amount is set in while it fits its line, and the smallest it gets for the longest ones. */
+const LARGE = 56;
+const SMALL = 22;
+
 /**
  * The amount being typed, large. The zeros still to come are pale. Where the
- * currency can be changed, its sign is the way to do that: it stands where
- * the language puts it, as a button, and the currency is said once.
+ * currency can be changed, its sign is the way to do that: it is set like
+ * the digits it stands by, in the colour of what can be tapped, and the
+ * currency is said once. The line stands in the middle of its place and
+ * gets smaller only as far as it has to, to fit: nothing in it moves apart.
  */
 export function TypedAmount({ parts, currency, onCurrency, shaking = 0 }: {
   parts: { before: string; typed: string; ghost: string; after: string }; currency: string; onCurrency?: () => void; shaking?: number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  const line = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (shaking > 0 && ref.current) animate(ref.current, { x: [0, -9, 8, -6, 4, 0] }, { duration: 0.35 });
   }, [shaking]);
-  // The sign set as a button is not among the large letters: only what is set large makes the line long.
-  const length = ((onCurrency ? "" : parts.before + parts.after) + parts.typed + parts.ghost).length;
-  const size = length > 9 ? 38 : length > 7 ? 46 : 56;
-  // A long amount on a narrow phone: the digits get as small as the line needs, the currency next to them stays as it is.
-  useLayoutEffect(() => {
-    const row = ref.current;
-    if (!row || row.offsetWidth === 0) return;
-    row.style.fontSize = `${size}px`;
-    let digits = 0;
-    let rest = 0;
-    for (const child of row.children) {
-      if (!(child instanceof HTMLElement)) continue;
-      const style = getComputedStyle(child);
-      // A digit on its way out no longer takes room.
-      if (style.position === "absolute") continue;
-      if (child.classList.contains("typed-currency")) rest += child.offsetWidth + parseFloat(style.marginLeft) + parseFloat(style.marginRight);
-      else digits += child.offsetWidth;
-    }
+  // A long amount: the whole line, sign and digits alike, is set as small as its place needs.
+  const fit = () => {
+    const [row, text] = [ref.current, line.current];
+    if (!row || !text || row.offsetWidth === 0) return;
+    text.style.fontSize = `${LARGE}px`;
     // Small screens draw the line smaller than it is laid out: that leaves it room at its sides.
     const drawn = row.getBoundingClientRect().width / row.offsetWidth;
-    const room = row.offsetWidth / drawn - rest;
-    if (digits > room && room > 0) row.style.fontSize = `${Math.max(22, Math.floor((size * room) / digits))}px`;
-  });
+    const room = row.offsetWidth / drawn;
+    const needed = text.offsetWidth;
+    if (needed > room) text.style.fontSize = `${Math.max(SMALL, Math.floor((LARGE * room * 10) / needed) / 10)}px`;
+  };
+  useLayoutEffect(fit);
+  // And again when its place changes: the phone is turned, Telegram makes the app taller.
+  const refit = useRef(fit);
+  refit.current = fit;
+  useEffect(() => {
+    if (!ref.current) return;
+    const watch = new ResizeObserver(() => refit.current());
+    watch.observe(ref.current);
+    return () => watch.disconnect();
+  }, []);
   /** What stands before the digits or after them: the sign of the currency, or its letters where it has no sign. */
   const sign = (text: string) => {
     const symbol = text.trim();
     if (!onCurrency || !symbol) return <span>{text}</span>;
-    // Read aloud it is the currency by its letters: a sign alone is said in too many ways.
-    return <Tap className={symbol.length > 1 ? "typed-currency word" : "typed-currency"} aria-label={currency} onClick={onCurrency}>{symbol}<Icon name="down" size={14} /></Tap>;
+    const [before, after] = text.split(symbol);
+    return (
+      <>
+        {before && <span>{before}</span>}
+        {/* Read aloud it is the currency by its letters: a sign alone is said in too many ways. */}
+        <Tap className={symbol.length > 1 ? "typed-currency word" : "typed-currency"} aria-label={currency} onClick={onCurrency}>{symbol}</Tap>
+        {after && <span>{after}</span>}
+      </>
+    );
   };
   return (
-    <div className="typed" ref={ref} style={{ fontSize: size }}>
-      {sign(parts.before)}
-      <AnimatePresence initial={false} mode="popLayout">
-        {[...parts.typed].map((char, i) => (
-          <motion.span key={`${i}${char}`} initial={{ y: 18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 12, opacity: 0 }}
-            transition={spring.quick}>{char}</motion.span>
-        ))}
-      </AnimatePresence>
-      <span className="typed-ghost">{parts.ghost}</span>
-      {sign(parts.after)}
+    <div className="typed" ref={ref}>
+      <span className="typed-line" ref={line}>
+        {sign(parts.before)}
+        <AnimatePresence initial={false} mode="popLayout">
+          {[...parts.typed].map((char, i) => (
+            <motion.span key={`${i}${char}`} initial={{ y: 18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 12, opacity: 0 }}
+              transition={spring.quick}>{char}</motion.span>
+          ))}
+        </AnimatePresence>
+        <span className="typed-ghost">{parts.ghost}</span>
+        {sign(parts.after)}
+      </span>
     </div>
   );
 }

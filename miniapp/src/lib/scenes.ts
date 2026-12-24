@@ -1,0 +1,117 @@
+// The ways of sharing an expense, each as a short scene that plays in a
+// loop: cats on a plank, and coins that go where the money goes. A whole
+// coin is paid, an outline of one is owed. Everything is counted in the
+// squares the pictures are made of.
+
+import type { Way } from "./draft.ts";
+
+/** Where a coin lies: in which pile, how high in it, and whether it is paid or owed. */
+export interface SceneCoin { pile: number; at: number; whole: boolean }
+
+/** One moment of a scene. */
+export interface Frame {
+  /** The coins by their number. One that isn't in the picture yet is null. */
+  coins: readonly (SceneCoin | null)[];
+  /** The cats that hop as this moment begins. */
+  hops: readonly number[];
+  /** The lines of the receipt, by the cat that takes each; null is nobody yet. */
+  lines?: readonly (number | null)[];
+  /** What stands over each pile. */
+  says?: readonly string[];
+}
+
+export interface Scene {
+  /** The cats, by how far from the left they stand. The first is the one who pays. */
+  cats: readonly number[];
+  /** The piles of coins, by how far from the left. */
+  piles: readonly number[];
+  /** Where the receipt stands, in the scene that has one. */
+  receipt?: number;
+  /** Where the arrow from one cat to the other is. */
+  arrow?: number;
+  /** How long a moment lasts, in milliseconds. */
+  beat: number;
+  frames: readonly Frame[];
+  /** The moment that says it best: what the scene shows when it stands still. */
+  still: number;
+}
+
+/** How wide a scene is, a cat in it, and a coin. A pile stands close by its cat, a little in front of its side. */
+export const WIDE = 90;
+export const CAT = 20;
+export const COIN = 10;
+
+const whole = (pile: number, at: number): SceneCoin => ({ pile, at, whole: true });
+const owed = (pile: number, at: number): SceneCoin => ({ pile, at, whole: false });
+
+/** The user's own expense: the coins are theirs, one after another. */
+const own: Scene = {
+  cats: [30], piles: [48], beat: 620, still: 5,
+  frames: [0, 1, 2, 3, 4, 4, 4].map((count, moment) => ({
+    coins: [0, 1, 2, 3].map((coin) => (coin < count ? whole(0, coin) : null)),
+    hops: moment > 0 && moment <= 4 ? [0] : [],
+  })),
+};
+
+/** Evenly: one has paid it all, then the pile comes apart into shares of the same height. */
+const equal: Scene = (() => {
+  const paid = [0, 1, 2, 3, 4, 5].map((coin) => whole(0, coin));
+  const shared = [whole(0, 0), whole(0, 1), owed(1, 0), owed(1, 1), owed(2, 0), owed(2, 1)];
+  return {
+    cats: [2, 32, 62], piles: [19, 49, 79], beat: 850, still: 3,
+    frames: [{ coins: paid, hops: [0] }, { coins: paid, hops: [] }, { coins: shared, hops: [1, 2] }, { coins: shared, hops: [] }, { coins: shared, hops: [] }],
+  };
+})();
+
+/** By the items of a receipt: line by line it is said whose each is, and the piles grow by what they took. */
+const items: Scene = (() => {
+  const taken: readonly (readonly [coins: number, lines: readonly (number | null)[], hops: readonly number[]])[] = [
+    [0, [null, null, null], []],
+    [1, [0, null, null], [0]],
+    [2, [0, 1, null], [1]],
+    [3, [0, 1, 1], [1]],
+    [3, [0, 1, 1], []],
+    [3, [0, 1, 1], []],
+  ];
+  const all = [whole(0, 0), owed(1, 0), owed(1, 1)];
+  return {
+    receipt: 4, cats: [28, 60], piles: [45, 77], beat: 800, still: 4,
+    frames: taken.map(([count, lines, hops]) => ({ coins: all.map((coin, i) => (i < count ? coin : null)), lines, hops })),
+  };
+})();
+
+/** Unevenly: the same coins lie now more on one side, now more on the other. */
+const amounts: Scene = (() => {
+  const split = (mine: number) => ({
+    coins: [0, 1, 2, 3].map((coin) => (coin < mine ? whole(0, coin) : owed(1, 3 - coin))),
+    says: [`${mine * 25}%`, `${(4 - mine) * 25}%`],
+  });
+  return {
+    cats: [14, 50], piles: [31, 67], beat: 950, still: 1,
+    frames: [
+      { ...split(2), hops: [] }, { ...split(3), hops: [0] }, { ...split(3), hops: [] },
+      { ...split(1), hops: [1] }, { ...split(1), hops: [] }, { ...split(2), hops: [] },
+    ],
+  };
+})();
+
+/** For someone: what one has paid goes over to the other, coin by coin, as what that one owes. */
+const forSomeone: Scene = {
+  cats: [8, 56], piles: [25, 73], arrow: 39, beat: 720, still: 4,
+  frames: [0, 1, 2, 3, 3, 3].map((gone, moment) => ({
+    // The top one goes first, and lands at the bottom of the other pile.
+    coins: [0, 1, 2].map((coin) => (coin >= 3 - gone ? owed(1, 2 - coin) : whole(0, coin))),
+    hops: moment === 0 ? [0] : moment <= 3 ? [1] : [],
+  })),
+};
+
+export const SCENES: Readonly<Record<Way, Scene>> = { own, equal, items, amounts, for: forSomeone };
+
+/** Where a coin that isn't in the picture yet will first lie: it comes down onto that place. */
+export function firstPlace(scene: Scene, coin: number): SceneCoin | null {
+  for (const frame of scene.frames) {
+    const place = frame.coins[coin];
+    if (place) return place;
+  }
+  return null;
+}

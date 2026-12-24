@@ -20,15 +20,13 @@
 .repeat .button { margin-top: 4px; }
 
 /* A short phone: the month, the ways it repeats and the button under them all have to fit. */
-@media (max-height: 720px) {
-  .calendar { gap: 6px; padding-bottom: 2px; }
-  .calendar header button { height: 38px; }
-  .calendar-days { gap: 2px; }
-  .calendar-days i { padding: 2px 0; }
-  .calendar-days button { height: 34px; border-radius: 12px; }
-  .calendar .chip, .repeat .chip { min-height: 36px; }
-  .repeat { gap: 8px; padding-top: 10px; margin-top: 6px; }
-  .repeat h3 { font-size: 14px; }
-  .repeat .button { margin-top: 0; }
-  .repeat-remind { font-size: 13px; }
-}
+:where(:root[data-short]) .calendar { gap: 6px; padding-bottom: 2px; }
+:where(:root[data-short]) .calendar header button { height: 38px; }
+:where(:root[data-short]) .calendar-days { gap: 2px; }
+:where(:root[data-short]) .calendar-days i { padding: 2px 0; }
+:where(:root[data-short]) .calendar-days button { height: 34px; border-radius: 12px; }
+:where(:root[data-short]) .calendar .chip, :where(:root[data-short]) .repeat .chip { min-height: 36px; }
+:where(:root[data-short]) .repeat { gap: 8px; padding-top: 10px; margin-top: 6px; }
+:where(:root[data-short]) .repeat h3 { font-size: 14px; }
+:where(:root[data-short]) .repeat .button { margin-top: 0; }
+:where(:root[data-short]) .repeat-remind { font-size: 13px; }

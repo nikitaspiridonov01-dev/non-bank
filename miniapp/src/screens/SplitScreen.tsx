@@ -8,6 +8,7 @@ import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { categoryTitle } from "../lib/categories.ts";
 import { day, dayAndTime, each, list, money, percent } from "../lib/format.ts";
+import { shareSize } from "../lib/podium.ts";
 import { upshot } from "../lib/upshot.ts";
 import { keptShare } from "../lib/weights.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -304,8 +305,10 @@ function PixelArrow() {
 
 /**
  * One person's part of a split, as a slip hanging from the block they stand
- * on: what they had, what that comes to, what they paid, and at the foot
- * the upshot, whom they owe or what comes back to them.
+ * on. At its top what matters: their share, what they paid, and the upshot,
+ * whom they owe or what comes back to them. Under that what they had: a
+ * list as long as the receipt was, which nobody has to read through to get
+ * to the upshot.
  */
 function Part({ hero, blocks, id, name, share, owed, paid, currency, items, charges, outcome }: {
   /** The podium is in it: the slip points at the block that is picked there. */
@@ -343,8 +346,15 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
         <header className="split-part-head">
           <Avatar id={id} size={44} />
           <span className="split-part-who"><b>{name}</b><small>{share}</small></span>
-          <Money amount={owed} currency={currency} />
+          {/* The amount says what it is: next to someone who paid, a bare one read as what they paid. */}
+          <span className="split-part-share" style={{ "--size": `${shareSize(money(owed, currency))}px` } as React.CSSProperties}>
+            <small>{t.split.share}</small><Money amount={owed} currency={currency} />
+          </span>
         </header>
+        <div className="split-part-sum">
+          {paid > 0 && <p className="split-part-paid"><span>{t.split.paidUpfront}</span><i /><b>{money(paid, currency)}</b></p>}
+          {outcome.lines.map((line) => <p key={line} className={`split-part-upshot ${outcome.tone}`}><Coin size={22} />{line}</p>)}
+        </div>
         {(items.length > 0 || charges.length > 0) && (
           <ul>
             {items.map(({ line, amount }) => (
@@ -359,10 +369,6 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
             ))}
           </ul>
         )}
-        <footer>
-          {paid > 0 && <p className="split-part-paid"><span>{t.split.paidUpfront}</span><i /><b>{money(paid, currency)}</b></p>}
-          {outcome.lines.map((line) => <p key={line} className={`split-part-upshot ${outcome.tone}`}><Coin size={22} />{line}</p>)}
-        </footer>
       </div>
     </motion.div>
   );

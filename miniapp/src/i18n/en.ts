@@ -94,6 +94,8 @@ export const en = {
   split: {
     paid: (who: string) => `${who} paid`,
     paidShort: "paid",
+    /** Over a cat on the blocks of a split: what they put in. The word and the amount are also written one under the other. */
+    paidWord: "paid",
     to: "owes",
     gone: "This split is gone",
     goneNote: "Someone deleted it, or took you out of it.",
@@ -131,6 +133,8 @@ export const en = {
     /** A share given in parts: "2 parts of 5". */
     partsOf: (parts: number, all: number) => many(parts, { one: `# part of ${all}`, other: `# parts of ${all}` }),
     paidUpfront: "Paid upfront",
+    /** Over the amount in the head of someone's part: what of the bill is theirs. */
+    share: "Share",
     /** The upshot of a split for one of its people, at the foot of their part. */
     part: {
       owes: (whom: string, sum: string) => `Owes ${whom} ${sum}`,

@@ -2,8 +2,8 @@ import type { Minor } from "@nonbank/core";
 import { animate, motion } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
-import { money } from "../lib/format.ts";
-import { sumSize } from "../lib/podium.ts";
+import { briefMoney, money } from "../lib/format.ts";
+import { paidMark, sumSize } from "../lib/podium.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { isCalm, spring } from "../ui/kit.tsx";
@@ -19,7 +19,12 @@ export interface Place {
 const LOW = 30;
 const HIGH = 104;
 
-/** Shares as blocks with the cats standing on them: the taller the block, the bigger the share. */
+/**
+ * Shares as blocks with the cats standing on them: the taller the block, the
+ * bigger the share. What is written on a block is that share. Whoever put
+ * money in has a mark over their cat that says how much: next to a share,
+ * the word alone read as if the share were what they paid.
+ */
 export function Podium({ places, currency, picked, onPick }: {
   places: readonly Place[]; currency: string; picked: string | null; onPick: (id: string) => void;
 }) {
@@ -31,10 +36,14 @@ export function Podium({ places, currency, picked, onPick }: {
     const element = row.current;
     if (element) setCrowded(element.scrollWidth > element.clientWidth + 1);
   }, [places.length]);
+  const marks = new Map(places.filter(({ paid }) => paid > 0).map(({ id, paid }) => [id, briefMoney(paid, currency)]));
+  const mark = paidMark([...marks.values()], places.length);
   return (
-    <div ref={row} className={crowded ? "podium crowded" : "podium"} style={{ "--count": places.length } as React.CSSProperties}>
+    // Marks of two lines are taller: the blocks get that much more sky.
+    <div ref={row} className={`podium${crowded ? " crowded" : ""}${marks.size > 0 && mark.stacked ? " tall" : ""}`} style={{ "--count": places.length } as React.CSSProperties}>
       {places.map(({ id, name, owed, paid }, i) => {
         const sum = money(owed, currency);
+        const put = marks.get(id);
         return (
           // The block stays on the ground when it is picked: only the cat on it hops. A block that moved showed the sky under it for a moment.
           <button key={id} type="button" className={picked === id ? "podium-place on" : "podium-place"} aria-pressed={picked === id}
@@ -47,7 +56,11 @@ export function Podium({ places, currency, picked, onPick }: {
             }}>
             <motion.span className="podium-cat" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring.bouncy, delay: 0.1 + i * 0.06 }}>
               <span className="podium-hop">
-                {paid > 0 && <i className="podium-paid">{t.split.paidShort}</i>}
+                {put !== undefined && (
+                  <i className={mark.stacked ? "podium-paid stacked" : "podium-paid"} style={{ fontSize: mark.size }}>
+                    <span>{t.split.paidWord}</span> <b>{put}</b>
+                  </i>
+                )}
                 <Cat id={id} size={40} />
               </span>
             </motion.span>

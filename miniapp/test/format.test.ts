@@ -1,6 +1,6 @@
 import type { Rates } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { each, marketRate, plainAmount } from "../src/lib/format.ts";
+import { briefMoney, each, marketRate, plainAmount } from "../src/lib/format.ts";
 
 const rates: Rates = { base: "USD", updatedAt: 0, rates: { EUR: 0.93476733, RSD: 110.12562, JPY: 162.593, VND: 26105.626 } };
 
@@ -43,3 +43,14 @@ describe("an amount for the clipboard", () => {
     expect(plainAmount(0, "EUR")).toBe("0");
   });
 });
+
+describe("an amount where the currency is known from what stands next to it", () => {
+  it("keeps a sign of one letter, and leaves the letters of a currency without one out", () => {
+    expect([briefMoney(3000, "EUR"), briefMoney(74_299, "ALL"), briefMoney(555_500, "ALL"), briefMoney(125_075, "USD")]).toEqual(["€30", "742.99", "5,555", "$1,250.75"]);
+  });
+
+  it("has no space left where the letters were", () => {
+    for (const currency of ["RSD", "CHF", "BZD", "ALL"]) expect(briefMoney(120_050, currency)).toMatch(/^[\d.,]+$/);
+  });
+});
+

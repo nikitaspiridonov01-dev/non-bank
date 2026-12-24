@@ -33,15 +33,20 @@
   padding: 0 16px 14px; background: var(--field-3); border-top: 6px solid var(--accent);
   clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px)));
 }
-.split-part-head { display: flex; align-items: center; gap: 12px; padding: 14px 0 12px; }
+/* Where a long share leaves the name no room beside it, the share stands under the name, at the right. */
+.split-part-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 14px 0 12px; }
 .split-part-head .avatar { box-shadow: 0 0 0 2px var(--field-2); }
-.split-part-who { flex: 1; display: grid; gap: 1px; }
+/* The name gives way to the share beside it: a long one is cut, the amount never is. */
+.split-part-who { flex: 1 1 110px; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
 .split-part-head b { font: 600 17px/1.25 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .split-part-head small { font-size: 14px; color: var(--on-field-2); }
-.split-part-head .money { flex: none; font: 650 24px/1.1 var(--display); letter-spacing: -0.01em; }
+.split-part-share { flex: none; margin-left: auto; display: grid; justify-items: end; gap: 2px; }
+.split-part-head .split-part-share small { font: 550 12px/1.1 var(--display); letter-spacing: 0.02em; }
+.split-part-head .money { font: 650 var(--size, 24px)/1.1 var(--display); letter-spacing: -0.01em; }
 /* Dashes of square dots, as a till prints them. */
-.split-part ul, .split-part footer { padding-top: 10px; background: repeating-linear-gradient(90deg, var(--field-2) 0 4px, transparent 4px 8px) 0 0 / 100% 2px no-repeat; }
-.split-part ul { padding-bottom: 8px; }
+.split-part ul, .split-part-sum { padding-top: 10px; background: repeating-linear-gradient(90deg, var(--field-2) 0 4px, transparent 4px 8px) 0 0 / 100% 2px no-repeat; }
+/* What it comes to stands right under the head; the list of what they had follows it. */
+.split-part-sum:not(:last-child) { padding-bottom: 12px; }
 .split-part li, .split-part-paid { display: flex; align-items: baseline; gap: 6px; padding: 4px 0; }
 .split-part li > span, .split-part-paid > span { flex: 0 1 auto; overflow-wrap: anywhere; }
 /* Dots lead the eye from what it was to what it cost. */

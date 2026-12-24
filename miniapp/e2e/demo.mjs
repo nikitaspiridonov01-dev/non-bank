@@ -276,12 +276,14 @@ await run({
     // The card says what it means for the one who looks, who put in how much, and how the bill was divided.
     same(await text(app.locator(".split-stand"))(), "You lent €20", "where the user stands");
     same(await app.locator(".payer").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["You €60", "Mila €30"], "who paid how much");
+    // The blocks stand by share, the bigger first: Mila's, then the user's own.
+    same(await app.locator(".podium-place").evaluateAll((places) => places.map((place) => `${place.querySelector(".podium-name").textContent}: ${place.querySelector(".podium-paid")?.textContent.replace(/\s+/g, " ") ?? "nothing"}`)), ["Mila: paid €30", "You: paid €60"], "and the same over their cats on the blocks");
     same(await text(app.locator(".split-mode"))(), "Split by amounts between 2", "how it was divided");
     // Someone's part is always open under the blocks: the user's own to begin with, with what it comes to at its foot.
-    await becomes(text(app.locator(".split-part")), "You 44% of the bill €40 Paid upfront €60 You get €20 back", "the user's own part");
+    await becomes(text(app.locator(".split-part")), "You 44% of the bill Share €40 Paid upfront €60 You get €20 back", "the user's own part");
     same(await app.locator(".podium-place.on .podium-name").innerText(), "You", "their block is the one picked");
     await app.locator(".podium-place", { hasText: "Mila" }).click();
-    await becomes(text(app.locator(".split-part")), "Mila 56% of the bill €50 Paid upfront €30 Owes you €20", "Mila's part of it");
+    await becomes(text(app.locator(".split-part")), "Mila 56% of the bill Share €50 Paid upfront €30 Owes you €20", "Mila's part of it");
     // A tap on the block that is open leaves it open.
     await app.locator(".podium-place", { hasText: "Mila" }).click();
     await page.waitForTimeout(300);
@@ -694,7 +696,7 @@ await run({
     await whole();
     // A person's part is their share alone: there is nothing of theirs to list.
     await app.locator(".podium-place", { hasText: "Boris" }).click();
-    await becomes(text(app.locator(".split-part")), "Boris 50% of the bill €39.82 Owes you €39.82", "Boris's part");
+    await becomes(text(app.locator(".split-part")), "Boris 50% of the bill Share €39.82 Owes you €39.82", "Boris's part");
     // As Boris: the same receipt.
     await page.locator(".stage-people button:visible", { hasText: "Boris" }).click();
     await app.locator(".home-page .row", { hasText: "Picnic" }).click();
@@ -1394,11 +1396,14 @@ await run({
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
     // One person's part: what they had, their cut of the service, and the share it adds up to.
-    await becomes(async () => (await text(app.locator(".split-part"))()).startsWith("You 32% of the bill €26.82 Margherita €9"), true, "the user's own part is open");
-    same((await text(app.locator(".split-part"))()).endsWith("Paid upfront €84.15 You get €57.33 back"), true, "with what they paid and what comes back");
+    // What it comes to stands at the top of the part, over the list of what they had: a long receipt is not read through to get to it.
+    await becomes(async () => (await text(app.locator(".split-part"))()).startsWith("You 32% of the bill Share €26.82 Paid upfront €84.15 You get €57.33 back Margherita €9"), true, "the user's own part is open, with what they paid and what comes back at its top");
+    same(await app.locator(".split-part-slip > *").evaluateAll((parts) => parts.map((part) => (part.tagName === "UL" ? "what they had" : part.className))), ["split-part-head", "split-part-sum", "what they had"], "the list comes last");
+    // Over each cat that paid stands how much: next to a share, the word alone read as if the share were what they paid.
+    same(await app.locator(".podium-paid").allInnerTexts().then((marks) => marks.map((mark) => mark.replace(/\s+/g, " "))), ["paid €84.15"], "the one who paid, and how much");
     await app.locator(".podium-place", { hasText: "Mila" }).click();
-    await becomes(async () => (await text(app.locator(".split-part"))()).startsWith("Mila 27% of the bill €22.97 Quattro formaggi €12.50"), true, "Mila's part");
-    same((await text(app.locator(".split-part"))()).endsWith("Service 10% €2.09 Owes you €22.97"), true, "her cut of the service, and what she owes");
+    await becomes(async () => (await text(app.locator(".split-part"))()).startsWith("Mila 27% of the bill Share €22.97 Owes you €22.97 Quattro formaggi €12.50"), true, "Mila's part, with what she owes at its top");
+    same((await text(app.locator(".split-part"))()).endsWith("Service 10% €2.09"), true, "and her cut of the service at the end of what she had");
     // The slip points at her block.
     const [point, block] = [await app.locator(".split-part-point").boundingBox(), await app.locator(".podium-place.on").boundingBox()];
     same(Math.abs(point.x + point.width / 2 - (block.x + block.width / 2)) <= 1, true, "it hangs from the block that is picked");

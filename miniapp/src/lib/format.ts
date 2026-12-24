@@ -1,8 +1,19 @@
-import { type Minor, type Rates, formatMoney, minorDigits, rate } from "@nonbank/core";
+import { type Minor, type Rates, formatMoney, minorDigits, moneyParts, rate } from "@nonbank/core";
 import { t } from "../i18n/index.ts";
 
 export function money(amount: Minor, currency: string, sign?: "auto" | "always" | "never"): string {
   return formatMoney(amount, currency, { locale: t.locale, sign });
+}
+
+/**
+ * An amount where there is little room and the currency is known from what
+ * stands next to it: with its sign if it has one ("€30"), without its
+ * letters if it hasn't ("742.99", not "ALL 742.99").
+ */
+export function briefMoney(amount: Minor, currency: string): string {
+  const parts = moneyParts(amount, currency, { locale: t.locale });
+  const signed = parts.some(({ type, value }) => type === "currency" && value.length === 1);
+  return parts.filter(({ type }) => signed || type === "whole" || type === "fraction").map(({ value }) => value).join("").trim();
 }
 
 /**

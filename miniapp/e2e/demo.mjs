@@ -1824,7 +1824,7 @@ await run({
     // The back button lies partly under the strip.
     await mila();
     const back = await app.getByRole("button", { name: "Back", exact: true }).last().boundingBox();
-    same(back.x - left < 22, true, "the button starts under the strip");
+    same(back.x - left < 16, true, "the button starts under the strip");
     await page.mouse.click(left + Math.max(back.x - left, 0) + 3, back.y + back.height / 2);
     await app.locator(".friend-head").waitFor({ state: "detached" });
     same(page.errors, [], "errors");

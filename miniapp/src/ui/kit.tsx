@@ -1,6 +1,6 @@
 import type { Minor } from "@nonbank/core";
 import { moneyParts } from "@nonbank/core";
-import { AnimatePresence, type HTMLMotionProps, animate, motion, useDragControls, useMotionValue, useTransform } from "motion/react";
+import { AnimatePresence, type HTMLMotionProps, type MotionValue, animate, motion, useDragControls, useMotionValue, useTransform } from "motion/react";
 import { type ReactNode, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
@@ -19,6 +19,22 @@ export const spring = {
   slide: { type: "spring", stiffness: 380, damping: 38 },
   bouncy: { type: "spring", stiffness: 420, damping: 18 },
 } as const;
+
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+/**
+ * Lets what a finger has let go of come to rest where it belongs: with the
+ * spring of a sliding screen, or at once for whoever asked the phone for
+ * less movement.
+ */
+export function settle(value: MotionValue<number>, to: number): Promise<void>;
+export function settle(value: MotionValue<string>, to: string): Promise<void>;
+export function settle(value: MotionValue<number> | MotionValue<string>, to: number | string): Promise<void> {
+  if (calm.matches) {
+    (value as MotionValue<number | string>).jump(to);
+    return Promise.resolve();
+  }
+  return new Promise((done) => { void animate(value as MotionValue<number>, to as number, spring.slide).then(() => done()); });
+}
 
 type TapProps = Omit<HTMLMotionProps<"button">, "type"> & { feel?: keyof typeof haptic | null; submit?: boolean };
 

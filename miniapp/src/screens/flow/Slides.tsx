@@ -7,7 +7,7 @@ import { TURN_SLOP, held, remember, sideways, speed, turns } from "../../lib/swi
 import { haptic } from "../../telegram.ts";
 import { Cat, isGrey } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { spring } from "../../ui/kit.tsx";
+import { settle } from "../../ui/kit.tsx";
 import { take } from "../../ui/pull.ts";
 import { Sky } from "../../ui/Sky.tsx";
 import { Coin } from "../Bench.tsx";
@@ -137,7 +137,7 @@ export function WaySlides({ ways, texts, current, cats, playing, at, onAt, onCho
 
   const bring = (to: number) => {
     const next = Math.max(0, Math.min(latest.current.count - 1, to));
-    animate(x, -next * pitch.current, spring.slide);
+    void settle(x, -next * pitch.current);
     if (next === latest.current.at) return;
     haptic.select();
     latest.current.onAt(next);

@@ -1,11 +1,11 @@
-import { AnimatePresence, type MotionValue, animate, motion, motionValue, useIsPresent, useMotionValue, useTransform } from "motion/react";
+import { AnimatePresence, type MotionValue, motion, motionValue, useIsPresent, useMotionValue, useTransform } from "motion/react";
 import { type ReactNode, createContext, useContext, useMemo, useRef, useState } from "react";
 import { t } from "./i18n/index.ts";
 import { goBack, useBack } from "./lib/back.ts";
 import { ASIDE, aside, dim } from "./lib/swipe.ts";
 import type { Composing } from "./screens/Compose.tsx";
 import { inTelegram } from "./telegram.ts";
-import { IconButton, spring } from "./ui/kit.tsx";
+import { IconButton, settle, spring } from "./ui/kit.tsx";
 import { usePull } from "./ui/pull.ts";
 
 export type Route =
@@ -102,9 +102,9 @@ function Layer({ depth, at, under, onBack, children }: {
     end: (gone) => {
       // Back is not always the way out: an expense with something typed asks first. Then the screen stays.
       if (gone) goBack();
-      animate(x, 0, slide);
+      void settle(x, 0);
       requestAnimationFrame(() => {
-        if (here.current) animate(under, covered, slide);
+        if (here.current) void settle(under, covered);
       });
     },
   });

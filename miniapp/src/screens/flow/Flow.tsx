@@ -1,5 +1,5 @@
 import { type Minor, type Setup, recentSetups } from "@nonbank/core";
-import { AnimatePresence, type MotionValue, animate, motion, useIsPresent, useMotionValue, useTransform } from "motion/react";
+import { AnimatePresence, type MotionValue, motion, useIsPresent, useMotionValue, useTransform } from "motion/react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import type { Scanned } from "../../data/store.ts";
 import { nameOf, useApp } from "../../data/view.ts";
@@ -13,7 +13,7 @@ import { typedAmount, typing } from "../../lib/typed.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Row, Tap, spring } from "../../ui/kit.tsx";
+import { Button, Row, Tap, settle, spring } from "../../ui/kit.tsx";
 import { type Pulling, usePull } from "../../ui/pull.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
@@ -114,13 +114,13 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
         return back(by / width);
       }
       const mine = pulls.current;
-      animate(x, 0, spring.slide);
-      animate(pulled, 0, spring.slide).then(() => { if (pulls.current === mine) setPeeked(null); });
+      void settle(x, 0);
+      void settle(pulled, 0).then(() => { if (pulls.current === mine) setPeeked(null); });
     },
   } : {
     move: (by) => runX.set(by),
     end: (gone, _, width) => {
-      if (!gone) return void animate(runX, 0, spring.slide);
+      if (!gone) return void settle(runX, 0);
       setAway(width);
       back();
     },

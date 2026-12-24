@@ -22,6 +22,12 @@
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
+/* Telegram writes the height of its window into these two, on the root of the page, again and again while the
+   keyboard comes up. Nothing here reads them. Said not to be handed down, a new value costs the root alone;
+   handed down, as they are by default, every element of every screen is worked out anew each time. */
+@property --tg-viewport-height { syntax: "*"; inherits: false; }
+@property --tg-viewport-stable-height { syntax: "*"; inherits: false; }
+
 :root {
   --display: "Rubik", ui-rounded, system-ui, sans-serif;
   --text: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -153,8 +159,8 @@ input:focus { outline: none; }
   touch-action: pan-y;
 }
 .scroll::-webkit-scrollbar { display: none; }
-/* The strip a screen is pulled back by for sure, whatever lies under the finger there. */
-.edge { position: absolute; inset: 0 auto 0 0; width: 22px; touch-action: none; z-index: 6; }
+/* The strip a screen is pulled back by for sure, whatever lies under the finger there. It is narrow: a list isn't scrolled from it, and a finger pulls the screen from anywhere else as well. */
+.edge { position: absolute; inset: 0 auto 0 0; width: 16px; touch-action: none; z-index: 6; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

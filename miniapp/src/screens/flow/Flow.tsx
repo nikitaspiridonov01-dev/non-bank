@@ -1,25 +1,24 @@
-import { type Minor, type Setup, recentSetups } from "@nonbank/core";
+import { type Minor, recentSetups } from "@nonbank/core";
 import { AnimatePresence, type MotionValue, motion, useIsPresent, useMotionValue, useTransform } from "motion/react";
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Scanned } from "../../data/store.ts";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { useBack } from "../../lib/back.ts";
-import { type Draft, type Way, draftPayers, draftTotal, draftWay, involved, isOwn, payingFor, withLines, withPeople } from "../../lib/draft.ts";
-import { type Start, type Step as Place, afterPeople, firstSteps, payerSteps, stepKey } from "../../lib/flow.ts";
-import { list, money } from "../../lib/format.ts";
+import { type Draft, type Way, draftPayers, draftTotal, payingFor, withLines, withPeople } from "../../lib/draft.ts";
+import { type Start, type Step as Place, afterPeople, firstSteps, isLow, payerSteps, stepKey } from "../../lib/flow.ts";
+import { list } from "../../lib/format.ts";
 import { guess } from "../../lib/guess.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Row, Tap, settle, spring, useLetGo } from "../../ui/kit.tsx";
+import { Button, Tap, settle, spring, useLetGo } from "../../ui/kit.tsx";
 import { type Pulling, usePull } from "../../ui/pull.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
 import { ItemsStep, ReviewStep } from "./Items.tsx";
 import { ReceiptStep, ScanStep } from "./Receipt.tsx";
-import { WaySlides } from "./Slides.tsx";
 import { Step } from "./Step.tsx";
 import "./flow.css";
 
@@ -40,16 +39,24 @@ const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
  * Who an expense is shared with, asked one step at a time. The run works on
  * a copy: leaving it halfway leaves the expense as it was. Only a receipt
  * that was read and checked stays, because reading it took a while.
+ *
+ * How to share it at all is not asked here: the way is the one in the
+ * middle of the expense. Where a step is only people to tap, it is a sheet
+ * under the plank of the expense, and the cats on the plank are the ones
+ * ticked so far (`onPreview`).
  */
-export function Flow({ draft, start, photo, friends = [], printed: firstPrinted, still = false, onReceipt, onDone, onClose }: {
-  draft: Draft; start: Start;
+export function Flow({ draft, way, start, photo, printed: firstPrinted, still = false, onPreview, onReceipt, onDone, onClose }: {
+  draft: Draft;
+  /** The way in the middle of the expense. While nobody is in it, the draft alone doesn't tell which one it is. */
+  way: Way;
+  start: Start;
   /** With the start "photo": which one, by the id in the button under the bot's answer. */
   photo?: string | undefined;
-  /** Who is in from the beginning: the split was started on their page. */
-  friends?: readonly string[];
   printed: Minor | null;
   /** Already in place when the screen under it arrives. */
   still?: boolean;
+  /** What the expense would be with what is picked right now, while a step leaves its cats in sight; null when there is nothing to show beyond the expense itself. */
+  onPreview: (draft: Draft | null) => void;
   onReceipt: (changes: Partial<Draft>, printed: Minor | null) => void;
   onDone: (draft: Draft) => void;
   onClose: () => void;
@@ -57,7 +64,7 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
   const state = useApp((s) => s);
   const me = state.me.id;
   const [work, setWork] = useState(draft);
-  const [path, setPath] = useState(() => firstSteps(draft, me, draftTotal(draft), start));
+  const [path, setPath] = useState(() => firstSteps(draft, way, draftTotal(draft), start));
   const [scanned, setScanned] = useState<Scanned | null>(null);
   const [printed, setPrinted] = useState(firstPrinted);
   /** What the receipt was before a new photo or typed lines, in case the user turns back from them. */
@@ -75,11 +82,13 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
   const peekPale = useTransform(pulled, pale);
   /** The step under whose finger the one before it is drawn. */
   const [peeked, setPeeked] = useState<string | null>(null);
-  /** The slide of the ways that was last in the middle: on the way back the first step opens on it again. */
-  const [middle, setMiddle] = useState<number | null>(null);
+  /** Who is ticked on the step in front right now, before its button says so. */
+  const [ticked, setTicked] = useState<readonly string[] | null>(null);
+  /** A sheet that is typed into takes the whole screen, and keeps it: its list needs the room above the keyboard. */
+  const [raised, setRaised] = useState(false);
   const pulls = useRef(0);
   /** The run was opened to put one thing right: it ends as soon as that is done, who paid isn't asked again. */
-  const fixing = start !== "ways" && start !== "focus" && start !== "scan" && start !== "photo" && start !== "receipt";
+  const fixing = start !== "focus" && start !== "scan" && start !== "photo" && start !== "receipt";
   const place = path[path.length - 1]!;
   const total = draftTotal(work);
   const { currency } = work;
@@ -87,11 +96,13 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
   /** The photo from the chat is read by itself once: leaving the step makes it a choice again. */
   const leftScan = useRef(false);
   const leave = () => { if (place.name === "scan") leftScan.current = true; };
-  const go = (...steps: Place[]) => { leave(); turn.current = { forward: true, from: 0 }; setPath((now) => [...now, ...steps]); };
-  const jump = (steps: Place[]) => { leave(); turn.current = { forward: true, from: 0 }; setPath(steps); };
+  /** Another step comes to the front: what was ticked on this one has been said or dropped, and the next one is a sheet again if it can be. */
+  const fresh = () => { leave(); setTicked(null); setRaised(false); };
+  const go = (...steps: Place[]) => { fresh(); turn.current = { forward: true, from: 0 }; setPath((now) => [...now, ...steps]); };
+  const jump = (steps: Place[]) => { fresh(); turn.current = { forward: true, from: 0 }; setPath(steps); };
   const back = (from = 0) => {
     if (path.length === 1) return onClose();
-    leave();
+    fresh();
     if (place.name === "receipt" && beforeScan.current) {
       setWork({ ...work, ...beforeScan.current });
       beforeScan.current = null;
@@ -127,27 +138,6 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
   });
   const done = (final: Draft) => { haptic.thud(); onDone(final); };
 
-  /** A split starts with the user and whoever it was begun with. */
-  const asSplit = (from: Draft, mode: Draft["mode"]): Draft => {
-    const way = draftWay(from, me);
-    const people = way === "own" ? [me, ...friends] : way === "for" ? involved(from, me) : from.people;
-    return withPeople({ ...from, mode, paid: way === "own" ? me : from.paid }, people);
-  };
-  const choose = (way: Way) => {
-    if (way === "own") return done({ ...work, mode: "equal", people: [me], owed: {}, weights: undefined, paid: me, lines: work.lines.map((line) => ({ ...line, assignees: [] })) });
-    if (way === "for") return go({ name: "forPayer" });
-    // By items there is nothing to hand out before there is a receipt.
-    if (way === "items" && work.lines.length === 0) return go({ name: "scan", then: "split" });
-    setWork(asSplit(work, way));
-    go({ name: "people" });
-  };
-  const reuse = ({ mode, people }: Setup) => {
-    const next = withPeople({ ...work, mode: mode === "items" && work.lines.length === 0 ? work.mode : mode, paid: isOwn(work, me) ? me : work.paid }, people);
-    setWork(next);
-    if (mode === "items" && work.lines.length === 0) return go({ name: "scan", then: "split" });
-    jump([{ name: "ways" }, { name: "people" }, ...afterPeople(next, draftTotal(next))]);
-  };
-
   const keepReceipt = (then: "split" | "done") => {
     // Without a receipt there is nothing to share by items.
     const receipt: Draft = work.lines.length === 0 && work.mode === "items" ? { ...work, mode: "equal" } : work;
@@ -160,18 +150,29 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
     onReceipt(changes, printed);
     const next = { ...receipt, ...named };
     if (then === "done") return done(next);
-    const chosen = !isOwn(next, me);
-    const split = asSplit(next, "items");
-    setWork(split);
+    setWork(next);
     // With the people already known the walk through them starts at once; they stay one step back.
-    jump([{ name: "ways" }, { name: "people" }, ...(chosen ? afterPeople(split, draftTotal(split)) : [])]);
+    jump([{ name: "people" }, ...(next.people.length > 0 ? afterPeople(next, draftTotal(next)) : [])]);
   };
+
+  // What the plank of the expense shows while a sheet lies under it: the people ticked so far, and who paid.
+  const low = isLow(place) && !raised;
+  const seen = useMemo((): Draft | null => {
+    if (!isLow(place)) return null;
+    if (place.name === "people" && ticked) return withPeople(work, ticked);
+    if (place.name === "payers" && ticked && ticked.length > 0) {
+      const [only, ...more] = ticked;
+      return { ...work, paid: more.length === 0 ? only! : Object.fromEntries(ticked.map((id) => [id, ""])) };
+    }
+    // Who paid is known, for whom not yet: the one who paid stands there alone.
+    if (place.name === "forOther") return { ...work, mode: "equal", people: [place.payer], owed: {}, weights: undefined, paid: place.payer };
+    return work;
+  }, [place, ticked, work]);
+  useEffect(() => { onPreview(seen); }, [seen, onPreview]);
 
   /** What a step shows. One that only shows under a finger isn't `live`: it doesn't read a photo or listen to the keys. */
   const screen = (place: Place, live: boolean) => {
     switch (place.name) {
-      case "ways":
-        return <Ways work={work} total={total} playing={live && here} slide={middle} onSlide={setMiddle} onChoose={choose} onReuse={reuse} />;
       case "scan":
         return (
           <ScanStep given={live && start === "photo" && !leftScan.current ? photo : undefined}
@@ -195,7 +196,9 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
         );
       case "people":
         return (
-          <People title={t.flow.people.title} note={t.flow.people.note} hint={t.flow.people.hint} first={work.people}
+          <People title={t.flow.people.title} note={t.flow.people.note} hint={t.flow.people.hint} recent
+            // Nobody is in it yet: the user is, unless they say otherwise.
+            first={work.people.length > 0 ? work.people : [me]} onTicked={live ? setTicked : undefined}
             onNext={(people) => {
               const next = withPeople(work, people);
               setWork(next);
@@ -233,7 +236,7 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
         );
       case "payers":
         return (
-          <People title={t.flow.payers.title} note={t.flow.payers.note} first={draftPayers(work)}
+          <People title={t.flow.payers.title} note={t.flow.payers.note} first={draftPayers(work)} onTicked={live ? setTicked : undefined}
             onNext={(ids) => {
               if (ids.length === 1) return done({ ...work, paid: ids[0]! });
               const before = typeof work.paid === "string" ? {} : work.paid;
@@ -264,17 +267,26 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
     }
   };
 
+  // The step before shows under a finger: if that one is a sheet, so is what lies behind the two.
+  const peeking = before !== null && peeked === stepKey(place);
+  const whole = !low && !(peeking && isLow(before));
   return (
-    <motion.div className="layer flow" inert={!here} style={{ x: runX, boxShadow: runShadow }} initial={still ? false : { y: "100%" }} animate={{ y: "0%" }}
-      exit={away === null ? { y: "100%" } : { x: away }} transition={spring.soft}>
-      {before && peeked === stepKey(place) && (
-        <motion.div className="layer" inert style={{ x: peekX, opacity: peekPale }}>{screen(before, false)}</motion.div>
+    <motion.div className={whole ? "layer clear flow whole" : "layer clear flow"} inert={!here} style={{ x: runX, boxShadow: runShadow }} initial={still ? false : { y: "100%" }} animate={{ y: "0%" }}
+      exit={away === null ? { y: "100%" } : { x: away }} transition={spring.soft}
+      // A field that is typed into brings the phone's keyboard: the sheet makes room for the list above it.
+      onFocusCapture={(event) => { if (isLow(place) && (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) setRaised(true); }}>
+      {/* The plank of the expense stays in sight over a sheet. A finger on it moves nothing: neither the scenes there nor the screen. */}
+      <div className="flow-sky" data-holds="" />
+      {/* What the steps slide over: the page from the plank down, or all of it. */}
+      <div className="flow-back" />
+      {peeking && (
+        <motion.div className={isLow(before) ? "layer low" : "layer"} inert style={{ x: peekX, opacity: peekPale }}>{screen(before, false)}</motion.div>
       )}
       <AnimatePresence initial={false} custom={turn.current}>
         {/* The frame of a step is clear: pulled aside, the step shows the one before it. */}
         <motion.div key={stepKey(place)} className="layer clear" custom={turn.current} variants={slide} initial="enter" animate="rest" exit="exit"
           transition={{ ...spring.slide, zIndex: { duration: 0 } }}>
-          <Front pulling={pulling}>{screen(place, true)}</Front>
+          <Front pulling={pulling} low={low}>{screen(place, true)}</Front>
         </motion.div>
       </AnimatePresence>
     </motion.div>
@@ -285,7 +297,12 @@ export function Flow({ draft, start, photo, friends = [], printed: firstPrinted,
  * A step, with the strip at its left edge it is pulled back by. On its way
  * out it no longer answers: a second tap meant for it would count twice.
  */
-function Front({ pulling, children }: { pulling: (x: MotionValue<number>) => Pulling; children: ReactNode }) {
+function Front({ pulling, low, children }: {
+  pulling: (x: MotionValue<number>) => Pulling;
+  /** A sheet under the plank of the expense, not the whole screen. */
+  low: boolean;
+  children: ReactNode;
+}) {
   const sheet = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0);
   const shadow = useTransform(x, lifted);
@@ -293,70 +310,26 @@ function Front({ pulling, children }: { pulling: (x: MotionValue<number>) => Pul
   const present = useIsPresent();
   useLetGo(sheet, !present);
   return (
-    <motion.div ref={sheet} className="layer" data-pull="" style={{ x, boxShadow: shadow }} inert={!present}>
+    <motion.div ref={sheet} className={low ? "layer low" : "layer"} data-pull="" style={{ x, boxShadow: shadow }} inert={!present}>
       {children}
       <div className="edge" />
     </motion.div>
   );
 }
 
-const WAYS: readonly Way[] = ["own", "equal", "items", "amounts", "for"];
 /**
- * The first question: is it the user's own, or shared, and how. Each way is
- * a large slide with a scene of its own; the button under them names the
- * one in the middle, and a tap on that slide answers as well.
+ * Several people to tick: who is in, or who paid. With `recent`, the
+ * companies of the last weeks are one tap each.
  */
-function Ways({ work, total, playing, slide, onSlide, onChoose, onReuse }: {
-  work: Draft; total: Minor;
-  /** The scenes move only while the step is the one in front. */
-  playing: boolean;
-  /** The slide in the middle, once one has been: before that it is the way in use. */
-  slide: number | null; onSlide: (slide: number) => void;
-  onChoose: (way: Way) => void; onReuse: (setup: Setup) => void;
+function People({ title, note, hint, first, recent = false, onTicked, onNext }: {
+  title: string; note: string; hint?: string; first: readonly string[]; recent?: boolean;
+  /** Who is ticked, told with every tick: the expense shows them at once. */
+  onTicked?: ((people: readonly string[]) => void) | undefined;
+  onNext: (people: string[]) => void;
 }) {
   const state = useApp((s) => s);
   const me = state.me.id;
-  const current = draftWay(work, me);
-  const at = slide ?? Math.max(0, WAYS.indexOf(current));
-  const recent = useMemo(() => {
-    const past = state.splits.filter((split) => split.kind === "expense").map((split) => ({
-      mode: split.mode, date: split.date, createdAt: split.createdAt,
-      people: split.members.filter((member) => member.owed > 0 || member.paid === 0).map((member) => member.id),
-    }));
-    return recentSetups(past, new Set([me, ...state.people.map(({ id }) => id)]), Math.floor(Date.now() / 1000));
-  }, [state.splits, state.people, me]);
-  const names = (people: readonly string[]) => list([...people].sort((a, b) => Number(b === me) - Number(a === me)).map((id) => (id === me ? t.toYou : nameOf(state, id))));
-  // The scenes are played by the user's own cat and those of the friends they split with most.
-  const ranked = useRanked();
-  const first = (people: readonly string[]) => [me, ...people.filter((id) => id !== me)];
-  const texts = (way: Way) => {
-    const [title = "", note = ""] = t.flow.ways[way];
-    // By items there is nothing to hand out before there is a receipt: the slide says what comes first.
-    return [title, way === "items" && work.lines.length === 0 ? t.flow.itemsScan : note] as const;
-  };
-  const shown = WAYS[at] ?? current;
-  return (
-    <Step className="ways" title={total > 0 ? t.flow.howMuch(money(total, work.currency)) : t.flow.how}
-      footer={<Button onClick={() => onChoose(shown)}>{texts(shown)[0]}</Button>}>
-      <WaySlides ways={WAYS} texts={texts} current={current} cats={ranked} playing={playing} at={at} onAt={onSlide} onChoose={onChoose} />
-      {recent.length > 0 && (
-        <>
-          <h2 className="step-label">{t.flow.recent}</h2>
-          <div className="list ways-recent">
-            {recent.map((setup) => (
-              <Row key={`${setup.mode}${setup.people.join()}`} left={<Avatars ids={first(setup.people)} size={34} max={3} />}
-                title={t.flow.ways[setup.mode][0]} note={t.flow.between(names(setup.people))} right={<Icon name="next" size={18} />} onClick={() => onReuse(setup)} />
-            ))}
-          </div>
-        </>
-      )}
-    </Step>
-  );
-}
-
-/** Several people to tick: who is in, or who paid. */
-function People({ title, note, hint, first, onNext }: { title: string; note: string; hint?: string; first: readonly string[]; onNext: (people: string[]) => void }) {
-  const friends = useApp((s) => s.people.length);
+  const friends = state.people.length;
   const [picked, setPicked] = useState<readonly string[]>(first);
   const [added, setAdded] = useState<string[]>([]);
   const ranked = useRanked(added);
@@ -366,9 +339,37 @@ function People({ title, note, hint, first, onNext }: { title: string; note: str
   const join = (id: string) => { setAdded((now) => [id, ...now]); setPicked((now) => [...now, id]); };
   // In the order of the list, so the same people always share the odd cent the same way.
   const chosen = ranked.filter((id) => picked.includes(id));
+  const key = chosen.join();
+  useEffect(() => { onTicked?.(chosen); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The companies the user has split with lately, whatever the way was: the way is the one in the middle of the expense now.
+  const groups = useMemo(() => {
+    if (!recent) return [];
+    const past = state.splits.filter((split) => split.kind === "expense").map((split) => ({
+      mode: split.mode, date: split.date, createdAt: split.createdAt,
+      people: split.members.filter((member) => member.owed > 0 || member.paid === 0).map((member) => member.id),
+    }));
+    const setups = recentSetups(past, new Set([me, ...state.people.map(({ id }) => id)]), Math.floor(Date.now() / 1000));
+    const seen = new Set<string>();
+    return setups.map(({ people }) => people).filter((people) => {
+      const same = [...people].sort().join();
+      return people.some((id) => id !== me) && !seen.has(same) && Boolean(seen.add(same));
+    });
+  }, [recent, state.splits, state.people, me]);
+  const names = (people: readonly string[]) => list(people.filter((id) => id !== me).map((id) => nameOf(state, id)));
+  const same = (people: readonly string[]) => people.length === chosen.length && people.every((id) => picked.includes(id));
   return (
     <Step title={title} note={note}
       footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen)}>{chosen.length > 0 ? `${t.flow.next} · ${t.flow.people.selected(chosen.length)}` : t.flow.next}</Button>}>
+      {groups.length > 0 && !search.typed && (
+        <div className="step-recent" role="group" aria-label={t.flow.recent}>
+          {groups.map((people) => (
+            <Tap key={people.join()} className={same(people) ? "recent-group on" : "recent-group"} aria-pressed={same(people)} feel="select" onClick={() => setPicked(people)}>
+              <Avatars ids={people.filter((id) => id !== me)} size={30} max={3} />
+              <span>{names(people)}</span>
+            </Tap>
+          ))}
+        </div>
+      )}
       {/* A friend made on the way is in at once. With nobody to pick yet, the way to the first one is a row of its own under the user's. */}
       {friends > 0 && (
         <div className="step-tools">

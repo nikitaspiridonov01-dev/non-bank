@@ -7,28 +7,29 @@ import { t } from "../i18n/index.ts";
 import { type Plan, type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { goBack, useBack } from "../lib/back.ts";
-import {
-  type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, draftWay, fromSplit, involved, payingFor, toSplit,
-} from "../lib/draft.ts";
+import { type Room, piles } from "../lib/bench.ts";
+import { type Draft, type Problem, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, involved, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { day, money } from "../lib/format.ts";
-import { piles } from "../lib/bench.ts";
 import { guess } from "../lib/guess.ts";
+import { sceneUnit } from "../lib/scenes.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
+import { SLIDES, type Shared, type Slide, isSet, opened, settle, turn, wayOf } from "../lib/ways.ts";
 import { MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.ts";
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, IconButton, Keypad, Segmented, Sheet, Tap, TypedAmount, spring, useShake } from "../ui/kit.tsx";
+import { Button, IconButton, Keypad, Sheet, Tap, TypedAmount, spring, useShake } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { useBubbleHue } from "./Bubbles.tsx";
 import { CategorySheet, categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, repeatLabel } from "./DateSheet.tsx";
-import { Flow } from "./flow/Flow.tsx";
 import { Bench } from "./Bench.tsx";
+import { Flow } from "./flow/Flow.tsx";
+import { Rain, Scenes, Stage } from "./Scenes.tsx";
 import "./compose.css";
 
 type Open = "words" | "category" | "currency" | "date" | "leave" | "mine" | null;
@@ -45,7 +46,7 @@ export interface Composing {
   plan?: Plan;
   /** Friends a new split is started with. */
   people?: readonly string[];
-  /** Asks at once how to share it: the user came to split something. */
+  /** The user came to split something: it opens on a way to share it, not as their own. */
   flow?: boolean;
   /** A photo of a receipt the user sent to the bot's chat: it is read at once, to be split. */
   photo?: string;
@@ -55,8 +56,8 @@ export interface Composing {
 
 /**
  * A new expense, or changes to one. It is the user's own until someone
- * else is in it: the same screen for both, and one way to get from one to
- * the other.
+ * else is in it: the same screen for both. The ways to share it stand side
+ * by side at its top, and a finger turns from one to the next.
  */
 export function Compose({ split, expense, card = false, repeat, plan, people, flow = false, photo, scan = false }: Composing) {
   const store = useStore();
@@ -74,8 +75,8 @@ export function Compose({ split, expense, card = false, repeat, plan, people, fl
   // An expense that repeats is shown on the day it comes next: its rule is about that day.
   const date = repeat ? Math.floor(nextOccurrence(repeat.rule, new Date()).getTime() / 1000) : expense?.date;
   const from = repeat?.template ?? expense;
-  // Should it become a split, its picture is the one of its category.
-  const emoji = categories.find(({ id }) => id === from?.category)?.emoji ?? "🧾";
+  // Should it become a split, its picture is the one of its category: turning from one way to the next doesn't change what it is.
+  const emoji = categoryOf(categories, from?.category ?? GENERAL)?.emoji ?? "🧾";
   // What repeats has no receipt: it is the same amount every time.
   return <Composer draft={{ ...own(me, currency, from, date, repeat ? [] : expense?.lines), emoji }} expense={expense} card={card} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
 }
@@ -92,6 +93,12 @@ function own(me: string, currency: string, from?: ExpenseTemplate, date: number 
 
 const short = (name: string) => (name.length > 12 ? `${name.slice(0, 11)}…` : name);
 
+/** What money that comes in is filed under until the user says otherwise. */
+const SALARY = "salary";
+
+/** An expense with its ways, and the one that stands in the middle: that one is what the expense is. */
+interface Book extends Shared { slide: Slide }
+
 function Composer({ draft: first, saved, expense, card = false, repeat, plan, friends, asking = false, photo, scanning = false }: {
   draft: Draft; saved?: SplitDetails; expense?: Expense; card?: boolean; repeat?: Repeat; plan?: Plan; friends?: readonly string[]; asking?: boolean; photo?: string | undefined;
   scanning?: boolean;
@@ -101,15 +108,28 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const state = useApp((s) => s);
   const me = state.me.id;
   const before = repeat?.template ?? expense;
-  const [draft, setDraft] = useState(first);
-  const [income, setIncome] = useState(before?.income ?? false);
+  const [book, setBook] = useState<Book>(() => {
+    const { way, ...open } = opened(first, me);
+    if (before?.income) return { ...open, slide: "in" };
+    if (way !== "own") return { ...open, slide: way };
+    // Begun on a friend's page: evenly with them, paid by the user, until something else is said.
+    if (friends && friends.length > 0) {
+      const { way: together, ...withThem } = opened({ ...first, people: [me, ...friends] }, me);
+      return { ...withThem, slide: together };
+    }
+    // The user came to split something: a receipt by its items, anything else evenly. Who is in it is asked next.
+    const to = photo || scanning ? "items" : asking ? "equal" : "own";
+    return { ...turn(open, "own", to, me), slide: to };
+  });
   const [rule, setRule] = useState<RepeatRule | null>(repeat?.rule ?? plan?.rule ?? null);
   /** The category is the user's choice: the title no longer guesses it. */
   const [picked, setPicked] = useState(saved !== undefined || before !== undefined || plan !== undefined);
   const [printed, setPrinted] = useState<number | null>(null);
-  const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean } | null>(
+  const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean; back?: Slide | undefined } | null>(
     // With a photo from the chat or without one, a receipt to split opens on the step that reads it.
-    photo || scanning ? { start: "photo", run: 0, still: true } : asking ? { start: "ways", run: 0, still: true } : null);
+    photo || scanning ? { start: "photo", run: 0, still: true } : null);
+  /** What the steps would make of the expense with what is ticked in them right now: the plank shows it while they are open. */
+  const [preview, setPreview] = useState<Draft | null>(null);
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
   const [shaking, shake] = useShake();
@@ -120,10 +140,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const saving = useRef(false);
   /** The same for every try at saving: a second try must not make a second split or a second plan. */
   const fresh = useRef({ split: newId(), plan: newId(12), at: 0 });
+  /** What the expense was filed under before it was turned into money that came in. */
+  const spent = useRef<{ category: string; emoji: string } | null>(null);
 
+  const { draft, slide } = book;
   const change = (changes: Partial<Draft>) => {
     touched.current = true;
-    setDraft((now) => ({ ...now, ...changes }));
+    setBook((now) => ({ ...now, draft: { ...now.draft, ...changes } }));
   };
   const dirty = touched.current;
   useEffect(() => {
@@ -134,8 +157,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
   const { currency } = draft;
   const total = draftTotal(draft);
-  const way: Way = income ? "own" : draftWay(draft, me);
+  const income = slide === "in";
+  const way = wayOf(slide);
   const mine = way === "own";
+  /** Someone is in it. Until then a way only shows what it would be like, and asks who. */
+  const set = isSet(draft);
   const locked = draft.lines.length > 0;
   const problem: Problem | null = total <= 0 ? "amount" : mine ? null : draftProblem(draft);
   const trouble = problem !== null && problem !== "amount" ? problem : null;
@@ -147,22 +173,49 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const coming = mine ? null : planFor(draft.date, rule, now());
   const name = (id: string) => short(nameOf(state, id));
 
+  /**
+   * Another way comes to the middle, and the expense is that way from here
+   * on. Money that comes in is most often a salary; turned back into
+   * something spent, it is filed where it was.
+   */
+  const turnTo = (next: Slide) => setBook((old) => {
+    if (next === old.slide) return old;
+    const turned = turn(old, wayOf(old.slide), wayOf(next), me);
+    let { category, emoji } = turned.draft;
+    if (!picked && next === "in") {
+      spent.current = { category, emoji };
+      category = SALARY;
+    } else if (!picked && old.slide === "in" && category === SALARY && spent.current) {
+      // Unless a title typed since then has said what it is.
+      ({ category, emoji } = spent.current);
+    }
+    return { ...turned, draft: { ...turned.draft, category, emoji }, slide: next };
+  });
+
   // Each run is a new one, also while the last one is still sliding away.
-  const begin = (start: Start) => setFlow({ start, run: ++runs.current, still: false });
-  /** With an amount or before it: without one the steps ask who and how, and the amount is typed after them. */
-  const share = () => begin(mine ? "ways" : (trouble ?? "focus"));
+  const begin = (start: Start, back?: Slide) => setFlow({ start, run: ++runs.current, still: false, back });
+  /**
+   * Where the steps begin. With nobody in it yet, at the first of them, and
+   * through them all; otherwise at the one that is missing something, and
+   * only as far as it takes to mend it.
+   */
+  const missing: Start = set ? trouble ?? "focus" : "focus";
+  /** The scene in the middle was tapped, or the line under it: on to who is in it, or to what is missing. */
+  const share = () => {
+    if (income || flow !== null) return;
+    // The free place on the plank is for company. Evenly is how most share; any other way is a turn further.
+    if (mine) {
+      turnTo("equal");
+      return begin("focus", "own");
+    }
+    begin(missing);
+  };
 
   const onKey = (key: Key) => {
     const next = press(draft.total, key, currency);
     if (next === draft.total) return key === "back" ? undefined : shake();
     change({ total: next });
     setBeat((n) => n + 1);
-  };
-  const turn = (to: "out" | "in") => {
-    setIncome(to === "in");
-    if (picked) return;
-    const category = to === "in" ? "salary" : GENERAL;
-    setDraft((old) => ({ ...old, category }));
   };
 
   // Saving
@@ -251,7 +304,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     // What is missing is one of the steps: straight to it.
     if (trouble) {
       haptic.warning();
-      return begin(trouble);
+      return begin(missing);
     }
     if (!mine) return void saveSplit();
     if (saved) return setOpen("mine");
@@ -281,7 +334,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const paid = [...draftPaid(draft).keys()];
   const paidBy = paid.length === 1 ? t.split.paid(name(paid[0]!)) : t.split.severalPaid(paid.length);
   const pair = payingFor(draft);
+  /** The line under the name of the way: what it is waiting for, what is missing, or how it is shared. */
   const sentence = (): string => {
+    // By items there is nothing to hand out before there is a receipt.
+    if (way === "items" && !locked) return t.compose.itemsScan;
+    if (way === "own" || !set) return t.compose.slides[slide].line;
     switch (trouble) {
       case "people": return t.compose.problems.people;
       case "unassigned": return t.compose.problems.unassigned(unassigned(draft.lines, draft.people).length);
@@ -290,8 +347,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       case "paid_unset": return t.compose.problems.paidUnset;
       case "paid_left": case "paid_over": return t.compose.problems.paid(money(total, currency));
     }
-    if (way === "for" && pair) return t.compose.paidFor(name(pair.payer), pair.other === me ? t.toYou : name(pair.other));
-    if (way === "own" || way === "for") return "";
+    if (way === "for") return pair ? t.compose.paidFor(name(pair.payer), pair.other === me ? t.toYou : name(pair.other)) : t.compose.slides.for.line;
     // Shares given as percent or as parts are named that way until the split is saved with its amounts.
     return t.compose.ways[way === "amounts" ? (draft.weights?.unit ?? way) : way](paidBy, t.people(draft.people.length));
   };
@@ -310,64 +366,101 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   useEffect(() => { arrived.current = true; }, []);
   const title = draft.title.trim();
   const when = draft.date ?? now();
-  const everyone = mine ? [me] : involved(draft, me);
-  // The coins on the plank: everyone's share, whole where they paid for it themselves, an outline where they owe it.
-  const sums = mine ? new Map([[me, total]]) : draftPaid(draft);
-  const coins = piles(total, locked ? String(total) : draft.total, mine ? sums : problem === null ? draftShares(draft) : null, sums);
+
+  // The scenes
+
+  /** Nothing lies over the expense: what plays, plays. */
+  const quiet = flow === null && open === null;
+  const typed = locked ? String(total) : draft.total;
+  /**
+   * What stands on the plank for a way: the people who are in it, with
+   * their coins; or, while nobody is, a scene that shows what the way is
+   * like, played by the user's cat and grey ones that are nobody yet.
+   */
+  const scene = (of: Slide, room: Room) => {
+    const middle = of === slide;
+    const as = wayOf(of);
+    if (as === "own") {
+      // What comes in is nobody else's: the user's cat stands there alone, and the plank leads nowhere.
+      const sum = new Map([[me, total]]);
+      return (
+        <>
+          {of === "in" && <Rain falling={middle && quiet} />}
+          <Bench people={[me]} piles={piles(total, typed, sum, sum)} payers={[me]} beat={middle ? beat : 0} free={of === "own"} label={of === "own" ? t.compose.who : t.compose.income}
+            room={room} onClick={of === "own" ? share : undefined} />
+        </>
+      );
+    }
+    // In the middle while the steps are open: with who is ticked in them so far.
+    const shown = middle ? (flow !== null && preview ? preview : draft) : turn(book, way, as, me).draft;
+    if (!isSet(shown)) {
+      return (
+        <Tap className="scene-tap who" aria-label={t.compose.who} feel={null} whileTap={{ scale: 0.97 }} onClick={share}>
+          <Stage way={as} cats={[me]} playing={middle && quiet} unit={sceneUnit(room.wide, room.tall)} />
+        </Tap>
+      );
+    }
+    // Everyone's share in coins, whole where they paid for it themselves, an outline where they owe it.
+    const sums = draftPaid(shown);
+    const settled = total > 0 && draftProblem(shown) === null;
+    return (
+      <Bench people={involved(shown, me)} piles={piles(total, typed, settled ? draftShares(shown) : null, sums)} payers={[...sums.keys()]} beat={middle ? beat : 0} free={false}
+        label={t.compose.who} room={room} onClick={share} />
+    );
+  };
+  const slides = SLIDES.map((of) => ({ key: of, label: t.compose.slides[of].name, node: (room: Room) => scene(of, room) }));
 
   return (
-    <div className="layer compose">
-      <header className="header compose-head">
-        <span>{!framed && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}</span>
-        <Segmented label={t.compose.expense} value={income ? "in" : "out"} onChange={turn}
-          options={[{ value: "out", label: t.compose.expense }, { value: "in", label: t.compose.income }]} />
-        <span className="header-actions">
-          {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={remove} />}
-          {total === 0 && !locked && !income
-            ? <IconButton icon="scan" label={t.compose.scan} onClick={() => begin("scan")} />
-            : <IconButton icon="check" label={t.save} className={problem === null ? "ready" : ""} feel={null} onClick={save} />}
-        </span>
-      </header>
+    <div className={income ? "layer compose income" : "layer compose"}>
+      <Scenes slides={slides} at={SLIDES.indexOf(slide)} onAt={(at) => turnTo(SLIDES[at] ?? "own")} still={flow !== null || busy}>
+        {/* What a header would hold lies in the corners of the sky. While the steps are open they have their own way back. */}
+        {flow === null && (
+          <div className="compose-tools">
+            <span>{!framed && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}</span>
+            <span>
+              {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={remove} />}
+              {/* By items the receipt is where the split begins: who had what comes right after it. */}
+              {total === 0 && !locked && !income && <IconButton icon="scan" label={t.compose.scan} onClick={() => begin(way === "items" ? "focus" : "scan")} />}
+            </span>
+          </div>
+        )}
+      </Scenes>
 
       <div className="compose-top">
-        {/* What comes in is nobody else's: the user's cat stands there alone, and the plank leads nowhere. */}
-        <div className="compose-who">
-          <Bench people={everyone} piles={coins} payers={[...sums.keys()]} beat={beat} free={mine && !income} label={t.compose.who} onClick={income ? undefined : share} />
-        </div>
-
-        {/* What it was and what it came to stand together, in the middle of the room between the plank and the keys. */}
-        <div className="compose-middle">
-        <div className="compose-what">
-          {/* What kind of thing it was: the bubble it is in the field of categories, which a tap on it opens. */}
-          <Tap className="compose-kind" aria-label={`${t.compose.category}: ${categoryTitle(kind)}`} onClick={() => setOpen("category")}>
-            <motion.span key={emoji} className="kind-bubble" style={{ "--hue": hue } as React.CSSProperties}
-              initial={arrived.current ? { scale: 0.3, rotate: -40 } : false} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>
-              <span className="bubble-face"><Pic emoji={emoji} size={28} /></span>
-            </motion.span>
-            <span className="kind-name">{categoryTitle(kind)}</span>
-          </Tap>
-          <Tap className={title ? "compose-title" : "compose-title empty"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>
-            <span style={{ fontSize: title.length > 28 ? 22 : title.length > 16 ? 26 : 30 }}>{title || t.compose.titleHint}</span>
-            {!title && <Icon name="edit" size={22} />}
-            {/* The note is the rest of the same paper: its first line shows under the title. */}
-            {draft.note.trim() && <small>{draft.note.trim().split("\n")[0]}</small>}
-          </Tap>
-        </div>
-
-        <div className="compose-amount">
-          <TypedAmount parts={parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} />
-          {!locked && <Tap className="compose-erase" aria-label={t.erase} disabled={draft.total === ""} feel={null} onClick={() => onKey("back")}><Icon name="backspace" size={26} /></Tap>}
-        </div>
-
+        {/* Which way is in the middle, and under its name what it comes to or what it still needs. */}
         <div className="compose-way">
-          {!mine && (
-            <Tap className={trouble ? "way-line warn" : "way-line"} onClick={share}>
+          <b className="way-name">{t.compose.slides[slide].name}</b>
+          {mine ? <p className="way-line plain"><span>{sentence()}</span></p> : (
+            <Tap className={!set || (way === "items" && !locked) ? "way-line call" : trouble ? "way-line warn" : "way-line"} onClick={share}>
               <span>{sentence()}</span><Icon name="next" size={14} />
             </Tap>
           )}
         </div>
-        </div>
 
+        {/* What it was and what it came to stand together, in the middle of the room between the ways and the keys. */}
+        <div className="compose-middle">
+          <div className="compose-what">
+            {/* What kind of thing it was: the bubble it is in the field of categories, which a tap on it opens. */}
+            <Tap className="compose-kind" aria-label={`${t.compose.category}: ${categoryTitle(kind)}`} onClick={() => setOpen("category")}>
+              <motion.span key={emoji} className="kind-bubble" style={{ "--hue": hue } as React.CSSProperties}
+                initial={arrived.current ? { scale: 0.3, rotate: -40 } : false} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>
+                <span className="bubble-face"><Pic emoji={emoji} size={28} /></span>
+              </motion.span>
+              <span className="kind-name">{categoryTitle(kind)}</span>
+            </Tap>
+            <Tap className={title ? "compose-title" : "compose-title empty"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>
+              <span style={{ fontSize: title.length > 28 ? 22 : title.length > 16 ? 26 : 30 }}>{title || t.compose.titleHint}</span>
+              {!title && <Icon name="edit" size={22} />}
+              {/* The note is the rest of the same paper: its first line shows under the title. */}
+              {draft.note.trim() && <small>{draft.note.trim().split("\n")[0]}</small>}
+            </Tap>
+          </div>
+
+          <div className="compose-amount">
+            <TypedAmount parts={parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income} />
+            {!locked && <Tap className="compose-erase" aria-label={t.erase} disabled={draft.total === ""} feel={null} onClick={() => onKey("back")}><Icon name="backspace" size={26} /></Tap>}
+          </div>
+        </div>
       </div>
 
       <div className="compose-bottom">
@@ -395,14 +488,24 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
       <AnimatePresence>
         {flow && (
-          <Flow key={flow.run} draft={draft} start={flow.start} photo={photo} friends={friends} printed={printed} still={flow.still}
+          <Flow key={flow.run} draft={draft} way={way} start={flow.start} photo={photo} printed={printed} still={flow.still} onPreview={setPreview}
             onReceipt={(changes, read) => { change(changes); setPrinted(read); }}
             onDone={(next) => {
               touched.current = true;
-              setDraft(next);
+              // The expense is what the steps came to, whatever way it began as. Money that came in stays that.
+              setBook((old) => {
+                const { way: shaped, ...done } = settle(old, wayOf(old.slide), next, me);
+                return { ...done, slide: old.slide === "in" && shaped === "own" ? "in" : shaped };
+              });
               setFlow(null);
+              setPreview(null);
             }}
-            onClose={() => setFlow(null)} />
+            onClose={() => {
+              // Opened from the user's own expense and left without anyone in it: it is their own again.
+              if (flow.back && !set) turnTo(flow.back);
+              setFlow(null);
+              setPreview(null);
+            }} />
         )}
       </AnimatePresence>
 

@@ -1,15 +1,15 @@
 // The order of the steps that say who an expense is shared with. One
 // question per step and one way forward; "back" returns to the previous
-// question, down to the choice of how to share it at all.
+// question, down to the expense itself. How to share it at all is not a
+// step: the ways stand side by side on the expense, see ways.ts.
 
 import { type Minor, unassigned } from "@nonbank/core";
-import { type Draft, type Problem, draftPayers, draftWay } from "./draft.ts";
+import { type Draft, type Problem, type Way, draftPayers } from "./draft.ts";
 
 /** After a receipt: on to who had what, or back to the expense with its total. */
 export type Then = "split" | "done";
 
 export type Step =
-  | { name: "ways" }
   | { name: "scan"; then: Then }
   | { name: "receipt"; then: Then }
   | { name: "people" }
@@ -23,11 +23,20 @@ export type Step =
   | { name: "forOther"; payer: string };
 
 /**
- * Where a run begins: at the choice of a way, at what the current way is
- * about ("focus"), at a receipt alone, at a photo of one that came from
- * the bot's chat ("photo"), or at what keeps the expense from being saved.
+ * Where a run begins: at what the way in the middle is about ("focus"), at
+ * a receipt alone, at a photo of one that came from the bot's chat
+ * ("photo"), or at what keeps the expense from being saved.
  */
-export type Start = "ways" | "focus" | "scan" | "photo" | "receipt" | Exclude<Problem, "amount">;
+export type Start = "focus" | "scan" | "photo" | "receipt" | Exclude<Problem, "amount">;
+
+/**
+ * The steps that leave the cats of the expense in sight: who is in it and
+ * who paid are a list of people to tap, on a sheet under the plank they
+ * stand on. Everything else needs the whole screen.
+ */
+export function isLow(step: Step): boolean {
+  return step.name === "people" || step.name === "payer" || step.name === "payers" || step.name === "forPayer" || step.name === "forOther";
+}
 
 export const stepKey = (step: Step): string =>
   step.name === "items" ? `items${step.at}` : step.name === "forOther" ? `for${step.payer}` : step.name;
@@ -52,27 +61,26 @@ export function afterPeople(draft: Draft, total: Minor): Step[] {
 
 /**
  * The pile of steps a run opens with: the last one is on the screen, the
- * ones under it are where "back" leads.
+ * ones under it are where "back" leads. `way` is the one in the middle of
+ * the expense: while nobody is in it yet, the draft alone doesn't tell.
  */
-export function firstSteps(draft: Draft, me: string, total: Minor, start: Start): Step[] {
+export function firstSteps(draft: Draft, way: Way, total: Minor, start: Start): Step[] {
   if (start === "scan" || start === "receipt") return [{ name: start, then: "done" }];
-  const root: Step[] = [{ name: "ways" }];
-  // A photo sent to the bot to be split: read it, then on to who had what. Back leads to the other ways.
-  if (start === "photo") return [...root, { name: "scan", then: "split" }];
-  if (start === "ways") return root;
-  const way = draftWay(draft, me);
-  if (start === "people") return [...root, { name: "people" }];
-  if (start === "focus" && way === "own") return root;
-  if (way === "for") return [...root, { name: "forPayer" }];
-  if (way === "items" && draft.lines.length === 0) return [...root, { name: "scan", then: "split" }];
+  // A photo sent to the bot to be split: read it, then on to who had what.
+  if (start === "photo") return [{ name: "scan", then: "split" }];
+  if (way === "for") return [{ name: "forPayer" }];
+  // By items there is nothing to hand out before there is a receipt.
+  if (way === "items" && draft.lines.length === 0) return [{ name: "scan", then: "split" }];
+  // Nobody is in it yet: that comes first, whatever else is missing.
+  if (start === "people" || draft.people.length === 0) return [{ name: "people" }];
 
-  const steps = [...root, { name: "people" } as Step, ...between(draft, total)];
+  const steps = [{ name: "people" } as Step, ...between(draft, total)];
   if (start.startsWith("paid")) return [...steps, ...payerSteps(draft, total)];
   if (way === "items") {
     const open = unassigned(draft.lines, draft.people).length;
     const items = draft.lines.filter((line) => line.kind === "item").length;
     // Nothing handed out yet: from the first person. Something left over: the last one can take it.
-    if (open === items) return [...root, { name: "people" }, { name: "items", at: 0 }];
+    if (open === items) return [{ name: "people" }, { name: "items", at: 0 }];
     if (open > 0) return steps.slice(0, -1);
   }
   return steps;

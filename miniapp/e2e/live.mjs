@@ -114,11 +114,11 @@ const setting = (page, title) => page.locator(".settings .row", { has: page.getB
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 /** The step in front: while one slides away, both are on the page. */
 const step = (page) => page.locator(".flow").last().locator(":scope > .layer").last();
-/** A way of sharing: its slide is brought to the middle by its dot, and a tap on it there is the answer. */
+/** A way of sharing: its scene is brought to the middle of the expense by its dot, and a tap on it there begins its steps. */
 const way = async (page, name) => {
-  const at = await step(page).locator(".slide").evaluateAll((slides, text) => slides.findIndex((slide) => slide.textContent.includes(text)), name);
-  await step(page).locator(".slides-dots i").nth(at).click();
-  await step(page).locator(".slide.on", { hasText: name }).click();
+  await page.locator(".compose .scenes-dots").getByRole("tab", { name, exact: true }).click();
+  await page.locator(".compose .way-name", { hasText: name }).waitFor();
+  await page.locator(".compose .scenes-slide.on .who").click();
 };
 /** A friend typed in on the screen that is theirs, once it is open; it goes when they are added. */
 const befriend = async (page, name) => {
@@ -295,7 +295,6 @@ await run({
     // The connection is gone. A second split, with a friend typed in on the way.
     await alex.context().setOffline(true);
     await alex.locator(".fab").click();
-    await alex.locator(".who").click();
     await way(alex, "Split evenly");
     await step(alex).locator(".add-friend").click();
     await befriend(alex, "Zoe");

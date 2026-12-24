@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PILE, catSize, piles } from "../src/lib/bench.ts";
+import { PILE, catSize, catSizeIn, coinUnit, piles } from "../src/lib/bench.ts";
 
 const map = (entries: Record<string, number>) => new Map(Object.entries(entries));
 const pile = (coins: number, whole = coins) => ({ coins, whole });
@@ -10,6 +10,25 @@ describe("the cats of an expense on their plank", () => {
     // A short screen has no room to give.
     expect([1, 2, 4, 5, 6].map((count) => catSize(count, true))).toEqual([40, 40, 40, 30, 30]);
     for (let count = 1; count <= 6; count += 1) expect(catSize(count, false) % 10 + catSize(count, true) % 10).toBe(0);
+  });
+
+  it("draws them larger under the sky of an expense, where the plank has the room", () => {
+    const sizes = (wide: number, tall: number) => [1, 2, 3, 4, 5, 6].map((count) => catSizeIn(count, { wide, tall }));
+    expect(sizes(393, 152)).toEqual([90, 80, 70, 50, 40, 30]);
+    // Less above the plank, or a narrow phone: as on a card.
+    expect(sizes(393, 100)).toEqual([70, 60, 50, 50, 40, 30]);
+    expect(sizes(320, 152)).toEqual([70, 60, 50, 50, 40, 30]);
+    // Hardly any: as on a short screen.
+    expect(sizes(393, 70)).toEqual([40, 40, 40, 40, 30, 30]);
+    // With their coins and the gaps between them, the cats of any number fit a phone of 360 pixels.
+    for (const count of [1, 2, 3, 4, 5, 6]) {
+      const cat = catSizeIn(count, { wide: 360, tall: 152 });
+      expect(count * (cat + 3 + coinUnit(cat) * 10) + (count - 1) * 6).toBeLessThanOrEqual(360);
+    }
+  });
+
+  it("gives a coin squares half as large as the cat's", () => {
+    expect([30, 40, 50, 60, 70, 80, 90].map(coinUnit)).toEqual([2, 2, 3, 3, 3, 4, 4]);
   });
 });
 

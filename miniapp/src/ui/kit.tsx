@@ -465,8 +465,10 @@ const SMALL = 22;
  * currency is said once. The line stands in the middle of its place and
  * gets smaller only as far as it has to, to fit: nothing in it moves apart.
  */
-export function TypedAmount({ parts, currency, onCurrency, shaking = 0 }: {
+export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = false }: {
   parts: { before: string; typed: string; ghost: string; after: string }; currency: string; onCurrency?: () => void; shaking?: number;
+  /** Money that came in: it has a plus before it, as in the list. */
+  plus?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLSpanElement>(null);
@@ -509,8 +511,9 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0 }: {
     );
   };
   return (
-    <div className="typed" ref={ref}>
+    <div className={plus ? "typed plus" : "typed"} ref={ref}>
       <span className="typed-line" ref={line}>
+        {plus && <span className="typed-plus">+</span>}
         {sign(parts.before)}
         <AnimatePresence initial={false} mode="popLayout">
           {[...parts.typed].map((char, i) => (

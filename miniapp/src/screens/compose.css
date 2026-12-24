@@ -1,23 +1,31 @@
-/* An expense being put together: the amount and what it was, large; everything else one tap away. */
-/* The sides are never narrower than what is in them: with two buttons on the right the switch moves over rather than under them. */
-.header.compose-head { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, 236px) minmax(max-content, 1fr); gap: 4px; }
-.compose-head .segmented > button { padding: 0 4px; }
-.header.compose-head > span:first-child { width: auto; display: flex; }
-.compose-head .header-actions { justify-content: flex-end; }
-.compose-head .icon-button.ready { color: var(--accent); }
-:root[data-shade="dark"] .compose-head .icon-button.ready { color: var(--on-field); }
+/* An expense being put together: at its top the ways to share it, under them what it was and the amount, large; everything else one tap away. */
+/* How tall the strip of sky is: what Telegram draws at the top, and under it as much as the keys and the amount leave, two cats tall at most. */
+.compose { --ground: 10px; --room: calc(var(--tall, 100vh) - var(--top)); --scene: calc(var(--top) + clamp(76px, calc(var(--room) - 602px), 180px)); }
+:where(:root[data-short]) .compose { --ground: 8px; --scene: calc(var(--top) + clamp(76px, calc(var(--tall, 100vh) - var(--top) - 430px), 124px)); }
+/* What a header would hold lies in the corners of the sky, under what Telegram draws there. */
+.compose-tools { position: absolute; inset: var(--top) 0 auto; z-index: 2; display: flex; justify-content: space-between; padding: 0 8px; color: var(--on-field); pointer-events: none; }
+.compose-tools > span { display: flex; pointer-events: auto; }
 
 .compose-top { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0 16px; overflow: hidden; }
 
-/* Who is in it: the user alone, or everyone with a part, on their plank. */
-.compose-who { flex: none; display: grid; place-items: end center; height: 92px; padding-bottom: 6px; }
-:where(:root[data-short]) .compose-who { height: 52px; padding-bottom: 4px; }
+/* The way in the middle by its name, and under it who is in it or what it still needs. Always two lines: turning the ways moves nothing below them. */
+.compose-way { flex: none; display: grid; justify-items: center; width: 100%; padding-top: 8px; }
+.way-name { max-width: 100%; font: 650 17px/1.3 var(--display); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.way-line { display: inline-flex; align-items: center; justify-content: center; gap: 3px; max-width: 100%; min-height: 30px; margin: 0; padding: 0 6px; font-size: 14.5px; line-height: 1.25; color: var(--ink-2); text-align: center; }
+/* Two lines at most: in a longer language the sentence doesn't fit on one. */
+.way-line > span { text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.way-line svg { flex: none; opacity: 0.6; }
+.way-line.plain { color: var(--ink-3); }
+/* Something to do: who is in it hasn't been said yet. */
+.way-line.call { color: var(--accent); font-weight: 550; }
+:root[data-shade="dark"] .way-line.call { color: var(--on-field-2); }
+.way-line.warn { color: var(--wood-2); font-weight: 550; }
+:root[data-shade="dark"] .way-line.warn { color: var(--wood); }
 
 .compose-middle { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 0; }
-/* Nothing to say about how it is shared while it isn't: the line takes no room then. */
-.compose-way:empty { display: none; }
 /* What it was: the bubble of its kind, as it is in the field of categories, and next to it its name in large letters. Each is tapped for itself. */
-.compose-what { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 84px; }
+/* Where the sky is as low as it gets and there is still too little room, this row gives next. */
+.compose-what { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: clamp(62px, calc(var(--room) - 574px), 84px); }
 .compose-kind { flex: none; display: grid; justify-items: center; gap: 3px; width: 72px; }
 .kind-bubble { position: relative; display: block; width: 60px; height: 60px; }
 .kind-bubble .bubble-face { padding: 0; }
@@ -34,13 +42,8 @@
 .compose-erase { position: absolute; right: -6px; top: 50%; display: grid; place-items: center; width: 48px; height: 48px; margin-top: -24px; color: var(--ink-3); transition: opacity 0.15s; }
 .compose-erase:disabled { opacity: 0; }
 
-.compose-way { flex: none; display: grid; place-items: center; width: 100%; min-height: 40px; }
-.way-line { display: inline-flex; align-items: center; gap: 3px; max-width: 100%; min-height: 36px; padding: 0 6px; font-size: 15px; line-height: 1.25; color: var(--ink-2); text-align: center; }
-/* Two lines at most: in a longer language the sentence doesn't fit on one. */
-.way-line > span { text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.way-line svg { flex: none; opacity: 0.6; }
-.way-line.warn { color: var(--wood-2); font-weight: 550; }
-:root[data-shade="dark"] .way-line.warn { color: var(--wood); }
+/* Money that came in has the colour of a plus, and one before it. */
+.compose .typed.plus { color: var(--plus); }
 
 .compose .chip { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); }
 .compose .chip > span { display: block; font-size: 17px; line-height: 1; }

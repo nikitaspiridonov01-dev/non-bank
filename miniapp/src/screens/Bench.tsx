@@ -1,7 +1,7 @@
 import { AnimatePresence, motion, useAnimationControls } from "motion/react";
 import { useEffect, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
-import { MOST, type Pile, catSize } from "../lib/bench.ts";
+import { LOW, MOST, type Pile, type Room, catSize, catSizeIn, coinUnit } from "../lib/bench.ts";
 import { short as shortPhone } from "../ui/frame.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -16,7 +16,7 @@ import "./bench.css";
  * While the user is alone on the plank, a free place at its end asks for
  * company.
  */
-export function Bench({ people, piles, payers, beat, free, label, onClick }: {
+export function Bench({ people, piles, payers, beat, free, label, room, onClick }: {
   people: readonly string[];
   /** The coins next to each, see `piles` of the bench. */
   piles: ReadonlyMap<string, Pile>;
@@ -27,17 +27,20 @@ export function Bench({ people, piles, payers, beat, free, label, onClick }: {
   /** There is a place for someone else. */
   free: boolean;
   label: string;
+  /** Under the sky of an expense: how much room there is on the plank, which is drawn there for all who stand on it. */
+  room?: Room | undefined;
   /** Without it the plank is only to look at. */
   onClick?: (() => void) | undefined;
 }) {
   const shown = people.length > MOST ? people.slice(0, MOST - 1) : people;
   const more = people.length - shown.length;
   // A short screen has no room to give: the cats there are as small as they were before they had a plank.
-  const short = useSyncExternalStore(shortPhone.listen, shortPhone.now);
+  const shortScreen = useSyncExternalStore(shortPhone.listen, shortPhone.now);
+  const short = room ? room.tall < LOW : shortScreen;
   // The size goes to each cat itself, not down to it as a style: a cat that has hopped would keep the size it had when it did.
-  const cat = catSize(shown.length + (more > 0 ? 1 : 0), short);
-  // A square of a coin is half a square of a cat, or as near to it as whole pixels get.
-  const unit = cat >= 50 ? 3 : 2;
+  const count = shown.length + (more > 0 ? 1 : 0);
+  const cat = room ? catSizeIn(count, room) : catSize(count, short);
+  const unit = coinUnit(cat);
   const scene = (
     <>
       <span className="bench-row">
@@ -59,7 +62,7 @@ export function Bench({ people, piles, payers, beat, free, label, onClick }: {
           )}
         </AnimatePresence>
       </span>
-      <span className={short ? "bench-plank thin" : "bench-plank"} />
+      {!room && <span className={short ? "bench-plank thin" : "bench-plank"} />}
     </>
   );
   const kind = "bench";

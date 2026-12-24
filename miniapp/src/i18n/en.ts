@@ -192,12 +192,27 @@ export const en = {
     editItems: (n: number) => many(n, { one: "# item, tap to edit", other: "# items, tap to edit" }),
     category: "What kind of thing is it?",
     paidFor: (who: string, whom: string) => `${who} paid for ${whom}`,
+    /**
+     * The ways side by side at the top of an expense: what each is called,
+     * and what stands under its name while nobody is in it yet.
+     */
+    slides: {
+      in: { name: "Income", line: "Money that came in" },
+      own: { name: "Your own expense", line: "Swipe to share it with friends" },
+      equal: { name: "Split evenly", line: "Choose who is in it" },
+      items: { name: "Split by items in receipt", line: "Choose who had what" },
+      amounts: { name: "Split unevenly", line: "Choose who is in it" },
+      for: { name: "Pay for someone", line: "Choose who paid, and for whom" },
+    },
+    /** By items, before there is a receipt. */
+    itemsScan: "Scan a receipt to assign items",
+    /** Under the name of the way, once someone is in it: the name says how it is split, this says between whom. */
     ways: {
-      equal: (paid: string, people: string) => `${paid}, split evenly between ${people}`,
+      equal: (paid: string, people: string) => `${paid}, split between ${people}`,
       amounts: (paid: string, people: string) => `${paid}, split by amount between ${people}`,
       percent: (paid: string, people: string) => `${paid}, split by percent between ${people}`,
       parts: (paid: string, people: string) => `${paid}, split by parts between ${people}`,
-      items: (paid: string, people: string) => `${paid}, split by items between ${people}`,
+      items: (paid: string, people: string) => `${paid}, split between ${people}`,
     },
     /** What is still missing, in place of the sentence above. */
     problems: {
@@ -219,21 +234,11 @@ export const en = {
 
   /** The steps that say who an expense is shared with, and how. */
   flow: {
-    how: "How to track this expense?",
-    howMuch: (amount: string) => `How to track this ${amount} expense?`,
-    recent: "Recently used",
-    between: (names: string) => `Between ${names}`,
+    /** The companies of the last weeks, one tap each, over the list of everyone. */
+    recent: "Recently together",
     step: (n: number, of: number) => `Step ${n} of ${of}`,
     next: "Continue",
     confirm: "Confirm",
-    ways: {
-      own: ["Pay for yourself", "Your own expense"],
-      equal: ["Split evenly", "Split equally between everyone"],
-      items: ["Split by items in receipt", "Each person pays for what they had"],
-      amounts: ["Split unevenly", "By amounts, percent or parts"],
-      for: ["Pay for someone", "One person pays for another"],
-    },
-    itemsScan: "Scan a receipt to assign items",
     people: {
       title: "Who to split with",
       note: "By the number of people we work out how much each one owes.",

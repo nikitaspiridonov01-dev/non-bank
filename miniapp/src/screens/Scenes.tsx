@@ -1,19 +1,19 @@
 import { pixelCat } from "@nonbank/core";
 import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { Way } from "../../lib/draft.ts";
-import { CAT, COIN, SCENES, type SceneCoin, WIDE, firstPlace } from "../../lib/scenes.ts";
-import { TURN_SLOP, held, remember, sideways, speed, turns } from "../../lib/swipe.ts";
-import { haptic } from "../../telegram.ts";
-import { Cat, isGrey } from "../../ui/Cat.tsx";
-import { Icon } from "../../ui/Icon.tsx";
-import { settle } from "../../ui/kit.tsx";
-import { take } from "../../ui/pull.ts";
-import { Sky } from "../../ui/Sky.tsx";
-import { Coin } from "../Bench.tsx";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { Room } from "../lib/bench.ts";
+import type { Way } from "../lib/draft.ts";
+import { CAT, COIN, GROUND, SCENES, type SceneCoin, WIDE, firstPlace } from "../lib/scenes.ts";
+import { TURN_SLOP, held, remember, sideways, speed, turns } from "../lib/swipe.ts";
+import { haptic } from "../telegram.ts";
+import { Cat, isGrey } from "../ui/Cat.tsx";
+import { settle } from "../ui/kit.tsx";
+import { take } from "../ui/pull.ts";
+import { Sky } from "../ui/Sky.tsx";
+import { Coin } from "./Bench.tsx";
+import "./scenes.css";
 
-/** How high the ground of a scene lies, in squares from its top, and how far a coin stands above the one under it. */
-const GROUND = 30;
+/** How far a coin stands above the one under it, in squares. */
 const STEP = 2;
 const coinTop = (at: number) => GROUND - 3 - at * STEP;
 
@@ -24,9 +24,9 @@ const flight = { x: { type: "spring", stiffness: 240, damping: 24 }, y: { type: 
  * plank, and coins that go where the money goes. Standing still, it shows
  * the moment that says it best.
  */
-function Stage({ way, cats, playing, unit }: {
+export function Stage({ way, cats, playing, unit }: {
   way: Way;
-  /** The user first, then whoever else there is to show. */
+  /** The user first, then whoever else there is to show. Whoever isn't named is a grey cat: somebody. */
   cats: readonly string[];
   playing: boolean;
   /** How many pixels a square of a coin is. */
@@ -102,38 +102,51 @@ function Stage({ way, cats, playing, unit }: {
   );
 }
 
+/** Coins that come down from the sky, one after another: money that came in. They fall only while they are looked at. */
+export function Rain({ falling }: { falling: boolean }) {
+  return (
+    <span className={falling ? "rain on" : "rain"} aria-hidden="true">
+      {[0, 1, 2, 3].map((coin) => <i key={coin}><Coin whole unit={3} /></i>)}
+    </span>
+  );
+}
+
+export interface SceneSlide {
+  key: string;
+  /** What it is called, for whoever can't see it. */
+  label: string;
+  /** What stands on the plank, for the room there is on it. */
+  node: (room: Room) => ReactNode;
+}
+
 /**
- * The ways of sharing as large slides, one in the middle at a time. A
- * finger turns them like pages; the one in the middle plays its scene.
- * A tap on it is the answer, a tap on one at the side brings it over.
+ * The top of an expense: a strip of sky with a plank across it, and on the
+ * plank one scene after another, the one in the middle in sight. A finger
+ * turns them like pages; so do the dots under them.
  *
  * The row is moved by the app, not scrolled by the phone: on the first
- * slide a finger going right has no slide to turn back to, and is left to
+ * scene a finger going right has nothing to turn back to, and is left to
  * the screen, which goes back by it.
  */
-export function WaySlides({ ways, texts, current, cats, playing, at, onAt, onChoose }: {
-  ways: readonly Way[];
-  /** The title and the note of each. */
-  texts: (way: Way) => readonly [title: string, note: string];
-  /** The way the expense is shared now. */
-  current: Way;
-  cats: readonly string[];
-  /** Nothing moves while the step is only shown under another. */
-  playing: boolean;
-  /** Which slide is in the middle. */
+export function Scenes({ slides, at, onAt, still = false, children }: {
+  slides: readonly SceneSlide[];
+  /** Which one is in the middle. */
   at: number;
   onAt: (at: number) => void;
-  onChoose: (way: Way) => void;
+  /** Nothing is turned now: something lies over the expense, or it is being saved. */
+  still?: boolean;
+  /** What lies over the sky, in its corners. */
+  children?: ReactNode;
 }) {
   const row = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0);
-  const [unit, setUnit] = useState(3);
-  /** How far apart the slides are, in pixels. */
+  const [room, setRoom] = useState<Room>({ wide: 360, tall: 120 });
+  /** How far apart the scenes are, in pixels. */
   const pitch = useRef(1);
   /** When a finger last let go of the row after turning it: what follows at once is not a tap. */
   const turnedAt = useRef(-1000);
-  const latest = useRef({ at, onAt, count: ways.length });
-  latest.current = { at, onAt, count: ways.length };
+  const latest = useRef({ at, onAt, count: slides.length, still });
+  latest.current = { at, onAt, count: slides.length, still };
 
   const bring = (to: number) => {
     const next = Math.max(0, Math.min(latest.current.count - 1, to));
@@ -145,15 +158,18 @@ export function WaySlides({ ways, texts, current, cats, playing, at, onAt, onCho
   const bringing = useRef(bring);
   bringing.current = bring;
 
-  // The slides stand where the one in the middle says, and their pictures are as large as a slide has room for.
+  // The scenes stand where the one in the middle says, and their pictures are as large as the strip has room for.
   useLayoutEffect(() => {
     const element = row.current;
     if (!element) return;
     const measure = () => {
-      const [first, second] = element.querySelectorAll<HTMLElement>(".slide");
-      if (first && second) pitch.current = second.offsetLeft - first.offsetLeft;
-      const scene = element.querySelector<HTMLElement>(".slide-scene");
-      if (scene) setUnit(scene.clientWidth >= WIDE * 3 ? 3 : 2);
+      pitch.current = element.clientWidth || 1;
+      const slide = element.querySelector<HTMLElement>(".scenes-slide");
+      if (slide) {
+        const style = getComputedStyle(slide);
+        const next = { wide: slide.clientWidth, tall: Math.round(slide.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0)) };
+        setRoom((now) => (now.wide === next.wide && now.tall === next.tall ? now : next));
+      }
       x.jump(-latest.current.at * pitch.current);
     };
     measure();
@@ -162,13 +178,20 @@ export function WaySlides({ ways, texts, current, cats, playing, at, onAt, onCho
     return () => watch.disconnect();
   }, [x]);
 
+  // Another scene was put in the middle from outside: the row goes there.
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    void settle(x, -at * pitch.current);
+  }, [at, x]);
+
   useEffect(() => {
     const element = row.current;
     if (!element) return;
     let touch: { id: number; x: number; y: number; on: boolean; from: number; trail: { x: number; t: number }[] } | null = null;
 
     const down = (event: PointerEvent) => {
-      if (touch || !event.isPrimary || event.button > 0) return;
+      if (touch || latest.current.still || !event.isPrimary || event.button > 0) return;
       touch = { id: event.pointerId, x: event.clientX, y: event.clientY, on: false, from: 0, trail: [] };
     };
     const move = (event: PointerEvent) => {
@@ -176,9 +199,9 @@ export function WaySlides({ ways, texts, current, cats, playing, at, onAt, onCho
       if (!touch.on) {
         const [dx, dy] = [event.clientX - touch.x, event.clientY - touch.y];
         if (Math.hypot(dx, dy) < TURN_SLOP) return;
-        // On the first slide a finger going right is the screen's. A mouse doesn't pull screens from here: it only finds the end of the row.
-        const first = dx > 0 && latest.current.at === 0 && event.pointerType !== "mouse";
-        if (!sideways(dx, dy) || first) { touch = null; return; }
+        // On the first scene a finger going right is the screen's. A mouse doesn't pull screens from here: it only finds the end of the row.
+        const back = dx > 0 && latest.current.at === 0 && event.pointerType !== "mouse";
+        if (!sideways(dx, dy) || back) { touch = null; return; }
         touch.on = true;
         touch.x = event.clientX;
         take(touch.id);
@@ -195,7 +218,7 @@ export function WaySlides({ ways, texts, current, cats, playing, at, onAt, onCho
       touch = null;
       if (!was.on) return;
       turnedAt.current = event.timeStamp;
-      // From the slide the row has reached, one further if the finger asked for it.
+      // From the scene the row has reached, one further if the finger asked for it.
       const reached = Math.round(-was.from / pitch.current);
       const more = event.type === "pointerup" ? turns(event.clientX - was.x, speed(was.trail, event.timeStamp), pitch.current) : 0;
       bringing.current(reached + more);
@@ -204,7 +227,7 @@ export function WaySlides({ ways, texts, current, cats, playing, at, onAt, onCho
     let rolled = 0;
     let rested = 0;
     const wheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+      if (latest.current.still || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
       event.preventDefault();
       if (event.timeStamp < rested) return;
       rolled += event.deltaX;
@@ -228,39 +251,26 @@ export function WaySlides({ ways, texts, current, cats, playing, at, onAt, onCho
   }, [x]);
 
   return (
-    <div className="slides">
-      {/* A browser that would scroll the row to a slide that got the focus is put back: the row moves only by the app. */}
-      <div className="slides-row" ref={row} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }}>
-        <motion.div className="slides-track" style={{ x }}>
-          {ways.map((way, i) => {
-            const [title, note] = texts(way);
-            return (
-              <button key={way} type="button" className={`slide${i === at ? " on" : ""}${way === current ? " current" : ""}`} aria-current={way === current ? "true" : undefined}
-                // Reached with keys, a slide at the side comes over. A finger or a mouse gives the focus too, before the tap is told: that one is the tap's to answer.
-                onFocus={(event) => { if (i !== at && event.currentTarget.matches(":focus-visible")) bring(i); }}
-                onClick={(event) => {
-                  if (event.timeStamp - turnedAt.current < 120) return;
-                  // Whoever comes to it with keys can't see that it stands at the side: for them it is the answer at once.
-                  if (i === at || event.detail === 0) onChoose(way);
-                  else bring(i);
-                }}>
-                <span className="slide-scene" aria-hidden="true">
-                  <Sky />
-                  <Stage way={way} cats={cats} playing={playing && i === at} unit={unit} />
-                </span>
-                <span className="slide-text">
-                  <span className="slide-title">{title}</span>
-                  <span className="slide-note">{note}</span>
-                </span>
-                {way === current && <span className="check on"><Icon name="check" size={16} /></span>}
-              </button>
-            );
-          })}
+    <>
+      {/* A browser that would scroll the row to something in it that got the focus is put back: the row moves only by the app. */}
+      <div className="hero scenes" ref={row} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }}
+        // The finger that has just turned the row isn't tapping what it let go of.
+        onClickCapture={(event) => { if (event.timeStamp - turnedAt.current < 120) { event.stopPropagation(); event.preventDefault(); } }}>
+        <Sky />
+        <motion.div className="scenes-track" style={{ x }}>
+          {slides.map((slide, i) => (
+            <div key={slide.key} className={i === at ? "scenes-slide on" : "scenes-slide"} data-scene={slide.key} inert={i !== at}>{slide.node(room)}</div>
+          ))}
         </motion.div>
+        <span className="scenes-ground" />
+        {children}
       </div>
-      <div className="slides-dots" aria-hidden="true">
-        {ways.map((way, i) => <i key={way} className={i === at ? "on" : ""} onClick={() => bring(i)} />)}
+      <div className="scenes-dots" role="tablist">
+        {slides.map((slide, i) => (
+          <button key={slide.key} type="button" role="tab" aria-selected={i === at} aria-label={slide.label} className={i === at ? "on" : ""} disabled={still && i !== at}
+            onClick={() => bring(i)} />
+        ))}
       </div>
-    </div>
+    </>
   );
 }

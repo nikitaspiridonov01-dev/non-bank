@@ -40,6 +40,17 @@ export interface Scene {
 export const WIDE = 90;
 export const CAT = 20;
 export const COIN = 10;
+/** How high the ground of a scene lies, in squares from its top. */
+export const GROUND = 30;
+
+/**
+ * How many pixels a square of a scene gets where there is so much room:
+ * as many as fit, whole, and between two and four. Smaller, a cat is a
+ * smudge; larger, it is bigger than the cats of the people themselves.
+ */
+export function sceneUnit(wide: number, tall: number): number {
+  return Math.max(2, Math.min(4, Math.floor(wide / WIDE), Math.floor(tall / GROUND)));
+}
 
 const whole = (pile: number, at: number): SceneCoin => ({ pile, at, whole: true });
 const owed = (pile: number, at: number): SceneCoin => ({ pile, at, whole: false });

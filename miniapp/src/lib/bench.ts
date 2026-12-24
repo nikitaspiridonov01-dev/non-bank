@@ -17,6 +17,28 @@ export function catSize(count: number, short: boolean): number {
   return count === 1 ? 70 : count === 2 ? 60 : count <= 4 ? 50 : count === 5 ? 40 : 30;
 }
 
+/** The room a plank has for those who stand on it, in pixels: how wide it is, and how much is above it. */
+export interface Room { wide: number; tall: number }
+
+/**
+ * How large a cat is on a plank that says how much room it has: under the
+ * sky of an expense there is more of it than on a card. With little above
+ * the plank the cats are those of a short screen.
+ */
+export function catSizeIn(count: number, room: Room): number {
+  if (room.tall < LOW) return catSize(count, true);
+  if (room.tall < HIGH || room.wide < 350 || count > 3) return catSize(count, false);
+  return count === 1 ? 90 : count === 2 ? 80 : 70;
+}
+/** Under this much room there is no place for a word over a cat; from `HIGH` on the cats are large. */
+export const LOW = 84;
+const HIGH = 110;
+
+/** A square of a coin is half a square of a cat, or as near to it as whole pixels get. */
+export function coinUnit(cat: number): number {
+  return cat >= 80 ? 4 : cat >= 50 ? 3 : 2;
+}
+
 export interface Pile {
   /** How many coins lie there. */
   coins: number;

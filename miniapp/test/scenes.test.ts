@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAT, COIN, SCENES, WIDE, firstPlace } from "../src/lib/scenes.ts";
+import { CAT, COIN, GROUND, SCENES, WIDE, firstPlace, sceneUnit } from "../src/lib/scenes.ts";
 
 const ways = Object.entries(SCENES);
 /** How many coins lie in each pile at a moment, and how many of them are paid. */
@@ -89,5 +89,18 @@ describe("the scenes of the ways to share", () => {
     expect(firstPlace(SCENES.own, 2)).toEqual({ pile: 0, at: 2, whole: true });
     expect(firstPlace(SCENES.items, 1)).toEqual({ pile: 1, at: 0, whole: false });
     expect(firstPlace(SCENES.own, 9)).toBeNull();
+  });
+});
+
+describe("the size of a scene", () => {
+  it("is as many whole pixels a square as the place has room for, between two and four", () => {
+    expect(sceneUnit(393, 152)).toBe(4);
+    expect(sceneUnit(360, 152)).toBe(4);
+    expect(sceneUnit(359, 152)).toBe(3);
+    expect(sceneUnit(393, 100)).toBe(3);
+    expect(sceneUnit(393, 68)).toBe(2);
+    // Never smaller than a cat can be drawn, never larger than the cats of the people themselves.
+    expect([sceneUnit(200, 40), sceneUnit(900, 400)]).toEqual([2, 4]);
+    expect([WIDE * 4, GROUND * 4]).toEqual([360, 120]);
   });
 });

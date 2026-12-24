@@ -1,7 +1,7 @@
 import type { SplitLine } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
 import { type Draft, draftProblem, draftTotal, draftWay, involved, isOwn, payingFor, withLines, withPeople } from "../src/lib/draft.ts";
-import { type Start, afterPeople, firstSteps, payerSteps, stepKey } from "../src/lib/flow.ts";
+import { type Start, afterPeople, firstSteps, isLow, payerSteps, stepKey } from "../src/lib/flow.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
   title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", date: 1000, mode: "equal", total: "10",
@@ -10,7 +10,8 @@ const draft = (changes: Partial<Draft> = {}): Draft => ({
 const line = (id: string, amount: number, assignees: string[], more: Partial<SplitLine> = {}): SplitLine =>
   ({ id, name: id, amount, kind: "item", assignees, ...more });
 const own = draft({ people: ["me"] });
-const path = (d: Draft, start: Start) => firstSteps(d, "me", draftTotal(d), start).map(stepKey).join(" › ");
+/** The steps a run opens with. The way is the one the draft has, unless the expense stands at another one that isn't set up yet. */
+const path = (d: Draft, start: Start, way = draftWay(d, "me")) => firstSteps(d, way, draftTotal(d), start).map(stepKey).join(" › ");
 
 describe("what an expense is", () => {
   it("is the user's own while nobody else is in it", () => {
@@ -72,41 +73,55 @@ describe("what keeps an expense from being saved", () => {
 describe("the steps", () => {
   const lines = [line("a", 600, []), line("b", 300, [])];
 
-  it("start with the choice of a way", () => {
-    expect(path(own, "ways")).toBe("ways");
-    expect(path(own, "focus")).toBe("ways");
+  it("begin with who is in it while nobody is, whatever the way", () => {
+    const nobody = draft({ people: [] });
+    expect(path(nobody, "focus", "equal")).toBe("people");
+    expect(path({ ...nobody, mode: "amounts" }, "focus", "amounts")).toBe("people");
+    expect(path({ ...nobody, mode: "items", lines }, "focus", "items")).toBe("people");
+    // The save button leads there too.
+    expect(path(nobody, "people", "equal")).toBe("people");
+    // One who pays for another is asked for first: the draft alone wouldn't tell that this is the way.
+    expect(path(nobody, "focus", "for")).toBe("forPayer");
+    expect(path(nobody, "people", "for")).toBe("forPayer");
   });
 
   it("open at what the way is about, with the earlier questions behind", () => {
-    expect(path(draft(), "focus")).toBe("ways › people");
-    expect(path(draft({ mode: "amounts", owed: { me: "10" } }), "focus")).toBe("ways › people › shares");
-    expect(path(draft({ people: ["ana"] }), "focus")).toBe("ways › forPayer");
+    expect(path(draft(), "focus")).toBe("people");
+    expect(path(draft({ mode: "amounts", owed: { me: "10" } }), "focus")).toBe("people › shares");
+    expect(path(draft({ people: ["ana"] }), "focus")).toBe("forPayer");
     // By items without a receipt there is nothing to hand out yet.
-    expect(path(draft({ mode: "items" }), "focus")).toBe("ways › scan");
-    expect(path(draft({ mode: "items", lines }), "focus")).toBe("ways › people › items0");
+    expect(path(draft({ mode: "items" }), "focus")).toBe("scan");
+    expect(path(draft({ mode: "items", people: [] }), "people", "items")).toBe("scan");
+    expect(path(draft({ mode: "items", lines }), "focus")).toBe("people › items0");
     const given = [line("a", 600, ["me"]), line("b", 300, ["ana", "bo"])];
-    expect(path(draft({ mode: "items", lines: given }), "focus")).toBe("ways › people › items0 › items1 › items2 › review");
+    expect(path(draft({ mode: "items", lines: given }), "focus")).toBe("people › items0 › items1 › items2 › review");
   });
 
   it("open at what is missing", () => {
-    expect(path(draft({ mode: "amounts", owed: { me: "4" }, total: "12" }), "owed_left")).toBe("ways › people › shares");
-    expect(path(draft({ paid: { me: "4", ana: "4" } }), "paid_left")).toBe("ways › people › payer › paid");
-    expect(path(draft({ mode: "amounts", owed: { me: "10" }, paid: { me: "", ana: "" } }), "paid_unset")).toBe("ways › people › shares › payer › paid");
+    expect(path(draft({ mode: "amounts", owed: { me: "4" }, total: "12" }), "owed_left")).toBe("people › shares");
+    expect(path(draft({ paid: { me: "4", ana: "4" } }), "paid_left")).toBe("people › payer › paid");
+    expect(path(draft({ mode: "amounts", owed: { me: "10" }, paid: { me: "", ana: "" } }), "paid_unset")).toBe("people › shares › payer › paid");
     // One line without an owner: the last person can take it, nobody is asked again.
     const almost = [line("a", 600, ["me"]), line("b", 300, [])];
-    expect(path(draft({ mode: "items", lines: almost }), "unassigned")).toBe("ways › people › items0 › items1 › items2");
-    expect(path(draft(), "people")).toBe("ways › people");
+    expect(path(draft({ mode: "items", lines: almost }), "unassigned")).toBe("people › items0 › items1 › items2");
+    expect(path(draft(), "people")).toBe("people");
   });
 
   it("deal with a receipt alone when that is all that was asked", () => {
     expect([path(own, "scan"), path(draft({ lines }), "receipt")]).toEqual(["scan", "receipt"]);
   });
 
-  it("read a photo that came from the bot's chat, with the choice of a way behind it", () => {
-    expect(path(own, "photo")).toBe("ways › scan");
+  it("read a photo that came from the bot's chat, and go on to who had what", () => {
+    expect(path(own, "photo", "items")).toBe("scan");
     // To be split: after the receipt it goes on to who had what, not back to the expense.
-    expect(firstSteps(own, "me", 0, "photo")[1]).toEqual({ name: "scan", then: "split" });
-    expect(firstSteps(own, "me", 0, "scan")[0]).toEqual({ name: "scan", then: "done" });
+    expect(firstSteps(own, "items", 0, "photo")[0]).toEqual({ name: "scan", then: "split" });
+    expect(firstSteps(own, "own", 0, "scan")[0]).toEqual({ name: "scan", then: "done" });
+  });
+
+  it("leave the cats in sight where people are only tapped", () => {
+    const low = (name: string) => isLow({ name } as Parameters<typeof isLow>[0]);
+    expect(["people", "payer", "payers", "forPayer", "forOther"].map(low)).toEqual([true, true, true, true, true]);
+    expect(["scan", "receipt", "shares", "items", "review", "paid"].map(low)).toEqual([false, false, false, false, false, false]);
   });
 
   it("go on from the people to what the way needs, and end with who paid", () => {

@@ -1,0 +1,49 @@
+/* The top of an expense: a strip of sky with a plank across it. On the plank the ways to share it stand side by side, one in sight at a time; a finger turns them. */
+.scenes { flex: none; height: var(--scene); padding: 0; overflow: hidden; overflow: clip; touch-action: none; user-select: none; -webkit-user-select: none; }
+.scenes-track { position: absolute; inset: 0; display: flex; }
+/* Each stands on the plank, in the middle, clear of what Telegram draws at the top. */
+.scenes-slide { position: relative; flex: none; width: 100%; height: 100%; display: flex; align-items: flex-end; justify-content: center; padding: calc(var(--top) + 6px) 0 var(--ground); }
+/* The plank runs from edge to edge: turned, the scenes walk along it. */
+.scenes-ground { position: absolute; inset: auto 0 0; z-index: 1; height: var(--ground); background: linear-gradient(var(--wood) 0 60%, var(--wood-2) 60%); pointer-events: none; }
+.scenes .bench-free { border-color: color-mix(in srgb, var(--on-field) 46%, transparent); color: var(--on-field); }
+.scenes .bench-more { color: var(--on-field); }
+.scenes .bench-row { padding: 0 10px; }
+.scene-tap { display: grid; justify-items: center; align-items: end; padding: 0; }
+
+/* Which one is in the middle, under the plank. A tap on a dot brings its scene over. */
+.scenes-dots { flex: none; display: flex; justify-content: center; gap: 6px; padding: 10px 0 0; }
+.scenes-dots button { position: relative; width: 8px; height: 8px; padding: 0; background: var(--press); transition: width 0.2s, background 0.2s; }
+/* A finger needs more than eight pixels. */
+.scenes-dots button::after { content: ""; position: absolute; inset: -12px -3px; }
+.scenes-dots button.on { width: 22px; background: var(--accent); }
+/* The first is money that came in: it has the colour of a plus. */
+.scenes-dots button:first-child.on { background: var(--plus); }
+
+/* Money that came in: coins come down from the sky, one after another, in the steps of a picture made of squares. */
+.rain { position: absolute; inset: var(--top) 0 var(--ground); overflow: hidden; pointer-events: none; }
+.rain i { position: absolute; top: 0; opacity: 0; }
+.rain i:nth-child(1) { left: calc(50% - 132px); --wait: 0s; }
+.rain i:nth-child(2) { left: calc(50% + 84px); --wait: -0.7s; }
+.rain i:nth-child(3) { left: calc(50% - 78px); --wait: -1.5s; }
+.rain i:nth-child(4) { left: calc(50% + 128px); --wait: -2.1s; }
+.rain.on i { animation: rain 2.8s steps(18) var(--wait) infinite; }
+@keyframes rain {
+  0% { translate: 0 -12px; opacity: 0; }
+  12% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { translate: 0 calc(var(--scene) - var(--top) - var(--ground) - 4px); opacity: 0; }
+}
+
+/* What a scene is made of, each thing put where the scene says, in pixels of its own. */
+.scene { position: relative; flex: none; display: block; z-index: 1; }
+.scene-seat, .scene-coin, .scene-say, .scene-receipt, .scene-arrow { position: absolute; left: 0; top: 0; }
+.scene-seat { display: block; }
+.scene-coin { z-index: 2; }
+/* A coin is whole or an outline: both are there, one of them shows. */
+.scene-coin > svg { display: block; transition: opacity 0.2s; }
+.scene-coin > svg + svg { position: absolute; inset: 0; }
+.scene-coin.owed > svg:first-child, .scene-coin:not(.owed) > svg:last-child { opacity: 0; }
+.scene-say { translate: -50% 0; padding: 2px 5px; background: var(--card); color: var(--ink); font: 600 11px/1.2 var(--display); white-space: nowrap; }
+.scene-paper { fill: #fff; }
+.scene-line { fill: rgb(60 40 20); opacity: 0.3; transition: fill 0.25s, opacity 0.25s; }
+.scene-arrow { fill: var(--on-field-2); }

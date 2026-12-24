@@ -305,6 +305,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const parts = typedParts(locked ? typing(total, currency) : draft.total, currency, t.locale);
   const emoji = mine ? (kind?.emoji ?? draft.emoji) : draft.emoji;
   const hue = useBubbleHue(draft.category);
+  // The bubble pops in when another category is chosen. When the screen itself arrives, it is there as it is: a bubble still growing while the screen slides in looks like one drawn too small.
+  const arrived = useRef(false);
+  useEffect(() => { arrived.current = true; }, []);
   const title = draft.title.trim();
   const when = draft.date ?? now();
   const everyone = mine ? [me] : involved(draft, me);
@@ -338,7 +341,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           {/* What kind of thing it was: the bubble it is in the field of categories, which a tap on it opens. */}
           <Tap className="compose-kind" aria-label={`${t.compose.category}: ${categoryTitle(kind)}`} onClick={() => setOpen("category")}>
             <motion.span key={emoji} className="kind-bubble" style={{ "--hue": hue } as React.CSSProperties}
-              initial={{ scale: 0.3, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>
+              initial={arrived.current ? { scale: 0.3, rotate: -40 } : false} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>
               <span className="bubble-face"><Pic emoji={emoji} size={28} /></span>
             </motion.span>
             <span className="kind-name">{categoryTitle(kind)}</span>

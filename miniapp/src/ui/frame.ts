@@ -4,7 +4,7 @@
 // window while something is typed is said in lib/frame.ts.
 
 import { type Frame, LATE_MS, SETTLES_MS, SHORT, type Seen, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, sized } from "../lib/frame.ts";
-import { hideKeys, phone, room } from "../telegram.ts";
+import { hideKeys, inTelegram, phone, room } from "../telegram.ts";
 
 const root = document.documentElement;
 
@@ -24,7 +24,8 @@ function look(): Seen {
   const box = place?.parentElement;
   if (!box) return { wide: innerWidth, tall: innerHeight, told: room.tall() };
   // Browsers that keep the window whole under a keyboard say it another way: the part of the page that is seen gets lower.
-  const view = window.visualViewport;
+  // Telegram says it in its own words and makes the window itself lower; what its web view tells of the part that is seen is not asked.
+  const view = inTelegram ? null : window.visualViewport;
   const hidden = view ? Math.max(0, Math.round(box.getBoundingClientRect().bottom - view.offsetTop - view.height)) : 0;
   return { wide: box.clientWidth, tall: box.clientHeight - hidden, told: room.tall() };
 }
@@ -235,7 +236,10 @@ function rest(tries = 0): void {
     set(blurred(frame, performance.now()));
     inset();
     // The window is whole again by now. If it isn't, it is the window itself that got lower.
-    window.setTimeout(measure, SETTLES_MS + 30);
+    window.setTimeout(() => {
+      measure();
+      home();
+    }, SETTLES_MS + 30);
   }, 50);
 }
 
@@ -304,23 +308,48 @@ for (const up of ["pointerup", "pointercancel"]) {
     releasing = window.setTimeout(() => { pressing = false; }, 80);
   }, true);
 }
+/** A finger is on the screen, and when the last one left it. */
+let touching = false;
+let lifted = -Infinity;
+document.addEventListener("touchstart", () => { touching = true; }, { passive: true, capture: true });
 document.addEventListener("touchmove", () => { dragged = true; }, { passive: true, capture: true });
-for (const up of ["touchend", "touchcancel"]) document.addEventListener(up, () => { dragged = false; }, true);
+for (const up of ["touchend", "touchcancel"]) {
+  document.addEventListener(up, (event) => {
+    dragged = false;
+    if ((event as TouchEvent).touches.length > 0) return;
+    touching = false;
+    lifted = performance.now();
+  }, true);
+}
+
+/** How long after a finger is gone the page may still be on its way back by itself. */
+const BOUNCE_MS = 1000;
+let homing = 0;
+/**
+ * Neither the page nor the place of the app is ever scrolled by the app.
+ * If the phone has left one of them moved, to bring a field into view, it
+ * goes back. Never under a finger, and not while the phone itself is still
+ * bringing the page to rest after one: pulled, the page of an iPhone gives
+ * a little and springs back, and putting it back meanwhile is a fight with
+ * the finger that shakes the whole screen.
+ */
+function home(): void {
+  clearTimeout(homing);
+  const wait = touching ? BOUNCE_MS : lifted + BOUNCE_MS - performance.now();
+  if (wait > 0) {
+    homing = window.setTimeout(home, wait + 20);
+    return;
+  }
+  if (scrollX !== 0 || scrollY !== 0) scrollTo(0, 0);
+  const box = place?.parentElement;
+  if (box && (box.scrollTop !== 0 || box.scrollLeft !== 0)) box.scrollTo(0, 0);
+}
 
 /** A field that looks things up in the list under it: `data-finds`. */
 const finds = (node: unknown): boolean => node instanceof HTMLElement && node.matches("[data-finds]");
 
 document.addEventListener("scroll", (event) => {
-  // Neither the page nor the place of the app ever scrolls. If the phone moved one to bring a field into view, it goes back.
-  if (event.target === document) {
-    if (scrollX !== 0 || scrollY !== 0) scrollTo(0, 0);
-    return;
-  }
-  const box = place?.parentElement;
-  if (box && event.target === box) {
-    if (box.scrollTop !== 0 || box.scrollLeft !== 0) box.scrollTo(0, 0);
-    return;
-  }
+  if (event.target === document || event.target === place?.parentElement) return home();
   // A list moved by a finger puts the keyboard of its search away, as the phone's own lists do.
   const field = document.activeElement;
   if (dragged && finds(field) && event.target !== field) restKeys();
@@ -337,3 +366,5 @@ document.addEventListener("keydown", (event) => {
 export const keyboard = { now: () => frame.keys, listen };
 /** Whether the phone is a short one. */
 export const short = { now: () => frame.tall <= SHORT, listen };
+/** How tall the app stands, in pixels. */
+export const standing = { now: () => frame.tall, listen };

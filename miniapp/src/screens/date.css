@@ -6,6 +6,8 @@
 .calendar-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 2px; text-align: center; }
 .calendar-days i { padding: 2px 0 6px; font-size: 13px; font-style: normal; color: var(--ink-3); }
 .calendar-days button { height: 44px; border-radius: 14px; text-align: center; font: 500 16px/1 var(--display); }
+/* The days of the month before and of the one after, which fill the weeks out. */
+.calendar-days button.out:not(.on) { color: var(--ink-3); opacity: 0.6; }
 .calendar-days button:disabled { color: var(--ink-3); opacity: 0.45; }
 .calendar-days button.today { color: var(--accent); }
 .calendar-days button.on { background: var(--accent); color: var(--on-accent); }
@@ -16,7 +18,7 @@
 .repeat h3 svg { color: var(--ink-3); }
 .repeat .chips { gap: 10px; margin: 0 -16px; padding: 2px 16px; }
 .repeat .chip { min-height: 44px; padding: 0 16px; }
-.repeat-remind { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 2px 0; font-size: 14px; color: var(--ink-2); }
+.repeat-remind { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; padding: 2px 0; font-size: 14px; color: var(--ink-2); }
 .repeat .button { margin-top: 4px; }
 
 /* A short phone: the month, the ways it repeats and the button under them all have to fit. */
@@ -29,4 +31,4 @@
 :where(:root[data-short]) .repeat { gap: 8px; padding-top: 10px; margin-top: 6px; }
 :where(:root[data-short]) .repeat h3 { font-size: 14px; }
 :where(:root[data-short]) .repeat .button { margin-top: 0; }
-:where(:root[data-short]) .repeat-remind { font-size: 13px; }
+:where(:root[data-short]) .repeat-remind { min-height: 22px; font-size: 13px; }

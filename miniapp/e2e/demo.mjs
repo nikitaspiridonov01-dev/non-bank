@@ -971,7 +971,7 @@ await run({
     await person(app, "You");
     await app.locator(".flow").waitFor({ state: "detached" });
     await app.locator(".compose-date .chip").click();
-    same(await app.locator(".repeat-remind").count(), 0, "today, once: nothing to add");
+    same(await text(app.locator(".repeat-remind"))(), "", "today, once: nothing to add, and the line keeps its place");
     await app.locator(".calendar .chip", { hasText: "Tomorrow" }).click();
     await becomes(text(app.locator(".repeat-remind")), "Added by itself that day. The bot tells everyone in it.", "what a day ahead means");
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
@@ -2141,6 +2141,77 @@ await run({
     await becomes(async () => (await list()).top, 0, "from the top");
     await app.locator(".currencies .row", { hasText: "Swiss Franc" }).click();
     await becomes(text(app.locator(".typed-currency")), "CHF", "chosen");
+    same(page.errors, [], "errors");
+  },
+
+  "a finger that pulls at a screen moves nothing of the page, and the page is put back only once no finger is on it": async () => {
+    const { page, app, pull, lift } = await touched();
+    const styles = await page.evaluate(() => ({
+      root: getComputedStyle(document.documentElement).overscrollBehaviorY, app: getComputedStyle(document.querySelector(".app")).touchAction,
+      list: getComputedStyle(document.querySelector(".app .scroll")).touchAction,
+    }));
+    same(styles, { root: "none", app: "none", list: "pan-y" }, "the page can't be pulled; only what scrolls takes a finger going up or down");
+    // A list still scrolls under a finger.
+    const scrolled = () => page.evaluate(() => Math.round(document.querySelector(".app .scroll").scrollTop));
+    await pull(195, 500, 0, -220);
+    await becomes(async () => (await scrolled()) > 100, true, "the list follows the finger");
+    // A screen with nothing to scroll: the page stays where it is under a finger.
+    await page.evaluate(() => { document.querySelector(".app .scroll").scrollTop = 0; });
+    await app.locator(".add-friend").first().click();
+    await becomes(() => page.evaluate(() => document.activeElement?.id), "new-person", "the name is typed at once");
+    await page.waitForTimeout(500);
+    const places = () => page.evaluate(() => [Math.round(scrollY), Math.round(document.querySelector(".newfriend-form").getBoundingClientRect().top)]);
+    const before = await places();
+    await pull(195, 380, 0, -90);
+    await pull(195, 300, 0, 120);
+    same(await places(), before, "nothing has moved");
+    // What a phone does to a page by itself can't be done here, so the page is given something to be moved by.
+    // Moved while a finger is on it, it is left alone: putting it back there is a fight with the finger. It goes back once the finger is gone.
+    await page.evaluate(() => document.body.append(Object.assign(document.createElement("div"), { style: "height: 3000px" })));
+    await pull(195, 300, 0, 10, { hold: true });
+    await page.evaluate(() => scrollTo(0, 60));
+    await page.waitForTimeout(400);
+    same(await page.evaluate(() => Math.round(scrollY)), 60, "left alone under the finger");
+    await lift();
+    await page.waitForTimeout(400);
+    same(await page.evaluate(() => Math.round(scrollY)), 60, "and while the page may still be coming to rest by itself");
+    await becomes(() => page.evaluate(() => Math.round(scrollY)), 0, "put back once it is at rest");
+    same(page.errors, [], "errors");
+  },
+
+  "the bubble of the category is there as it is when the expense opens, and the month doesn't move for a line that comes and goes": async () => {
+    const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", viewport: { width: 390, height: 920 } } });
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    await page.waitForTimeout(900);
+    // Watched from its first frame: the bubble is never drawn smaller than it is.
+    await page.evaluate(() => {
+      window.seen = [];
+      const watch = () => {
+        const bubble = document.querySelector(".kind-bubble");
+        if (bubble) window.seen.push(Math.round(bubble.getBoundingClientRect().width));
+        if (window.seen.length < 30) requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await add(app);
+    await becomes(() => page.evaluate(() => window.seen.length), 30, "the bubble is on the screen");
+    same(await page.evaluate(() => Math.min(...window.seen)), 60, "at its size from the first frame");
+    // The date: the line about the reminder has its place before it has anything to say.
+    await page.keyboard.type("12");
+    await app.locator(".compose-date .chip").click();
+    await app.locator(".calendar").waitFor();
+    await page.waitForTimeout(600);
+    const tops = () => page.evaluate(() => [".calendar header", ".repeat .button"].map((selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top)));
+    const still = await tops();
+    await app.locator(".calendar .chip", { hasText: "Tomorrow" }).click();
+    await becomes(text(app.locator(".repeat-remind")), "The bot will remind you that day", "what the bot will do");
+    same(await tops(), still, "the month and the button are where they were");
+    // Nor does it move from month to month: every month has the room of six weeks.
+    for (let month = 0; month < 7; month += 1) {
+      await app.locator(".calendar header").getByRole("button", { name: "Next" }).click();
+      same(await tops(), still, `month ${month + 1} ahead`);
+    }
     same(page.errors, [], "errors");
   },
 

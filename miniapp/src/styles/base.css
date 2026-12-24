@@ -104,6 +104,9 @@
 
 *, *::before, *::after { box-sizing: border-box; min-width: 0; }
 html, body, #root { height: 100%; margin: 0; }
+/* The page itself never moves. An iPhone lets any page be pulled a little and spring back, also one with nothing
+   to scroll, unless its root says no; said on the body alone, it isn't heard there. */
+html { overscroll-behavior: none; }
 /* The app stands as tall as its window is with no keyboard (ui/frame.ts). While the keyboard is up the window is
    lower than the app: what doesn't fit is cut off, and there is nothing the page could be scrolled by. */
 #root { overflow: hidden; overflow: clip; }
@@ -150,8 +153,9 @@ input:focus { outline: none; }
   background: var(--page);
   color: var(--ink);
   isolation: isolate;
-  /* Sideways a finger moves the app's own screens; up and down the lists scroll. */
-  touch-action: pan-y;
+  /* A finger moves nothing of the phone's own here: sideways it moves the app's own screens, and up and down only
+     what scrolls (.scroll says so for itself). On a screen with nothing to scroll the page stays where it is. */
+  touch-action: none;
 }
 .layer {
   position: absolute;

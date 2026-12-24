@@ -1,13 +1,16 @@
 import type { RepeatRule } from "@nonbank/core";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
 import { daysFromToday, weekday } from "../lib/format.ts";
 import { PLAN_TIME as TIME } from "../lib/plan.ts";
+import { standing } from "../ui/frame.ts";
 import { Button, Sheet, Tap } from "../ui/kit.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import "./date.css";
 
 const DAY = 86_400;
+/** From this height of the app on, a month has the room of six weeks whether it needs them or not. */
+const ROOMY = 800;
 
 /** The ways an expense of that day can come back. */
 export function repeatRules(date: number): { label: string; rule: RepeatRule }[] {
@@ -75,7 +78,8 @@ function Repeat({ value, rule, onRule, note, onDone }: Repeating & { value: numb
           return <Tap key={option.label} className={on ? "chip on" : "chip"} role="radio" aria-checked={on} feel="select" onClick={() => onRule(option.rule)}>{option.label}</Tap>;
         })}
       </div>
-      {note && <p className="repeat-remind"><Icon name="bell" size={16} />{note}</p>}
+      {/* The line has its place whether there is something to say or not: a sheet that got taller for it would move the whole month under the finger. */}
+      <p className="repeat-remind" aria-hidden={note ? undefined : true}>{note && <><Icon name="bell" size={16} />{note}</>}</p>
       <Button onClick={onDone}>{t.done}</Button>
     </div>
   );
@@ -89,10 +93,16 @@ function Calendar({ value, future, onChoose }: { value: number; future: boolean;
   const blanks = (month.getDay() + 6) % 7;
   const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
   const move = (by: number) => setMonth(new Date(month.getFullYear(), month.getMonth() + by, 1));
-  const pick = (day: number) => {
+  // Six weeks where the phone has the room, so that every month is as tall as any other and the sheet doesn't move
+  // under the finger that turns them; on a smaller phone as many as the month takes. The days of the months
+  // before and after fill the weeks out, paler: a tap on one turns the calendar to it.
+  const tall = useSyncExternalStore(standing.listen, standing.now);
+  const weeks = tall >= ROOMY ? 6 : Math.ceil((blanks + count) / 7);
+  const pick = (day: Date) => {
     // The time of day stays, so that splits of one day keep their order.
-    const date = new Date(month.getFullYear(), month.getMonth(), day, chosen.getHours(), chosen.getMinutes());
+    const date = new Date(day.getFullYear(), day.getMonth(), day.getDate(), chosen.getHours(), chosen.getMinutes());
     const unix = Math.floor(date.getTime() / 1000);
+    if (day.getMonth() !== month.getMonth()) setMonth(new Date(day.getFullYear(), day.getMonth(), 1));
     onChoose(daysFromToday(unix) === 0 ? null : unix);
   };
   const now = Math.floor(Date.now() / 1000);
@@ -112,13 +122,13 @@ function Calendar({ value, future, onChoose }: { value: number; future: boolean;
         {Array.from({ length: 7 }, (_, i) => (
           <i key={i}>{new Intl.DateTimeFormat(t.locale, { weekday: "narrow", timeZone: "UTC" }).format(Date.UTC(2026, 0, 5 + i))}</i>
         ))}
-        {Array.from({ length: blanks }, (_, i) => <span key={`b${i}`} />)}
-        {Array.from({ length: count }, (_, i) => {
-          const unix = Math.floor(new Date(month.getFullYear(), month.getMonth(), i + 1, 12).getTime() / 1000);
-          const away = daysFromToday(unix);
-          const on = chosen.getFullYear() === month.getFullYear() && chosen.getMonth() === month.getMonth() && chosen.getDate() === i + 1;
+        {Array.from({ length: weeks * 7 }, (_, i) => {
+          const day = new Date(month.getFullYear(), month.getMonth(), i + 1 - blanks, 12);
+          const away = daysFromToday(Math.floor(day.getTime() / 1000));
+          const on = chosen.getFullYear() === day.getFullYear() && chosen.getMonth() === day.getMonth() && chosen.getDate() === day.getDate();
+          const out = day.getMonth() !== month.getMonth();
           return (
-            <Tap key={i} feel="select" className={`${on ? "on" : ""} ${away === 0 ? "today" : ""}`} disabled={!future && away > 0} onClick={() => pick(i + 1)}>{i + 1}</Tap>
+            <Tap key={i} feel="select" className={`${on ? "on" : ""} ${away === 0 ? "today" : ""} ${out ? "out" : ""}`} disabled={!future && away > 0} onClick={() => pick(day)}>{day.getDate()}</Tap>
           );
         })}
       </div>

@@ -1116,6 +1116,39 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a keyboard coming up doesn't turn a tall phone into a short one, and the sheet that is typed into stays where it hangs": async () => {
+    const { page, app } = await alex();
+    const short = () => page.evaluate(() => document.documentElement.hasAttribute("data-short"));
+    same(await short(), false, "a tall phone");
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await app.locator(".compose-title").click();
+    await becomes(() => page.evaluate(() => document.activeElement?.id), "expense-title", "the title is typed into at once");
+    const top = () => page.evaluate(() => Math.round(document.querySelector(".sheet").getBoundingClientRect().top));
+    // It is there in a moment: no long way up from under the screen.
+    await page.waitForTimeout(400);
+    const hung = await top();
+    // The keyboard: Telegram leaves the app only the room above the keys.
+    await page.setViewportSize({ width: 390, height: 440 });
+    await page.waitForTimeout(300);
+    same([await short(), await top()], [false, hung], "still a tall phone, and the sheet hangs where it did");
+    same(await page.evaluate(() => document.querySelector("#expense-title").getBoundingClientRect().bottom < innerHeight), true, "the title is above the keys");
+    // The keyboard goes, and comes again: nothing changes its mind.
+    await page.setViewportSize({ width: 390, height: 780 });
+    await page.setViewportSize({ width: 390, height: 440 });
+    await page.waitForTimeout(200);
+    same(await short(), false, "tall as before");
+    // With no field in use the same low window is a short phone, and a tall one when it grows back.
+    await page.setViewportSize({ width: 390, height: 780 });
+    await app.getByRole("button", { name: "Done" }).click();
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await page.setViewportSize({ width: 390, height: 600 });
+    await becomes(short, true, "a short phone");
+    await page.setViewportSize({ width: 390, height: 780 });
+    await becomes(short, false, "a tall phone again");
+    same(page.errors, [], "errors");
+  },
+
   "the sign of the currency is text among the digits, and a long amount gets smaller where it stands": async () => {
     const { page, app } = await alex();
     await add(app);

@@ -39,7 +39,17 @@ async function touched() {
     }
     if (!hold) await lift();
   };
-  return { page, app, pull, lift };
+  /**
+   * A tap of the finger on what `locator` finds. A finger is not a mouse: it is down and up first, and only then
+   * come the press, the release and the click, sent to whatever is under it by then.
+   */
+  const tap = async (locator) => {
+    const box = await locator.boundingBox();
+    await touch("touchStart", box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(30);
+    await lift();
+  };
+  return { page, app, pull, lift, tap };
 }
 /** Where the screens of the pile stand: each frame, and the screen inside it that a finger pulls. */
 const pile = (page) => page.evaluate(() => {
@@ -2212,6 +2222,125 @@ await run({
       await app.locator(".calendar header").getByRole("button", { name: "Next" }).click();
       same(await tops(), still, `month ${month + 1} ahead`);
     }
+    same(page.errors, [], "errors");
+  },
+
+  "a new category is named at once, and its pictures take the place of the keyboard and give it back, the name where it was": async () => {
+    const { page, app } = await alex({ keys: 300 });
+    const form = app.locator(".category-form");
+    const typedInto = () => page.evaluate(() => document.activeElement?.id ?? "");
+    const look = () => page.evaluate(() => {
+      const name = document.querySelector("#category-title");
+      const box = document.querySelector(".pictures-box");
+      return { name: Math.round(name.getBoundingClientRect().top), lift: name.closest(".sheet").style.getPropertyValue("--lift"), pictures: box ? Math.round(box.getBoundingClientRect().height) : null };
+    });
+    /** The keyboard of the phone, as the window tells of it: there, and gone. */
+    const keys = async (up) => { await page.setViewportSize({ width: 390, height: up ? 480 : 780 }); await page.waitForTimeout(350); };
+    await add(app);
+    await app.locator(".compose-kind").click();
+    await app.locator(".category.new").click();
+    await becomes(typedInto, "category-title", "the name is typed at once");
+    await keys(true);
+    const typing = await look();
+    same([typing.lift, typing.pictures], ["298px", null], "the sheet stands on the keys");
+    await app.locator("#category-title").fill("Fishing trips");
+    // From here on every frame is watched: wherever the name is drawn, it is one place.
+    await page.evaluate(() => {
+      window.seen = new Set();
+      const watch = () => {
+        const name = document.querySelector("#category-title");
+        if (name) window.seen.add(Math.round(name.getBoundingClientRect().top));
+        if (name) requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    // The pictures: the keyboard goes, and they are where it was, as tall as what it held up.
+    await app.locator(".category-picture").click();
+    same(await typedInto(), "", "the keyboard is put away");
+    same(await look(), { name: typing.name, lift: "", pictures: 298 - 12 }, "the pictures are in the place of the keys, in the same moment");
+    await keys(false);
+    same((await look()).name, typing.name, "the window is whole again, and nothing has moved");
+    same(await app.locator(".category-picture").getAttribute("aria-expanded"), "true", "the button of the picture says what it does now");
+    // One is picked: back to the name, and its keyboard.
+    await app.locator(".pictures button", { hasText: "🎣" }).click();
+    await becomes(typedInto, "category-title", "the name is typed into again");
+    same(await look(), { name: typing.name, lift: "298px", pictures: null }, "the sheet is on the keys again before they are there");
+    await keys(true);
+    same(await text(app.locator(".category-picture .sr"))(), "🎣", "the picture is the one picked");
+    // An emoji of one's own is typed over the keys, where the button to save was.
+    await app.locator(".category-picture").click();
+    await keys(false);
+    await app.locator("#category-emoji").click();
+    await keys(true);
+    same([await typedInto(), (await look()).name], ["category-emoji", typing.name], "the field for an emoji is typed into where it stands");
+    same(await page.evaluate(() => document.querySelector("#category-emoji").getBoundingClientRect().bottom <= innerHeight), true, "and it is above the keys");
+    await app.locator("#category-emoji").fill("🧑‍🍳");
+    await becomes(typedInto, "category-title", "an emoji typed by hand is the picture, and the name is typed into again");
+    same(await look(), { name: typing.name, lift: "298px", pictures: null }, "over the same keys");
+    // The name itself closes the pictures as well, and so does their button.
+    await app.locator(".category-picture").click();
+    await keys(false);
+    await app.locator("#category-title").click();
+    same([await typedInto(), await look()], ["category-title", { name: typing.name, lift: "298px", pictures: null }], "a tap on the name brings its keyboard back");
+    await keys(true);
+    await app.locator(".category-picture").click();
+    await keys(false);
+    await app.locator(".category-picture").click();
+    same([await typedInto(), await look()], ["category-title", { name: typing.name, lift: "298px", pictures: null }], "and so does the button of the picture");
+    await keys(true);
+    same(await page.evaluate(() => [...window.seen]), [typing.name], "in all of this the name was drawn in one place");
+    // Saved from over the keys: the category is chosen.
+    await form.getByRole("button", { name: "Save" }).click();
+    await becomes(() => app.locator(".sheet").count(), 0, "both sheets close");
+    await keys(false);
+    await becomes(text(app.locator(".compose-kind")), "🧑‍🍳 Fishing trips", "the new category is chosen at once");
+    same(page.errors, [], "errors");
+  },
+
+  "the tap of a finger that opens a sheet leaves the field of that sheet typed into": async () => {
+    const { page, app, tap } = await touched();
+    const typedInto = () => page.evaluate(() => document.activeElement?.id ?? "");
+    /** Typed into at once, and still so when everything the tap sends has arrived. */
+    const kept = async (id, what) => {
+      await becomes(typedInto, id, `${what} is typed at once`);
+      await page.waitForTimeout(400);
+      same(await typedInto(), id, `${what} is still typed into once the tap is over`);
+    };
+    await tap(app.locator(".fab"));
+    await app.locator(".compose").waitFor();
+    await page.waitForTimeout(600);
+    // The name of the expense, from a button that is tapped.
+    await tap(app.locator(".compose-title"));
+    await kept("expense-title", "the name of the expense");
+    await tap(app.getByRole("button", { name: "Done" }));
+    await becomes(() => app.locator(".sheet").count(), 0, "the sheet of the name closes");
+    // A new category, from a field of bubbles that takes the finger by itself: the finger going up is not what opens
+    // the sheet there. The press that follows would fall on the shade of that sheet, and take the name out of the hands.
+    await tap(app.locator(".compose-kind"));
+    await app.locator(".category.new").waitFor();
+    await page.waitForTimeout(700);
+    await tap(app.locator(".category.new"));
+    await kept("category-title", "the name of the category");
+    same(await app.locator(".sheet").count(), 2, "and the sheet is there, over the bubbles");
+    // The same for any sheet, however it was opened: while it is new, a press on its shade takes nothing from it.
+    // Later it does, as a press beside a field does anywhere.
+    const press = () => {
+      const pressed = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      [...document.querySelectorAll(".sheet-frame:not(.leaving) > .sheet-shade")].at(-1).dispatchEvent(pressed);
+      return pressed.defaultPrevented;
+    };
+    same(await page.evaluate(press), false, "a sheet that has been there for a while gives its field up to a press beside it");
+    await page.keyboard.press("Escape");
+    await becomes(() => app.locator(".sheet").count(), 1, "the bubbles are left");
+    await page.waitForTimeout(300);
+    const fresh = await page.evaluate(async (press) => {
+      // Opened by a key this time: no finger, and nothing of a tap on its way.
+      document.querySelector(".category.new").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      await new Promise((done) => setTimeout(done, 0));
+      const kept = new Function(`return (${press})()`)();
+      return { sheets: document.querySelectorAll(".sheet-frame:not(.leaving) > .sheet").length, kept, typing: document.activeElement?.id };
+    }, press.toString());
+    same(fresh, { sheets: 2, kept: true, typing: "category-title" }, "a new sheet keeps its field through a press on its shade");
     same(page.errors, [], "errors");
   },
 

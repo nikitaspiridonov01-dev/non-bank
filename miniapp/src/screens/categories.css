@@ -40,4 +40,7 @@
 .pictures button { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; font-size: 24px; line-height: 1; }
 .pictures button.on { background: var(--field); }
 .pictures button:disabled { opacity: 0.22; }
+/* Where the pictures stand in for the keyboard they are as tall as it was, and the grid fills what the field for an emoji leaves. */
+.pictures-box.filling { grid-template-rows: auto minmax(0, 1fr); }
+.pictures-box.filling .pictures { max-height: none; align-content: start; }
 .category-buttons { display: grid; }

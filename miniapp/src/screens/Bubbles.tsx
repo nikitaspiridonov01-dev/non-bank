@@ -195,8 +195,25 @@ export function CategoryField({ value, onChoose, onNew }: { value: string; onCho
       const round = node?.getBoundingClientRect();
       return round !== undefined && Math.hypot(event.clientX - round.left - round.width / 2, event.clientY - round.top - round.height / 2) <= round.width / 2;
     });
-    if (hit >= 0) choose(hit);
-    else settle();
+    if (hit < 0) return settle();
+    if (items[hit] !== null) return choose(hit);
+    // The way to a new category leads to a sheet with a field that is typed into at once. A finger's tap is not over
+    // when the finger goes up: a press and a click follow, sent to whatever is under the finger by then. Opened here,
+    // the sheet would be what is under it, and the press would take the field out of the hands: no keyboard, and a
+    // sheet that went up for nothing. So the bubble is taken on the click that ends the tap, as every button is, which
+    // is also what a phone brings a keyboard for most surely. Where no click comes, the tap has to do.
+    clearTimeout(fresh.current?.timer);
+    fresh.current = { index: hit, timer: window.setTimeout(() => { fresh.current = null; choose(hit); }, 350) };
+  };
+  const fresh = useRef<{ index: number; timer: number } | null>(null);
+  useEffect(() => () => clearTimeout(fresh.current?.timer), []);
+  const clicked = (event: React.MouseEvent) => {
+    const waiting = fresh.current;
+    // A key pressed on a bubble is the bubble's own business.
+    if (!waiting || event.detail === 0) return;
+    clearTimeout(waiting.timer);
+    fresh.current = null;
+    choose(waiting.index);
   };
   // A wheel or two fingers on a trackpad move the field as well.
   useEffect(() => {
@@ -218,7 +235,7 @@ export function CategoryField({ value, onChoose, onNew }: { value: string; onCho
   }, []);
 
   return (
-    <div className="bubbles" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; settle(); }}>
+    <div className="bubbles" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; settle(); }} onClick={clicked}>
       {items.map((category, i) => {
         const on = category?.id === value;
         const title = category ? categoryTitle(category) : t.category.add;

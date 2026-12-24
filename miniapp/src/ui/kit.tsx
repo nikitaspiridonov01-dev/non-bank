@@ -369,7 +369,12 @@ export function typedInto(field: HTMLInputElement | HTMLTextAreaElement | null):
   } catch { /* a field of a kind that has no caret to put */ }
 }
 
-/** A tap on what is around a sheet closes it, but not the tap that opened it, made twice. */
+/**
+ * A tap on what is around a sheet closes it, but not the tap that opened it,
+ * made twice. Nor does the end of that tap take the field of the sheet out
+ * of the hands: a finger's tap ends with a press and a click sent to
+ * whatever is under it by then, and that is the shade of the sheet it opened.
+ */
 const FRESH_MS = 350;
 
 /**
@@ -404,6 +409,7 @@ function SheetFrame({ onClose, children }: { onClose: () => void; children: Reac
   return (
     <div ref={frame} className={present ? "sheet-frame" : "sheet-frame leaving"} inert={!present} data-fresh={fresh ? "" : undefined}>
       <motion.div className="sheet-shade" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        onMouseDown={(event) => { if (performance.now() - born.current <= FRESH_MS) event.preventDefault(); }}
         onClick={() => { if (performance.now() - born.current > FRESH_MS) onClose(); }} />
       {children}
     </div>

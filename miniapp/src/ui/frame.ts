@@ -229,18 +229,23 @@ function rest(tries = 0): void {
     // A finger that is still down comes first: what it presses must not move from under it. It isn't waited for longer than a second.
     if (pressing && tries < 20) return rest(tries + 1);
     if (isField(document.activeElement) || !frame.typing) return;
-    clearTimeout(waiting);
-    const from = host;
-    host = null;
-    if (from) leave(from);
-    set(blurred(frame, performance.now()));
-    inset();
-    // The window is whole again by now. If it isn't, it is the window itself that got lower.
-    window.setTimeout(() => {
-      measure();
-      home();
-    }, SETTLES_MS + 30);
+    gone();
   }, 50);
+}
+
+/** No field is typed into any more: what stood on the keyboard comes down with it. */
+function gone(): void {
+  clearTimeout(waiting);
+  const from = host;
+  host = null;
+  if (from) leave(from);
+  set(blurred(frame, performance.now()));
+  inset();
+  // The window is whole again by now. If it isn't, it is the window itself that got lower.
+  window.setTimeout(() => {
+    measure();
+    home();
+  }, SETTLES_MS + 30);
 }
 
 /** Whether something is typed into right now. */
@@ -252,6 +257,30 @@ export function restKeys(): void {
   if (!isField(field)) return;
   field.blur();
   hideKeys();
+}
+
+/**
+ * Puts the keyboard away and has what stood on it down in this very moment,
+ * not a moment later: for what takes the keyboard's place itself and has to
+ * be drawn there in the same frame.
+ */
+export function restKeysNow(): void {
+  restKeys();
+  clearTimeout(resting);
+  if (frame.typing && !typing()) gone();
+}
+
+/**
+ * While `change` is made and drawn, the sheet that holds `within` is at its
+ * new place at once instead of sliding there. What changes how tall a sheet
+ * is and where it stands in one go would be seen jumping otherwise: the
+ * height is there at once, the place a moment later.
+ */
+export function atOnce(within: Element | null, change: () => void): void {
+  const sheet = within?.closest<HTMLElement>(".sheet") ?? null;
+  sheet?.setAttribute("data-swap", "");
+  change();
+  if (sheet) window.setTimeout(() => sheet.removeAttribute("data-swap"), 120);
 }
 
 // The window.

@@ -1,12 +1,13 @@
 import { type Category, GENERAL, MAX_CATEGORY_TITLE, categoryOf } from "@nonbank/core";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { Header } from "../nav.tsx";
 import { categoryTitle, nameTaken, namedCategory } from "../lib/categories.ts";
 import { PICTURES, freePicture, lastEmoji } from "../lib/pictures.ts";
 import { haptic } from "../telegram.ts";
-import { restKeys } from "../ui/frame.ts";
+import { atOnce, restKeysNow } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Row, Sheet, Tap, typedInto } from "../ui/kit.tsx";
 import { Pic, warm } from "../ui/Pic.tsx";
@@ -78,6 +79,9 @@ export function CategoryEditor({ open, category, onClose, onSaved }: {
   );
 }
 
+/** The room between the name and what is under it: the form lays its rows out this far apart (.category-form). */
+const GAP = 12;
+
 function CategoryForm({ category, onClose, onSaved }: { category: Category | null; onClose: () => void; onSaved?: (category: Category) => void }) {
   const store = useStore();
   const categories = useApp((s) => s.categories);
@@ -89,16 +93,48 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
   const [picking, setPicking] = useState(() => taken.has(emoji));
   /** What is in the field for an emoji of one's own while it isn't one yet. */
   const [typed, setTyped] = useState("");
+  const form = useRef<HTMLFormElement>(null);
+  const name = useRef<HTMLInputElement>(null);
+  // A new category begins with its name: typed at once, where the field stands.
+  useLayoutEffect(() => { if (!category) typedInto(name.current); }, [category]);
+  // A hundred pictures to pick from are drawn while the name is typed: they are there at once when asked for.
+  useEffect(() => warm(PICTURES), []);
+
+  /**
+   * How tall the pictures are when they take the place of the keyboard: as
+   * tall as what the keyboard held up, so the name above them stays where
+   * it is. Null when they were asked for with no keyboard up.
+   */
+  const [room, setRoom] = useState<number | null>(null);
+  /**
+   * The pictures come where the keyboard was, and go for it to come back:
+   * like another keyboard, one of pictures. The sheet is drawn in its new
+   * shape at once, with nothing sliding in between.
+   */
+  const pick = (on: boolean) => {
+    if (on === picking) return;
+    atOnce(form.current, () => {
+      if (on) {
+        const lift = parseFloat(form.current?.closest<HTMLElement>(".sheet")?.style.getPropertyValue("--lift") ?? "") || 0;
+        flushSync(() => {
+          setRoom(lift > GAP ? lift - GAP : null);
+          setPicking(true);
+        });
+        restKeysNow();
+      } else {
+        flushSync(() => setPicking(false));
+        if (room !== null) typedInto(name.current);
+      }
+    });
+  };
   const type = (text: string) => {
     const own = lastEmoji(text);
     if (!own) return setTyped(text.slice(0, 12));
     setEmoji(own);
     setTyped("");
-    setPicking(false);
+    pick(false);
   };
 
-  // A hundred pictures to pick from are drawn while the name is typed: they are there at once when asked for.
-  useEffect(() => warm(PICTURES), []);
   const clash = nameTaken(categories, category, title);
   const ready = title.trim() !== "" && !clash && !taken.has(emoji);
   // The picture of a category brought from elsewhere may be none of ours.
@@ -122,29 +158,22 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
   };
 
   return (
-    <form className="category-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+    <form ref={form} className="category-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
       <div className="category-name">
-        {/* The pictures need the room the keyboard takes: it goes when they come. */}
-        <Tap className={picking ? "category-picture on" : "category-picture"} aria-label={t.category.picture} aria-expanded={picking}
-          onClick={() => { if (!picking) restKeys(); setPicking(!picking); }}>
-          <Pic emoji={emoji} size={32} /><i><Icon name="edit" size={13} /></i>
+        <Tap className={picking ? "category-picture on" : "category-picture"} aria-label={t.category.picture} aria-expanded={picking} onClick={() => pick(!picking)}>
+          <Pic emoji={emoji} size={32} /><i><Icon name={picking && room !== null ? "keyboard" : "edit"} size={13} /></i>
         </Tap>
-        <input id="category-title" value={title} maxLength={MAX_CATEGORY_TITLE} placeholder={t.category.name} autoComplete="off" ref={category ? undefined : typedInto} enterKeyHint="done"
-          onChange={(event) => setTitle(event.target.value)} />
+        <input id="category-title" ref={name} value={title} maxLength={MAX_CATEGORY_TITLE} placeholder={t.category.name} autoComplete="off" enterKeyHint="done"
+          onChange={(event) => setTitle(event.target.value)} onFocus={() => { if (picking && room !== null) pick(false); }} />
       </div>
       {clash && <p className="category-warn">{t.category.taken}</p>}
       {!clash && taken.has(emoji) && <p className="category-warn">{t.category.pictureTaken}</p>}
       {picking && (
-        <div className="pictures-box">
+        <div className={room === null ? "pictures-box" : "pictures-box filling"} style={room === null ? undefined : { height: room }}>
           {/* Any emoji of the phone's keyboard will do: the ones below are only the likely ones. */}
           <input id="category-emoji" value={typed} placeholder={t.category.ownPicture} aria-label={t.category.ownPicture} autoComplete="off" autoCapitalize="off"
             autoCorrect="off" enterKeyHint="done" onChange={(event) => type(event.target.value)} />
-          <div className="pictures" role="listbox" aria-label={t.category.picture}>
-            {pictures.map((picture) => (
-              <Tap key={picture} className={picture === emoji ? "on" : ""} feel="select" role="option" aria-selected={picture === emoji} disabled={taken.has(picture)}
-                onClick={() => { setEmoji(picture); setTyped(""); setPicking(false); }}><Pic emoji={picture} size={32} /></Tap>
-            ))}
-          </div>
+          <Pictures all={pictures} chosen={emoji} taken={taken} onPick={(picture) => { setEmoji(picture); setTyped(""); pick(false); }} />
         </div>
       )}
       <div className={category && category.id !== GENERAL ? "leave-buttons" : "category-buttons"}>
@@ -152,5 +181,29 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
         <Button submit disabled={!ready}>{t.save}</Button>
       </div>
     </form>
+  );
+}
+
+/** How many pictures are drawn in one go. */
+const AT_ONCE = 32;
+
+/**
+ * The pictures to pick from. A screenful of them is there at once and the
+ * rest a moment later: a hundred drawn in one go would hold the sheet back.
+ */
+function Pictures({ all, chosen, taken, onPick }: { all: readonly string[]; chosen: string; taken: ReadonlySet<string>; onPick: (picture: string) => void }) {
+  const [count, setCount] = useState(AT_ONCE);
+  useEffect(() => {
+    if (count >= all.length) return;
+    const timer = setTimeout(() => setCount((now) => now + AT_ONCE), 40);
+    return () => clearTimeout(timer);
+  }, [count, all.length]);
+  return (
+    <div className="pictures" role="listbox" aria-label={t.category.picture}>
+      {all.slice(0, count).map((picture) => (
+        <Tap key={picture} className={picture === chosen ? "on" : ""} feel="select" role="option" aria-selected={picture === chosen} disabled={taken.has(picture)}
+          onClick={() => onPick(picture)}><Pic emoji={picture} size={32} /></Tap>
+      ))}
+    </div>
   );
 }

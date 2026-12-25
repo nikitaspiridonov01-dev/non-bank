@@ -1,10 +1,14 @@
-/* An expense being put together: at its top the ways to share it, under them the amount, large and alone; over the keys a row with what it was, of what kind and when, and at its end what takes a digit back. Everything else is one tap away. */
+/* An expense being put together: at its top the ways to share it, with its day pinned up in a corner of their sky; under them the amount, large and alone; over the keys a row with what it was and of what kind, and at its end what takes a digit back. Everything else is one tap away. */
 /* How tall the strip of sky is: what Telegram draws at the top, and under it as much as the keys and the amount leave. It grows first, to where the cats are at their full size; then the amount gets its air; on the tallest phones the sky takes some more, two cats tall at most. */
 .compose { --ground: 10px; --room: calc(var(--tall, 100vh) - var(--top)); --scene: calc(var(--top) + clamp(76px, calc(var(--room) - 550px), 150px) + clamp(0px, calc((var(--room) - 770px) * 0.5), 30px)); }
 :where(:root[data-short]) .compose { --ground: 8px; --scene: calc(var(--top) + clamp(76px, calc(var(--tall, 100vh) - var(--top) - 392px), 124px)); }
 /* What a header would hold lies in the corners of the sky, under what Telegram draws there. */
 .compose-tools { position: absolute; inset: var(--top) 0 auto; z-index: 2; display: flex; justify-content: space-between; padding: 0 8px; color: var(--on-field); pointer-events: none; }
 .compose-tools > span { display: flex; pointer-events: auto; }
+/* The day is a leaf of a calendar at the left of the sky, where nothing of a scene reaches, and what it is called stands next to it. */
+.compose-tools > span > .day-leaf { display: flex; align-items: center; gap: 8px; width: auto; margin: 4px 0 0 8px; }
+.compose-tools .leaf { box-shadow: 0 2px 0 rgb(0 0 0 / 0.18); }
+.compose-tools .leaf-name { max-width: 120px; font-size: 13px; color: inherit; opacity: 0.86; }
 
 .compose-top { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0 16px; overflow: hidden; }
 
@@ -31,12 +35,11 @@
 .compose .typed.plus { color: var(--plus); }
 
 .compose-bottom { flex: none; display: grid; gap: 10px; padding: 8px 16px calc(var(--bottom) + 8px); }
-/* What it was, of what kind and when: one row over the keys, out of the way of the amount. Each is tapped for itself. At its end, over the last of the keys, what takes a digit back. */
-.compose-about { --kind: 48px; position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 10px; min-width: 0; min-height: calc(var(--kind) + 19px); }
-/* The name of the day hangs as low under its leaf as the name of the kind under its bubble. */
-.compose-about > .day-leaf { gap: 5px; }
-/* Its kind: the bubble it is in the field of kinds, with its name under it. As large as this on every phone: twelve squares of four pixels, and in it a picture of sixteen squares of two. */
-.compose-kind { flex: none; display: grid; justify-items: center; gap: 5px; width: var(--kind); }
+/* What it was and of what kind: one row over the keys, out of the way of the amount, two lines tall, which is what the bubble is. On the first what it is called; on the second the name of its kind, on a tag of the bubble's colour, and after it the note. At its end, over the last of the keys, what takes a digit back. */
+.compose-about { --kind: 48px; --line: 26px; --gap: 12px; position: relative; z-index: 1; display: grid; grid-template-columns: var(--kind) minmax(0, 1fr) auto; grid-template-rows: var(--line) calc(var(--kind) - var(--line)); column-gap: var(--gap); align-items: center; min-width: 0; }
+/* Its kind: the bubble it is in the field of kinds, and the tag with its name, which hangs out of the key to where the second line begins. As large as this on every phone: twelve squares of four pixels, and in the bubble a picture of sixteen squares of two. */
+.compose-kind { grid-area: 1 / 1 / 3 / 2; position: relative; z-index: 1; display: block; width: var(--kind); height: var(--kind); padding: 0; }
+.kind-tag { position: absolute; left: calc(var(--kind) + var(--gap) - 8px); top: calc(var(--line) + (var(--kind) - var(--line) - 20px) / 2 - 5px); display: block; padding: 5px 10px 5px 8px; }
 .kind-bubble { position: relative; display: block; width: var(--kind); height: var(--kind); }
 .kind-pop { position: absolute; inset: 0; display: block; }
 .kind-bubble .bubble-face { place-content: center; padding: 0; }
@@ -67,28 +70,34 @@
 /* A kind that was chosen for the user keeps one spark at its corner until they choose themselves. */
 .kind-guessed { right: -8px; top: -7px; animation: kind-twinkle 3.2s steps(1) infinite; }
 @keyframes kind-twinkle { 0%, 76% { scale: 1; } 82% { scale: 0.5; } 88% { scale: 0; } 94% { scale: 0.5; } }
-/* A name longer than the bubble is wide spreads to both sides of it. */
-.kind-name { position: relative; width: max-content; min-width: 24px; max-width: 70px; text-align: center; font: 600 11.5px/1.2 var(--display); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Until the kind is known its name is three squares that light up one after another. The name itself stays in its place, unseen: nothing next to it moves when it is back. */
-.kind-name.thinking { color: transparent; }
-.kind-name.thinking::after { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1px 0 0 -14px; animation: kind-dots 0.66s steps(1) infinite; }
+/* The name of the kind is a tag cut from the bubble: its colour, its squares, and a point with a hole in it at the end that is towards the bubble, the way a tag is tied to a thing. Next to what the expense is called and what is noted of it, which are only written, it is a thing, and is not read as one more line of them. */
+.kind-name { position: relative; display: block; width: max-content; max-width: min(170px, 44vw); height: 20px; padding: 0 8px 0 15px; font: 650 12px/20px var(--display); letter-spacing: 0.01em; color: var(--ink); background: hsl(var(--hue) 78% 84%); background: oklch(0.87 0.095 var(--hue)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  clip-path: polygon(0 8px, 2px 8px, 2px 6px, 4px 6px, 4px 4px, 6px 4px, 6px 2px, 8px 2px, 8px 0, calc(100% - 2px) 0, calc(100% - 2px) 2px, 100% 2px, 100% 18px, calc(100% - 2px) 18px, calc(100% - 2px) 20px, 8px 20px, 8px 18px, 6px 18px, 6px 16px, 4px 16px, 4px 14px, 2px 14px, 2px 12px, 0 12px); }
+.kind-name::before { content: ""; position: absolute; left: 6px; top: 8px; width: 4px; height: 4px; background: var(--page); }
+:root[data-shade="dark"] .kind-name { background: hsl(var(--hue) 40% 30%); background: oklch(0.4 0.085 var(--hue)); }
+/* Another kind: its tag drops into the place of the one before, a square at a time. */
+.kind-tag > .kind-name { animation: kind-tag 0.2s steps(4) both; }
+@keyframes kind-tag { from { translate: 0 -5px; opacity: 0; } }
+/* Until the kind is known the tag has no colour, and for a name three squares that light up one after another. The name itself stays in its place, unseen: nothing next to it moves when it is back. */
+.kind-name.thinking, :root[data-shade="dark"] .kind-name.thinking { color: transparent; background: var(--fill); }
+.kind-name.thinking::after { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1px 0 0 -11px; animation: kind-dots 0.66s steps(1) infinite; }
 @keyframes kind-dots {
   0% { box-shadow: 6px 0 var(--ink), 12px 0 var(--ink-3), 18px 0 var(--ink-3); }
   33% { box-shadow: 6px 0 var(--ink-3), 12px 0 var(--ink), 18px 0 var(--ink-3); }
   66% { box-shadow: 6px 0 var(--ink-3), 12px 0 var(--ink-3), 18px 0 var(--ink); }
 }
-/* What it was called: a line to type on, not a heading. Two lines of a long name, or one and the first line of the note. */
-/* It stands on the line of the bubble, as the day does: their names hang under them. */
-.compose-title { flex: 1 1 0; min-width: 0; display: grid; align-content: center; justify-items: start; gap: 1px; height: var(--kind); padding: 0 2px; text-align: left; }
-.compose-title > span { max-width: 100%; font: 600 17px/1.25 var(--display); letter-spacing: -0.005em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.compose-title.noted > span { -webkit-line-clamp: 1; }
+/* What it was called: a line to type on, not a heading, and under it the first line of the note. At the start of its second line it keeps the room of the tag, which lies over it there. */
+.compose-title { grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-rows: var(--line) calc(var(--kind) - var(--line)); align-items: center; justify-items: start; min-width: 0; height: var(--kind); padding: 0; text-align: left; }
+.compose-title > span { max-width: 100%; font: 600 17px/var(--line) var(--display); letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compose-title > span > svg { display: inline-block; margin-left: 6px; vertical-align: -1px; }
-.compose-title.empty > span { color: var(--ink-3); }
-.compose-title > small { max-width: 100%; font-size: 13.5px; line-height: 1.3; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* What takes a digit back ends where the keys do, on the line of the bubble and the day. */
-.compose-about > .erase { height: var(--kind); margin-left: -6px; }
+.compose-title.unnamed > span { color: var(--ink-3); }
+.compose-title > small { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; font-size: 13.5px; line-height: 20px; color: var(--ink-3); }
+.compose-title > small > .kind-name { flex: none; visibility: hidden; }
+.compose-title > small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What takes a digit back ends where the keys do, and is as tall as the row. */
+.compose-about > .erase { grid-area: 1 / 3 / 3 / 4; height: var(--kind); margin-left: -6px; }
 /* In its place, while the kinds stand where the keys were: the way back to the numbers, as a small key. */
-.keys-back > span, .kinds-new > span { --px: 2px; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 32px; padding: 0 8px 1px; background: var(--fill); color: var(--ink-2); font: 600 14px/1 var(--display); letter-spacing: 0.04em;
+.keys-back > span { --px: 2px; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 32px; padding: 0 8px 1px; background: var(--fill); color: var(--ink-2); font: 600 14px/1 var(--display); letter-spacing: 0.04em;
   clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }
 
 /* The keys, or what stands in their place when the amount comes from a receipt. */
@@ -99,10 +108,6 @@
 .compose.kinds .compose-bottom { flex: 1 1 0; min-height: 0; grid-template-rows: auto minmax(0, 1fr); }
 .compose.kinds .compose-keys { position: absolute; left: 16px; right: 16px; bottom: calc(var(--bottom) + 8px); }
 .compose-kinds { position: relative; display: flex; min-height: 0; animation: kinds-in 0.2s ease-out 0.06s both; }
-/* The way to a kind that isn't there yet: another small key, at the corner of the field and over its bubbles, where it stays whatever the field is moved to. */
-.kinds-new { position: absolute; right: 0; bottom: 0; z-index: 300; padding: 8px 0 8px 12px; }
-.kinds-new > span { padding: 0 12px 1px 9px; background: var(--card); color: var(--ink); letter-spacing: 0.01em; box-shadow: var(--lift); }
-.kinds-new:disabled { opacity: 0; }
 @keyframes kinds-in { from { opacity: 0; } }
 /* By how tall the app stands, not by its window: that one gets lower for a keyboard, and the keys would shrink under the sheet that is typed into and grow again when it is gone. */
 .compose .keypad > button { height: clamp(44px, calc(var(--tall, 100vh) * 0.072), 60px); }

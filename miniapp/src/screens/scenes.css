@@ -22,9 +22,10 @@
 /* Money that came in: coins come down from the sky, one after another, in the steps of a picture made of squares. */
 .rain { position: absolute; inset: var(--top) 0 var(--ground); overflow: hidden; pointer-events: none; }
 .rain i { position: absolute; top: 0; opacity: 0; }
-.rain i:nth-child(1) { left: calc(50% - 132px); --wait: 0s; }
+/* They keep to the right of the corner where the day of the expense hangs. */
+.rain i:nth-child(1) { left: calc(50% - 40px); --wait: 0s; }
 .rain i:nth-child(2) { left: calc(50% + 84px); --wait: -0.7s; }
-.rain i:nth-child(3) { left: calc(50% - 78px); --wait: -1.5s; }
+.rain i:nth-child(3) { left: calc(50% + 22px); --wait: -1.5s; }
 .rain i:nth-child(4) { left: calc(50% + 128px); --wait: -2.1s; }
 .rain.on i { animation: rain 2.8s steps(18) var(--wait) infinite; }
 @keyframes rain {

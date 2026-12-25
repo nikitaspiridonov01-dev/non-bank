@@ -37,9 +37,9 @@ export function rowWidth(count: number, cat: number): number {
   return count * (cat + 3 + coinUnit(cat) * 10) + (count - 1) * 6;
 }
 const SMALLEST = 30;
-/** Under this much room there is no place for a word over a cat; from `HIGH` on the cats are large. */
+/** Under this much room there is no place for a word over a cat; from `HIGH` on the cats are large: as much as a scene drawn four pixels to a square needs, so that the cats of the people are large where the cats of a scene are. */
 export const LOW = 84;
-const HIGH = 110;
+const HIGH = 120;
 
 /** A square of a coin is half a square of a cat, or as near to it as whole pixels get. */
 export function coinUnit(cat: number): number {

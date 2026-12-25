@@ -18,6 +18,9 @@ describe("the cats of an expense on their plank", () => {
     // Less above the plank, or a narrow phone: as on a card.
     expect(sizes(393, 100)).toEqual([70, 60, 50, 50, 40, 30]);
     expect(sizes(340, 152)).toEqual([70, 60, 50, 40, 40, 30]);
+    // A short screen leaves 110 pixels over the plank: the scenes there are three pixels to a square, and the people's cats are no larger than theirs.
+    expect(sizes(375, 110)).toEqual([70, 60, 50, 50, 40, 30]);
+    expect(sizes(393, 134)).toEqual([90, 80, 70, 50, 40, 30]);
     // Hardly any: as on a short screen.
     expect(sizes(393, 70)).toEqual([40, 40, 40, 40, 30, 30]);
     // With their coins and the gaps between them, the cats of any number fit a phone of 360 pixels.

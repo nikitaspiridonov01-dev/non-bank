@@ -11,25 +11,48 @@ export interface Place {
   ring: number;
 }
 
-/** Around a ring, from its upper left corner clockwise. Steps of a honeycomb in its own two axes. */
-const AROUND = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]] as const;
+/** Down and to the right of the middle: where a thumb is, and where a place is taken first among those as far out. */
+const TO_THUMB = Math.PI / 4;
 
-/** Places on a honeycomb from its middle outwards: the first is the middle, the next six surround it, and so on, ring by ring. */
+/**
+ * Places on a honeycomb from its middle outwards. A view is a box and not
+ * a hexagon, so they are taken the way a box fills up: first the middle,
+ * then the six around it, then row by row and column by column what a
+ * view as wide as it is tall still shows, corners last. A hexagon of
+ * three rings would leave those corners empty and send its outermost
+ * places off the top and bottom of a low view. Of places as far out, the
+ * one nearest to the thumb comes first. `ring` is how many steps along
+ * the comb a place is from the middle.
+ */
 export function honeycomb(count: number): Place[] {
-  const places: Place[] = [];
-  const put = (q: number, r: number, ring: number) => { if (places.length < count) places.push({ x: q + r / 2, y: (r * Math.sqrt(3)) / 2, ring }); };
-  put(0, 0, 0);
-  for (let ring = 1; places.length < count; ring += 1) {
-    let [q, r] = [0, -ring];
-    for (const [dq, dr] of AROUND) {
-      for (let step = 0; step < ring; step += 1) {
-        put(q, r, ring);
-        q += dq;
-        r += dr;
-      }
+  if (count <= 0) return [];
+  const reach = Math.ceil(Math.sqrt(count)) + 2;
+  const all: { q: number; r: number; turn: number }[] = [];
+  for (let r = -reach; r <= reach; r += 1) {
+    for (let q = -reach; q <= reach; q += 1) {
+      if (Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) > reach) continue;
+      const off = Math.abs(Math.atan2((r * Math.sqrt(3)) / 2, q + r / 2) - TO_THUMB);
+      all.push({ q, r, turn: Math.round((off > Math.PI ? 2 * Math.PI - off : off) * 1e6) });
     }
   }
-  return places;
+  // How far out for a box: by its column or its row, whichever is further. Then in a straight line, counted in whole numbers.
+  const box = ({ q, r }: { q: number; r: number }) => Math.max(Math.abs(q + r / 2), Math.abs(r));
+  const far = ({ q, r }: { q: number; r: number }) => q * q + q * r + r * r;
+  all.sort((a, b) => box(a) - box(b) || far(a) - far(b) || a.turn - b.turn);
+  return all.slice(0, count).map(({ q, r }) => ({ x: q + r / 2, y: (r * Math.sqrt(3)) / 2, ring: Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) }));
+}
+
+/**
+ * The places for `count` things and for one more that is not one of them:
+ * the way to a new one, which is the last of what is returned. It stands
+ * at the end of the field that is furthest down and to the right, where it
+ * is found without looking for it; the things themselves take the other
+ * places in their order.
+ */
+export function withSpare(count: number): Place[] {
+  const all = honeycomb(count + 1);
+  const corner = all.reduce((best, place, i) => (place.x + place.y > all[best]!.x + all[best]!.y + 1e-9 ? i : best), 0);
+  return [...all.filter((_, i) => i !== corner), all[corner]!];
 }
 
 /**

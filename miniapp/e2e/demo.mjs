@@ -91,7 +91,7 @@ const title = async (app, text) => {
   await app.locator("#expense-title").fill(text);
   await app.getByRole("button", { name: "Done" }).click();
 };
-/** The day of an expense as its leaf of the calendar is read out; the leaf itself shows the month, the number and a word under them. */
+/** The day of an expense as its leaf of the calendar is read out; the leaf itself shows the month and the number, and a word next to them. */
 const dayOf = (app) => () => app.locator(".compose-date").getAttribute("aria-label");
 /** The amount as it is set in the place in front, without the digits on their way out. */
 const typedIn = (page, within) => () => page.evaluate((within) => {
@@ -1182,7 +1182,7 @@ await run({
     await app.locator(".calendar .chip", { hasText: "Tomorrow" }).click();
     await becomes(text(app.locator(".repeat-remind")), "Added by itself that day. The bot tells everyone in it.", "what a day ahead means");
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
-    same([await dayOf(app)(), await text(app.locator(".compose-date .leaf-name"))()], ["Tomorrow", "Tomorrow"], "the day, read out and under its leaf");
+    same([await dayOf(app)(), await text(app.locator(".compose-date .leaf-name"))()], ["Tomorrow", "Tomorrow"], "the day, read out and next to its leaf");
     await save(app);
     await app.locator(".toast", { hasText: "Planned: it is added Tomorrow" }).waitFor();
     const card = app.locator(".plan.shared", { hasText: "Karaoke" });
@@ -1609,7 +1609,7 @@ await run({
     await add(app);
     await page.keyboard.type("42");
     await app.locator(".compose-kind").click();
-    await app.locator(".kinds-new").click();
+    await app.locator(".category.new").click();
     // A name that is taken can't be saved. Going back closes the sheet, and only that: the kinds stay where they are.
     await app.locator("#category-title").fill("food");
     await form.getByText("There is a category with this name already").waitFor();
@@ -1618,7 +1618,7 @@ await run({
     await form.waitFor({ state: "detached" });
     same([await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 1], "the field of categories is still open");
 
-    await app.locator(".kinds-new").click();
+    await app.locator(".category.new").click();
     await app.locator("#category-title").fill("Fishing trips");
     await app.locator(".category-picture").click();
     same(await app.locator(".pictures button", { hasText: "🛒" }).isDisabled(), true, "a picture another category has can't be taken");
@@ -1898,12 +1898,15 @@ await run({
     const largest = (all) => all.reduce((a, b) => (b.wide > a.wide ? b : a));
     const inMiddle = ({ x, y }) => Math.abs(x) < 1.5 && Math.abs(y) < 1.5;
     const all = await drawn();
-    same([all.length, all.some(({ name }) => name === "New")], [19, false], "nineteen categories, and nothing among them that is not one");
-    // The way to a new one is a key of its own at the corner of the field, in sight wherever the field is moved to.
-    same([await text(app.locator(".kinds-new"))(), await app.locator(".kinds-new").isVisible()], ["New", true], "a key for a new one");
+    same(all.length, 20, "nineteen categories, and a way to a new one");
     // What is used most is in the middle, and the largest: the story is mostly about eating.
     same([largest(all).name, inMiddle(largest(all))], ["Food", true], "the category used most is in the middle, and the largest");
-    same(all[all.length - 1].name, "Other", "what says nothing is the last and the furthest out");
+    // The way to a new one is a bubble of the field like the others, the last of them: a plus, in the corner under a thumb,
+    // where nothing is further down or further to the right.
+    const plus = all[all.length - 1];
+    same([plus.name, await field.locator(".category.new .bubble-plus").count(), await field.locator(".category.new").getAttribute("aria-pressed")], ["New", 1, null], "the way to a new one is the last, and is not a kind to be in use");
+    same(all.slice(0, -1).every(({ x, y }) => x + y < plus.x + plus.y), true, "it stands in the corner down and to the right");
+    same(all[all.length - 2].name, "Other", "what says nothing is the last of the kinds");
     // A lens lies over the field: further out is smaller, and nothing is out of sight.
     const view = await field.boundingBox();
     const away = ({ x, y }) => Math.hypot(x / (view.width / 2), y / (view.height / 2));
@@ -1930,20 +1933,23 @@ await run({
     await becomes(async () => { const now = await drawn(); return [inMiddle(largest(now)), largest(now).name !== "Food"]; }, [true, true], "another bubble came to rest in the middle, and is the largest now");
     same((await drawn()).flatMap((a, i, now) => now.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1)).length, 0, "still no two overlap");
 
-    // A tap on any of them is the choice: the bubble swells, and the field closes on it.
-    const pets = (await drawn()).find(({ name }) => name === "Pets");
-    await page.mouse.click(cx + pets.x, cy + pets.y);
-    await becomes(text(app.locator(".compose-kind")), "🐶 Pets", "the expense has it");
+    // A tap on any of them is the choice: the bubble swells, and the field closes on it. Here one of those used least
+    // that is whole in the view now, away from the middle.
+    const one = (await drawn()).findLast(({ name, x, y, wide }) => name !== "New" && !inMiddle({ x, y }) && Math.abs(x) + wide / 2 < view.width / 2 && Math.abs(y) + wide / 2 < view.height / 2);
+    const picked = await text(field.locator(`.category[aria-label="${one.name}"]`))();
+    same([one.name, picked], ["Salary", "💰 Salary"], "a small one out by the rim");
+    await page.mouse.click(cx + one.x, cy + one.y);
+    await becomes(text(app.locator(".compose-kind")), picked, "the expense has it");
     await field.waitFor({ state: "detached" });
     // Opened again, the field is on the one in use: ringed, in the middle, large.
     await app.locator(".compose-kind").click();
     await field.locator(".category").first().waitFor();
-    await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, ["Pets", true], "the one in use is in the middle");
-    same(await field.locator(".category.on").getAttribute("aria-label"), "Pets", "and ringed");
+    await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, [one.name, true], "the one in use is in the middle");
+    same(await field.locator(".category.on").getAttribute("aria-label"), one.name, "and ringed");
     // A wheel moves it too, for a hand on a computer.
     await page.mouse.move(cx, cy);
     await page.mouse.wheel(0, 180);
-    await becomes(async () => { const now = await drawn(); return [inMiddle(largest(now)), largest(now).name !== "Pets"]; }, [true, true], "wheeled to another one");
+    await becomes(async () => { const now = await drawn(); return [inMiddle(largest(now)), largest(now).name !== one.name]; }, [true, true], "wheeled to another one");
     // Keys reach every one of them: the one with the focus comes to the middle, and Enter chooses it.
     await field.locator('.category[aria-label="Gifts"]').focus();
     await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, ["Gifts", true], "the one with the focus is brought to the middle");
@@ -2456,7 +2462,7 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "what an expense came to stands alone in the middle: what it was, of what kind and when are one row over the keys": async () => {
+  "what an expense came to stands alone in the middle: what it was and of what kind are a row over the keys, and its day hangs in a corner of the sky": async () => {
     // A narrow phone, where the row has the least room.
     const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", viewport: { width: 320, height: 820 } } });
     const app = page.locator(".app");
@@ -2470,59 +2476,88 @@ await run({
         const at = document.querySelector(selector).getBoundingClientRect();
         return { left: Math.round(at.left), right: Math.round(at.right), top: Math.round(at.top), bottom: Math.round(at.bottom) };
       };
-      const [middle, amount, row, kind, bubble, title, date, leaf, erase, keys, way] = [".compose-middle", ".compose .typed", ".compose-about", ".compose-kind", ".kind-bubble", ".compose-title", ".compose-date", ".compose-date .leaf-box", ".compose-about > .erase", ".compose .keypad", ".compose-way"].map(box);
-      const [line, label] = [document.querySelector(".compose-title > span"), document.querySelector(".compose-date .leaf-name")];
+      const [middle, amount, row, kind, bubble, tag, room, title, erase, keys, way, sky, date, leaf, cat] = [".compose-middle", ".compose .typed", ".compose-about", ".compose-kind", ".kind-bubble", ".compose-kind .kind-name",
+        ".compose-title > small > .kind-name", ".compose-title", ".compose-about > .erase", ".compose .keypad", ".compose-way", ".compose .scenes", ".compose-date", ".compose-date .leaf-box", ".compose .scenes-slide.on .cat"].map(box);
+      const [line, label, note] = [document.querySelector(".compose-title > span"), document.querySelector(".compose-date .leaf-name"), document.querySelector(".compose-title > small > span")];
       const level = (a, b) => Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 3;
+      const same = (a, b) => ["left", "right", "top", "bottom"].every((side) => Math.abs(a[side] - b[side]) <= 1);
+      const lines = line.getBoundingClientRect();
       return {
         middle: [...document.querySelector(".compose-middle").children].map((child) => child.className),
         row: [...document.querySelector(".compose-about").children].map((child) => child.className.split(" ")[0]),
         down: way.bottom <= amount.top && amount.bottom <= row.top && row.bottom <= keys.top,
-        across: row.left <= kind.left && kind.right <= title.left && title.right <= date.left && date.right <= erase.left && erase.right <= row.right && row.right <= innerWidth,
+        across: row.left <= bubble.left && bubble.right <= title.left && title.right <= erase.left && erase.right <= row.right && row.right <= innerWidth,
         centred: Math.abs((amount.top + amount.bottom) / 2 - (middle.top + middle.bottom) / 2) <= 1,
-        // The bubble, the leaf of the day and the key stand on one line; the names of the first two hang under them.
-        level: level(bubble, leaf) && level(bubble, erase) && level(bubble, title),
-        lines: Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight)),
-        whole: label.scrollWidth <= label.clientWidth,
+        // The bubble, the two lines next to it and the key are as tall as one another, and stand on one line.
+        level: level(bubble, erase) && level(bubble, title) && row.bottom - row.top === 48,
+        // The name of the expense is the first line. The tag with the name of its kind begins the second, under the start of the first; the note comes after it.
+        lines: Math.round(lines.height / parseFloat(getComputedStyle(line).lineHeight)),
+        cut: line.scrollWidth > line.clientWidth,
+        tag: tag.left === title.left && tag.top >= Math.round(lines.bottom) - 1 && tag.bottom <= row.bottom && same(tag, room),
+        // It is a thing of the colour of the bubble, and the note is only written.
+        coloured: [getComputedStyle(document.querySelector(".compose-kind .kind-name")).backgroundColor !== "rgba(0, 0, 0, 0)", note ? getComputedStyle(note).backgroundColor : "rgba(0, 0, 0, 0)"],
+        note: note ? (({ left, right }) => left >= tag.right + 6 && right <= title.right)(note.getBoundingClientRect()) : null,
+        // The day is in the sky, at its left, over nobody's head.
+        sky: date.top >= sky.top && date.bottom <= sky.bottom && date.left >= 0 && date.right <= innerWidth && (date.bottom <= cat.top || date.right <= cat.left) && (date.left + date.right) / 2 < innerWidth / 2,
+        whole: label.scrollWidth <= label.clientWidth && Math.abs((label.getBoundingClientRect().top + label.getBoundingClientRect().bottom) / 2 - (leaf.top + leaf.bottom) / 2) <= 2 && label.getBoundingClientRect().left >= leaf.right,
         bubble: [bubble.right - bubble.left, bubble.bottom - bubble.top],
+        kind: [kind.right - kind.left, kind.bottom - kind.top],
         keys: keys.top,
       };
     });
     const empty = await drawn();
     same(empty.middle, ["compose-amount"], "only the amount is in the middle");
-    same(empty.row, ["compose-kind", "compose-title", "day-leaf", "erase"], "the kind, the name, the day and the key that takes a digit back stand in one row");
+    same(empty.row, ["compose-kind", "compose-title", "erase"], "the kind, the name and the key that takes a digit back stand in one row");
     same([empty.down, empty.across, empty.centred, empty.level], [true, true, true, true], "under the amount and over the keys, side by side, within the screen");
-    same(empty.bubble, [48, 48], "the bubble of the kind is as large on a narrow phone as on any other");
+    same([empty.bubble, empty.kind], [[48, 48], [48, 48]], "the bubble of the kind is as large on a narrow phone as on any other");
+    same([empty.tag, empty.coloured, empty.note], [true, [true, "rgba(0, 0, 0, 0)"], null], "the name of the kind is a tag of the bubble's colour at the start of the second line");
+    same([empty.sky, empty.whole], [true, true], "the day is a leaf of a calendar in the corner of the sky, with its name next to it");
+    same(await app.locator(".compose-tools .compose-date").count(), 1, "among what lies over the sky");
     const today = await page.evaluate(() => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date()).toLowerCase());
     same([await text(app.locator(".compose-kind"))(), await text(app.locator(".compose-title"))(), (await text(app.locator(".compose-date .leaf"))()).toLowerCase(), await text(app.locator(".compose-date .leaf-name"))(), await dayOf(app)()],
-      ["🙂 Other", "What was it?", today, "Today", "Today"], "what each of them says before anything is known: the day as a leaf of a calendar, with its name under it");
-    // A long name takes two lines and no more; nothing under it moves.
+      ["🙂 Other", "What was it?", today, "Today", "Today"], "what each of them says before anything is known");
+    // A long name is one line, cut at its end; nothing under it moves.
     await page.keyboard.type("84.15");
     await title(app, "Dinner at the new place by the river with everyone");
     await app.locator(".sheet").waitFor({ state: "detached" });
     const long = await drawn();
-    same([long.lines, long.keys, long.across, long.down], [2, empty.keys, true, true], "two lines of it, and the keys where they were");
-    // With a note the name is one line, and the first line of the note is under it.
+    same([long.lines, long.cut, long.keys, long.across, long.down, long.tag], [1, true, empty.keys, true, true, true], "one line of it, and the keys where they were");
+    // With a note, its first line follows the tag: three things said three ways.
     await app.locator(".compose-title").click();
     await app.locator("#expense-note").fill("after the release\nwith the team");
     await app.getByRole("button", { name: "Done" }).click();
     await app.locator(".sheet").waitFor({ state: "detached" });
     const noted = await drawn();
-    same(await text(app.locator(".compose-title > small"))(), "after the release", "the first line of the note");
-    same([noted.lines, noted.keys, noted.down], [1, empty.keys, true], "one line of the name over it, and the keys where they were");
-    // How it repeats is a word under the leaf and a mark on it, and is read out in full. Nothing moves for it.
+    same([await text(app.locator(".compose-title > small"))(), await text(app.locator(".compose-title"))()], ["after the release", "Dinner at the new place by the river with everyone after the release"], "the first line of the note, and the name of the kind is not said twice");
+    same([noted.lines, noted.note, noted.tag, noted.keys, noted.down], [1, true, true, empty.keys, true], "after the tag, within the row, and the keys where they were");
+    // How it repeats is a word next to the leaf and a mark on it, and is read out in full. Nothing moves for it.
     await app.locator(".compose-date").click();
     await app.locator(".repeat .chip", { hasText: "Monthly" }).click();
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
     await app.locator(".sheet").waitFor({ state: "detached" });
     const repeating = await drawn();
     same([(await dayOf(app)()).startsWith("Monthly on the "), await text(app.locator(".compose-date .leaf-name"))(), await app.locator(".compose-date .leaf-mark").count()], [true, "Monthly", 1], "the day says how often");
-    same([repeating.whole, repeating.across, repeating.down, repeating.keys, repeating.level], [true, true, true, empty.keys, true], "all of it is read, and nothing has moved");
-    // Each of them is tapped for itself.
-    await app.locator(".compose-kind").click();
+    same([repeating.whole, repeating.sky, repeating.across, repeating.down, repeating.keys, repeating.level], [true, true, true, true, empty.keys, true], "all of it is read, and nothing has moved");
+    // A finger that begins on the leaf and goes sideways turns the ways, as anywhere on the sky; it opens nothing.
+    await drag(page, app.locator(".compose-date"), -200);
+    await becomes(middle(app), "Split evenly", "turned from the leaf");
+    await page.waitForTimeout(400);
+    same(await app.locator(".sheet").count(), 0, "and the day was not asked for");
+    await turn(app, "Your own expense");
+    // Each of them is tapped for itself: the tag is the bubble's, and the rest of the row is the name's.
+    await app.locator(".compose-kind .kind-name").click();
     await app.locator(".bubbles .category").first().waitFor();
     await app.locator('.bubbles .category[aria-label="Fun"]').click();
     await app.locator(".bubbles").waitFor({ state: "detached" });
-    await becomes(text(app.locator(".compose-kind")), "🍿 Fun", "the bubble opens the field of kinds, and shows what was picked there");
+    await becomes(text(app.locator(".compose-kind")), "🍿 Fun", "the tag opens the field of kinds, and shows what was picked there");
+    await app.locator(".compose-kind .kind-bubble").click();
+    await app.locator(".bubbles .category").first().waitFor();
+    await app.locator(".keys-back").click();
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    await app.locator(".compose-title > small > span").click();
+    await becomes(() => page.evaluate(() => document.activeElement?.id), "expense-title", "the note opens the paper of the name");
+    await app.getByRole("button", { name: "Done" }).click();
+    await app.locator(".sheet").waitFor({ state: "detached" });
     same((await drawn()).middle, ["compose-amount"], "the amount is still alone");
     same(page.errors, [], "errors");
   },
@@ -2814,7 +2849,7 @@ await run({
     const keys = async (up) => { await page.setViewportSize({ width: 390, height: up ? 480 : 780 }); await page.waitForTimeout(350); };
     await add(app);
     await app.locator(".compose-kind").click();
-    await app.locator(".kinds-new").click();
+    await app.locator(".category.new").click();
     await becomes(typedInto, "category-title", "the name is typed at once");
     await keys(true);
     const typing = await look();
@@ -2890,12 +2925,12 @@ await run({
     await kept("expense-title", "the name of the expense");
     await tap(app.getByRole("button", { name: "Done" }));
     await becomes(() => app.locator(".sheet").count(), 0, "the sheet of the name closes");
-    // A new category, from the key at the corner of the field of bubbles, which takes the finger by itself. The press
-    // that follows the tap would fall on the shade of the sheet, and take the name out of the hands.
+    // A new category, from a field of bubbles that takes the finger by itself: the finger going up is not what opens
+    // the sheet there. The press that follows would fall on the shade of that sheet, and take the name out of the hands.
     await tap(app.locator(".compose-kind"));
-    await app.locator(".kinds-new").waitFor();
+    await app.locator(".category.new").waitFor();
     await page.waitForTimeout(700);
-    await tap(app.locator(".kinds-new"));
+    await tap(app.locator(".category.new"));
     await kept("category-title", "the name of the category");
     same([await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [1, 1], "and the sheet is there, over the bubbles");
     // The same for any sheet, however it was opened: while it is new, a press on its shade takes nothing from it.
@@ -2911,7 +2946,7 @@ await run({
     await page.waitForTimeout(300);
     const fresh = await page.evaluate(async (press) => {
       // Opened by a key this time: no finger, and nothing of a tap on its way.
-      document.querySelector(".kinds-new").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      document.querySelector(".category.new").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
       await new Promise((done) => setTimeout(done, 0));
       const kept = new Function(`return (${press})()`)();
       return { sheets: document.querySelectorAll(".sheet-frame:not(.leaving) > .sheet").length, kept, typing: document.activeElement?.id };

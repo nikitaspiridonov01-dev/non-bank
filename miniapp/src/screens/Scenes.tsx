@@ -61,9 +61,10 @@ export function Stage({ way, cats, playing, unit }: {
   return (
     <span className={`scene ${way}`} style={{ width: px(WIDE), height: px(GROUND) }}>
       {scene.receipt !== undefined && (
-        <svg className="scene-receipt" viewBox="0 0 10 12" width={px(20)} height={px(24)} shapeRendering="crispEdges" style={{ left: px(scene.receipt), top: px(GROUND - 24) }}>
-          <path className="scene-paper" d="M0 0h10v11h-1v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1h-1v1h-1z" />
-          {["M2 2h6v1h-6z", "M2 5h4v1h-4z", "M2 8h5v1h-5z"].map((line, i) => {
+        // No taller than a cat with its ears up: over it, in the corner of the sky, something else may hang.
+        <svg className="scene-receipt" viewBox="0 0 10 10" width={px(20)} height={px(20)} shapeRendering="crispEdges" style={{ left: px(scene.receipt), top: px(GROUND - 20) }}>
+          <path className="scene-paper" d="M0 0h10v9h-1v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1h-1v1h-1z" />
+          {["M2 2h6v1h-6z", "M2 4h4v1h-4z", "M2 6h5v1h-5z"].map((line, i) => {
             const taker = frame.lines?.[i] ?? null;
             // A line taken is in the colour of the cat that took it.
             return <path key={line} className="scene-line" d={line} style={taker === null ? undefined : { fill: pixelCat(who[taker]!, isGrey(who[taker]!)).fur, opacity: 1 }} />;

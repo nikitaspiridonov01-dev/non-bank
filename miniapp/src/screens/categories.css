@@ -13,6 +13,10 @@
 .bubble-face::after { left: 16.67%; top: 25%; width: 8.33%; height: 16.67%; }
 .bubble-name { max-width: 100%; font: 600 12.5px/1.15 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble-name.long { font-size: 11px; }
+/* The way to a new one is a bubble like them with no colour of its own, and a plus of squares where they have a picture. */
+.category.new .bubble-face { background: var(--fill); color: var(--ink-2); }
+.category.new .bubble-face::before, .category.new .bubble-face::after { display: none; }
+.bubble-plus { display: block; width: 48px; height: 48px; background: linear-gradient(currentColor 0 0) center / 44px 10px no-repeat, linear-gradient(currentColor 0 0) center / 10px 44px no-repeat; }
 /* The one in use is ringed, one square wide. */
 .bubble-ring { inset: -7%; background: var(--ink); opacity: 0; }
 .category.on .bubble-ring, .category.popped .bubble-ring { opacity: 1; }
@@ -20,6 +24,7 @@
 .category:focus-visible .bubble-ring { opacity: 1; background: var(--accent); }
 :root[data-shade="dark"] .bubble-face { background: hsl(var(--hue) 40% 30%); background: oklch(0.4 0.085 var(--hue)); }
 :root[data-shade="dark"] .bubble-face::before, :root[data-shade="dark"] .bubble-face::after { background: rgb(255 255 255 / 0.2); }
+:root[data-shade="dark"] .category.new .bubble-face { background: var(--fill); }
 
 .categories-page { padding: 4px 16px 30px; }
 .categories-note { padding: 14px 6px 0; font-size: 14px; color: var(--ink-2); }

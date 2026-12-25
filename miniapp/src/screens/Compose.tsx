@@ -22,7 +22,7 @@ import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
-import { CategoryField, KindBubble, LEAVE_MS } from "./Bubbles.tsx";
+import { CategoryField, KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
 import { CategoryEditor, categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, DayLeaf } from "./DateSheet.tsx";
@@ -477,6 +477,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   /** The kind was chosen for the user, by the title or by what the money is: until they choose one themselves. */
   const guessed = !picked && draft.category !== GENERAL;
   const title = draft.title.trim();
+  const note = draft.note.trim().split("\n")[0] ?? "";
+  const hue = useKindHue(draft.category);
   const when = draft.date ?? now();
 
   // The scenes
@@ -528,7 +530,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         {/* What a header would hold lies in the corners of the sky. While the steps are open they have their own way back. */}
         {flow === null && (
           <div className="compose-tools">
-            <span>{!framed && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}</span>
+            <span>
+              {!framed && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}
+              {/* The day it was: a leaf of a calendar pinned up in the sky, out of the way of everything that is typed. */}
+              <DayLeaf className="compose-date" date={when} rule={planning ? rule : null} onClick={() => setOpen("date")} />
+            </span>
             <span>
               {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={remove} />}
               {/* By items the receipt is where the split begins: who had what comes right after it. */}
@@ -558,20 +564,27 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       </div>
 
       <div className="compose-bottom">
-        {/* What it was, of what kind and when, and at the end what takes a digit back: one row over the keys, out of the way of the amount. Each is tapped for itself. */}
+        {/* What it was and of what kind, and at the end what takes a digit back: one row over the keys, out of the way of the amount. Each is tapped for itself. */}
         <motion.div ref={about} className="compose-about" style={{ y: aboutY }}>
-          {/* The bubble it is in the field of kinds, which a tap on it opens right here, where the keys are, and puts away again. */}
+          {/* Its kind: the bubble it is in the field of kinds, and its name on a tag of the bubble's colour under what the expense is called. A tap on
+              either opens the field right here, where the keys are, and puts it away again. */}
           <Tap className="compose-kind" aria-label={`${t.expense.kind}: ${thinking ? t.compose.guessing : categoryTitle(kind)}${guessed && !thinking ? `, ${t.compose.guessed}` : ""}`}
             aria-expanded={kinds} aria-busy={thinking || undefined} onClick={() => (kinds ? closeKinds() : toKinds(true))}>
             <KindBubble emoji={emoji} category={draft.category} on={kinds} thinking={thinking && !kinds} guessed={guessed} />
-            <span className={thinking && !kinds ? "kind-name thinking" : "kind-name"}>{categoryTitle(kind)}</span>
+            {/* Its name, on a tag that hangs out of the key to where the second line of the row begins. Around the tag the key reaches a little further than it is drawn: a finger is not that fine. */}
+            <span className="kind-tag">
+              <span key={draft.category} className={thinking && !kinds ? "kind-name thinking" : "kind-name"} style={{ "--hue": hue } as React.CSSProperties}>{categoryTitle(kind)}</span>
+            </span>
           </Tap>
-          <Tap className={`compose-title${title ? "" : " empty"}${draft.note.trim() ? " noted" : ""}`} feel={null} whileTap={{ scale: 0.98 }} onClick={openWords}>
+          <Tap className={title ? "compose-title" : "compose-title unnamed"} feel={null} whileTap={{ scale: 0.98 }} onClick={openWords}>
             <span>{title || t.compose.titleHint}{!title && <Icon name="edit" size={15} />}</span>
-            {/* The note is the rest of the same paper: its first line shows under the title. */}
-            {draft.note.trim() && <small>{draft.note.trim().split("\n")[0]}</small>}
+            <small>
+              {/* The tag stands at the start of this line and belongs to the other key: this keeps its room. */}
+              <i className="kind-name" aria-hidden="true">{categoryTitle(kind)}</i>
+              {/* The note is the rest of the same paper: its first line shows after the tag. */}
+              {note && <span>{note}</span>}
+            </small>
           </Tap>
-          <DayLeaf className="compose-date" date={when} rule={planning ? rule : null} onClick={() => setOpen("date")} />
           {/* Where the key that takes a digit back is, the way back to the keys is while the kinds stand in their place. */}
           {kinds ? (
             <Tap className="erase keys-back" aria-label={t.compose.keys} onClick={closeKinds}><span>{locked ? <Icon name="down" size={20} /> : "123"}</span></Tap>
@@ -579,9 +592,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         </motion.div>
         {kinds && (
           <div className="compose-kinds">
-            <CategoryField value={draft.category} closing={closing} onChoose={chooseKind} />
-            {/* A kind that isn't among them is made on the spot. Its key stands still at the corner, whatever the field is moved to. */}
-            <Tap className="kinds-new" disabled={closing} onClick={() => setAdding(true)}><span><Icon name="plus" size={16} />{t.category.add}</span></Tap>
+            {/* A kind that isn't among them is made on the spot: the plus among the bubbles leads there. */}
+            <CategoryField value={draft.category} closing={closing} onChoose={chooseKind} onNew={() => setAdding(true)} />
           </div>
         )}
         {/* The keys stay where they are under the kinds, out of sight and out of reach: they are back at once. */}

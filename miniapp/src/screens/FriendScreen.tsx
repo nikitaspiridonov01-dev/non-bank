@@ -1,6 +1,5 @@
 import { between } from "@nonbank/core";
-import { animate, motion, useMotionValue } from "motion/react";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { ApiFailure } from "../data/api.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
@@ -10,9 +9,11 @@ import { copyLink, haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, Tile, typedInto } from "../ui/kit.tsx";
+import { hop } from "../ui/moves.ts";
 import { Sky } from "../ui/Sky.tsx";
+import { Step } from "../ui/Step.tsx";
 import { toast } from "../ui/toast.tsx";
-import { SettleSheet } from "./Settle.tsx";
+import { Coin, SettleSheet } from "./Settle.tsx";
 import { useShareSplit } from "./share.ts";
 import "./friend.css";
 
@@ -23,15 +24,14 @@ export function FriendScreen({ id }: { id: string }) {
   const [settling, setSettling] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const share = useShareSplit();
-  const jump = useMotionValue(0);
 
   const name = nameOf(state, id);
   const me = state.me.id;
   const sums = byValue(state.debts.get(id) ?? {}, state);
   // The two ways stay apart: which one is larger may take a rate that isn't there.
   const ways = [
-    { title: t.friend.owesYou(name), sums: sums.filter(([, amount]) => amount > 0) },
-    { title: t.friend.youOwe(name), sums: sums.filter(([, amount]) => amount < 0) },
+    { title: t.friend.owesYou(name), mine: false, sums: sums.filter(([, amount]) => amount > 0) },
+    { title: t.friend.youOwe(name), mine: true, sums: sums.filter(([, amount]) => amount < 0) },
   ].filter((way) => way.sums.length > 0).sort((a, b) => sums.indexOf(a.sums[0]!) - sums.indexOf(b.sums[0]!));
   const together = state.splits.filter((split) => split.members.some((m) => m.id === id));
 
@@ -73,16 +73,30 @@ export function FriendScreen({ id }: { id: string }) {
               </Fragment>
             ))}
           </div>
-          <motion.button type="button" className="friend-cat" aria-label={name} style={{ y: jump }} initial={{ x: 90, opacity: 0 }} animate={{ x: 0, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 160, damping: 17 }}
-            onClick={() => { haptic.tap(); void animate(jump, [0, -44, 0, -14, 0], { duration: 0.7, ease: "easeOut" }); }}>
-            <Cat id={id} size={90} asleep={ways.length === 0} />
-          </motion.button>
+          {/* The two of them on the ground the page begins with. Between them the money that hasn't moved yet: a coin lies with
+              whoever owes it, and points at whom it is for. A tap on it is one more way to hand it over; the one with a name is the key under the sky. */}
+          <div className="friend-scene">
+            <Standing id={me} label={t.you} from="left" asleep={ways.length === 0} />
+            {ways.length > 0 && (
+              <Tap className="friend-lanes" aria-hidden="true" tabIndex={-1} onClick={() => setSettling(true)}>
+                {ways.map(({ title, mine }) => (
+                  <span key={title} className={mine ? "friend-lane" : "friend-lane back"}>
+                    <span className="friend-coin"><Coin size={33} /></span>
+                    <Step /><Step /><Step />
+                  </span>
+                ))}
+              </Tap>
+            )}
+            <Standing id={id} label={name} from="right" asleep={ways.length === 0} />
+          </div>
+          <span className="hero-ground" />
         </div>
         <div className="split-page">
           <div className="friend-actions">
-            <Button icon="check" onClick={() => setSettling(true)}>{t.friend.settle}</Button>
-            {!isGrey(id) && sums.some(([, amount]) => amount > 0) && <Button kind="quiet" icon="bell" onClick={() => void remind()}>{t.friend.remind}</Button>}
+            <SettleKey onClick={() => setSettling(true)} />
+            {!isGrey(id) && sums.some(([, amount]) => amount > 0) && (
+              <Tap className="pixel-key quiet" onClick={() => void remind()}><span className="pixel-key-face"><Icon name="bell" size={20} />{t.friend.remind}</span></Tap>
+            )}
           </div>
           {isGrey(id) && together[0] && (
             <div className="send-card">
@@ -119,6 +133,40 @@ export function FriendScreen({ id }: { id: string }) {
       <SettleSheet person={settling ? id : null} onClose={() => setSettling(false)} />
       <Rename key={name} open={renaming} id={id} name={name} onClose={() => setRenaming(false)} onRemoved={() => nav.close()} />
     </div>
+  );
+}
+
+/** A cat of the two, on the ground of the page. Tapped, it jumps. */
+function Standing({ id, label, from, asleep }: { id: string; label: string; from: "left" | "right"; asleep: boolean }) {
+  const cat = useRef<HTMLSpanElement>(null);
+  return (
+    <button type="button" className={`friend-cat ${from}`} aria-label={label} onClick={() => { haptic.tap(); hop(cat.current, 40, 460); }}>
+      <span ref={cat}><Cat id={id} size={70} asleep={asleep} /></span>
+    </button>
+  );
+}
+
+/**
+ * The way to pay back, or to note that the friend did: a key like the ones
+ * amounts are typed with, and on it the coin that will be handed over. Now
+ * and then the coin turns, and when the key is pressed it jumps out of it.
+ */
+function SettleKey({ onClick }: { onClick: () => void }) {
+  const coin = useRef<HTMLSpanElement>(null);
+  const toss = () => {
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      coin.current?.animate([
+        { transform: "translateY(0) scaleX(1)", easing: "cubic-bezier(0.2, 0.7, 0.4, 1)" },
+        { transform: "translateY(-30px) scaleX(-1)", offset: 0.45, easing: "cubic-bezier(0.6, 0, 0.8, 0.4)" },
+        { transform: "translateY(0) scaleX(1)" },
+      ], { duration: 520 });
+    }
+    onClick();
+  };
+  return (
+    <Tap className="pixel-key main settle-key" onClick={toss}>
+      <span className="pixel-key-face"><span ref={coin} className="settle-key-coin"><Coin size={33} /></span>{t.friend.settle}</span>
+    </Tap>
   );
 }
 

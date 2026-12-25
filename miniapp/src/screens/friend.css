@@ -9,8 +9,41 @@
 .friend-head.many b { font-size: 25px; }
 .friend-head b > i { margin-right: 0.1em; font: 400 16px/1 var(--text); letter-spacing: 0; color: var(--on-field-2); }
 .friend-head .money { font: inherit; }
-.friend-cat { position: relative; align-self: flex-end; margin: auto 34px 0 0; }
+/* The user's cat and the friend's on the ground the sky ends with, and between them the coins that have not been handed over. */
+.friend-scene { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: auto; padding: 18px 30px 0; }
+.friend-cat { flex: none; display: block; }
+.friend-cat > span { display: block; }
+.friend-cat.left { animation: friend-in-left 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+.friend-cat.right { animation: friend-in-right 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
+@keyframes friend-in-left { from { transform: translateX(-70px); opacity: 0; } }
+@keyframes friend-in-right { from { transform: translateX(70px); opacity: 0; } }
+/* A debt each way has a lane of its own: the coin lies next to whoever owes it, and the steps lead to the other. */
+.friend-lanes { flex: 1; min-width: 0; align-self: stretch; display: grid; align-content: end; gap: 4px; padding: 0 4px 3px; }
+.friend-lane { display: flex; align-items: center; gap: 9px; color: var(--on-field); }
+.friend-lane.back { flex-direction: row-reverse; }
+.friend-lane.back .way-step { transform: scaleX(-1); }
+.friend-coin { flex: none; display: block; line-height: 0; animation: friend-coin 0.5s 0.3s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
+@keyframes friend-coin { from { transform: scale(0); } }
+/* The steps light up one after another, towards whom the coin is for. */
+.friend-lane .way-step { animation: way-step 1.8s linear infinite; }
+.friend-lane .way-step:nth-of-type(2) { animation-delay: 0.2s; }
+.friend-lane .way-step:nth-of-type(3) { animation-delay: 0.4s; }
+@keyframes way-step { 0%, 45%, 100% { opacity: 0.22; } 12% { opacity: 0.95; } }
 .friend-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; padding: 0 16px; }
+
+/* A key with stepped corners and an edge under it, like the ones amounts are typed with: pressed, its face goes down onto the edge. */
+.pixel-key { --px: 3px; display: block; min-height: 56px; padding: 0 0 5px; background: var(--press); font: 600 17px/1.2 var(--display); }
+.pixel-key-face { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 51px; padding: 0 14px; background: var(--fill); color: var(--ink); transition: transform 0.06s; }
+.pixel-key:active .pixel-key-face { transform: translateY(3px); }
+.pixel-key, .pixel-key-face {
+  clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px)));
+}
+.pixel-key.main { background: color-mix(in srgb, var(--accent) 62%, #000); }
+.pixel-key.main .pixel-key-face { background: var(--accent); color: var(--on-accent); }
+.pixel-key.quiet .pixel-key-face svg { color: var(--ink-2); }
+/* The coin on the key that settles: every few seconds it turns once, edge on and back. */
+.settle-key-coin { flex: none; display: block; line-height: 0; animation: coin-turn 4.6s 1.4s steps(1) infinite; }
+@keyframes coin-turn { 0%, 88%, 100% { transform: scaleX(1); } 90% { transform: scaleX(0.6); } 92% { transform: scaleX(0.15); } 94% { transform: scaleX(-0.6); } 96% { transform: scaleX(-1); } 98% { transform: scaleX(0.15); } }
 
 /* For a friend who isn't in the app yet: what they can't see, the button that sends it to them in Telegram, and under it the way
    for someone without Telegram. */

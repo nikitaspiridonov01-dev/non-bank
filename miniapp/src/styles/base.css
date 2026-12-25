@@ -185,7 +185,18 @@ input:focus { outline: none; }
 .edge { position: absolute; inset: 0 auto 0 0; width: 16px; touch-action: none; z-index: 6; }
 
 /* What lies under another screen, or beside the one in the middle, is not looked at: its cats don't blink there and its stars don't twinkle. Each of those is a little work on every frame, and under a screen that slides it is the slide that pays for it. */
-[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i) { animation-play-state: paused; }
+[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .friend-lane .way-step, .settle-key-coin, .bench-free.seat .cat) { animation-play-state: paused; }
+
+/* The ground a card's sky ends with, where its cats stand: the wood of the plank and of the seesaw. */
+.hero-ground { position: relative; display: block; height: 8px; background: linear-gradient(var(--wood) 0 60%, var(--wood-2) 60%); }
+/* A step of the way a coin goes, see Step.tsx. */
+.way-step { flex: none; opacity: 0.22; }
+/* Who put money in: a plate of the coin's gold over their cat, with corners in steps and a notch that points down at whose it is. The same wherever a cat has paid. */
+.paid-tag {
+  --px: 2px; display: inline-block; padding: 3px 7px 9px; background: linear-gradient(#ffb547 0 calc(100% - 6px), #c9652b calc(100% - 6px)); color: #4a2208;
+  font: 650 11px/1.1 var(--display); font-style: normal; letter-spacing: 0.01em; white-space: nowrap;
+  clip-path: polygon(0 var(--px), var(--px) var(--px), var(--px) 0, calc(100% - var(--px)) 0, calc(100% - var(--px)) var(--px), 100% var(--px), 100% calc(100% - 4px - var(--px)), calc(100% - var(--px)) calc(100% - 4px - var(--px)), calc(100% - var(--px)) calc(100% - 4px), calc(50% + 4px) calc(100% - 4px), calc(50% + 4px) calc(100% - 2px), calc(50% + 2px) calc(100% - 2px), calc(50% + 2px) 100%, calc(50% - 2px) 100%, calc(50% - 2px) calc(100% - 2px), calc(50% - 4px) calc(100% - 2px), calc(50% - 4px) calc(100% - 4px), var(--px) calc(100% - 4px), var(--px) calc(100% - 4px - var(--px)), 0 calc(100% - 4px - var(--px)));
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

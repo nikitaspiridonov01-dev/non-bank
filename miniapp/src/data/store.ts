@@ -530,6 +530,13 @@ export class Store {
     return id;
   }
 
+  /** What was paid back, put right: another amount, currency or day, or paid the other way round. */
+  async changePayback(split: Split, from: string, to: string, amount: number, currency: string, date: number): Promise<void> {
+    const { kind, mode, title, emoji, category, note } = split;
+    const members: Member[] = [{ id: from, paid: amount, owed: 0 }, { id: to, paid: 0, owed: amount }];
+    await this.saveSplit(split.id, split.version, { kind, mode, title, emoji, category, note, currency, total: amount, date, members });
+  }
+
   async deleteSplit(id: string): Promise<void> {
     if (this.#sending) await this.#sending;
     // Never sent: there is nobody to tell.

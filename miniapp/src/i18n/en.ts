@@ -122,7 +122,6 @@ export const en = {
     paidBack: (from: string, to: string) => `${from} paid ${to} back`,
     payback: "Paid back",
     shares: "Who owes what",
-    whoPaid: "Who paid",
     stand: {
       lent: (sum: string) => `You lent ${sum}`,
       borrowed: (sum: string) => `You owe ${sum}`,
@@ -142,7 +141,6 @@ export const en = {
     partOf: (percent: string) => `${percent} of the bill`,
     /** A share given in parts: "2 parts of 5". */
     partsOf: (parts: number, all: number) => many(parts, { one: `# part of ${all}`, other: `# parts of ${all}` }),
-    paidUpfront: "Paid upfront",
     /** Over the amount in the head of someone's part: what of the bill is theirs. */
     share: "Share",
     /** The upshot of a split for one of its people, at the foot of their part. */
@@ -153,6 +151,10 @@ export const en = {
       back: (sum: string) => `Gets ${sum} back`,
       youBack: (sum: string) => `You get ${sum} back`,
       even: "Owes nothing here",
+      /** Under the upshot of someone who put money in: where it comes from. */
+      mathBack: (paid: string, share: string) => `paid ${paid} − share ${share}`,
+      mathOwes: (share: string, paid: string) => `share ${share} − paid ${paid}`,
+      mathEven: (sum: string) => `paid ${sum}, exactly the share`,
     },
     receipt: "Receipt",
     wholeReceipt: (n: number) => many(n, { one: "The whole receipt, # line", other: "The whole receipt, # lines" }),
@@ -181,6 +183,10 @@ export const en = {
     change: {
       title: (before: string, after: string) => `Name: ${before} → ${after}`,
       total: (before: string, after: string) => `Total: ${before} → ${after}`,
+      /** In the history of what was paid back. */
+      amount: (before: string, after: string) => `Amount: ${before} → ${after}`,
+      currency: (before: string, after: string) => `Currency: ${before} → ${after}`,
+      payer: (before: string, after: string) => `Who paid: ${before} → ${after}`,
       date: (before: string, after: string) => `Date: ${before} → ${after}`,
       owed: (who: string, before: string, after: string) => `${who}: ${before} → ${after}`,
       paid: (who: string, before: string, after: string) => `${who} paid: ${before} → ${after}`,
@@ -407,6 +413,12 @@ export const en = {
     paid: (who: string) => `You paid ${who} back`,
     got: (who: string) => `${who} paid you back`,
     note: "It counts at once. The other side gets a message and can cancel it.",
+    /** What was paid back, put right: the sheet, its two sides, and what is said when it is saved. */
+    change: "Change payback",
+    iPaid: "I paid",
+    theyPaid: (who: string) => `${who} paid`,
+    changeNote: "The other side gets a message about the change.",
+    changed: "Payback changed",
     counts: (sum: string) => `Counts as ${sum}`,
     rate: (one: string, other: string) => `Market rate: ${one} = ${other}`,
   },

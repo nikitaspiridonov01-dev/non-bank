@@ -57,7 +57,7 @@ export function Podium({ places, currency, picked, onPick }: {
             <motion.span className="podium-cat" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring.bouncy, delay: 0.1 + i * 0.06 }}>
               <span className="podium-hop">
                 {put !== undefined && (
-                  <i className={mark.stacked ? "podium-paid stacked" : "podium-paid"} style={{ fontSize: mark.size }}>
+                  <i className={mark.stacked ? "podium-paid paid-tag stacked" : "podium-paid paid-tag"} style={{ fontSize: mark.size }}>
                     <span>{t.split.paidWord}</span> <b>{put}</b>
                   </i>
                 )}

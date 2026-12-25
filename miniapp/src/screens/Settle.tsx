@@ -2,15 +2,18 @@ import { type Minor, convert, minorDigits, rate } from "@nonbank/core";
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
+import type { Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { marketRate, money } from "../lib/format.ts";
+import { day, marketRate, money } from "../lib/format.ts";
 import { type Key, press, retyped, typedAmount, typedParts, typing } from "../lib/typed.ts";
 import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { Erase, Keypad, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
+import { DateSheet } from "./DateSheet.tsx";
 import "./settle.css";
 
 /** Pay a friend back, or note that they paid: the coin goes from one cat to the other. */
@@ -133,6 +136,71 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
       </div>
       {/* For a debt, only the currencies its own has a market rate to. */}
       <CurrencySheet open={choosing} value={pays} from={free ? undefined : currency} onClose={() => setChoosing(false)} onChoose={payIn} />
+    </div>
+  );
+}
+
+/** What was paid back, put right: how much it was, in what, on which day, and which of the two paid. */
+export function PaybackSheet({ split, onClose }: { split: Split | null; onClose: () => void }) {
+  return (
+    <Sheet open={split !== null} onClose={onClose} title={t.settle.change}>
+      {split !== null && <Payback split={split} onDone={onClose} />}
+    </Sheet>
+  );
+}
+
+function Payback({ split: now, onDone }: { split: Split; onDone: () => void }) {
+  const store = useStore();
+  const state = useApp((s) => s);
+  // As it was when the sheet opened: that is what is being changed, also while the change is on its way and the card already shows it.
+  const [split] = useState(now);
+  const [first, second] = [split.members.find((m) => m.paid > 0)!.id, split.members.find((m) => m.owed > 0)!.id];
+  /** Who paid: one of the two. */
+  const [from, setFrom] = useState(first);
+  const [currency, setCurrency] = useState(split.currency);
+  const [text, setText] = useState(() => typing(split.total, split.currency));
+  const [date, setDate] = useState(split.date);
+  const [open, setOpen] = useState<"currency" | "date" | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [shaking, shake] = useShake();
+  const amount = typedAmount(text, currency);
+  const same = amount === split.total && currency === split.currency && date === split.date && from === first;
+  const side = (person: string) => ({ value: person, label: person === state.me.id ? t.settle.iPaid : t.settle.theyPaid(nameOf(state, person)) });
+
+  const key = (k: Key) => {
+    const next = press(text, k, currency);
+    if (next === text && k !== "back") shake();
+    setText(next);
+  };
+  const save = async () => {
+    if (amount === 0) return shake();
+    // Nothing was changed: there is nothing to save, and nobody to tell.
+    if (same) return onDone();
+    setBusy(true);
+    try {
+      await store.changePayback(split, from, from === first ? second : first, amount, currency, date);
+      haptic.success();
+      toast(t.settle.changed);
+      onDone();
+    } catch (error) {
+      haptic.error();
+      toast(explain(error));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="settle">
+      <Segmented label={t.flow.payer.title} value={from} onChange={setFrom} options={[side(first), side(second)]} />
+      <div className="settle-amount">
+        <TypedAmount parts={typedParts(text, currency, t.locale)} currency={currency} shaking={shaking} onCurrency={() => setOpen("currency")} />
+      </div>
+      <Tap className="settle-day" feel="select" onClick={() => setOpen("date")}><Icon name="calendar" size={18} />{day(date)}<Icon name="next" size={14} /></Tap>
+      <div className="settle-keys">
+        <div className="keys-tools"><p className="settle-note">{t.settle.changeNote}</p><Erase disabled={text === ""} onClick={() => key("back")} /></div>
+        <Keypad onKey={key} decimals={minorDigits(currency) > 0} onDone={() => void save()} ready={amount !== 0 && !same && !busy} done={t.save} />
+      </div>
+      <CurrencySheet open={open === "currency"} value={currency} onClose={() => setOpen(null)} onChoose={(code) => { setCurrency(code); setText(retyped(text, code)); }} />
+      <DateSheet open={open === "date"} value={date} onChoose={(next) => setDate(next ?? Math.floor(Date.now() / 1000))} onClose={() => setOpen(null)} />
     </div>
   );
 }

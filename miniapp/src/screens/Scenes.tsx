@@ -122,13 +122,15 @@ export interface SceneSlide {
  * scene a finger going right has nothing to turn back to, and is left to
  * the screen, which goes back by it.
  */
-export function Scenes({ slides, at, onAt, still = false, children }: {
+export function Scenes({ slides, at, onAt, still = false, sudden = false, children }: {
   slides: readonly SceneSlide[];
   /** Which one is in the middle. */
   at: number;
   onAt: (at: number) => void;
   /** Nothing is turned now: something lies over the expense, or it is being saved. */
   still?: boolean;
+  /** The scene that takes the middle now shows what the one before it did: it is there at once, and nothing is seen turning. */
+  sudden?: boolean;
   /** What lies over the sky, in its corners. */
   children?: ReactNode;
 }) {
@@ -172,11 +174,18 @@ export function Scenes({ slides, at, onAt, still = false, children }: {
     return () => watch.disconnect();
   }, [x]);
 
-  // Another scene was put in the middle from outside: the row goes there.
+  // Another scene was put in the middle from outside: the row goes there. Before anything is drawn: a scene that is there at once
+  // must not be seen for a moment where the row still stood.
   const first = useRef(true);
-  useEffect(() => {
+  const jumps = useRef(sudden);
+  jumps.current = sudden;
+  useLayoutEffect(() => {
     if (first.current) { first.current = false; return; }
-    void settle(x, -at * pitch.current);
+    const to = -at * pitch.current;
+    if (!jumps.current) return void settle(x, to);
+    x.jump(to);
+    const track = row.current?.querySelector<HTMLElement>(".scenes-track");
+    if (track) track.style.transform = `translateX(${to}px)`;
   }, [at, x]);
 
   useEffect(() => {

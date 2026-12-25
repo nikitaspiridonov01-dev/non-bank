@@ -22,7 +22,8 @@
 @keyframes bench-pop { from { transform: scale(0); } }
 .bench-cat { display: grid; justify-items: center; gap: 3px; }
 /* Over the one who paid, as on the blocks of a split. */
-.bench-paid { padding: 2px 6px; border-radius: 7px; background: var(--wood); color: #3d1a05; font: 600 11px/1.1 var(--display); font-style: normal; white-space: nowrap; }
+/* Over who paid: the plate of base.css. */
+.bench-paid { margin-bottom: -2px; }
 .bench-pile { display: flex; flex-direction: column-reverse; }
 .bench-coin, .coin-side { display: block; }
 /* A coin drops on its pile and bounces once; one taken away flies off. */
@@ -44,6 +45,13 @@
 :root[data-shade="dark"] .coin-rim { fill: var(--wood); opacity: 0.7; }
 .bench-more { align-self: center; padding: 0 2px; font: 600 15px/1 var(--display); color: var(--ink-2); }
 .bench-free { display: grid; place-items: center; margin-bottom: 3px; border: 2px dashed var(--press); border-radius: 12px; color: var(--ink-3); }
+/* A seat: the shape of a cat that isn't there yet, in one pale color, waiting. It pops up where the plus was, as soon as company is asked for. */
+.bench-free.seat { margin-bottom: 0; border: 0; border-radius: 0; color: var(--on-field); animation: bench-pop 0.4s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
+.bench-free.seat.off { animation: bench-leave 0.17s ease-in both; }
+.bench-free.seat .cat { opacity: 0.28; animation: seat-wait 1.5s ease-in-out infinite alternate; }
+.bench-free.seat .cat path { fill: currentColor; }
+.bench-free.seat .cat-tail, .bench-free.seat .cat-eyes { animation: none; }
+@keyframes seat-wait { from { opacity: 0.16; } to { opacity: 0.34; } }
 /* The plank of the first screen, as long as those who stand on it. */
 .bench-plank { display: block; width: 100%; min-width: 132px; height: 9px; border-radius: 3px; background: linear-gradient(var(--wood) 0 6px, var(--wood-2) 6px); }
 .bench-plank.thin { height: 6px; background: linear-gradient(var(--wood) 0 4px, var(--wood-2) 4px); }

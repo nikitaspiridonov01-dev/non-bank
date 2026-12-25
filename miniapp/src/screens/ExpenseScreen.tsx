@@ -12,10 +12,10 @@ import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Confirm, Empty, IconButton, Money, Row, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
-import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Bench } from "./Bench.tsx";
+import { CardHead } from "./CardHead.tsx";
 import { repeatLabel } from "./DateSheet.tsx";
 import { Paper } from "./SplitScreen.tsx";
 import "./expense.css";
@@ -72,14 +72,9 @@ export function ExpenseScreen({ id }: { id: string }) {
             <IconButton icon="edit" label={t.edit} onClick={() => nav.open({ name: "compose", expense, card: true })} />
             <IconButton icon="trash" label={t.delete} onClick={() => setDeleting(true)} />
           </Header>
-          <div className="split-head">
-            <span className="split-emoji"><Pic emoji={kind.emoji} size={48} /></span>
-            <div>
-              <h1>{title}</h1>
-              <p className="split-when">{expense.date > now ? t.expense.planned(day(expense.date)) : dayAndTime(expense.date)}</p>
-            </div>
-          </div>
-          <p className={income ? "expense-amount plus" : "expense-amount"} style={{ fontSize: fit(text, 56) }}>
+          {/* As on the card of a split: what it was, of what kind and when, and under that what it came to. */}
+          <CardHead emoji={kind.emoji} title={title} kind={kind} when={expense.date > now ? t.expense.planned(day(expense.date)) : dayAndTime(expense.date)} />
+          <p className={income ? "card-amount plus" : "card-amount"} style={{ fontSize: fit(text, 48) }}>
             <Money amount={amount} currency={currency} sign={income ? "always" : "auto"} />
           </p>
           {/* The user's cat with what it came to in coins, as on the screen it was typed on. */}
@@ -89,14 +84,13 @@ export function ExpenseScreen({ id }: { id: string }) {
         </div>
 
         <div className="split-page">
-          {/* What there is to say about it, a line each: its kind, and the repeat that added it, which leads to the rule. */}
-          <div className="list expense-facts">
-            <Row left={<span className="tile"><Pic emoji={kind.emoji} size={28} /></span>} title={t.expense.kind} right={categoryTitle(kind)} />
-            {repeat && (
+          {/* Its kind is said in the head. What else there is to say about it has a line: the repeat that added it, which leads to the rule. */}
+          {repeat && (
+            <div className="list expense-facts">
               <Row className="expense-repeats" left={<span className="tile"><Icon name="repeat" size={20} /></span>} title={t.repeats}
                 right={<>{repeatLabel(repeat.rule, expense.date)}<Icon name="next" size={18} /></>} onClick={() => nav.open({ name: "compose", repeat })} />
-            )}
-          </div>
+            </div>
+          )}
           {lines.length > 0 && (
             <Section title={t.split.receipt} action={lines.length > RECEIPT_FIRST ? <Tap className="link" onClick={() => setWhole(true)}>{t.split.showAll}</Tap> : null}>
               <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency} short={lines.length > RECEIPT_FIRST} owners={false} />

@@ -6,7 +6,6 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { categoryTitle } from "../lib/categories.ts";
 import { day, dayAndTime, each, list, money, percent } from "../lib/format.ts";
 import { shareSize } from "../lib/podium.ts";
 import { upshot } from "../lib/upshot.ts";
@@ -15,13 +14,14 @@ import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Avatar, Avatars, Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Confirm, Empty, IconButton, Money, Section, Sheet, Tap } from "../ui/kit.tsx";
-import { Pic } from "../ui/Pic.tsx";
+import { Button, Confirm, Empty, IconButton, Money, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
+import { Step } from "../ui/Step.tsx";
 import { toast } from "../ui/toast.tsx";
+import { CardHead } from "./CardHead.tsx";
 import { repeatLabel } from "./DateSheet.tsx";
 import { Podium } from "./Podium.tsx";
-import { Coin } from "./Settle.tsx";
+import { Coin, PaybackSheet } from "./Settle.tsx";
 import { useShareSplit } from "./share.ts";
 import "./paper.css";
 import "./split.css";
@@ -38,6 +38,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const [details, setDetails] = useState<SplitDetails | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+  /** What was paid back is put right on a sheet of its own. */
+  const [changing, setChanging] = useState(false);
   const [all, setAll] = useState(false);
   const [whole, setWhole] = useState(false);
   /** The sheet about the plan this split came from; "stopped" once it has been ended from here. */
@@ -95,7 +97,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   };
   // What this split means for the one who looks at it, who put money in, and how the bill was divided.
   const stand = position(split.members, state.me.id);
-  const payers = split.members.filter((m) => m.paid > 0).sort((a, b) => b.paid - a.paid);
+  const payers = split.members.filter((m) => m.paid > 0);
   const sharers = members.filter((m) => m.owed > 0);
   // Shares typed as percent or as parts are named as they were typed.
   const weights = split.mode === "amounts" ? details?.weights ?? null : null;
@@ -107,18 +109,30 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
     if (typed?.unit === "parts") return t.split.partsOf(typed.parts, typed.of);
     return t.split.partOf(typed ? percent(typed.percent / 100, true) : percent(owed / split.total));
   };
-  /** What the split comes to for one person, in words: whom they pay, or what comes back to them. */
-  const outcome = (person: string): { tone: "plus" | "minus" | ""; lines: string[] } => {
+  const friends = new Set(state.people.map(({ id: person }) => person));
+  /**
+   * What the split comes to for one person, in words: whom they pay, or what
+   * comes back to them. A debt of the user's own leads to the friend it is
+   * with: that is where it is paid back.
+   */
+  const outcome = (person: string): Upshot => {
     const me = state.me.id;
     const { gives, back, tone } = upshot(debts, person, me);
     const sum = (amount: number) => money(amount, currency);
     if (gives.length > 0) {
-      return { tone, lines: gives.map(({ to, amount }) => (person === me ? t.split.part.youOwe(name(to), sum(amount)) : to === me ? t.split.part.owesYou(sum(amount)) : t.split.part.owes(name(to), sum(amount)))) };
+      return {
+        tone, lines: gives.map(({ to, amount }) => {
+          const other = person === me ? to : to === me ? person : null;
+          return {
+            text: person === me ? t.split.part.youOwe(name(to), sum(amount)) : to === me ? t.split.part.owesYou(sum(amount)) : t.split.part.owes(name(to), sum(amount)),
+            friend: other !== null && friends.has(other) ? other : null,
+          };
+        }),
+      };
     }
-    if (back > 0) return { tone, lines: [person === me ? t.split.part.youBack(sum(back)) : t.split.part.back(sum(back))] };
-    return { tone, lines: [person === me ? t.split.stand.even : t.split.part.even] };
+    if (back > 0) return { tone, lines: [{ text: person === me ? t.split.part.youBack(sum(back)) : t.split.part.back(sum(back)), friend: null }] };
+    return { tone, lines: [{ text: person === me ? t.split.stand.even : t.split.part.even, friend: null }] };
   };
-  const friends = new Set(state.people.map(({ id: person }) => person));
   // A category of the friend who made the split may be unknown here: then its picture is all there is.
   const kind = state.categories.find((category) => category.id === split.category);
 
@@ -152,22 +166,13 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
         <div className="hero" ref={hero}>
           <Sky />
           <Header plain>
-            {!payback && (
-              <>
-                <IconButton icon="edit" label={t.edit} onClick={() => nav.open({ name: "compose", split: id })} />
-                <IconButton icon="trash" label={t.delete} onClick={() => setDeleting(true)} />
-              </>
-            )}
+            {/* What was paid back is changed on a sheet of its own, and taken back by the button under the card. */}
+            <IconButton icon="edit" label={t.edit} onClick={() => (payback ? setChanging(true) : nav.open({ name: "compose", split: id }))} />
+            {!payback && <IconButton icon="trash" label={t.delete} onClick={() => setDeleting(true)} />}
           </Header>
-          <div className="split-head">
-            <motion.span className="split-emoji" initial={fresh ? { scale: 0, rotate: -90 } : false} animate={{ scale: 1, rotate: 0 }} transition={{ type: "spring", stiffness: 260, damping: 13 }}><Pic emoji={split.emoji} size={48} /></motion.span>
-            {/* A line for each thing: what it was, what it cost and of what kind, when. */}
-            <div>
-              <h1>{payback ? t.split.payback : split.title}</h1>
-              <p className="split-sum"><Money amount={split.total} currency={currency} />{!payback && kind && <span> · {categoryTitle(kind)}</span>}</p>
-              <p className="split-when">{dayAndTime(split.date)}</p>
-            </div>
-          </div>
+          {/* As on the card of an expense of one's own: what it was, of what kind and when, and under that what it came to. */}
+          <CardHead emoji={split.emoji} title={payback ? t.split.payback : split.title} kind={payback ? undefined : kind} when={dayAndTime(split.date)} fresh={fresh} />
+          <p className="card-amount" style={{ fontSize: fit(money(split.total, currency), 48) }}><Money amount={split.total} currency={currency} /></p>
           {/* What it means for the one who looks, on a plate of its own over the blocks. */}
           {!payback && (
             <p className={`split-stand ${stand.kind}`}>
@@ -179,7 +184,12 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           {!payback ? (
             <Podium currency={currency} picked={chosen} onPick={setPicked}
               places={members.map((m) => ({ ...m, name: name(m.id) }))} />
-          ) : <Handover from={split.members.find((m) => m.paid > 0)!.id} to={split.members.find((m) => m.owed > 0)!.id} name={name} />}
+          ) : (
+            <>
+              <Handover from={split.members.find((m) => m.paid > 0)!.id} to={split.members.find((m) => m.owed > 0)!.id} name={name} />
+              <span className="hero-ground" />
+            </>
+          )}
         </div>
 
         <div className="split-page">
@@ -192,7 +202,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           )}
           {one && !payback && (
             <Part key={one.id} hero={hero} blocks={members.length} id={one.id} name={name(one.id)} share={partOf(one.id, one.owed)} owed={one.owed} paid={one.paid} currency={currency}
-              items={shown?.items ?? []} charges={shown?.charges ?? []} outcome={outcome(one.id)} />
+              items={shown?.items ?? []} charges={shown?.charges ?? []} outcome={outcome(one.id)} onFriend={(friend) => nav.open({ name: "friend", id: friend })} />
           )}
           {!payback && (
             <div className="split-how">
@@ -205,19 +215,9 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             </div>
           )}
 
-          {!payback && payers.length > 0 && (
-            <Section title={t.split.whoPaid}>
-              <div className="payers">
-                {payers.map(({ id: person, paid }) => (
-                  <span key={person} className="payer">
-                    <Avatar id={person} size={30} /><b>{name(person)}</b><Money amount={paid} currency={currency} />
-                  </span>
-                ))}
-              </div>
-            </Section>
-          )}
-
-          {debts.length > 0 && !payback && (
+          {/* Who paid is said over the cats, and with one payer what everyone owes is their share, which the blocks say. Only where
+              several paid is who pays whom something to be worked out: then it is listed. */}
+          {debts.length > 0 && !payback && payers.length > 1 && (
             <Section title={t.split.shares}>
               <div className="list debts">
                 {debts.map(({ from, to, amount }) => {
@@ -255,7 +255,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
                     <Avatar id={entry.by} size={32} />
                     <div>
                       <p>{t.split[EVENT[entry.kind]](name(actor(entry)))}</p>
-                      {entry.changes.length > 0 && <Changes changes={entry.changes} currency={currency} name={name} />}
+                      {entry.changes.length > 0 && <Changes changes={entry.changes} currency={currency} name={name} payback={payback} />}
                       <small>{dayAndTime(entry.at)}</small>
                     </div>
                   </li>
@@ -297,12 +297,16 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           <Button kind="danger" onClick={() => void stop()}>{t.plan.card.stop}</Button>
         </div>
       </Sheet>
+      {payback && <PaybackSheet split={changing ? split : null} onClose={() => setChanging(false)} />}
       <Confirm open={deleting} onClose={() => setDeleting(false)} onYes={() => void remove()} title={payback ? t.split.cancelAsk : t.split.deleteAsk}
         note={payback ? t.split.cancelNote : t.split.deleteFor} yes={payback ? t.split.cancelYes : t.delete} no={payback ? t.split.cancelNo : undefined}
         icon={payback ? "undo" : "trash"} />
     </div>
   );
 }
+
+/** What a split comes to for one of its people: a line for each one they pay, or one for what comes back; `friend` is whose page a line leads to. */
+interface Upshot { tone: "plus" | "minus" | ""; lines: readonly { text: string; friend: string | null }[] }
 
 /** An arrow of squares: who owes points at who is owed. */
 function PixelArrow() {
@@ -316,14 +320,15 @@ function PixelArrow() {
  * list as long as the receipt was, which nobody has to read through to get
  * to the upshot.
  */
-function Part({ hero, blocks, id, name, share, owed, paid, currency, items, charges, outcome }: {
+function Part({ hero, blocks, id, name, share, owed, paid, currency, items, charges, outcome, onFriend }: {
   /** The podium is in it: the slip points at the block that is picked there. */
   hero: RefObject<HTMLDivElement | null>;
   /** How many blocks there are: with one more or one fewer, each stands somewhere else. */
   blocks: number;
   id: string; name: string; share: string; owed: Minor; paid: Minor; currency: string;
   items: MemberBreakdown["items"]; charges: MemberBreakdown["charges"];
-  outcome: { tone: "plus" | "minus" | ""; lines: readonly string[] };
+  outcome: Upshot;
+  onFriend: (id: string) => void;
 }) {
   const slip = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<number | null>(null);
@@ -358,8 +363,18 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
           </span>
         </header>
         <div className="split-part-sum">
-          {paid > 0 && <p className="split-part-paid"><span>{t.split.paidUpfront}</span><i /><b>{money(paid, currency)}</b></p>}
-          {outcome.lines.map((line) => <p key={line} className={`split-part-upshot ${outcome.tone}`}><Coin size={22} />{line}</p>)}
+          {outcome.lines.map(({ text, friend }) => (friend === null
+            ? <p key={text} className={`split-part-upshot ${outcome.tone}`}><Coin size={22} />{text}</p>
+            : <Tap key={text} className={`split-part-upshot ${outcome.tone}`} whileTap={{ scale: 0.985 }} onClick={() => onFriend(friend)}><Coin size={22} /><span>{text}</span><Icon name="next" size={15} /></Tap>))}
+          {/* Where it comes from, for someone who put money in: what they paid against what is theirs. Said in words under the upshot:
+              as one more dotted line it read as one more thing they had. */}
+          {paid > 0 && (
+            <p className="split-part-math">
+              {paid > owed ? t.split.part.mathBack(money(paid, currency), money(owed, currency))
+                : paid < owed ? t.split.part.mathOwes(money(owed, currency), money(paid, currency))
+                : t.split.part.mathEven(money(paid, currency))}
+            </p>
+          )}
         </div>
         {(items.length > 0 || charges.length > 0) && (
           <ul>
@@ -413,24 +428,52 @@ function actor(entry: HistoryEntry): string {
   return web ? String(web[2]) : entry.by;
 }
 
+/**
+ * What was paid back, played out: who paid tosses the coin, it turns over in
+ * the air and lands by the one it was for, who jumps for it. A tap plays it
+ * again. All of it is the browser's to move: see split.css.
+ */
 function Handover({ from, to, name }: { from: string; to: string; name: (id: string) => string }) {
+  const [run, setRun] = useState(0);
+  const landing = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(landing.current), []);
+  // Played again, it is a new button: whoever pressed it with a keyboard is still on it.
+  const button = useRef<HTMLButtonElement>(null);
+  useEffect(() => { if (run > 0) button.current?.focus({ preventScroll: true }); }, [run]);
+  const again = () => {
+    haptic.tap();
+    clearTimeout(landing.current);
+    landing.current = setTimeout(() => haptic.thud(), 660);
+    setRun((n) => n + 1);
+  };
   return (
-    <div className="handover">
-      {[from, to].map((id, i) => (
-        <span key={id}>
-          <motion.i initial={{ x: i === 0 ? -40 : 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }}><Cat id={id} size={60} /></motion.i>
-          <b>{name(id)}</b>
-        </span>
-      ))}
-      <motion.i className="handover-coin" initial={{ x: -70, rotate: -300 }} animate={{ x: 54, rotate: 0 }} transition={{ duration: 0.9, delay: 0.3, ease: [0.3, 0.7, 0.3, 1] }}><Coin size={30} /></motion.i>
-    </div>
+    <button key={run} ref={button} type="button" className={run > 0 ? "handover again" : "handover"} aria-label={t.split.paidBack(name(from), name(to))} onClick={again}>
+      <span className="handover-cat from"><b>{name(from)}</b><i><span><Cat id={from} size={64} /></span></i></span>
+      <span className="handover-cat to"><b>{name(to)}</b><i><span><Cat id={to} size={64} /></span></i></span>
+      <span className="handover-way"><Step /><Step /><Step /></span>
+      <span className="handover-toss"><span className="handover-arc"><span className="handover-coin"><Coin size={33} /></span></span></span>
+      <span className="handover-sparks"><i /><i /><i /><i /><i /><i /></span>
+    </button>
   );
 }
 
-function Changes({ changes, currency, name }: { changes: readonly Change[]; currency: string; name: (id: string) => string }) {
-  const sum = (value: unknown) => money(Number(value) || 0, currency);
+function Changes({ changes, currency, name, payback }: { changes: readonly Change[]; currency: string; name: (id: string) => string; payback: boolean }) {
+  const sum = (value: unknown, of = currency) => money(Number(value) || 0, of);
   const pair = (value: unknown) => value as [string, number];
-  const words = changes.flatMap(([field, before, after]) => {
+  const find = (field: string) => changes.find(([name]) => name === field);
+  /** What was paid back has one amount and two people: it is told as that, not as shares and payments. */
+  function paidBack(): string[] {
+    const [total, was, date] = [find("total"), find("currency"), find("date")];
+    const gave = changes.find(([field, before, after]) => field === "paid" && pair(before)[1] > 0 && pair(after)[1] === 0);
+    const gives = changes.find(([field, before, after]) => field === "paid" && pair(before)[1] === 0 && pair(after)[1] > 0);
+    return [
+      ...(total ? [t.split.change.amount(sum(total[1], String(was?.[1] ?? currency)), sum(total[2], String(was?.[2] ?? currency)))]
+        : was ? [t.split.change.currency(String(was[1]), String(was[2]))] : []),
+      ...(gave && gives ? [t.split.change.payer(name(pair(gave[1])[0]), name(pair(gives[2])[0]))] : []),
+      ...(date ? [t.split.change.date(day(Number(date[1])), day(Number(date[2])))] : []),
+    ];
+  }
+  const words = payback ? paidBack() : changes.flatMap(([field, before, after]) => {
     switch (field) {
       case "title": return [t.split.change.title(String(before), String(after))];
       case "total": return [t.split.change.total(sum(before), sum(after))];

@@ -215,6 +215,46 @@ describe("messages", () => {
     await world.update({ callback_query: { id: "q", from: anna.telegram, data: message!.buttons[1]!.callback_data! } });
     expect(await debts(anna)).toEqual({ Borya: { EUR: 2000 } });
     expect(await debts(boris)).toEqual({ Anna: { EUR: -2000 } });
+    // Who had marked it learns that it was taken back, in words about a payback, and is led to the friend it was with: its card is gone.
+    const [taken, ...more] = await world.messages();
+    expect(more).toEqual([]);
+    expect(taken).toMatchObject({ to: 2, text: "↩️ <b>Anna</b> cancelled the payback of €20. The debt is as it was before." });
+    expect(taken!.buttons).toEqual([{ text: "Open", url: "https://t.me/test_bot?startapp=p_u1" }]);
+  });
+
+  it("tell about a payback that was changed in words about a payback, from where the reader stands", async () => {
+    await connect();
+    await world.messages();
+    const payback = (from: string, to: string, total: number, more: object = {}) => splitOf(world, [[from, total, 0], [to, 0, total]], { kind: "payback", title: "", emoji: "💸", ...more });
+    await boris.call("split_save", { id: "payback1", base: 0, split: payback("u2", "u1", 2000) });
+    await world.messages();
+    // Another amount: the one who got it reads what was paid to them, and nothing about owing it.
+    await boris.call("split_save", { id: "payback1", base: 1, split: payback("u2", "u1", 1500) });
+    world.wait(60);
+    expect(await lines()).toEqual(["1: ✏️ <b>Boris</b> changed what was paid back to you: €20 → €15."]);
+    // Changed by the one who got it: the other reads what they paid.
+    await anna.call("split_save", { id: "payback1", base: 2, split: payback("u2", "u1", 1800) });
+    world.wait(60);
+    expect(await lines()).toEqual(["2: ✏️ <b>Anna</b> changed what you paid back: €15 → €18."]);
+    // In another currency: the amount before is said in the currency it was in.
+    await anna.call("split_save", { id: "payback1", base: 3, split: payback("u2", "u1", 2100, { currency: "USD" }) });
+    world.wait(60);
+    expect(await lines()).toEqual(["2: ✏️ <b>Anna</b> changed what you paid back: €18 → $21."]);
+    // The other way round.
+    await anna.call("split_save", { id: "payback1", base: 4, split: payback("u1", "u2", 2100, { currency: "USD" }) });
+    world.wait(60);
+    expect(await lines()).toEqual(["2: ✏️ <b>Anna</b> turned a payback around: $21 now counts as paid to you."]);
+    // Only its day.
+    await boris.call("split_save", { id: "payback1", base: 5, split: payback("u1", "u2", 2100, { currency: "USD", date: world.now - 86_400 }) });
+    world.wait(60);
+    expect(await lines()).toEqual(["1: ✏️ <b>Boris</b> changed the day of the $21 you paid back."]);
+    expect(await debts(anna)).toEqual({ Borya: { EUR: 2000, USD: 2100 } });
+
+    // Taken back from the app and brought back again.
+    await boris.call("split_delete", { id: "payback1", base: 6 });
+    expect(await lines()).toEqual(["1: ↩️ <b>Boris</b> cancelled the payback of $21. The debt is as it was before."]);
+    await boris.call("split_restore", { id: "payback1", base: 7 });
+    expect(await lines()).toEqual(["1: ↩️ <b>Boris</b> brought the payback of $21 back. It counts again."]);
   });
 
   it("aren't sent to someone who didn't allow them", async () => {

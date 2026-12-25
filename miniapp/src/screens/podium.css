@@ -6,11 +6,12 @@
 /* The cat with its mark: what hops when its block is picked. */
 .podium-hop { display: grid; justify-items: center; gap: 4px; }
 /* What someone put in, over their cat: the word and the amount. The size of the letters is set by how much room the amount needs (see paidMark). */
-.podium-paid { padding: 3px 7px; border-radius: 8px; background: var(--wood); color: #3d1a05; font: 600 12px/1.1 var(--display); font-style: normal; white-space: nowrap; }
+/* Over who paid, with what they put in: the plate of base.css, at the size the row has room for. */
+.podium-paid { font-size: 12px; }
 .podium-paid span { font-weight: 550; opacity: 0.82; }
 .podium-paid b { font-weight: 700; }
 /* Among many blocks the amount stands under the word. */
-.podium-paid.stacked { display: grid; justify-items: center; gap: 1px; padding: 3px 5px; }
+.podium-paid.stacked { display: grid; justify-items: center; gap: 1px; padding: 3px 5px 9px; }
 .podium-paid.stacked span { font-size: 9.5px; }
 .podium.tall { height: 208px; }
 /* A block and the name under it are one thing: they change colour together, in the same moment. */

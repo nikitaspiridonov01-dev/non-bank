@@ -73,6 +73,26 @@ export async function ownClipboard(page) {
   return () => page.evaluate(() => window.copied.at(-1));
 }
 
+/**
+ * Who owes whom on the card of a split that is open, as "From To €N" each.
+ * Where several paid, the card lists it. Where one did, everyone else owes
+ * that one their share: the card says who paid over that cat, and the
+ * shares on the blocks.
+ */
+export const debtsOf = (app) => async () => {
+  const listed = await app.locator(".debt").allInnerTexts();
+  if (listed.length > 0) return listed.map((row) => row.replace(/\s+/g, " ").trim());
+  const podium = app.locator(".split .podium");
+  if ((await podium.count()) !== 1) return [];
+  return podium.evaluate((blocks) => {
+    const places = [...blocks.querySelectorAll(".podium-place")].map((place) => ({
+      name: place.querySelector(".podium-name").textContent, share: place.querySelector(".podium-block b").textContent.replace(/\s+/g, " "), paid: place.querySelector(".podium-paid") !== null,
+    }));
+    const payers = places.filter((place) => place.paid);
+    return payers.length !== 1 ? [] : places.filter((place) => !place.paid && /[1-9]/.test(place.share)).map((place) => `${place.name} ${payers[0].name} ${place.share}`);
+  });
+};
+
 export function same(actual, expected, what) {
   const [a, b] = [JSON.stringify(actual), JSON.stringify(expected)];
   if (a !== b) throw new Error(`${what}: expected ${b}, got ${a}`);

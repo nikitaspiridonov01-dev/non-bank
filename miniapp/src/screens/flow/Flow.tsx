@@ -61,8 +61,11 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   printed: Minor | null;
   /** Already in place when the screen under it arrives. */
   still?: boolean;
-  /** What the expense would be with what is picked right now, while a step leaves its cats in sight; null when there is nothing to show beyond the expense itself. */
-  onPreview: (draft: Draft | null) => void;
+  /**
+   * What the expense would be with what is picked right now, while a step leaves its cats in sight; null when there is nothing to
+   * show beyond the expense itself. `asking` while that step asks who is in it: whoever is ticked next lands among the cats.
+   */
+  onPreview: (draft: Draft | null, asking: boolean) => void;
   onReceipt: (changes: Partial<Draft>, printed: Minor | null) => void;
   onDone: (draft: Draft) => void;
   onClose: () => void;
@@ -174,7 +177,8 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
     if (place.name === "forOther") return { ...work, mode: "equal", people: [place.payer], owed: {}, weights: undefined, paid: place.payer };
     return work;
   }, [place, ticked, work]);
-  useEffect(() => { onPreview(seen); }, [seen, onPreview]);
+  const asking = low && place.name === "people";
+  useEffect(() => { onPreview(seen, asking); }, [seen, asking, onPreview]);
 
   /** What a step shows. One that only shows under a finger isn't `live`: it doesn't read a photo or listen to the keys. */
   const screen = (place: Place, live: boolean) => {

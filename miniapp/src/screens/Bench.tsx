@@ -23,9 +23,10 @@ const MORE = "+more";
  * first screen. Next to each lies their share in coins: whole ones where
  * they paid for it themselves, outlines where they owe it to whoever paid.
  * While the user is alone on the plank, a free place at its end asks for
- * company.
+ * company. While the steps ask who is in it, that place is a seat: the
+ * shape of a cat that isn't there yet, where whoever is ticked next lands.
  */
-export function Bench({ people, piles, payers, beat, free, label, room, onClick }: {
+export function Bench({ people, piles, payers, beat, free, nod = 0, label, room, onClick }: {
   people: readonly string[];
   /** The coins next to each, see `piles` of the bench. */
   piles: ReadonlyMap<string, Pile>;
@@ -33,8 +34,10 @@ export function Bench({ people, piles, payers, beat, free, label, room, onClick 
   payers: readonly string[];
   /** Goes up with every key that changed the amount. */
   beat: number;
-  /** There is a place for someone else. */
-  free: boolean;
+  /** There is a place for someone else: one to tap, or as a "seat" the place where whoever is ticked next will stand. */
+  free: boolean | "seat";
+  /** Goes up when the plank is asked for company: everyone on it hops once, as if they had heard. */
+  nod?: number;
   label: string;
   /** Under the sky of an expense: how much room there is on the plank, which is drawn there for all who stand on it. */
   room?: Room | undefined;
@@ -43,19 +46,24 @@ export function Bench({ people, piles, payers, beat, free, label, room, onClick 
 }) {
   const shown = people.length > MOST ? people.slice(0, MOST - 1) : people;
   const more = people.length - shown.length;
+  // A seat is as wide as a cat: it is there while the row has room for one more.
+  const seat = free === "seat" && people.length < MOST;
+  // What the free place was when it was last there: it leaves as that.
+  const freeAs = useRef(free);
+  if (free) freeAs.current = free;
   // A short screen has no room to give: the cats there are as small as they were before they had a plank.
   const shortScreen = useSyncExternalStore(shortPhone.listen, shortPhone.now);
   const short = room ? room.tall < LOW : shortScreen;
   // The size goes to each cat itself, not down to it as a style: a cat that has hopped would keep the size it had when it did.
-  const count = shown.length + (more > 0 ? 1 : 0);
+  const count = shown.length + (more > 0 ? 1 : 0) + (seat ? 1 : 0);
   const cat = room ? catSizeIn(count, room) : catSize(count, short);
   const unit = coinUnit(cat);
   // Who has left is seen going, and who has come is seen landing. Nothing here is moved by a script frame by frame: see `moves`.
-  const places = useLingering([...shown, ...(more > 0 ? [MORE] : []), ...(free ? [FREE] : [])], SEAT_IN, SEAT_OFF);
+  const places = useLingering([...shown, ...(more > 0 ? [MORE] : []), ...(free === true || seat ? [FREE] : [])], SEAT_IN, SEAT_OFF);
   const row = useRef<HTMLSpanElement>(null);
   // Whatever makes a seat wider or narrower moves the others: who is there, a pile where there was none, a word over a cat.
   const widths = places.map(({ id, state }) => `${id}${state === "leaving" ? "-" : ""}${(piles.get(id)?.coins ?? 0) > 0 ? "c" : ""}${payers.includes(id) ? "p" : ""}`).join();
-  useSlide(row, `${widths}|${people.length}|${short}`, cat);
+  useSlide(row, `${widths}|${people.length}|${short}|${free}`, cat);
   const scene = (
     <>
       <span ref={row} className="bench-row">
@@ -64,18 +72,22 @@ export function Bench({ people, piles, payers, beat, free, label, room, onClick 
           const coming = state === "new" ? " new" : state === "leaving" ? " off" : "";
           if (id === MORE) return <span key={id} data-gone={gone} className="bench-more">+{more}</span>;
           if (id === FREE) {
+            const side = Math.round(cat * 0.66);
             return (
               <span key={id} data-gone={gone} className="bench-free-place">
-                <span className={`bench-free${coming}`} style={{ width: Math.round(cat * 0.66), height: Math.round(cat * 0.66) }}><Icon name="plus" size={20} /></span>
+                {freeAs.current === "seat"
+                  // Nobody's cat, in one color: only its shape says what the place is for.
+                  ? <span className={`bench-free seat${coming}`}><Cat id="p-seat" size={cat} /></span>
+                  : <span className={`bench-free${coming}`} style={{ width: side, height: side }}><Icon name="plus" size={20} /></span>}
               </span>
             );
           }
           return (
             <span key={id} data-gone={gone} className="bench-seat">
               <span className={`bench-in${coming}`}>
-                <Hopping beat={payers.includes(id) ? beat : 0}>
+                <Hopping beat={(payers.includes(id) ? beat : 0) + nod}>
                   {/* Alone, it goes without saying who paid; and a short screen has no room to say it. */}
-                  {payers.includes(id) && people.length > 1 && !short && <i className="bench-paid">{t.split.paidShort}</i>}
+                  {payers.includes(id) && people.length > 1 && !short && <i className="bench-paid paid-tag">{t.split.paidShort}</i>}
                   <Cat id={id} size={cat} />
                 </Hopping>
                 <Coins pile={piles.get(id) ?? NONE} unit={unit} />

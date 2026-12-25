@@ -38,10 +38,10 @@
 
 .compose-bottom { flex: none; display: grid; gap: 10px; padding: 8px 16px calc(var(--bottom) + 8px); }
 /* What it was and of what kind: one row over the keys, out of the way of the amount, two lines tall, which is what the bubble is. On the first what it is called; on the second the name of its kind, on a tag of the bubble's colour, and after it the note. At its end, over the last of the keys, what takes a digit back. */
-.compose-about { --kind: 48px; --line: 26px; --gap: 12px; position: relative; z-index: 1; display: grid; grid-template-columns: var(--kind) minmax(0, 1fr) auto; grid-template-rows: var(--line) calc(var(--kind) - var(--line)); column-gap: var(--gap); align-items: center; min-width: 0; }
+.compose-about { --kind: 48px; --line: 25px; --gap: 8px; --pad: 13px; position: relative; z-index: 1; display: grid; grid-template-columns: var(--kind) minmax(0, 1fr) auto; grid-template-rows: var(--line) calc(var(--kind) - var(--line)); column-gap: var(--gap); align-items: center; min-width: 0; }
 /* Its kind: the bubble it is in the field of kinds, and the tag with its name, which hangs out of the key to where the second line begins. As large as this on every phone: twelve squares of four pixels, and in the bubble a picture of sixteen squares of two. */
 .compose-kind { grid-area: 1 / 1 / 3 / 2; position: relative; z-index: 1; display: block; width: var(--kind); height: var(--kind); padding: 0; }
-.kind-tag { position: absolute; left: calc(var(--kind) + var(--gap) - 8px); top: calc(var(--line) + (var(--kind) - var(--line) - 20px) / 2 - 5px); display: block; padding: 5px 10px 5px 8px; }
+.kind-tag { position: absolute; left: calc(var(--kind) + var(--gap) + var(--pad) - 8px); top: calc(var(--line) + (var(--kind) - var(--line) - 20px) / 2 - 5px); display: block; padding: 5px 10px 5px 8px; }
 .kind-bubble { position: relative; display: block; width: var(--kind); height: var(--kind); }
 .kind-pop { position: absolute; inset: 0; display: block; }
 .kind-bubble .bubble-face { place-content: center; padding: 0; }
@@ -89,15 +89,18 @@
   66% { box-shadow: 6px 0 var(--ink-3), 12px 0 var(--ink-3), 18px 0 var(--ink); }
 }
 /* What it was called: a line to type on, not a heading, and under it the first line of the note. At the start of its second line it keeps the room of the tag, which lies over it there. */
-.compose-title { grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-rows: var(--line) calc(var(--kind) - var(--line)); align-items: center; justify-items: start; min-width: 0; height: var(--kind); padding: 0; text-align: left; }
-.compose-title > span { max-width: 100%; font: 600 17px/var(--line) var(--display); letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What it is called is typed, so it stands in a field: a plate of the keys' own material, with their corners, in the row over them. The bubble of its kind
+   stands before the field, and the tag of the kind hangs into it. */
+.compose-title { --px: 3px; grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-rows: var(--line) calc(var(--kind) - var(--line)); align-items: center; justify-items: start; min-width: 0; height: var(--kind); padding: 0 12px 0 var(--pad); text-align: left; background: var(--fill);
+  clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }
+.compose-title > span { max-width: 100%; font: 600 16px/var(--line) var(--display); letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compose-title > span > svg { display: inline-block; margin-left: 6px; vertical-align: -1px; }
 .compose-title.unnamed > span { color: var(--ink-3); }
 .compose-title > small { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; font-size: 13.5px; line-height: 20px; color: var(--ink-3); }
 .compose-title > small > .kind-name { flex: none; visibility: hidden; }
 .compose-title > small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* What takes a digit back ends where the keys do, and is as tall as the row. */
-.compose-about > .erase { grid-area: 1 / 3 / 3 / 4; height: var(--kind); margin-left: -6px; }
+.compose-about > .erase { grid-area: 1 / 3 / 3 / 4; height: var(--kind); margin-left: -2px; }
 /* In its place, while the kinds stand where the keys were: the way back to the numbers, as a small key. */
 .keys-back > span { --px: 2px; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 32px; padding: 0 8px 1px; background: var(--fill); color: var(--ink-2);
   clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }

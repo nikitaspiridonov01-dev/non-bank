@@ -30,6 +30,12 @@ export function useKindHue(id: string): number {
   return bubbleHue(Math.max(0, ordered.findIndex((category) => category.id === id)), ordered.length);
 }
 
+/** The name of a category on a tag of its bubble's colour: the same where an expense is typed and on the card it becomes. */
+export function KindTag({ id, title }: { id: string; title: string }) {
+  const hue = useKindHue(id);
+  return <span className="kind-name" style={{ "--hue": hue } as React.CSSProperties}>{title}</span>;
+}
+
 /** Pixels of light: what flies off a bubble that has made up its mind. On a light page they are darker, to be seen. */
 const sparks = () => (document.documentElement.dataset.shade === "dark" ? ["#ffd166", "#fff3c4", "#cfbdf5", "#ffffff"] : ["#f0a202", "#f18a4d", "#8f6be0", "#6e46b4"]);
 /** How long each picture is shown while a bubble makes up its mind. */

@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { becomes, finish, open, ownClipboard, run, same } from "./browser.mjs";
+import { becomes, debtsOf, finish, open, ownClipboard, run, same } from "./browser.mjs";
 import { signedIn, standIn } from "./telegram.mjs";
 
 const TOKEN = "123456:local-test-token";
@@ -149,7 +149,7 @@ await run({
   "two people split a taxi and settle it": async () => {
     const alex = await enter(5001, "Alex");
     await split(alex, "Dan", "48.50", "Taxi");
-    await becomes(text(alex.locator(".debt")), "Dan You $24.25", "the split is saved");
+    await becomes(debtsOf(alex), ["Dan You $24.25"], "the split is saved");
 
     const names = (await calls(alex)).map(([name]) => name);
     for (const name of ["ready", "disableVerticalSwipes", "back.show", "enableClosingConfirmation"]) same(names.includes(name), true, name);
@@ -165,7 +165,7 @@ await run({
     const dan = await enter(5004, "Dan", start);
     await dan.locator(".invite-cat").click();
     await dan.getByRole("button", { name: "I’m Dan" }).click();
-    await becomes(text(dan.locator(".debt")), "You Alex $24.25", "Dan sees what he owes");
+    await becomes(debtsOf(dan), ["You Alex $24.25"], "Dan sees what he owes");
     same((await calls(dan)).some(([name]) => name === "requestWriteAccess"), true, "the bot asked to write");
     await dan.evaluate(() => window.telegramBack());
     await dan.locator(".home-page .row", { hasText: "Alex" }).first().click();
@@ -187,7 +187,7 @@ await run({
     const alex = await enter(5101, "Alex");
     const copied = await ownClipboard(alex);
     await split(alex, "Mila", "30", "Lunch");
-    await becomes(text(alex.locator(".debt")), "Mila You $15", "the split is saved");
+    await becomes(debtsOf(alex), ["Mila You $15"], "the split is saved");
 
     await alex.getByRole("button", { name: "No Telegram?" }).click();
     await alex.getByText("Link copied").waitFor();
@@ -224,7 +224,7 @@ await run({
     const alex = await enter(5151, "Alex");
     const copied = await ownClipboard(alex);
     await split(alex, "Mila", "30", "Lunch");
-    await becomes(text(alex.locator(".debt")), "Mila You $15", "the split is saved");
+    await becomes(debtsOf(alex), ["Mila You $15"], "the split is saved");
     await alex.evaluate(() => window.telegramBack());
     await alex.locator(".home-page .row", { hasText: "Mila" }).first().click();
     await alex.locator(".send-card .link", { hasText: "No Telegram? All of it in a browser" }).click();
@@ -282,7 +282,7 @@ await run({
   "a split and a payback made without a connection wait on the phone and go by themselves": async () => {
     const alex = await enter(5251, "Alex");
     await split(alex, "Dan", "10", "First");
-    await becomes(text(alex.locator(".debt")), "Dan You $5", "a friend to split with");
+    await becomes(debtsOf(alex), ["Dan You $5"], "a friend to split with");
     await alex.evaluate(() => window.telegramBack());
     /** What the server has of Alex's, asked for by hand. */
     const onServer = () => alex.evaluate(async () => {
@@ -311,7 +311,7 @@ await run({
     await alex.locator(".sheet").waitFor({ state: "detached" });
     await alex.locator(".compose .keypad-done").click();
     // Saved all the same: its card says where it is, and how it stands is counted at once.
-    await becomes(text(alex.locator(".debt")), "Zoe You $12", "the split is on the screen");
+    await becomes(debtsOf(alex), ["Zoe You $12"], "the split is on the screen");
     await becomes(text(alex.locator(".notice.unsent p")), "Saved on this phone. It goes to the server by itself when there is a connection.", "it waits");
     same(await alex.getByRole("button", { name: /^Send (to friends|in Telegram)$/ }).count(), 0, "not to be sent to friends before the server has it");
     await alex.evaluate(() => window.telegramBack());
@@ -408,7 +408,7 @@ await run({
   "a name of one's own, the way to support, and an account deleted for good": async () => {
     const page = await enter(6301, "Petra");
     await split(page, "Mila", "30", "Lunch");
-    await becomes(text(page.locator(".debt")), "Mila You $15", "a split of hers");
+    await becomes(debtsOf(page), ["Mila You $15"], "a split of hers");
     await page.evaluate(() => window.telegramBack());
     await page.locator(".fab").click();
     await page.keyboard.type("5");
@@ -500,7 +500,7 @@ await run({
   "a split that repeats is made by the server when its moment has come, and everyone in it hears of it": async () => {
     const alex = await enter(5601, "Alex");
     await split(alex, "Dan", "10", "First");
-    await becomes(text(alex.locator(".debt")), "Dan You $5", "a friend to plan with");
+    await becomes(debtsOf(alex), ["Dan You $5"], "a friend to plan with");
     // The app plans for ten in the morning. Here the moment is three seconds away, so its request is made by hand.
     const made = await alex.evaluate(async () => {
       const call = (method, input) => fetch(`/v2/${method}`, {
@@ -530,7 +530,7 @@ await run({
     await alex.evaluate(() => window.telegramBack());
     await alex.locator(".home-page .row", { hasText: "Cinema" }).click();
     await becomes(text(alex.locator(".split-repeats")), "Repeats: Every day", "the card of what it made");
-    await becomes(text(alex.locator(".debt")), "Dan You $15", "and the debt it brought");
+    await becomes(debtsOf(alex), ["Dan You $15"], "and the debt it brought");
     // Once, however often the run comes by.
     await alex.evaluate(() => fetch("/v2/me_save", {
       method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",

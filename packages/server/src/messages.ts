@@ -30,7 +30,8 @@ export interface Pending {
   actor_name: string | null;
   can_write: number | null;
   muted: number | null;
-  /** The split as it is now. */
+  /** The split as it is now. `split_kind`: an expense, or money paid back. */
+  split_kind: string | null;
   title: string | null;
   emoji: string | null;
   currency: string | null;
@@ -99,6 +100,8 @@ export function render(row: Pending): Message | null {
   const title = `“${escape(row.title || "Split")}”`;
   const open: Button = { text: "Open", open: `s_${row.ref}` };
   const gone = row.deleted_at !== null;
+  // Money paid back has no name and no shares: what happens to it is told in words of its own.
+  if (row.split_kind === "payback" && (row.kind === "edited" || row.kind === "deleted" || row.kind === "restored")) return paidBack(row, who, open);
   switch (row.kind) {
     case "added":
       // Deleted before the message went out: nothing happened.
@@ -140,6 +143,42 @@ export function render(row: Pending): Message | null {
     default:
       return null;
   }
+}
+
+/**
+ * News about money that was paid back: changed, taken back, or brought back
+ * again. It is between two people, the one this goes to and the other, and
+ * which of them paid is said from where the reader stands.
+ */
+function paidBack(row: Pending, who: string, open: Button): Message | null {
+  const gone = row.deleted_at !== null;
+  const amount = money(row.total!, row.currency!);
+  const got = me(row).owed > 0;
+  if (row.kind === "deleted") {
+    // The card is gone with it: what there is to look at is how the two stand now.
+    const ids = new Set(JSON.parse(row.mine ?? "[]") as string[]);
+    const other = (JSON.parse(row.members!) as Member[]).find((m) => !ids.has(m.id))?.id;
+    return {
+      text: `↩️ ${who} cancelled the payback of ${amount}. The debt is as it was before.`,
+      buttons: other ? [{ text: "Open", open: `p_${other}` }] : [],
+    };
+  }
+  if (gone) return null;
+  if (row.kind === "restored") return { text: `↩️ ${who} brought the payback of ${amount} back. It counts again.`, buttons: [open] };
+  const changes = JSON.parse(row.diff ?? "[]") as Change[];
+  const find = (field: string) => changes.find(([name]) => name === field);
+  const paid = (value: unknown) => Number((value as [string, number])[1]);
+  // Who paid is the other one now.
+  if (changes.some(([field, before, after]) => field === "paid" && paid(before) === 0 && paid(after) > 0)) {
+    return { text: `✏️ ${who} turned a payback around: ${amount} now counts as paid ${got ? "to you" : "by you"}.`, buttons: [open] };
+  }
+  const [total, currency] = [find("total"), find("currency")];
+  if (total || currency) {
+    const before = money(Number(total?.[1] ?? row.total), String(currency?.[1] ?? row.currency));
+    return { text: `✏️ ${who} changed what ${got ? "was paid back to you" : "you paid back"}: ${before} → ${amount}.`, buttons: [open] };
+  }
+  const what = `${amount} ${got ? "paid back to you" : "you paid back"}`;
+  return { text: find("date") ? `✏️ ${who} changed the day of the ${what}.` : `✏️ ${who} changed something about the ${what}.`, buttons: [open] };
 }
 
 function me(row: Pending): { paid: number; owed: number } {

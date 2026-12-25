@@ -8,6 +8,9 @@
 .settle-worth { display: grid; justify-items: center; gap: 3px; margin-top: -6px; overflow: hidden; text-align: center; }
 .settle-worth b { font: 600 15px/1.25 var(--display); color: var(--ink-2); }
 .settle-worth span { font-size: 13.5px; line-height: 1.3; color: var(--ink-3); }
+/* The day of what was paid back, under its amount: tapped, it is another. */
+.settle-day { justify-self: center; display: flex; align-items: center; gap: 7px; min-height: 36px; margin-top: -6px; padding: 0 12px; border-radius: 12px; background: var(--fill); font: 550 14px/1 var(--display); color: var(--ink-2); }
+.settle-day svg:last-child { color: var(--ink-3); }
 .settle-note { font-size: 14px; color: var(--ink-3); text-align: center; text-wrap: balance; overflow: hidden; }
 /* In the row of the keys it stands in the middle of the row, as it does without them: the room the key takes on the right is left
    empty on the left as well. A little smaller there, so that two lines of it are no taller than the key beside it. */

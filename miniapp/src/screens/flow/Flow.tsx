@@ -6,7 +6,7 @@ import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { useBack } from "../../lib/back.ts";
 import { type Draft, type Way, draftPayers, draftTotal, payingFor, withLines, withPeople } from "../../lib/draft.ts";
-import { type Start, type Step as Place, afterPeople, firstSteps, isLow, payerSteps, stepKey } from "../../lib/flow.ts";
+import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isLow, payerSteps, stepKey } from "../../lib/flow.ts";
 import { list } from "../../lib/format.ts";
 import { guess } from "../../lib/guess.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
@@ -87,8 +87,8 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   /** A sheet that is typed into takes the whole screen, and keeps it: its list needs the room above the keyboard. */
   const [raised, setRaised] = useState(false);
   const pulls = useRef(0);
-  /** The run was opened to put one thing right: it ends as soon as that is done, who paid isn't asked again. */
-  const fixing = start !== "focus" && start !== "scan" && start !== "photo" && start !== "receipt";
+  /** The run was opened to put right what the way asks: it ends as soon as that is done, who paid isn't asked again. */
+  const fixing = endsEarly(start);
   const place = path[path.length - 1]!;
   const total = draftTotal(work);
   const { currency } = work;

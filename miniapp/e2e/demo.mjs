@@ -72,6 +72,8 @@ const step = (app) => app.locator(".flow").last().locator(":scope > .layer").las
 const who = (app) => app.locator(".compose .scenes-slide.on .who");
 /** The way in the middle of an expense, by its name. */
 const middle = (app) => text(app.locator(".compose .way-name"));
+/** A screen that slid in has come to rest: what is dragged on it is under the finger from the start. */
+const arrived = (app, screen) => becomes(() => app.locator(screen).evaluate((element) => Math.round(element.getBoundingClientRect().left - element.closest(".app").getBoundingClientRect().left)), 0, `${screen} has come`);
 /** Another way is turned to by its dot under the plank. */
 const turn = async (app, name) => {
   await app.locator(".compose .scenes-dots").getByRole("tab", { name, exact: true }).click();
@@ -493,6 +495,54 @@ await run({
     await page.keyboard.press("Backspace");
     await save(app);
     await becomes(text(app.locator(".debt")), "Boris You €20", "saved");
+    same(page.errors, [], "errors");
+  },
+
+  "payments that no longer add up lead to the shares first, then to who paid how much": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await page.keyboard.type("100");
+    await way(app, "Split unevenly");
+    await person(app, "Mila");
+    await next(app);
+    await step(app).getByRole("radio", { name: "Percent" }).click();
+    await page.keyboard.type("60");
+    await share(app, "Mila");
+    await step(app).locator(".share-status.left").click();
+    await becomes(text(step(app).locator(".share-status")), "Adds up", "the rest is Mila's");
+    await page.keyboard.press("Enter");
+    await app.getByRole("button", { name: "Someone else, or several people" }).click();
+    await person(app, "Mila");
+    await next(app);
+    await page.keyboard.type("70");
+    await share(app, "Mila");
+    await page.keyboard.type("30");
+    await page.keyboard.press("Enter");
+    await becomes(text(app.locator(".way-line")), "2 people paid, split by percent between 2 people", "back on the expense");
+    // A dearer evening: the percents follow the total, what each one paid does not.
+    await page.keyboard.type("0");
+    await becomes(text(app.locator(".way-line")), "Payments don’t add up to €1,000", "the total changed under the payments");
+    await app.locator(".way-line").click();
+    // As when the walk is made anew: how it is shared is in sight first, who paid how much comes after it.
+    await becomes(text(step(app).locator(".step-title")), "How much is each share?", "the shares come first");
+    same(await text(step(app).locator(".shares-list"))(), "You €600 60% Adds up Mila €400 40%", "they followed the total, and are only looked at");
+    await page.keyboard.press("Enter");
+    await becomes(text(step(app).locator(".step-title")), "How much did each pay?", "then who paid how much");
+    await page.keyboard.type("0");
+    await share(app, "Mila");
+    await page.keyboard.type("0");
+    await becomes(text(step(app).locator(".share-status")), "Adds up", "ten times each");
+    await page.keyboard.press("Enter");
+    await becomes(text(app.locator(".way-line")), "2 people paid, split by percent between 2 people", "put right");
+    // Shared evenly there are no shares to look at: who is in it comes first, and who paid how much right after.
+    await turn(app, "Split evenly");
+    await becomes(text(app.locator(".way-line")), "2 people paid, split between 2 people", "the same company, shared evenly");
+    await page.keyboard.press("Backspace");
+    await becomes(text(app.locator(".way-line")), "Payments don’t add up to €100", "the total changed again");
+    await app.locator(".way-line").click();
+    await becomes(text(step(app).locator(".step-title")), "Who to split with", "who is in it comes first");
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "How much did each pay?", "and who paid how much after it");
     same(page.errors, [], "errors");
   },
 
@@ -1280,6 +1330,9 @@ await run({
     same(await app.locator(".scenes-dots [role=tab]").evaluateAll((dots) => dots.map((dot) => `${dot.getAttribute("aria-label")}${dot.getAttribute("aria-selected") === "true" ? " ✓" : ""}`)),
       ["Income", "Your own expense ✓", "Split evenly", "Split by items in receipt", "Split unevenly", "Pay for someone"], "the dots under the plank name them, and one is on");
     same(await slides.evaluateAll((all) => all.map((slide) => slide.inert)), [true, false, true, true, true, true], "only the one in the middle answers a finger");
+    // A scene of a way nobody is in yet is a picture and no more. A figure over its coins was read as a share of the expense being typed under it.
+    const written = await app.locator(".compose .scenes-slide .scene").evaluateAll((all) => all.map((scene) => scene.textContent.trim()));
+    same([written.length, written.join("")], [4, ""], "the scenes of the ways to share have nothing written in them");
     // Where the coins of a scene are, as one line: it changes while the scene plays.
     const coins = (slide) => slide.locator(".scene-coin").evaluateAll((all) => all.map((coin) => `${coin.style.transform}${coin.style.opacity}`).join());
     const playing = async (slide) => {
@@ -1292,6 +1345,7 @@ await run({
     };
 
     // Dragged, the plank moves on by one way, however far it was dragged; and nothing is asked by that.
+    await arrived(app, ".compose");
     await drag(page, app.locator(".compose .scenes"), -260);
     await becomes(middle(app), "Split evenly", "the next way is in the middle");
     same(await line(), "Choose who is in it", "nobody is in it yet: it asks who");
@@ -1305,6 +1359,10 @@ await run({
     await drag(page, app.locator(".compose .scenes"), 30);
     await page.waitForTimeout(400);
     same(await middle(app)(), "Split by items in receipt", "a short drag falls back");
+    // Two drags, the second before the plank has come to rest from the first: two ways back, not one.
+    await drag(page, app.locator(".compose .scenes"), 260);
+    await drag(page, app.locator(".compose .scenes"), 260);
+    await becomes(middle(app), "Your own expense", "a turn made while the plank is still on its way counts as well");
     // Past the last one the plank gives a little and comes back.
     await turn(app, "Pay for someone");
     await drag(page, app.locator(".compose .scenes"), -200);

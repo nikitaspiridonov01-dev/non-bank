@@ -16,8 +16,6 @@ export interface Frame {
   hops: readonly number[];
   /** The lines of the receipt, by the cat that takes each; null is nobody yet. */
   lines?: readonly (number | null)[];
-  /** What stands over each pile. */
-  says?: readonly string[];
 }
 
 export interface Scene {
@@ -91,18 +89,21 @@ const items: Scene = (() => {
   };
 })();
 
-/** Unevenly: the same coins lie now more on one side, now more on the other. */
+/**
+ * Unevenly: the same coins lie now more on one side, now more on the other.
+ * How much more is not written over them. A figure there was read as the
+ * share of the expense that is being typed under it, which nobody has set
+ * yet; the piles alone say that one is larger. So they never rest the same:
+ * the coins go over one at a time, and the middle is only passed through.
+ */
 const amounts: Scene = (() => {
-  const split = (mine: number) => ({
-    coins: [0, 1, 2, 3].map((coin) => (coin < mine ? whole(0, coin) : owed(1, 3 - coin))),
-    says: [`${mine * 25}%`, `${(4 - mine) * 25}%`],
-  });
+  const split = (mine: number) => [0, 1, 2, 3].map((coin) => (coin < mine ? whole(0, coin) : owed(1, 3 - coin)));
+  /** A side has the most for four moments, and its cat hops as the last coin comes to it. */
+  const most = (mine: number, cat: number): Frame[] => [0, 1, 2, 3].map((moment) => ({ coins: split(mine), hops: moment === 0 ? [cat] : [] }));
+  const passing: Frame = { coins: split(2), hops: [] };
   return {
-    cats: [14, 50], piles: [31, 67], beat: 950, still: 1,
-    frames: [
-      { ...split(2), hops: [] }, { ...split(3), hops: [0] }, { ...split(3), hops: [] },
-      { ...split(1), hops: [1] }, { ...split(1), hops: [] }, { ...split(2), hops: [] },
-    ],
+    cats: [14, 50], piles: [31, 67], beat: 475, still: 1,
+    frames: [...most(3, 0), passing, ...most(1, 1), passing],
   };
 })();
 

@@ -3,7 +3,7 @@ import { animate, motion, useMotionValue, useReducedMotion } from "motion/react"
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Room } from "../lib/bench.ts";
 import type { Way } from "../lib/draft.ts";
-import { CAT, COIN, GROUND, SCENES, type SceneCoin, WIDE, firstPlace } from "../lib/scenes.ts";
+import { CAT, GROUND, SCENES, type SceneCoin, WIDE, firstPlace } from "../lib/scenes.ts";
 import { TURN_SLOP, held, remember, sideways, speed, turns } from "../lib/swipe.ts";
 import { haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
@@ -56,8 +56,6 @@ export function Stage({ way, cats, playing, unit }: {
   const who = scene.cats.map((_, i) => cats[i] ?? `p-somebody-${i}`);
   const px = (squares: number) => squares * unit;
   const place = (coin: SceneCoin) => ({ x: px(scene.piles[coin.pile]!), y: px(coinTop(coin.at)) });
-  /** How many coins lie in a pile now. */
-  const height = (pile: number) => frame.coins.filter((coin) => coin?.pile === pile).length;
   return (
     <span className={`scene ${way}`} style={{ width: px(WIDE), height: px(GROUND) }}>
       {scene.receipt !== undefined && (
@@ -94,11 +92,6 @@ export function Stage({ way, cats, playing, unit }: {
           </motion.span>
         );
       })}
-      {frame.says?.map((text, pile) => (
-        <motion.b key={pile} className="scene-say" initial={false} animate={{ x: px(scene.piles[pile]! + COIN / 2), y: px(coinTop(height(pile) - 1) - 7) }} transition={flight.y}>
-          {text}
-        </motion.b>
-      ))}
     </span>
   );
 }
@@ -219,10 +212,10 @@ export function Scenes({ slides, at, onAt, still = false, children }: {
       touch = null;
       if (!was.on) return;
       turnedAt.current = event.timeStamp;
-      // From the scene the row has reached, one further if the finger asked for it.
-      const reached = Math.round(-was.from / pitch.current);
+      // From the scene the row was going to when the finger took it, one further if the finger asked for it. Not from where the row had got to
+      // by then: a second turn made before the first has come to rest is a second turn, and a row only touched on its way goes on to where it was going.
       const more = event.type === "pointerup" ? turns(event.clientX - was.x, speed(was.trail, event.timeStamp), pitch.current) : 0;
-      bringing.current(reached + more);
+      bringing.current(latest.current.at + more);
     };
     // Two fingers on a trackpad, or a wheel that turns sideways.
     let rolled = 0;

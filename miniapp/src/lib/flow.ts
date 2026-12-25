@@ -30,6 +30,16 @@ export type Step =
 export type Start = "focus" | "scan" | "photo" | "receipt" | Exclude<Problem, "amount">;
 
 /**
+ * Whether a run is over as soon as what the way asks is answered. It is
+ * when it was opened to put right the shares, the items or who is in it:
+ * who paid was said already and isn't asked again. It isn't when it walks
+ * through everything, or when who paid is what is wrong.
+ */
+export function endsEarly(start: Start): boolean {
+  return start === "people" || start === "unassigned" || start.startsWith("owed");
+}
+
+/**
  * The steps that leave the cats of the expense in sight: who is in it and
  * who paid are a list of people to tap, on a sheet under the plank they
  * stand on. Everything else needs the whole screen.
@@ -74,8 +84,9 @@ export function firstSteps(draft: Draft, way: Way, total: Minor, start: Start): 
   // Nobody is in it yet: that comes first, whatever else is missing.
   if (start === "people" || draft.people.length === 0) return [{ name: "people" }];
 
+  // Whatever is wrong, the run opens at what the way itself asks: the shares, the items, or who is in it. What is wrong with
+  // who paid is put right where that is asked, which comes after: the shares are in sight first, then who paid how much.
   const steps = [{ name: "people" } as Step, ...between(draft, total)];
-  if (start.startsWith("paid")) return [...steps, ...payerSteps(draft, total)];
   if (way === "items") {
     const open = unassigned(draft.lines, draft.people).length;
     const items = draft.lines.filter((line) => line.kind === "item").length;

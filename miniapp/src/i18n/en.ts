@@ -260,7 +260,8 @@ export const en = {
       newName: "Friend’s name",
       all: "Select all",
       none: "Deselect all",
-      notHere: "not here yet",
+      /** Under the name of a friend who has not opened the app. "Here" would be read as the place where the money was spent. */
+      notHere: "not in Non Bank yet",
       hint: "A friend doesn’t need Telegram for this: they open your link, pick their name and see their share.",
       selected: (n: number) => many(n, { one: "# selected", other: "# selected" }),
     },

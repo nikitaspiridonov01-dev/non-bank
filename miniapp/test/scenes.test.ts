@@ -66,16 +66,37 @@ describe("the scenes of the ways to share", () => {
     expect(scene.receipt).toBeDefined();
   });
 
-  it("unevenly: the piles say what part each is, and the parts are the whole", () => {
+  it("unevenly: the same coins lie more on one side, then more on the other, and the piles never rest the same", () => {
     const scene = SCENES.amounts;
-    for (const [moment, frame] of scene.frames.entries()) {
-      const [mine, theirs] = piles(scene, moment);
+    const sides = scene.frames.map((_, moment) => piles(scene, moment));
+    for (const [mine, theirs] of sides) {
       expect(mine!.coins + theirs!.coins).toBe(4);
-      expect(frame.says).toEqual([`${mine!.coins * 25}%`, `${theirs!.coins * 25}%`]);
+      // What lies by the one who paid is paid; what lies by the other is owed.
       expect([mine!.whole, theirs!.whole]).toEqual([mine!.coins, 0]);
     }
-    const [mine, theirs] = piles(scene, scene.still);
-    expect(mine!.coins).not.toBe(theirs!.coins);
+    // Now one has the most, now the other.
+    const most = sides.map(([mine, theirs]) => Math.sign(mine!.coins - theirs!.coins));
+    expect(new Set(most)).toEqual(new Set([1, 0, -1]));
+    for (const [moment, side] of most.entries()) {
+      const next = (moment + 1) % most.length;
+      // Level is only passed through: for one moment, a coin at a time, on the way from one side to the other.
+      if (side === 0) {
+        expect(most[next]).not.toBe(0);
+        expect(most[next]).toBe(-most[(moment + most.length - 1) % most.length]!);
+      }
+      const moved = scene.frames[moment]!.coins.filter((coin, i) => coin!.pile !== scene.frames[next]!.coins[i]!.pile);
+      expect(moved.length).toBeLessThanOrEqual(1);
+      // The cat that has the most now hops as it gets there, and only then.
+      const was = most[(moment + most.length - 1) % most.length];
+      expect(scene.frames[moment]!.hops).toEqual(side !== 0 && was !== side ? [side > 0 ? 0 : 1] : []);
+    }
+    // A coin in flight is not what the scene stands still on.
+    expect(most[scene.still]).not.toBe(0);
+    expect(scene.frames[scene.still]!.hops).toEqual([]);
+  });
+
+  it.each(ways)("%s: nothing is written in it, so no figure can be taken for the expense's own", (_, scene) => {
+    for (const frame of scene.frames) expect(Object.keys(frame).sort()).toEqual(frame.lines ? ["coins", "hops", "lines"] : ["coins", "hops"]);
   });
 
   it("for someone: what one paid ends up as what the other owes, all of it", () => {

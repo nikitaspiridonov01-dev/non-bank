@@ -12,7 +12,6 @@ import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Row, Sheet, Tap, typedInto } from "../ui/kit.tsx";
 import { Pic, warm } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
-import { CategoryField } from "./Bubbles.tsx";
 import "./categories.css";
 
 export { categoryTitle };
@@ -20,21 +19,6 @@ export { categoryTitle };
 /** "General" goes last: it is what one picks when nothing else fits. */
 function ordered(categories: readonly Category[]): Category[] {
   return [...categories.filter(({ id }) => id !== GENERAL), ...categories.filter(({ id }) => id === GENERAL)];
-}
-
-/** Picks a category for an expense. One that is missing can be made on the spot. */
-export function CategorySheet({ open, value, onChoose, onClose }: {
-  open: boolean; value: string; onChoose: (category: Category) => void; onClose: () => void;
-}) {
-  const [adding, setAdding] = useState(false);
-  return (
-    <>
-      <Sheet open={open} onClose={onClose} title={t.compose.category} tall>
-        {open && <CategoryField value={value} onChoose={(category) => { onChoose(category); onClose(); }} onNew={() => setAdding(true)} />}
-      </Sheet>
-      <CategoryEditor open={open && adding} category={null} onClose={() => setAdding(false)} onSaved={(category) => { onChoose(category); onClose(); }} />
-    </>
-  );
 }
 
 /** Every category, to rename, give another picture, remove, or add to. */

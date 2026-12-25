@@ -69,16 +69,17 @@ const UNKNOWN: PixelArt = {
  * A picture in the style of the cats, made of the emoji it stands for:
  * large squares, a few colors, a dark rim. Sizes in sixteens keep its
  * squares whole. The emoji itself is never shown as the phone draws it;
- * whoever reads the page instead of looking at it still gets it.
+ * whoever reads the page instead of looking at it still gets it, unless
+ * the picture is `bare`: one that only passes by and says nothing.
  */
-export const Pic = memo(function Pic({ emoji, size = 32 }: { emoji: string; size?: number }) {
+export const Pic = memo(function Pic({ emoji, size = 32, bare = false }: { emoji: string; size?: number; bare?: boolean }) {
   const made = art(emoji) ?? UNKNOWN;
   return (
     <span className="pic" style={{ width: size, height: size }}>
       <svg width={size} height={size} viewBox={`0 0 ${made.size} ${made.size}`} shapeRendering="crispEdges" aria-hidden="true">
         {made.shapes.map(([color, path], i) => <path key={i} fill={color} d={path} />)}
       </svg>
-      <span className="sr">{emoji}</span>
+      {!bare && <span className="sr">{emoji}</span>}
     </span>
   );
 });

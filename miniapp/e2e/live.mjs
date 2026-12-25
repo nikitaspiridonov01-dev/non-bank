@@ -648,7 +648,7 @@ await run({
     await page.waitForTimeout(700);
     // New here, nothing is used more than anything else: the categories lie in their own order, the first in the middle.
     const names = await field.locator(".category").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
-    same([names[0], names[names.length - 1]], ["Groceries", "New"], "the usual order, from the middle outwards");
+    same([names[0], names[names.length - 1]], ["Groceries", "Other"], "the usual order, from the middle outwards");
     // The tap that chooses is a firmer one.
     const at = await field.locator('.category[aria-label="Transport"]').boundingBox();
     await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);

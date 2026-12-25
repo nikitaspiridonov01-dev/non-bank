@@ -1,4 +1,4 @@
-import { type Minor, convert, rate } from "@nonbank/core";
+import { type Minor, convert, minorDigits, rate } from "@nonbank/core";
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
@@ -8,7 +8,7 @@ import { type Key, press, retyped, typedAmount, typedParts, typing } from "../li
 import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
-import { Keypad, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
+import { Erase, Keypad, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
 import "./settle.css";
@@ -115,15 +115,22 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
       </AnimatePresence>
       <CoinTrack key={`${from}${currency}`} from={from} to={to} disabled={amount === 0} onPaid={pay} onDone={onDone}
         hint={iPay ? t.settle.slidePay(name) : t.settle.slideGot(name)} />
-      <AnimatePresence initial={false}>
-        {editing && (
-          <motion.div key="keys" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.25 }} style={{ overflow: "hidden" }}>
-            <Keypad onKey={key} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <p className="settle-note">{t.settle.note}</p>
+      {/* The keys come when the sum is tapped, with what takes a digit back over them. Their last one puts them away again: what pays is the coin. */}
+      {/* With the keys open the sheet is tall as it is: what it says about the payment waits until they are put away. */}
+      <div className="settle-foot">
+        <AnimatePresence initial={false}>
+          {editing ? (
+            <motion.div key="keys" className="settle-keys" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.25 }} style={{ overflow: "hidden" }}>
+              <div className="keys-tools"><Erase disabled={text === ""} onClick={() => key("back")} /></div>
+              <Keypad onKey={key} decimals={minorDigits(pays) > 0} onDone={() => (typed === 0 ? shake() : setEditing(false))} ready={typed !== 0} />
+            </motion.div>
+          ) : (
+            <motion.p key="note" className="settle-note" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.25 }}>{t.settle.note}</motion.p>
+          )}
+        </AnimatePresence>
+      </div>
       {/* For a debt, only the currencies its own has a market rate to. */}
       <CurrencySheet open={choosing} value={pays} from={free ? undefined : currency} onClose={() => setChoosing(false)} onChoose={payIn} />
     </div>

@@ -1,7 +1,7 @@
 import type { RepeatRule } from "@nonbank/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
-import { daysFromToday, weekday } from "../lib/format.ts";
+import { day as dayName, daysFromToday, leaf, weekday } from "../lib/format.ts";
 import { PLAN_TIME as TIME } from "../lib/plan.ts";
 import { standing } from "../ui/frame.ts";
 import { Button, Sheet, Tap } from "../ui/kit.tsx";
@@ -27,6 +27,25 @@ export function repeatRules(date: number): { label: string; rule: RepeatRule }[]
 /** What a rule is called on the day it starts from. */
 export function repeatLabel(rule: RepeatRule, date: number): string {
   return repeatRules(date).find((option) => option.rule.every === rule.every)?.label ?? t.repeat.title;
+}
+
+/**
+ * The day of an expense as a leaf torn off a calendar, with a word under
+ * it: "Today", a day of the week, or how often it comes back. It is as
+ * wide as this whatever it says, so what stands next to it keeps its room
+ * when another day is chosen. Read aloud it is the day in full.
+ */
+export function DayLeaf({ date, rule, className = "", onClick }: { date: number; rule: RepeatRule | null; className?: string; onClick: () => void }) {
+  const { month, day, under } = leaf(date);
+  return (
+    <Tap className={`day-leaf${rule ? " repeats" : ""} ${className}`} aria-label={rule ? repeatLabel(rule, date) : dayName(date)} onClick={onClick}>
+      <span className="leaf-box" aria-hidden="true">
+        <span className="leaf"><b>{month}</b><span>{day}</span></span>
+        {rule && <i className="leaf-mark"><Icon name="repeat" size={11} /></i>}
+      </span>
+      <span className="leaf-name" aria-hidden="true">{rule ? t.repeat.short[rule.every] : under}</span>
+    </Tap>
+  );
 }
 
 interface Repeating {

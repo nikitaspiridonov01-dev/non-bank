@@ -1,4 +1,5 @@
 import { type Category, GENERAL } from "@nonbank/core";
+import { motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
@@ -6,7 +7,6 @@ import { bubbleSize, byUse, fisheye, honeycomb, nearest } from "../lib/bubbles.t
 import { bubbleHue, categoryTitle } from "../lib/categories.ts";
 import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
-import { Icon } from "../ui/Icon.tsx";
 import { Pic } from "../ui/Pic.tsx";
 
 /** The categories in the order of the field: what is used most first, which is the middle; "Other" is last among what was never used. */
@@ -24,14 +24,82 @@ export function useCategoriesByUse(): Category[] {
   }, [categories, expenses, splits]);
 }
 
-/** The colour a category's bubble has in the field, wherever else that bubble is shown. */
-export function useBubbleHue(id: string): number {
+/** Pixels of light: what flies off a bubble that has made up its mind. On a light page they are darker, to be seen. */
+const sparks = () => (document.documentElement.dataset.shade === "dark" ? ["#ffd166", "#fff3c4", "#cfbdf5", "#ffffff"] : ["#f0a202", "#f18a4d", "#8f6be0", "#6e46b4"]);
+/** How long each picture is shown while a bubble makes up its mind. */
+const SHUFFLE_MS = 110;
+
+/**
+ * The kind of an expense as the bubble it is in the field of categories.
+ * It is as large as this on every phone, and its picture is drawn on whole
+ * squares; when another kind takes its place it comes in larger than it
+ * is and settles, never smaller: a picture caught half way is one that
+ * looks too small.
+ *
+ * `thinking`: the kind is being worked out from what the expense is
+ * called. The bubble then goes through the pictures there are, one colour
+ * after another, with sparks around it, until the answer is there; it
+ * lands on it with a few pixels of light. `guessed` marks a kind that was
+ * chosen for the user this way, until they choose one themselves. `on`:
+ * the field it belongs to is open under it.
+ */
+export function KindBubble({ emoji, category, on = false, thinking = false, guessed = false }: {
+  emoji: string; category: string; on?: boolean; thinking?: boolean; guessed?: boolean;
+}) {
   const ordered = useCategoriesByUse();
-  return bubbleHue(Math.max(0, ordered.findIndex((category) => category.id === id)), ordered.length);
+  const hueOf = (index: number) => bubbleHue(Math.max(0, index), ordered.length);
+  const box = useRef<HTMLSpanElement>(null);
+  // A bubble that is there when its screen arrives is there as it is; one that comes later pops in.
+  const arrived = useRef(false);
+  useEffect(() => { arrived.current = true; }, []);
+
+  const [turn, setTurn] = useState(0);
+  useEffect(() => {
+    if (!thinking || still()) return;
+    const timer = setInterval(() => setTurn((n) => n + 1), SHUFFLE_MS);
+    return () => clearInterval(timer);
+  }, [thinking]);
+  // It has made up its mind: a few sparks, and a tick to feel. Not when its field was opened instead, to choose by hand.
+  const thought = useRef(thinking);
+  useEffect(() => {
+    if (thought.current && !thinking && !on) {
+      const at = box.current?.getBoundingClientRect();
+      if (at) burst(at.left + at.width / 2, at.top + at.height / 2, sparks(), 14);
+      haptic.select();
+    }
+    thought.current = thinking;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [thinking]);
+
+  const passing = thinking && ordered.length > 0 && !still() ? ordered[turn % ordered.length] : undefined;
+  const hue = passing ? hueOf(turn % ordered.length) : hueOf(ordered.findIndex(({ id }) => id === category));
+  return (
+    <span ref={box} className={`kind-bubble${on ? " on" : ""}${thinking ? " thinking" : ""}`} style={{ "--hue": hue } as React.CSSProperties}>
+      <motion.span key={`${emoji}${thinking ? " ?" : ""}`} className="kind-pop" initial={arrived.current && !thinking ? { scale: 1.32 } : false} animate={{ scale: 1 }} transition={LAND}>
+        <span className="bubble-ring" />
+        <span className="bubble-face">
+          <Pic emoji={emoji} size={32} />
+          {/* What passes by while it thinks is nothing to read: the kind it is stays the one named. */}
+          {passing && <span className="kind-passing" aria-hidden="true"><Pic emoji={passing.emoji} size={32} bare /></span>}
+        </span>
+      </motion.span>
+      {thinking && <span className="kind-sparks" aria-hidden="true"><i /><i /><i /></span>}
+      {guessed && !thinking && <i className="kind-guessed" aria-hidden="true" />}
+    </span>
+  );
 }
+/** Larger than it is, and down to its size without going under it: a spring that doesn't swing back. */
+const LAND = { type: "spring", stiffness: 460, damping: 43 } as const;
 
 /** How long a chosen bubble is looked at before the field closes. */
 const POP_MS = 280;
+/** How long the bubbles take to go when the field closes. */
+export const LEAVE_MS = 150;
+/**
+ * The names on the bubbles. From `NAME_FROM` of its full size on a bubble has its name; under `NAME_WHOLE` the letters
+ * are drawn larger for it, by `NAME_GROWS` at most, and are cut that much earlier where the name is too long.
+ */
+const [NAME_FROM, NAME_WHOLE, NAME_GROWS] = [0.5, 0.74, 1.3];
 /** A finger that moved less than this, in pixels, has tapped. */
 const TAP = 8;
 /** How much later a bubble of the next ring comes in when the field opens, and how long each takes. */
@@ -47,12 +115,15 @@ const overshoot = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
  * at once. The field follows the finger, and whatever it lets go of near
  * the middle is drawn into it, with a tick for every bubble that passes
  * through. What is used most starts in the middle. A tap on any bubble is
- * the choice: it swells, bursts into pixels, and the field closes.
+ * the choice: it swells, bursts into pixels, and the others make way.
  */
-export function CategoryField({ value, onChoose, onNew }: { value: string; onChoose: (category: Category) => void; onNew: () => void }) {
-  const ordered = useCategoriesByUse();
-  // After them the way to a new one, which closes the field.
-  const items = useMemo<(Category | null)[]>(() => [...ordered, null], [ordered]);
+export function CategoryField({ value, closing = false, onChoose }: {
+  value: string;
+  /** The field is about to go: its bubbles get small and are gone, `LEAVE_MS` later. */
+  closing?: boolean;
+  onChoose: (category: Category) => void;
+}) {
+  const items = useCategoriesByUse();
   const places = useMemo(() => honeycomb(items.length), [items.length]);
 
   const box = useRef<HTMLDivElement>(null);
@@ -66,6 +137,8 @@ export function CategoryField({ value, onChoose, onNew }: { value: string; onCho
   const frame = useRef(0);
   const glide = useRef<{ x: number; y: number } | null>(null);
   const popped = useRef<{ index: number; since: number } | null>(null);
+  /** Since when the bubbles are going: all of them when the field closes, all but the chosen one when one is chosen. */
+  const leaving = useRef<number | null>(null);
   const ticked = useRef(0);
   const [chosen, setChosen] = useState<number | null>(null);
 
@@ -87,11 +160,22 @@ export function CategoryField({ value, onChoose, onNew }: { value: string; onCho
       const pop = popped.current?.index === i ? Math.min(1, (now - popped.current.since) / 180) : 0;
       if (popped.current?.index === i && pop < 1) moving = true;
       size *= 1 + 0.24 * (pop === 0 ? 0 : overshoot(pop));
+      if (leaving.current !== null && popped.current?.index !== i) {
+        const gone = still() ? 1 : Math.min(1, (now - leaving.current) / LEAVE_MS);
+        if (gone < 1) moving = true;
+        size *= 1 - gone * gone;
+      }
       node.style.transform = `translate(${drawn.x.toFixed(1)}px, ${drawn.y.toFixed(1)}px) scale(${size.toFixed(3)})`;
       node.style.zIndex = popped.current?.index === i ? "200" : String(Math.round(drawn.scale * 100));
-      // A name is read only on a bubble large enough to hold it.
+      // A name is read only on a bubble large enough to hold it. On the ones around the middle, which are smaller where
+      // the field is low, its letters are drawn larger for the bubble: to the eye they stay the size they can be read at.
       const label = node.querySelector<HTMLElement>(".bubble-name");
-      if (label) label.style.opacity = String(Math.min(1, Math.max(0, (drawn.scale - 0.58) / 0.16)).toFixed(2));
+      if (label) {
+        const grown = Math.min(NAME_GROWS, Math.max(1, NAME_WHOLE / drawn.scale));
+        label.style.opacity = String(Math.min(1, Math.max(0, (drawn.scale - NAME_FROM) / 0.06)).toFixed(2));
+        label.style.transform = grown === 1 ? "" : `scale(${grown.toFixed(3)})`;
+        label.style.maxWidth = `${(100 / grown).toFixed(1)}%`;
+      }
     });
     const near = nearest(places, at.current.x / step, at.current.y / step);
     if (near !== middle.current) {
@@ -138,7 +222,7 @@ export function CategoryField({ value, onChoose, onNew }: { value: string; onCho
       element.style.setProperty("--d", `${wide}px`);
     };
     measure();
-    const first = value === GENERAL ? 0 : Math.max(0, items.findIndex((item) => item?.id === value));
+    const first = value === GENERAL ? 0 : Math.max(0, items.findIndex((item) => item.id === value));
     at.current = { x: places[first]!.x * view.current.step, y: places[first]!.y * view.current.step };
     born.current = performance.now();
     run();
@@ -149,12 +233,21 @@ export function CategoryField({ value, onChoose, onNew }: { value: string; onCho
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Closing, the bubbles go the way they came.
+  useEffect(() => {
+    if (!closing || leaving.current !== null) return;
+    leaving.current = performance.now();
+    run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [closing]);
+
   const choose = (index: number) => {
     const item = items[index];
-    if (chosen !== null || item === undefined) return;
-    if (item === null) { haptic.tap(); return onNew(); }
+    if (chosen !== null || closing || item === undefined) return;
     setChosen(index);
     popped.current = { index, since: performance.now() };
+    // The others make way for it.
+    leaving.current = performance.now();
     haptic.thud();
     const node = nodes.current[index]?.getBoundingClientRect();
     if (node) burst(node.left + node.width / 2, node.top + node.height / 2, undefined, 18);
@@ -165,7 +258,7 @@ export function CategoryField({ value, onChoose, onNew }: { value: string; onCho
   // The finger: the field follows it; a finger that hardly moved has tapped whatever was under it.
   const drag = useRef<{ id: number; x: number; y: number; moved: number; vx: number; vy: number; time: number } | null>(null);
   const down = (event: React.PointerEvent) => {
-    if (chosen !== null || !event.isPrimary) return;
+    if (chosen !== null || closing || !event.isPrimary) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     cancelAnimationFrame(frame.current);
     glide.current = null;
@@ -196,24 +289,7 @@ export function CategoryField({ value, onChoose, onNew }: { value: string; onCho
       return round !== undefined && Math.hypot(event.clientX - round.left - round.width / 2, event.clientY - round.top - round.height / 2) <= round.width / 2;
     });
     if (hit < 0) return settle();
-    if (items[hit] !== null) return choose(hit);
-    // The way to a new category leads to a sheet with a field that is typed into at once. A finger's tap is not over
-    // when the finger goes up: a press and a click follow, sent to whatever is under the finger by then. Opened here,
-    // the sheet would be what is under it, and the press would take the field out of the hands: no keyboard, and a
-    // sheet that went up for nothing. So the bubble is taken on the click that ends the tap, as every button is, which
-    // is also what a phone brings a keyboard for most surely. Where no click comes, the tap has to do.
-    clearTimeout(fresh.current?.timer);
-    fresh.current = { index: hit, timer: window.setTimeout(() => { fresh.current = null; choose(hit); }, 350) };
-  };
-  const fresh = useRef<{ index: number; timer: number } | null>(null);
-  useEffect(() => () => clearTimeout(fresh.current?.timer), []);
-  const clicked = (event: React.MouseEvent) => {
-    const waiting = fresh.current;
-    // A key pressed on a bubble is the bubble's own business.
-    if (!waiting || event.detail === 0) return;
-    clearTimeout(waiting.timer);
-    fresh.current = null;
-    choose(waiting.index);
+    choose(hit);
   };
   // A wheel or two fingers on a trackpad move the field as well.
   useEffect(() => {
@@ -235,20 +311,22 @@ export function CategoryField({ value, onChoose, onNew }: { value: string; onCho
   }, []);
 
   return (
-    <div className="bubbles" ref={box} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; settle(); }} onClick={clicked}>
+    // A finger going sideways here moves the field: the screen under it is not pulled back by it.
+    <div className="bubbles" ref={box} data-holds="" role="group" aria-label={t.compose.category}
+      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; settle(); }}>
       {items.map((category, i) => {
-        const on = category?.id === value;
-        const title = category ? categoryTitle(category) : t.category.add;
+        const on = category.id === value;
+        const title = categoryTitle(category);
         return (
-          <button key={category?.id ?? "new"} type="button" ref={(node) => { nodes.current[i] = node; }}
-            className={`category${category ? "" : " new"}${on ? " on" : ""}${chosen === i ? " popped" : ""}`} aria-pressed={category ? on : undefined} aria-label={title}
-            style={category ? { "--hue": bubbleHue(i, items.length - 1) } as React.CSSProperties : undefined}
+          <button key={category.id} type="button" ref={(node) => { nodes.current[i] = node; }}
+            className={`category${on ? " on" : ""}${chosen === i ? " popped" : ""}`} aria-pressed={on} aria-label={title}
+            style={{ "--hue": bubbleHue(i, items.length) } as React.CSSProperties}
             // A key chooses, and so does anything else that is not a finger; whatever has the focus is brought to the middle.
             onClick={(event) => { if (event.detail === 0) choose(i); }}
             onFocus={() => { if (!drag.current) { glide.current = { x: places[i]!.x * view.current.step, y: places[i]!.y * view.current.step }; run(); } }}>
             <span className="bubble-ring" />
             <span className="bubble-face">
-              {category ? <Pic emoji={category.emoji} size={48} /> : <i><Icon name="plus" size={28} /></i>}
+              <Pic emoji={category.emoji} size={48} />
               <span className={title.length > 11 ? "bubble-name long" : "bubble-name"}>{title}</span>
             </span>
           </button>

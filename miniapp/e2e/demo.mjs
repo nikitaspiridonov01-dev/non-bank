@@ -91,6 +91,13 @@ const title = async (app, text) => {
   await app.locator("#expense-title").fill(text);
   await app.getByRole("button", { name: "Done" }).click();
 };
+/** The day of an expense as its leaf of the calendar is read out; the leaf itself shows the month, the number and a word under them. */
+const dayOf = (app) => () => app.locator(".compose-date").getAttribute("aria-label");
+/** The amount as it is set in the place in front, without the digits on their way out. */
+const typedIn = (page, within) => () => page.evaluate((within) => {
+  const line = [...document.querySelectorAll(`${within} .typed-line`)].at(-1);
+  return [...line.children].filter((part) => getComputedStyle(part).position !== "absolute").map((part) => part.textContent).join("").replace(/\s+/g, " ");
+}, within);
 /** The key that saves, once nothing lies over the keys. */
 const save = async (app) => {
   await app.locator(".flow").waitFor({ state: "detached" });
@@ -933,7 +940,7 @@ await run({
     await becomes(() => row.count(), 1, "back once more");
     await app.locator(".toast").waitFor({ state: "detached" });
     await app.locator(".plan", { hasText: "Rent" }).click();
-    await becomes(text(app.locator(".compose-date")), "Monthly on the 1st", "the rule on its own day");
+    await becomes(dayOf(app), "Monthly on the 1st", "the rule on its own day");
     await app.getByRole("button", { name: "Delete" }).click();
     await becomes(() => app.locator(".plan").count(), 1, "the repeat is gone");
     same(page.errors, [], "errors");
@@ -1090,10 +1097,10 @@ await run({
     await add(app);
     await page.keyboard.type("12");
     await title(app, "Gym");
-    await app.locator(".compose-date .chip").click();
+    await app.locator(".compose-date").click();
     await app.locator(".repeat .chip", { hasText: "Monthly" }).click();
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
-    same((await text(app.locator(".compose-date"))()).startsWith("Monthly on the "), true, "the date says how often");
+    same((await dayOf(app)()).startsWith("Monthly on the "), true, "the date says how often");
     await save(app);
     await becomes(() => app.locator(".plan").count(), 3, "it is coming up");
     same(page.errors, [], "errors");
@@ -1110,12 +1117,12 @@ await run({
     await next(app);
     await person(app, "You");
     await app.locator(".flow").waitFor({ state: "detached" });
-    await app.locator(".compose-date .chip").click();
+    await app.locator(".compose-date").click();
     same(await app.locator(".calendar .chip", { hasText: "Tomorrow" }).count(), 1, "a new split may be for a day ahead");
     await app.locator(".repeat .chip", { hasText: "Monthly" }).click();
     same((await text(app.locator(".repeat-remind"))()).startsWith("This one now, the next by itself "), true, "what the choice comes to");
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
-    same((await text(app.locator(".compose-date"))()).startsWith("Monthly on the "), true, "the date says how often");
+    same((await dayOf(app)()).startsWith("Monthly on the "), true, "the date says how often");
     await save(app);
     await becomes(async () => (await text(app.locator(".split-repeats"))()).startsWith("Repeats: Monthly on the "), true, "the card says that it comes back");
     await becomes(text(app.locator(".debt")), "Boris You €450", "this one is saved like any other");
@@ -1132,8 +1139,8 @@ await run({
     same(await card.getAttribute("aria-label").then((label) => label.startsWith("Flat, split, €900, in ")), true, "a split, and its total");
     await card.click();
     await becomes(text(app.locator(".way-line")), "You paid, split between 2 people", "the plan as it was set up");
-    same((await text(app.locator(".compose-date"))()).startsWith("Monthly on the "), true, "and how often");
-    await app.locator(".compose-date .chip").click();
+    same((await dayOf(app)()).startsWith("Monthly on the "), true, "and how often");
+    await app.locator(".compose-date").click();
     await becomes(text(app.locator(".repeat-remind")), "Added by itself that day. The bot tells everyone in it.", "it is for a day ahead");
     same(await app.locator(".repeat .chip.on").evaluate((chip) => { const row = chip.parentElement.getBoundingClientRect(); const box = chip.getBoundingClientRect(); return box.left >= row.left && box.right <= row.right; }), true, "the choice made before is in view");
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
@@ -1170,12 +1177,12 @@ await run({
     await next(app);
     await person(app, "You");
     await app.locator(".flow").waitFor({ state: "detached" });
-    await app.locator(".compose-date .chip").click();
+    await app.locator(".compose-date").click();
     same(await text(app.locator(".repeat-remind"))(), "", "today, once: nothing to add, and the line keeps its place");
     await app.locator(".calendar .chip", { hasText: "Tomorrow" }).click();
     await becomes(text(app.locator(".repeat-remind")), "Added by itself that day. The bot tells everyone in it.", "what a day ahead means");
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
-    same(await text(app.locator(".compose-date"))(), "Tomorrow", "the day");
+    same([await dayOf(app)(), await text(app.locator(".compose-date .leaf-name"))()], ["Tomorrow", "Tomorrow"], "the day, read out and under its leaf");
     await save(app);
     await app.locator(".toast", { hasText: "Planned: it is added Tomorrow" }).waitFor();
     const card = app.locator(".plan.shared", { hasText: "Karaoke" });
@@ -1196,7 +1203,7 @@ await run({
     // A split that is saved stays on its day: neither ahead nor again.
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
     await app.getByRole("button", { name: "Edit" }).last().click();
-    await app.locator(".compose-date .chip").click();
+    await app.locator(".compose-date").click();
     same(await app.locator(".repeat").count(), 0, "no way to make it repeat");
     same(await app.locator(".calendar .chip", { hasText: "Tomorrow" }).count(), 0, "and no day ahead");
     same(page.errors, [], "errors");
@@ -1602,16 +1609,16 @@ await run({
     await add(app);
     await page.keyboard.type("42");
     await app.locator(".compose-kind").click();
-    await app.locator(".category.new").click();
-    // A name that is taken can't be saved. Going back closes the sheet on top, and only that one.
+    await app.locator(".kinds-new").click();
+    // A name that is taken can't be saved. Going back closes the sheet, and only that: the kinds stay where they are.
     await app.locator("#category-title").fill("food");
     await form.getByText("There is a category with this name already").waitFor();
     same(await form.getByRole("button", { name: "Save" }).isDisabled(), true, "a taken name can't be saved");
     await page.keyboard.press("Escape");
     await form.waitFor({ state: "detached" });
-    same(await app.locator(".sheet").count(), 1, "the list of categories is still open");
+    same([await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 1], "the field of categories is still open");
 
-    await app.locator(".category.new").click();
+    await app.locator(".kinds-new").click();
     await app.locator("#category-title").fill("Fishing trips");
     await app.locator(".category-picture").click();
     same(await app.locator(".pictures button", { hasText: "🛒" }).isDisabled(), true, "a picture another category has can't be taken");
@@ -1626,7 +1633,7 @@ await run({
     same(await text(app.locator(".pictures button").first())(), "🧑‍🍳", "it is first among the pictures now");
     await app.locator(".pictures button", { hasText: "🎣" }).click();
     await form.getByRole("button", { name: "Save" }).click();
-    await becomes(() => app.locator(".sheet").count(), 0, "both sheets close");
+    await becomes(async () => [await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 0], "the sheet closes, and the field with it");
     await becomes(text(app.locator(".compose-kind")), "🎣 Fishing trips", "the new category is chosen at once");
     await save(app);
     await becomes(first, "🎣 Fishing trips €42", "the expense has it");
@@ -1891,10 +1898,12 @@ await run({
     const largest = (all) => all.reduce((a, b) => (b.wide > a.wide ? b : a));
     const inMiddle = ({ x, y }) => Math.abs(x) < 1.5 && Math.abs(y) < 1.5;
     const all = await drawn();
-    same(all.length, 20, "nineteen categories, and a way to a new one");
+    same([all.length, all.some(({ name }) => name === "New")], [19, false], "nineteen categories, and nothing among them that is not one");
+    // The way to a new one is a key of its own at the corner of the field, in sight wherever the field is moved to.
+    same([await text(app.locator(".kinds-new"))(), await app.locator(".kinds-new").isVisible()], ["New", true], "a key for a new one");
     // What is used most is in the middle, and the largest: the story is mostly about eating.
     same([largest(all).name, inMiddle(largest(all))], ["Food", true], "the category used most is in the middle, and the largest");
-    same(all[all.length - 1].name, "New", "the way to a new one is the last and the furthest out");
+    same(all[all.length - 1].name, "Other", "what says nothing is the last and the furthest out");
     // A lens lies over the field: further out is smaller, and nothing is out of sight.
     const view = await field.boundingBox();
     const away = ({ x, y }) => Math.hypot(x / (view.width / 2), y / (view.height / 2));
@@ -1925,7 +1934,7 @@ await run({
     const pets = (await drawn()).find(({ name }) => name === "Pets");
     await page.mouse.click(cx + pets.x, cy + pets.y);
     await becomes(text(app.locator(".compose-kind")), "🐶 Pets", "the expense has it");
-    await app.locator(".sheet").waitFor({ state: "detached" });
+    await field.waitFor({ state: "detached" });
     // Opened again, the field is on the one in use: ringed, in the middle, large.
     await app.locator(".compose-kind").click();
     await field.locator(".category").first().waitFor();
@@ -1940,7 +1949,7 @@ await run({
     await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, ["Gifts", true], "the one with the focus is brought to the middle");
     await page.keyboard.press("Enter");
     await becomes(text(app.locator(".compose-kind")), "🎁 Gifts", "chosen with a key");
-    await app.locator(".sheet").waitFor({ state: "detached" });
+    await field.waitFor({ state: "detached" });
     await save(app);
     await becomes(text(app.locator(".feed .swipe .row").first()), "🎁 Gifts €9", "saved with it");
     same(page.errors, [], "errors");
@@ -2461,25 +2470,31 @@ await run({
         const at = document.querySelector(selector).getBoundingClientRect();
         return { left: Math.round(at.left), right: Math.round(at.right), top: Math.round(at.top), bottom: Math.round(at.bottom) };
       };
-      const [middle, amount, row, kind, bubble, title, date, keys, way] = [".compose-middle", ".compose .typed", ".compose-about", ".compose-kind", ".kind-bubble", ".compose-title", ".compose-date .chip", ".compose .keypad", ".compose-way"].map(box);
-      const [line, label] = [document.querySelector(".compose-title > span"), document.querySelector(".compose-date .chip > span")];
+      const [middle, amount, row, kind, bubble, title, date, leaf, erase, keys, way] = [".compose-middle", ".compose .typed", ".compose-about", ".compose-kind", ".kind-bubble", ".compose-title", ".compose-date", ".compose-date .leaf-box", ".compose-about > .erase", ".compose .keypad", ".compose-way"].map(box);
+      const [line, label] = [document.querySelector(".compose-title > span"), document.querySelector(".compose-date .leaf-name")];
+      const level = (a, b) => Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 3;
       return {
         middle: [...document.querySelector(".compose-middle").children].map((child) => child.className),
         row: [...document.querySelector(".compose-about").children].map((child) => child.className.split(" ")[0]),
         down: way.bottom <= amount.top && amount.bottom <= row.top && row.bottom <= keys.top,
-        across: row.left <= kind.left && kind.right <= title.left && title.right <= date.left && date.right <= row.right && row.right <= innerWidth,
+        across: row.left <= kind.left && kind.right <= title.left && title.right <= date.left && date.right <= erase.left && erase.right <= row.right && row.right <= innerWidth,
         centred: Math.abs((amount.top + amount.bottom) / 2 - (middle.top + middle.bottom) / 2) <= 1,
-        level: Math.abs((bubble.top + bubble.bottom) / 2 - (date.top + date.bottom) / 2) <= 3,
+        // The bubble, the leaf of the day and the key stand on one line; the names of the first two hang under them.
+        level: level(bubble, leaf) && level(bubble, erase) && level(bubble, title),
         lines: Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight)),
         whole: label.scrollWidth <= label.clientWidth,
+        bubble: [bubble.right - bubble.left, bubble.bottom - bubble.top],
         keys: keys.top,
       };
     });
     const empty = await drawn();
     same(empty.middle, ["compose-amount"], "only the amount is in the middle");
-    same(empty.row, ["compose-kind", "compose-title", "compose-date"], "the kind, the name and the day stand in one row");
+    same(empty.row, ["compose-kind", "compose-title", "day-leaf", "erase"], "the kind, the name, the day and the key that takes a digit back stand in one row");
     same([empty.down, empty.across, empty.centred, empty.level], [true, true, true, true], "under the amount and over the keys, side by side, within the screen");
-    same([await text(app.locator(".compose-kind"))(), await text(app.locator(".compose-title"))(), await text(app.locator(".compose-date"))()], ["🙂 Other", "What was it?", "Today"], "what each of them says before anything is known");
+    same(empty.bubble, [48, 48], "the bubble of the kind is as large on a narrow phone as on any other");
+    const today = await page.evaluate(() => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date()).toLowerCase());
+    same([await text(app.locator(".compose-kind"))(), await text(app.locator(".compose-title"))(), (await text(app.locator(".compose-date .leaf"))()).toLowerCase(), await text(app.locator(".compose-date .leaf-name"))(), await dayOf(app)()],
+      ["🙂 Other", "What was it?", today, "Today", "Today"], "what each of them says before anything is known: the day as a leaf of a calendar, with its name under it");
     // A long name takes two lines and no more; nothing under it moves.
     await page.keyboard.type("84.15");
     await title(app, "Dinner at the new place by the river with everyone");
@@ -2494,22 +2509,260 @@ await run({
     const noted = await drawn();
     same(await text(app.locator(".compose-title > small"))(), "after the release", "the first line of the note");
     same([noted.lines, noted.keys, noted.down], [1, empty.keys, true], "one line of the name over it, and the keys where they were");
-    // How it repeats is the longest thing the day can say: it is whole, within the screen, and leaves the name its place.
-    await app.locator(".compose-date .chip").click();
+    // How it repeats is a word under the leaf and a mark on it, and is read out in full. Nothing moves for it.
+    await app.locator(".compose-date").click();
     await app.locator(".repeat .chip", { hasText: "Monthly" }).click();
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
     await app.locator(".sheet").waitFor({ state: "detached" });
     const repeating = await drawn();
-    same((await text(app.locator(".compose-date"))()).startsWith("Monthly on the "), true, "the day says how often");
-    same([repeating.whole, repeating.across, repeating.down, repeating.keys], [true, true, true, empty.keys], "all of it is read, and nothing has moved");
-    // Each of the three is tapped for itself.
+    same([(await dayOf(app)()).startsWith("Monthly on the "), await text(app.locator(".compose-date .leaf-name"))(), await app.locator(".compose-date .leaf-mark").count()], [true, "Monthly", 1], "the day says how often");
+    same([repeating.whole, repeating.across, repeating.down, repeating.keys, repeating.level], [true, true, true, empty.keys, true], "all of it is read, and nothing has moved");
+    // Each of them is tapped for itself.
     await app.locator(".compose-kind").click();
     await app.locator(".bubbles .category").first().waitFor();
-    await app.locator(".bubbles .category", { hasText: "Fun" }).click();
+    await app.locator('.bubbles .category[aria-label="Fun"]').click();
     await app.locator(".bubbles").waitFor({ state: "detached" });
     await becomes(text(app.locator(".compose-kind")), "🍿 Fun", "the bubble opens the field of kinds, and shows what was picked there");
     same((await drawn()).middle, ["compose-amount"], "the amount is still alone");
     same(page.errors, [], "errors");
+  },
+
+  "the key that takes a digit back stands over the keys at their right end wherever there are keys, and the last key ends the typing": async () => {
+    const { page, app } = await alex();
+    /** The keys in front and the key over them: where it stands, whether it can be pressed, and what the keys are. */
+    const keys = (within) => page.evaluate((within) => {
+      const live = (selector) => [...document.querySelectorAll(`${within} ${selector}`)].filter((one) => !one.closest("[inert]")).at(-1);
+      const [pad, erase] = [live(".keypad"), live(".erase")];
+      const [a, b] = [erase.getBoundingClientRect(), pad.getBoundingClientRect()];
+      return {
+        over: a.bottom <= b.top + 1 && b.top - a.bottom <= 32,
+        right: Math.abs(a.right - b.right) <= 1,
+        named: erase.getAttribute("aria-label"),
+        last: pad.lastElementChild.classList.contains("keypad-done"),
+        digits: [...pad.children].map((key) => key.textContent).join(""),
+        off: erase.disabled,
+      };
+    }, within);
+    const there = { over: true, right: true, named: "Erase", last: true, digits: "123456789.0" };
+    const home = async () => {
+      await page.reload();
+      await app.locator(".home-page .row").first().waitFor();
+      await page.waitForTimeout(900);
+    };
+
+    // A new expense.
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await page.waitForTimeout(500);
+    same(await keys(".compose"), { ...there, off: true }, "on an expense: there, and pale while there is nothing to take back");
+    await page.keyboard.type("125");
+    same(await keys(".compose"), { ...there, off: false }, "with something typed it can be pressed");
+    await app.locator(".compose-about > .erase").click();
+    await becomes(typedIn(page, ".compose"), "€12", "it takes the last digit back");
+
+    // The shares of a split, typed one by one.
+    await way(app, "Split unevenly");
+    await person(app, "Mila");
+    await next(app);
+    await step(app).locator(".keypad").waitFor();
+    await page.waitForTimeout(500);
+    same(await keys(".flow"), { ...there, off: true }, "over the keys of the shares");
+    await page.keyboard.type("47");
+    await becomes(text(step(app).locator(".share.on .share-sum")), "€47", "a share is typed");
+    await step(app).locator(".erase").click();
+    await becomes(text(step(app).locator(".share.on .share-sum")), "€4", "and a digit of it taken back");
+
+    // A line of a receipt, on its sheet: the key stands next to what the line is.
+    await home();
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.getByRole("button", { name: "Edit" }).click();
+    await app.locator(".compose-receipt").click();
+    await app.locator(".paper-add").click();
+    await app.locator(".line-sheet .keypad").waitFor();
+    await page.waitForTimeout(600);
+    same(await keys(".line-sheet"), { ...there, off: true }, "over the keys of a line of a receipt");
+    same(await app.locator(".line-sheet .keys-tools").evaluate((row) => [...row.children].map((child) => child.className.split(" ")[0])), ["segmented", "erase"], "next to what the line is");
+    same(await app.locator(".line-sheet .segmented").evaluate((box) => [...box.querySelectorAll("button > span:last-child")].every((word) => word.scrollWidth <= word.parentElement.clientWidth)), true, "and every word of that is whole");
+    await page.keyboard.type("25");
+    await app.locator(".line-sheet .erase").click();
+    await becomes(typedIn(page, ".line-sheet"), "€2", "a digit of the line taken back");
+    // The last key saves the line: there is no other button for it.
+    same(await app.locator(".line-sheet").getByRole("button", { name: "Save" }).evaluateAll((all) => all.map((one) => one.className)), ["keypad-done ready"], "the last key is the one that saves");
+    await app.locator("#line-name").fill("Espresso");
+    await app.locator(".line-sheet .keypad-done").click();
+    await becomes(text(app.locator(".paper-total")), "Total €86.15", "the line is on the receipt");
+
+    // A payment between friends.
+    await home();
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Boris" }).click();
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await app.locator(".coin").waitFor();
+    same(await app.locator(".settle-note").count(), 1, "what a payment does is said under it");
+    await app.locator(".settle-edit").click();
+    await app.locator(".settle .keypad").waitFor();
+    await page.waitForTimeout(600);
+    same(await keys(".settle"), { ...there, off: false }, "over the keys of a payment");
+    await app.locator(".settle .erase").click();
+    // The place of the cent that is gone is shown pale, as a zero: 16.15 is 16.1 now.
+    await becomes(typedIn(page, ".settle"), "€16.10", "a digit of the payment taken back");
+    // The last key puts the keys away: the amount is set, and the coin is there to be slid.
+    await app.locator(".settle .keypad-done").click();
+    await becomes(async () => [await app.locator(".settle .keypad").count(), await app.locator(".settle-note").count()], [0, 1], "the keys are gone, and what stood in their place is back");
+    same(page.errors, [], "errors");
+  },
+
+  "the kinds of an expense open where its keys are, the rest moving up for them, and the keys come back": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await page.keyboard.type("84");
+    await page.waitForTimeout(500);
+    const look = () => page.evaluate(() => {
+      const box = (selector) => document.querySelector(selector)?.getBoundingClientRect();
+      const [amount, row, field, screen] = [".compose .typed", ".compose-about", ".compose-kinds", ".app"].map(box);
+      const keys = document.querySelector(".compose-keys");
+      return {
+        open: document.querySelector(".compose").classList.contains("kinds"),
+        amount: Math.round(amount.top), row: Math.round(row.top),
+        keys: [keys.inert, Number(getComputedStyle(keys).opacity)],
+        // Under the row, and down to the end of the screen but for the room the phone keeps there.
+        field: field ? [field.top >= row.bottom, screen.bottom - field.bottom <= 40, Math.round(field.width) >= Math.round(screen.width) - 32] : null,
+        sheets: document.querySelectorAll(".sheet").length,
+      };
+    });
+    const shut = async (what) => becomes(async () => { const now = await look(); return [now.open, now.keys, now.field, now.amount, now.row]; }, [false, [false, 1], null, closed.amount, closed.row], what);
+    const closed = await look();
+    same([closed.open, closed.keys, closed.field], [false, [false, 1], null], "the keys of a new expense");
+    // The bubble of the kind: its field comes in place of the keys, on the same screen.
+    await app.locator(".compose-kind").click();
+    await app.locator(".bubbles .category").first().waitFor();
+    await becomes(async () => { const now = await look(); return [now.open, now.keys, now.field, now.sheets]; }, [true, [true, 0], [true, true, true], 0], "the field stands where the keys were, down to the end of the screen, and no sheet has opened");
+    await page.waitForTimeout(700);
+    const opened = await look();
+    same([opened.amount < closed.amount, opened.row < closed.row, opened.amount < opened.row], [true, true, true], "the amount and the row have moved up for it");
+    same([await middle(app)(), await app.locator(".compose .scenes-slide.on .bench-seat").first().isVisible()], ["Your own expense", true], "what kind of expense it is stays in sight, with its cat");
+    same([await app.locator(".compose-kind").getAttribute("aria-expanded"), await app.locator(".kind-bubble.on").count(), await app.locator(".bubbles .category.on").getAttribute("aria-label")], ["true", 1, "Other"], "the bubble says that its field is open, and the field which one it is");
+    // The keys are out of reach, the ones of a keyboard too: nothing is typed by mistake.
+    await page.keyboard.type("5");
+    await page.waitForTimeout(200);
+    same(await typedIn(page, ".compose")(), "€84", "nothing is typed while the keys are away");
+    // In the place of the key that takes a digit back is the way back to the numbers.
+    same([await app.locator(".compose-about > .erase").count(), await app.locator(".keys-back").getAttribute("aria-label"), await text(app.locator(".keys-back"))()], [1, "Back to the numbers", "123"], "the way back to the numbers, where that key was");
+    await app.locator(".keys-back").click();
+    await shut("the keys are back, and everything is where it was");
+    // The bubble puts its field away as it opened it, and so do the way back of the phone and a tap on the amount.
+    for (const [what, close] of [["the bubble", () => app.locator(".compose-kind").click()], ["going back", () => page.keyboard.press("Escape")], ["a tap by the amount", () => app.locator(".compose-amount").click({ position: { x: 3, y: 3 } })]]) {
+      await app.locator(".compose-kind").click();
+      await app.locator(".bubbles .category").first().waitFor();
+      await page.waitForTimeout(400);
+      await close();
+      await shut(`${what} puts the field away`);
+      same([await app.locator(".compose").count(), await app.locator(".sheet").count()], [1, 0], "and the expense is still there, with nothing asked");
+    }
+    // A tap on a bubble is the choice: the field goes, the keys are back, and the expense is of that kind.
+    await app.locator(".compose-kind").click();
+    await app.locator('.bubbles .category[aria-label="Transport"]').click();
+    await becomes(text(app.locator(".compose-kind")), "🚗 Transport", "chosen");
+    await shut("the keys are back where they were");
+    await page.keyboard.type("5");
+    await becomes(typedIn(page, ".compose"), "€845", "and take digits again");
+
+    // An expense whose amount comes from a receipt has no keys: its kinds stand in the place of what it has instead.
+    await page.reload();
+    await app.locator(".home-page .row").first().waitFor();
+    await page.waitForTimeout(900);
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.getByRole("button", { name: "Edit" }).click();
+    await app.locator(".compose-receipt").waitFor();
+    same(await app.locator(".compose-about > .erase").count(), 0, "no digits to take back there");
+    await app.locator(".compose-kind").click();
+    await app.locator(".bubbles .category").first().waitFor();
+    same([await app.locator(".keys-back").getAttribute("aria-label"), await text(app.locator(".keys-back"))()], ["Back to the numbers", ""], "the way back, without numbers to name");
+    await app.locator(".keys-back").click();
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    await becomes(() => app.locator(".compose-keys").evaluate((keys) => [keys.inert, Number(getComputedStyle(keys).opacity)]), [false, 1], "the receipt and the button are back");
+    same(page.errors, [], "errors");
+  },
+
+  "a kind worked out from what the expense is called shows that it was": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await page.keyboard.type("42");
+    const kind = () => app.locator(".compose-kind").getAttribute("aria-label");
+    const thinking = () => app.locator(".kind-bubble.thinking").count();
+    same([await kind(), await app.locator(".kind-guessed").count()], ["Category: Other", 0], "nothing is known yet");
+    // Watched from here on: whatever passes through the bubble, it is never drawn smaller than it is.
+    await page.evaluate(() => {
+      window.seen = [];
+      const watch = () => {
+        const bubble = document.querySelector(".kind-pop");
+        if (bubble) window.seen.push(Math.round(bubble.getBoundingClientRect().width));
+        requestAnimationFrame(watch);
+      };
+      watch();
+    });
+    await app.locator(".compose-title").click();
+    await app.locator("#expense-title").fill("Taxi home");
+    await app.getByRole("button", { name: "Done" }).click();
+    // The title has said what it is: the bubble makes up its mind in sight.
+    await becomes(async () => [await thinking(), await app.locator(".compose-kind").getAttribute("aria-busy"), await kind()], [1, "true", "Category: Choosing a kind…"], "it is being chosen");
+    same([await app.locator(".kind-passing").count(), await app.locator(".kind-sparks > i").count(), await app.locator(".kind-name.thinking").count()], [1, 3, 1], "the pictures there are pass by in it, with sparks around, and dots for its name");
+    // It lands on the answer, marked as chosen for the user.
+    await becomes(async () => [await thinking(), await app.locator(".kind-guessed").count(), await kind()], [0, 1, "Category: Transport, chosen by its name"], "chosen, and marked as chosen for them");
+    same([await text(app.locator(".compose-kind"))(), await app.locator(".compose-kind").getAttribute("aria-busy")], ["🚗 Transport", null], "the kind it is");
+    await page.waitForTimeout(600);
+    same(await page.evaluate(() => Math.min(...window.seen)), 48, "the bubble was never drawn smaller than it is");
+    // The title opened and closed as it was: there is nothing to make up.
+    await app.locator(".compose-title").click();
+    await app.getByRole("button", { name: "Done" }).click();
+    await page.waitForTimeout(300);
+    same(await thinking(), 0, "nothing new to work out");
+    // Its field opened while it is making up its mind ends that: the choice is the user's now.
+    await title(app, "Pizza night");
+    await becomes(thinking, 1, "another title, another kind");
+    await app.locator(".compose-kind").click();
+    await app.locator(".bubbles .category").first().waitFor();
+    same([await thinking(), await app.locator(".bubbles .category.on").getAttribute("aria-label")], [0, "Food"], "the field is open on what the title made of it");
+    await app.locator('.bubbles .category[aria-label="Fun"]').click();
+    await becomes(async () => [await kind(), await app.locator(".kind-guessed").count()], ["Category: Fun", 0], "picked by hand, it has no mark");
+    // And no title changes it any more.
+    await title(app, "Groceries for the week");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await page.waitForTimeout(300);
+    same([await kind(), await thinking()], ["Category: Fun", 0], "it stays what was picked");
+    same(page.errors, [], "errors");
+  },
+
+  "under Telegram's header the usual phone is laid out as a whole one, and only a lower one as a short one": async () => {
+    // Opened the usual way, an app has Telegram's header over it: of a phone 852 points tall it is left 720.
+    const under = async (tall) => {
+      const page = await open(`${url}?framed=sheet`, { where: { locale: "en-US", timezoneId: "UTC", viewport: { width: 393, height: 54 + 68 + tall } } });
+      const app = page.locator(".app");
+      await app.locator(".home-page .row").first().waitFor();
+      await page.waitForTimeout(900);
+      await add(app);
+      await app.locator(".compose .keypad").waitFor();
+      await page.waitForTimeout(500);
+      const seen = await page.evaluate(() => {
+        const screen = document.querySelector(".app").getBoundingClientRect();
+        const tall = (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().height);
+        return {
+          app: Math.round(screen.height),
+          short: document.documentElement.hasAttribute("data-short"),
+          bubble: tall(".kind-bubble"), picture: tall(".kind-bubble .pic"), key: tall(".compose .keypad > button"),
+          fits: document.querySelector(".compose .keypad").getBoundingClientRect().bottom <= screen.bottom && document.querySelector(".compose-way").getBoundingClientRect().bottom <= document.querySelector(".compose .typed").getBoundingClientRect().top,
+        };
+      });
+      same(page.errors, [], "errors");
+      return seen;
+    };
+    const usual = await under(720);
+    same([usual.app, usual.short, usual.bubble, usual.picture, usual.fits], [720, false, 48, 32, true], "720 points is a whole phone: nothing is made smaller for it");
+    same(usual.key > 48, true, `with keys of a full size: ${usual.key}`);
+    // The phones before it leave a little under 700, and are laid out closer; the bubble of the kind stays as large.
+    const lower = await under(690);
+    same([lower.app, lower.short, lower.bubble, lower.picture, lower.key, lower.fits], [690, true, 48, 32, 41, true], "690 points is a short one, with the same bubble");
   },
 
   "the bubble of the category is there as it is when the expense opens, and the month doesn't move for a line that comes and goes": async () => {
@@ -2529,10 +2782,10 @@ await run({
     });
     await add(app);
     await becomes(() => page.evaluate(() => window.seen.length), 30, "the bubble is on the screen");
-    same(await page.evaluate(() => Math.min(...window.seen)), 46, "at its size from the first frame");
+    same(await page.evaluate(() => [Math.min(...window.seen), Math.max(...window.seen)]), [48, 48], "at its size from the first frame");
     // The date: the line about the reminder has its place before it has anything to say.
     await page.keyboard.type("12");
-    await app.locator(".compose-date .chip").click();
+    await app.locator(".compose-date").click();
     await app.locator(".calendar").waitFor();
     await page.waitForTimeout(600);
     const tops = () => page.evaluate(() => [".calendar header", ".repeat .button"].map((selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top)));
@@ -2561,7 +2814,7 @@ await run({
     const keys = async (up) => { await page.setViewportSize({ width: 390, height: up ? 480 : 780 }); await page.waitForTimeout(350); };
     await add(app);
     await app.locator(".compose-kind").click();
-    await app.locator(".category.new").click();
+    await app.locator(".kinds-new").click();
     await becomes(typedInto, "category-title", "the name is typed at once");
     await keys(true);
     const typing = await look();
@@ -2614,7 +2867,7 @@ await run({
     same(await page.evaluate(() => [...window.seen]), [typing.name], "in all of this the name was drawn in one place");
     // Saved from over the keys: the category is chosen.
     await form.getByRole("button", { name: "Save" }).click();
-    await becomes(() => app.locator(".sheet").count(), 0, "both sheets close");
+    await becomes(async () => [await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 0], "the sheet closes, and the field with it");
     await keys(false);
     await becomes(text(app.locator(".compose-kind")), "🧑‍🍳 Fishing trips", "the new category is chosen at once");
     same(page.errors, [], "errors");
@@ -2637,14 +2890,14 @@ await run({
     await kept("expense-title", "the name of the expense");
     await tap(app.getByRole("button", { name: "Done" }));
     await becomes(() => app.locator(".sheet").count(), 0, "the sheet of the name closes");
-    // A new category, from a field of bubbles that takes the finger by itself: the finger going up is not what opens
-    // the sheet there. The press that follows would fall on the shade of that sheet, and take the name out of the hands.
+    // A new category, from the key at the corner of the field of bubbles, which takes the finger by itself. The press
+    // that follows the tap would fall on the shade of the sheet, and take the name out of the hands.
     await tap(app.locator(".compose-kind"));
-    await app.locator(".category.new").waitFor();
+    await app.locator(".kinds-new").waitFor();
     await page.waitForTimeout(700);
-    await tap(app.locator(".category.new"));
+    await tap(app.locator(".kinds-new"));
     await kept("category-title", "the name of the category");
-    same(await app.locator(".sheet").count(), 2, "and the sheet is there, over the bubbles");
+    same([await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [1, 1], "and the sheet is there, over the bubbles");
     // The same for any sheet, however it was opened: while it is new, a press on its shade takes nothing from it.
     // Later it does, as a press beside a field does anywhere.
     const press = () => {
@@ -2654,16 +2907,16 @@ await run({
     };
     same(await page.evaluate(press), false, "a sheet that has been there for a while gives its field up to a press beside it");
     await page.keyboard.press("Escape");
-    await becomes(() => app.locator(".sheet").count(), 1, "the bubbles are left");
+    await becomes(async () => [await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 1], "the bubbles are left");
     await page.waitForTimeout(300);
     const fresh = await page.evaluate(async (press) => {
       // Opened by a key this time: no finger, and nothing of a tap on its way.
-      document.querySelector(".category.new").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      document.querySelector(".kinds-new").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
       await new Promise((done) => setTimeout(done, 0));
       const kept = new Function(`return (${press})()`)();
       return { sheets: document.querySelectorAll(".sheet-frame:not(.leaving) > .sheet").length, kept, typing: document.activeElement?.id };
     }, press.toString());
-    same(fresh, { sheets: 2, kept: true, typing: "category-title" }, "a new sheet keeps its field through a press on its shade");
+    same(fresh, { sheets: 1, kept: true, typing: "category-title" }, "a new sheet keeps its field through a press on its shade");
     same(page.errors, [], "errors");
   },
 

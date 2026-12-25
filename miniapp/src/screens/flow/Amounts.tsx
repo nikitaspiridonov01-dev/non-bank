@@ -10,7 +10,7 @@ import { type Unit, type Weights, MAX_PARTS, WHOLE, onePart, partsOf, percentOf,
 import { haptic } from "../../telegram.ts";
 import { Avatar } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Keypad, Money, Segmented, Sheet, Tap, useShake } from "../../ui/kit.tsx";
+import { Button, Erase, Keypad, Money, Segmented, Sheet, Tap, useShake } from "../../ui/kit.tsx";
 import { Step } from "./Step.tsx";
 
 /** How shares are given: as amounts, or in a unit that works the amounts out. */
@@ -112,7 +112,7 @@ export function AmountsStep({ title, people, total, currency, first, weights, ex
         <>
           <div className="shares-tools">
             <Tap className="link" disabled={sum === 0} onClick={() => setTexts({})}>{t.flow.amounts.reset}</Tap>
-            <Tap className="shares-back" aria-label={t.erase} disabled={!texts[active]} feel={null} onClick={() => key("back")}><Icon name="backspace" size={26} /></Tap>
+            <Erase disabled={!texts[active]} onClick={() => key("back")} />
           </div>
           <Keypad onKey={key} decimals={byPercent || minorDigits(currency) > 0} onDone={confirm} ready={even || (over && exceed && !byPercent)} done={t.flow.confirm}
             active={listening && here && !asking} />

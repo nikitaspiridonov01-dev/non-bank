@@ -34,6 +34,16 @@
 .chrome > button, .chrome > span { position: absolute; top: 59px; height: 36px; padding: 0 14px; border-radius: 18px; background: rgb(120 110 150 / 0.45); color: inherit; font: inherit; white-space: nowrap; pointer-events: auto; }
 .chrome > button { left: 16px; }
 .chrome > span { right: 16px; letter-spacing: 0.08em; }
+/* And the header it draws above an app that doesn't fill the screen: the app begins under it, with nothing of its top to keep clear. */
+.stage.under { --bottom: 20px; }
+.stage.under > main { display: flex; flex-direction: column; }
+.stage-view { position: relative; flex: 1; min-height: 0; }
+.stage-view > .app { max-width: none; }
+.chrome.above { position: relative; inset: auto; flex: none; height: 68px; background: var(--field); pointer-events: auto; }
+.chrome.above > i { top: 5px; }
+.chrome.above > button, .chrome.above > span { top: 18px; width: 44px; height: 44px; padding: 0; border-radius: 50%; font: 500 24px/44px var(--text); text-align: center; letter-spacing: 0; }
+.chrome.above > b { position: absolute; inset: 16px 70px auto; display: grid; justify-items: center; font: 600 16px/1.25 var(--text); color: var(--on-field); }
+.chrome.above > b > small { font: 400 12.5px/1.25 var(--text); color: var(--on-field-2); }
 
 /* On a phone the app takes the whole screen under a thin bar. */
 @media (max-width: 760px) {

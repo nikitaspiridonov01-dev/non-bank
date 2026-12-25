@@ -3,7 +3,7 @@
 // phone keeps for itself at the bottom. Why the app doesn't follow its
 // window while something is typed is said in lib/frame.ts.
 
-import { type Frame, LATE_MS, SETTLES_MS, SHORT, type Seen, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, sized } from "../lib/frame.ts";
+import { DWELL_MS, type Frame, LATE_MS, SETTLES_MS, SHORT, type Seen, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, shorter, sized } from "../lib/frame.ts";
 import { hideKeys, inTelegram, phone, room } from "../telegram.ts";
 
 const root = document.documentElement;
@@ -30,9 +30,35 @@ function look(): Seen {
   return { wide: box.clientWidth, tall: box.clientHeight - hidden, told: room.tall() };
 }
 
+/** Whether the app is laid out for a short phone, and how wide the window was when that was last looked at. */
+let low = frame.tall <= SHORT;
+let lowWide = frame.wide;
+let doubting = 0;
+root.toggleAttribute("data-short", low);
+/**
+ * Lays the app out for a short phone or a tall one, by how tall it stands.
+ * `first`: its place is seen for the first time, and is taken as it is.
+ * See `shorter` for what waits.
+ */
+function judge(first = false): void {
+  clearTimeout(doubting);
+  const change = shorter(low, frame.tall, first || frame.wide !== lowWide);
+  lowWide = frame.wide;
+  if (change === "same") return;
+  const lay = () => {
+    low = frame.tall <= SHORT;
+    root.toggleAttribute("data-short", low);
+  };
+  if (change === "now") return lay();
+  doubting = window.setTimeout(() => {
+    lay();
+    for (const changed of listeners) changed();
+  }, DWELL_MS);
+}
+
 /** The app stands as tall as its place is with no keyboard, whatever the window does while something is typed. */
-function stand(): void {
-  root.toggleAttribute("data-short", frame.tall <= SHORT);
+function stand(first = false): void {
+  judge(first);
   if (!place) return;
   place.style.height = `${frame.tall}px`;
   place.style.setProperty("--tall", `${frame.tall}px`);
@@ -295,7 +321,7 @@ export function stands(app: HTMLElement): () => void {
   const box = new ResizeObserver(measure);
   box.observe(app.parentElement!);
   if (!frame.typing) frame = { ...frame, ...look() };
-  stand();
+  stand(true);
   for (const changed of listeners) changed();
   return () => {
     box.disconnect();
@@ -393,7 +419,7 @@ document.addEventListener("keydown", (event) => {
 
 /** How much of the bottom of the app the keyboard covers, and a way to hear when that changes. */
 export const keyboard = { now: () => frame.keys, listen };
-/** Whether the phone is a short one. */
-export const short = { now: () => frame.tall <= SHORT, listen };
+/** Whether the app is laid out for a short phone. */
+export const short = { now: () => low, listen };
 /** How tall the app stands, in pixels. */
 export const standing = { now: () => frame.tall, listen };

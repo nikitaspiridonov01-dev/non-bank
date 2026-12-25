@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLEAR, type Frame, LATE_MS, LEAST, SETTLES_MS, SHORT, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, sized } from "../src/lib/frame.ts";
+import { CLEAR, DWELL_MS, type Frame, LATE_MS, LEAST, SETTLES_MS, SHORT, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, shorter, sized } from "../src/lib/frame.ts";
 
 /** An iPhone in Telegram, full screen: the window and Telegram's word about it are the same height. */
 const whole = { wide: 393, tall: 852, told: 852 };
@@ -177,5 +177,37 @@ describe("the room at the bottom of the phone", () => {
 
   it("grows at once, also while something is typed", () => {
     expect(kept(0, 34, true)).toBe(34);
+  });
+});
+
+describe("a window that is short", () => {
+  it("is not the usual phone under Telegram's header, which is 720 high", () => {
+    // A phone of 852 points with Telegram's header over the app leaves it 720: the layout of a full screen, not of a short one.
+    expect(720 > SHORT).toBe(true);
+    // The phones before it, a little under 700, and the small ones are short.
+    expect(695 <= SHORT).toBe(true);
+    expect(590 <= SHORT).toBe(true);
+  });
+
+  it("is laid out so at once when the app starts or the phone is turned", () => {
+    expect(shorter(false, 590, true)).toBe("now");
+    expect(shorter(true, 852, true)).toBe("now");
+  });
+
+  it("waits before it shrinks for a window that got lower by itself", () => {
+    // Telegram's sheet on its way up, or pulled down a little, passes through every height.
+    expect(shorter(false, 640, false)).toBe("wait");
+    expect(DWELL_MS).toBeGreaterThanOrEqual(1000);
+  });
+
+  it("grows back without waiting", () => {
+    expect(shorter(true, 720, false)).toBe("now");
+  });
+
+  it("has nothing to do while the window stays on its side of the line", () => {
+    expect(shorter(false, 720, false)).toBe("same");
+    expect(shorter(false, SHORT + 1, false)).toBe("same");
+    expect(shorter(true, SHORT, false)).toBe("same");
+    expect(shorter(true, 590, true)).toBe("same");
   });
 });

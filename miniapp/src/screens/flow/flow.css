@@ -70,10 +70,9 @@
 :root[data-shade="dark"] .share-status.left { color: var(--wood); }
 .share-status.even { color: var(--plus); }
 .share-status.over { color: var(--danger); }
-.shares-tools { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 6px 0 8px; }
+/* What takes a digit back ends where the keys do, as on every screen with keys. */
+.shares-tools { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 0 0 8px; }
 .shares-tools .link:disabled { color: var(--ink-3); opacity: 0.6; }
-.shares-back { display: grid; place-items: center; width: 52px; height: 44px; color: var(--ink-3); transition: opacity 0.15s; }
-.shares-back:disabled { opacity: 0; }
 .shares > .segmented { margin-top: 14px; }
 .shares > .segmented + .shares-list { margin-top: 10px; }
 /* Parts: a tap more, a tap fewer, and under each name what it comes to. */

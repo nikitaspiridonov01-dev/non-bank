@@ -13,6 +13,13 @@ import "./stage.css";
 
 const PEOPLE: readonly Who[] = ["alex", "boris", "dan"];
 
+/**
+ * `?framed=sheet`: the app as Telegram opens it when it doesn't fill the
+ * screen, under a header of Telegram's own. The app then has no room to
+ * keep clear at its top, and is as much lower as that header is tall.
+ */
+const sheet = framed && new URLSearchParams(location.search).get("framed") === "sheet";
+
 const TRY = [
   "Кнопка «С чистого листа» ниже: первый экран новичка. Пример с монеткой в валюте вашей страны и три способа начать.",
   "Потяните друга влево и прокатите монету к его котику: долг закрыт, котик спрыгивает с качелей.",
@@ -104,7 +111,7 @@ export function Stage() {
     </>
   );
   return (
-    <div className={framed ? "stage framed" : "stage"}>
+    <div className={sheet ? "stage framed under" : framed ? "stage framed" : "stage"}>
       <aside className="stage-text">
         <h1>Non Bank в&nbsp;Telegram</h1>
         <p>Черновик приложения на выдуманных данных. Серверный код настоящий, но работает прямо в браузере и никуда ничего не отправляет.</p>
@@ -115,8 +122,9 @@ export function Stage() {
       </aside>
       <div className="stage-bar">{people}<button type="button" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? "✕" : "?"}</button></div>
       <main>
-        {store && <App key={view.visit} store={store} start={view.start} />}
-        {framed && <Chrome />}
+        {sheet && <Chrome over={false} />}
+        {store && (sheet ? <div className="stage-view"><App key={view.visit} store={store} start={view.start} /></div> : <App key={view.visit} store={store} start={view.start} />)}
+        {framed && !sheet && <Chrome over />}
         {help && <div className="stage-help stage-text"><h2>Что попробовать</h2>{tries}</div>}
         <div className="notes" role="status">
           <AnimatePresence>
@@ -171,19 +179,32 @@ const readForReal = new URLSearchParams(location.search).get("scan") === "stagin
   : null;
 
 /**
- * What Telegram draws over an app that fills the screen of an iPhone: the
- * handle, the way back or out, and its own menu. Shown with `?framed`, to
- * see how the screens stand under it. The room it takes is said to the
- * page the way Telegram says it.
+ * What Telegram draws on an iPhone, shown with `?framed` to see how the
+ * screens stand with it. Over an app that fills the screen: the handle, the
+ * way back or out, and its own menu, and the app keeps clear of them. Above
+ * an app that doesn't (`?framed=sheet`): a header of its own, with the name
+ * of the bot. The room it takes is said to the page the way Telegram says it.
  */
-function Chrome() {
+function Chrome({ over }: { over: boolean }) {
   const back = useSyncExternalStore(backButton.listen, backButton.now);
   useEffect(() => {
     const root = document.documentElement.style;
-    const insets = { "--tg-safe-area-inset-top": "54px", "--tg-content-safe-area-inset-top": "46px", "--tg-safe-area-inset-bottom": "34px" };
+    const insets = over
+      ? { "--tg-safe-area-inset-top": "54px", "--tg-content-safe-area-inset-top": "46px", "--tg-safe-area-inset-bottom": "34px" }
+      : { "--tg-safe-area-inset-top": "0px", "--tg-content-safe-area-inset-top": "0px", "--tg-safe-area-inset-bottom": "20px" };
     for (const [name, value] of Object.entries(insets)) root.setProperty(name, value);
     return () => { for (const name of Object.keys(insets)) root.removeProperty(name); };
-  }, []);
+  }, [over]);
+  if (!over) {
+    return (
+      <div className="chrome above">
+        <i />
+        <button type="button" aria-label={back ? "Back" : "Close"} onClick={() => back?.()}>{back ? "‹" : "✕"}</button>
+        <b>Non Bank<small>мини-приложение</small></b>
+        <span>⋯</span>
+      </div>
+    );
+  }
   return (
     <div className="chrome">
       <i />

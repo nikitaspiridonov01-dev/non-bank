@@ -54,6 +54,18 @@ export function day(unix: number): string {
   return date(unix, { weekday: "short", day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
+/**
+ * A day as a leaf of a calendar shows it: its month in short and its
+ * number, and under the leaf how far it is from today, or which day of the
+ * week it is, or the year when that is not this one.
+ */
+export function leaf(unix: number): { month: string; day: string; under: string } {
+  const days = daysFromToday(unix);
+  const sameYear = new Date(unix * 1000).getFullYear() === new Date().getFullYear();
+  const under = days === 0 ? t.today : days === -1 ? t.yesterday : days === 1 ? t.tomorrow : date(unix, sameYear ? { weekday: "short" } : { year: "numeric" });
+  return { month: date(unix, { month: "short" }), day: date(unix, { day: "numeric" }), under };
+}
+
 /** "22 November 2026", whatever today is. */
 export function fullDate(unix: number): string {
   return date(unix, { day: "numeric", month: "long", year: "numeric" });

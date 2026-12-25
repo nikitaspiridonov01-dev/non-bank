@@ -94,6 +94,14 @@
 .keypad > .keypad-done .key-face { color: var(--ink-3); }
 .keypad > .keypad-done.ready { background: color-mix(in srgb, var(--accent) 62%, #000); }
 .keypad > .keypad-done.ready .key-face { background: var(--accent); color: var(--on-accent); }
+/* What takes a digit back stands over the keys, at their right end: the row it is in ends where the keys do. */
+.erase { flex: none; display: grid; place-items: center; width: 52px; height: 44px; color: var(--ink-3); transition: opacity 0.15s; }
+.erase:disabled { opacity: 0.3; }
+/* A row over the keys with nothing in it but that, or with what the screen puts before it. */
+.keys-tools { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-height: 44px; }
+.keys-tools > :first-child:not(.erase) { flex: 1; min-width: 0; }
+/* What is chosen beside it is as wide as its word asks, the row being shorter by the key. */
+.keys-tools .segmented > button { flex: 1 1 auto; padding: 0 7px; }
 
 .sheet-frame { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; justify-content: flex-end; }
 /* On its way out a sheet is no longer in the way: a tap goes to what is under it. */

@@ -195,7 +195,7 @@ input:focus { outline: none; }
 /* On a card the button comes right after what the card says, not across an empty page from it. When there is more than the screen holds, it stays at the bottom and the rest scrolls under it. */
 .scroll > .footer { position: sticky; bottom: 0; z-index: 3; background: var(--page); }
 
-/* Small phones: under Telegram's header about 590 pixels are left. */
+/* Small phones: under Telegram's header about 590 pixels are left, a little under 700 on the first ones without a button (see SHORT in lib/frame.ts). */
 :where(:root[data-short]) .header { min-height: 46px; }
 :where(:root[data-short]) .keypad { gap: 5px; }
 :where(:root[data-short]) .keypad > button { height: 41px; border-radius: 13px; font-size: 21px; }
@@ -209,8 +209,9 @@ input:focus { outline: none; }
 /* With the rows this close, what a sum in another currency counts as keeps its distance from the sum. */
 :where(:root[data-short]) .settle-worth { margin-top: -2px; }
 :where(:root[data-short]) .line-name input { min-height: 42px; }
-:where(:root[data-short]) .compose-about { --kind: 38px; gap: 8px; min-height: calc(var(--kind) + 14px); }
-:where(:root[data-short]) .kind-name { font-size: 10.5px; }
+/* The bubble of the kind and the leaf of the day are as large as on any phone: only what is around them is closer. */
+:where(:root[data-short]) .compose-about { gap: 8px; min-height: calc(var(--kind) + 17px); }
+:where(:root[data-short]) .compose-kind, :where(:root[data-short]) .compose-about > .day-leaf { gap: 4px; }
 :where(:root[data-short]) .compose-title > span { font-size: 16px; line-height: 1.18; }
 :where(:root[data-short]) .scenes-dots { padding-top: 6px; }
 /* Under the plank there is little room left: a sheet there says what it asks, not why. */
@@ -218,8 +219,8 @@ input:focus { outline: none; }
 :where(:root[data-short]) .compose-way { padding-top: 4px; }
 :where(:root[data-short]) .way-name { font-size: 15px; }
 :where(:root[data-short]) .way-line { min-height: 26px; font-size: 14px; }
-:where(:root[data-short]) .compose .chip { min-height: 34px; }
-:where(:root[data-short]) .compose-bottom { gap: 8px; padding-top: 4px; }
+:where(:root[data-short]) .compose-bottom, :where(:root[data-short]) .compose-keys { gap: 8px; }
+:where(:root[data-short]) .compose-bottom { padding-top: 4px; }
 :where(:root[data-short]) .compose .keypad > button { height: 41px; }
 :where(:root[data-short]) .coin-row { padding-top: 14px; }
 .farewell { display: grid; place-items: center; padding: 0 28px; }

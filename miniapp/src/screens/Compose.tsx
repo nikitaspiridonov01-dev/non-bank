@@ -1,7 +1,7 @@
 import {
-  type Expense, type ExpenseLine, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, ahead, categoryOf, minorDigits, nextOccurrence, unassigned,
+  type Category, type Expense, type ExpenseLine, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, ahead, categoryOf, minorDigits, nextOccurrence, unassigned,
 } from "@nonbank/core";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { type Plan, type SplitDetails, newId } from "../data/store.ts";
@@ -20,19 +20,36 @@ import { MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.ts";
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, IconButton, Keypad, Sheet, Tap, TypedAmount, spring, useShake } from "../ui/kit.tsx";
-import { Pic } from "../ui/Pic.tsx";
+import { Button, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
-import { useBubbleHue } from "./Bubbles.tsx";
-import { CategorySheet, categoryTitle } from "./Categories.tsx";
+import { CategoryField, KindBubble, LEAVE_MS } from "./Bubbles.tsx";
+import { CategoryEditor, categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
-import { DateSheet, repeatLabel } from "./DateSheet.tsx";
+import { DateSheet, DayLeaf } from "./DateSheet.tsx";
 import { Bench } from "./Bench.tsx";
 import { Flow } from "./flow/Flow.tsx";
 import { Rain, Scenes, Stage } from "./Scenes.tsx";
 import "./compose.css";
 
-type Open = "words" | "category" | "currency" | "date" | "leave" | "mine" | null;
+type Open = "words" | "currency" | "date" | "leave" | "mine" | null;
+
+/**
+ * How long the bubble of the kind is seen making up its mind when the
+ * answer was there at once: long enough to be seen, and to say that the
+ * kind was chosen for the user, not by them.
+ */
+const REVEAL_MS = 900;
+
+/**
+ * How far down something stands in a screen as that is laid out. What only
+ * moves it for a while doesn't count: a screen sliding in, a finger
+ * pulling it aside.
+ */
+function standsAt(node: HTMLElement | null, within: HTMLElement | null): number {
+  let top = 0;
+  for (let at = node; at && at !== within; at = at.offsetParent instanceof HTMLElement ? at.offsetParent : null) top += at.offsetTop;
+  return top;
+}
 
 export interface Composing {
   /** A split to change. */
@@ -131,6 +148,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   /** What the steps would make of the expense with what is ticked in them right now: the plank shows it while they are open. */
   const [preview, setPreview] = useState<Draft | null>(null);
   const [open, setOpen] = useState<Open>(null);
+  /** The kinds stand where the keys were, to pick one: what was over the keys has moved up to make room for them. */
+  const [kinds, setKinds] = useState(false);
+  /** They are going: the keys come back once they are gone. */
+  const [closing, setClosing] = useState(false);
+  /** A kind that isn't there yet is being made, on a sheet over the others. */
+  const [adding, setAdding] = useState(false);
+  /** The kind is being worked out from what the expense is called. */
+  const [thinking, setThinking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [shaking, shake] = useShake();
   /** Every key that changed the amount: the cat that pays hops to it. */
@@ -154,6 +179,82 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     return () => confirmClosing(false);
   }, [dirty]);
   useBack(dirty && flow === null, () => setOpen("leave"));
+
+  // The kinds in place of the keys
+
+  const screen = useRef<HTMLDivElement>(null);
+  const about = useRef<HTMLDivElement>(null);
+  const sum = useRef<HTMLDivElement>(null);
+  const aboutY = useMotionValue(0);
+  const sumY = useMotionValue(0);
+  /** Where the row over the keys and the amount stood before the kinds came or went. */
+  const stood = useRef<{ about: number; sum: number } | null>(null);
+  const stands = () => ({ about: standsAt(about.current, screen.current), sum: standsAt(sum.current, screen.current) });
+  const going = useRef(0);
+  useEffect(() => () => clearTimeout(going.current), []);
+  /** Which run of working out the kind is the last one: an answer to an earlier one is not waited for any more. */
+  const thought = useRef(0);
+  const stopThinking = () => {
+    thought.current += 1;
+    setThinking(false);
+  };
+  /** The kinds come in place of the keys, or go for them. */
+  const toKinds = (on: boolean) => {
+    clearTimeout(going.current);
+    stood.current = stands();
+    setClosing(false);
+    setKinds(on);
+    // Choosing by hand ends what was being worked out.
+    if (on) stopThinking();
+  };
+  // They take more room than the keys did. What stood over the keys is in its new place at once, and is seen going
+  // there from where it was: only it is moved, nothing on the screen is laid out a second time on the way.
+  useLayoutEffect(() => {
+    const was = stood.current;
+    stood.current = null;
+    if (!was) return;
+    const now = stands();
+    for (const [y, by] of [[aboutY, was.about - now.about], [sumY, was.sum - now.sum]] as const) {
+      if (isCalm()) y.jump(0);
+      else {
+        y.jump(y.get() + by);
+        void animate(y, 0, spring.slide);
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [kinds]);
+  /** The bubbles go first, the way they came; then the keys are back. */
+  const closeKinds = () => {
+    if (!kinds || closing) return;
+    if (isCalm()) return toKinds(false);
+    setClosing(true);
+    going.current = window.setTimeout(() => toKinds(false), LEAVE_MS);
+  };
+  useBack(kinds, closeKinds);
+  const chooseKind = ({ id, emoji: picture }: Category) => {
+    change({ category: id, emoji: picture });
+    setPicked(true);
+    toKinds(false);
+  };
+
+  // The kind by what the expense is called
+
+  useEffect(() => () => { thought.current = -1; }, []);
+  /**
+   * The bubble of the kind makes up its mind until `answer` is there. The
+   * words of a title answer at once (lib/guess.ts): then the bubble only
+   * shows for a moment that the kind was chosen for the user, which under
+   * the sheet the title is typed on nobody saw. An answer that is asked for
+   * elsewhere, and takes its time, is waited for in the same way: this is
+   * where it comes in.
+   */
+  const think = (answer: Promise<unknown> = Promise.resolve()) => {
+    const run = ++thought.current;
+    setThinking(true);
+    void Promise.allSettled([answer, new Promise((seen) => setTimeout(seen, REVEAL_MS))]).then(() => { if (thought.current === run) setThinking(false); });
+  };
+  /** What the expense was filed under, and shown as, when its title was opened to be typed. */
+  const asked = useRef<{ category: string; emoji: string } | null>(null);
 
   const { currency } = draft;
   const total = draftTotal(draft);
@@ -202,6 +303,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const missing: Start = set ? trouble ?? "focus" : "focus";
   /** The scene in the middle was tapped, or the line under it: on to who is in it, or to what is missing. */
   const share = () => {
+    // With the kinds open a tap on anything else puts them away.
+    if (kinds) return closeKinds();
     if (income || flow !== null) return;
     // The free place on the plank is for company. Evenly is how most share; any other way is a turn further.
     if (mine) {
@@ -360,17 +463,26 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   };
   const parts = typedParts(locked ? typing(total, currency) : draft.total, currency, t.locale);
   const emoji = mine ? (kind?.emoji ?? draft.emoji) : draft.emoji;
-  const hue = useBubbleHue(draft.category);
-  // The bubble pops in when another category is chosen. When the screen itself arrives, it is there as it is: a bubble still growing while the screen slides in looks like one drawn too small.
-  const arrived = useRef(false);
-  useEffect(() => { arrived.current = true; }, []);
+  /** The title is opened to be typed. What it makes of the kind is looked at when it is closed. */
+  const openWords = () => {
+    asked.current = { category: draft.category, emoji };
+    setOpen("words");
+  };
+  const closeWords = () => {
+    setOpen(null);
+    const was = asked.current;
+    asked.current = null;
+    if (!picked && was && (was.category !== draft.category || was.emoji !== emoji)) think();
+  };
+  /** The kind was chosen for the user, by the title or by what the money is: until they choose one themselves. */
+  const guessed = !picked && draft.category !== GENERAL;
   const title = draft.title.trim();
   const when = draft.date ?? now();
 
   // The scenes
 
   /** Nothing lies over the expense: what plays, plays. */
-  const quiet = flow === null && open === null;
+  const quiet = flow === null && open === null && !kinds;
   const typed = locked ? String(total) : draft.total;
   /**
    * What stands on the plank for a way: the people who are in it, with
@@ -411,8 +523,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const slides = SLIDES.map((of) => ({ key: of, label: t.compose.slides[of].name, node: (room: Room) => scene(of, room) }));
 
   return (
-    <div className={income ? "layer compose income" : "layer compose"}>
-      <Scenes slides={slides} at={SLIDES.indexOf(slide)} onAt={(at) => turnTo(SLIDES[at] ?? "own")} still={flow !== null || busy}>
+    <div ref={screen} className={`layer compose${income ? " income" : ""}${kinds ? " kinds" : ""}`}>
+      <Scenes slides={slides} at={SLIDES.indexOf(slide)} onAt={(at) => turnTo(SLIDES[at] ?? "own")} still={flow !== null || busy || kinds}>
         {/* What a header would hold lies in the corners of the sky. While the steps are open they have their own way back. */}
         {flow === null && (
           <div className="compose-tools">
@@ -437,52 +549,59 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           )}
         </div>
 
-        {/* What it came to stands alone in the middle of the room between the ways and the keys. */}
-        <div className="compose-middle">
-          <div className="compose-amount">
+        {/* What it came to stands alone in the middle of the room between the ways and the keys. With the kinds open, a tap on it brings the keys back. */}
+        <div className="compose-middle" onClick={kinds ? (event) => { if (!(event.target as Element).closest("button")) closeKinds(); } : undefined}>
+          <motion.div ref={sum} className="compose-amount" style={{ y: sumY }}>
             <TypedAmount parts={parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income} />
-            {!locked && <Tap className="compose-erase" aria-label={t.erase} disabled={draft.total === ""} feel={null} onClick={() => onKey("back")}><Icon name="backspace" size={26} /></Tap>}
-          </div>
+          </motion.div>
         </div>
       </div>
 
       <div className="compose-bottom">
-        {/* What it was, of what kind and when: one row over the keys, out of the way of the amount. Each is tapped for itself. */}
-        <div className="compose-about">
-          {/* The bubble it is in the field of categories, which a tap on it opens. */}
-          <Tap className="compose-kind" aria-label={`${t.compose.category}: ${categoryTitle(kind)}`} onClick={() => setOpen("category")}>
-            <motion.span key={emoji} className="kind-bubble" style={{ "--hue": hue } as React.CSSProperties}
-              initial={arrived.current ? { scale: 0.3, rotate: -40 } : false} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>
-              <span className="bubble-face"><Pic emoji={emoji} size={22} /></span>
-            </motion.span>
-            <span className="kind-name">{categoryTitle(kind)}</span>
+        {/* What it was, of what kind and when, and at the end what takes a digit back: one row over the keys, out of the way of the amount. Each is tapped for itself. */}
+        <motion.div ref={about} className="compose-about" style={{ y: aboutY }}>
+          {/* The bubble it is in the field of kinds, which a tap on it opens right here, where the keys are, and puts away again. */}
+          <Tap className="compose-kind" aria-label={`${t.expense.kind}: ${thinking ? t.compose.guessing : categoryTitle(kind)}${guessed && !thinking ? `, ${t.compose.guessed}` : ""}`}
+            aria-expanded={kinds} aria-busy={thinking || undefined} onClick={() => (kinds ? closeKinds() : toKinds(true))}>
+            <KindBubble emoji={emoji} category={draft.category} on={kinds} thinking={thinking && !kinds} guessed={guessed} />
+            <span className={thinking && !kinds ? "kind-name thinking" : "kind-name"}>{categoryTitle(kind)}</span>
           </Tap>
-          <Tap className={`compose-title${title ? "" : " empty"}${draft.note.trim() ? " noted" : ""}`} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>
+          <Tap className={`compose-title${title ? "" : " empty"}${draft.note.trim() ? " noted" : ""}`} feel={null} whileTap={{ scale: 0.98 }} onClick={openWords}>
             <span>{title || t.compose.titleHint}{!title && <Icon name="edit" size={15} />}</span>
             {/* The note is the rest of the same paper: its first line shows under the title. */}
             {draft.note.trim() && <small>{draft.note.trim().split("\n")[0]}</small>}
           </Tap>
-          <div className="compose-date">
-            <Tap className={planning && rule ? "chip repeats" : "chip"} onClick={() => setOpen("date")}>
-              <Icon name={planning && rule ? "repeat" : "calendar"} size={18} /><span>{planning && rule ? repeatLabel(rule, when) : day(when)}</span>
-            </Tap>
+          <DayLeaf className="compose-date" date={when} rule={planning ? rule : null} onClick={() => setOpen("date")} />
+          {/* Where the key that takes a digit back is, the way back to the keys is while the kinds stand in their place. */}
+          {kinds ? (
+            <Tap className="erase keys-back" aria-label={t.compose.keys} onClick={closeKinds}><span>{locked ? <Icon name="down" size={20} /> : "123"}</span></Tap>
+          ) : !locked && <Erase disabled={draft.total === ""} onClick={() => onKey("back")} />}
+        </motion.div>
+        {kinds && (
+          <div className="compose-kinds">
+            <CategoryField value={draft.category} closing={closing} onChoose={chooseKind} />
+            {/* A kind that isn't among them is made on the spot. Its key stands still at the corner, whatever the field is moved to. */}
+            <Tap className="kinds-new" disabled={closing} onClick={() => setAdding(true)}><span><Icon name="plus" size={16} />{t.category.add}</span></Tap>
           </div>
-        </div>
-        {locked ? (
-          <>
-            <Tap className="compose-receipt" whileTap={{ scale: 0.985 }} onClick={() => begin("receipt")}>
-              <span className="tile"><Icon name="receipt" /></span>
-              <span className="row-text">
-                <span className="row-title">{t.compose.fromReceipt}</span>
-                <span className="row-note">{t.compose.editItems(draft.lines.filter((line) => line.kind === "item").length)}</span>
-              </span>
-              <Icon name="next" size={18} />
-            </Tap>
-            <Button busy={busy} feel={null} onClick={save}>{before || saved || plan ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
-          </>
-        ) : (
-          <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} ready={problem === null && !busy} done={t.save} active={flow === null && open === null} />
         )}
+        {/* The keys stay where they are under the kinds, out of sight and out of reach: they are back at once. */}
+        <motion.div className="compose-keys" inert={kinds} initial={false} animate={kinds ? { opacity: 0, y: 24 } : { opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: "easeOut" }}>
+          {locked ? (
+            <>
+              <Tap className="compose-receipt" whileTap={{ scale: 0.985 }} onClick={() => begin("receipt")}>
+                <span className="tile"><Icon name="receipt" /></span>
+                <span className="row-text">
+                  <span className="row-title">{t.compose.fromReceipt}</span>
+                  <span className="row-note">{t.compose.editItems(draft.lines.filter((line) => line.kind === "item").length)}</span>
+                </span>
+                <Icon name="next" size={18} />
+              </Tap>
+              <Button busy={busy} feel={null} onClick={save}>{before || saved || plan ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
+            </>
+          ) : (
+            <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} ready={problem === null && !busy} done={t.save} active={flow === null && open === null && !kinds} />
+          )}
+        </motion.div>
       </div>
 
       <AnimatePresence>
@@ -508,13 +627,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         )}
       </AnimatePresence>
 
-      <Sheet open={open === "words"} onClose={() => setOpen(null)} label={t.compose.titleEdit} tall typed>
+      <Sheet open={open === "words"} onClose={closeWords} label={t.compose.titleEdit} tall typed>
         {open === "words" && (
-          <Words title={draft.title} note={draft.note} onDone={() => setOpen(null)}
+          <Words title={draft.title} note={draft.note} onDone={closeWords}
             onTitle={(text) => change({ title: text, ...(picked ? {} : guess(text)) })} onNote={(note) => change({ note })} />
         )}
       </Sheet>
-      <CategorySheet open={open === "category"} value={draft.category} onChoose={({ id, emoji: picture }) => { change({ category: id, emoji: picture }); setPicked(true); }} onClose={() => setOpen(null)} />
+      {/* A kind that is missing is made on the spot, and is the one chosen. */}
+      <CategoryEditor open={adding} category={null} onClose={() => setAdding(false)} onSaved={chooseKind} />
       <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change(inCurrency(draft, code))} onClose={() => setOpen(null)} />
       <DateSheet open={open === "date"} value={draft.date} future={planning} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
         repeat={planning ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, note: dateNote() } : undefined} />

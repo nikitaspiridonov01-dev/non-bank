@@ -1,6 +1,6 @@
 import type { Rates } from "@nonbank/core";
-import { describe, expect, it } from "vitest";
-import { briefMoney, each, marketRate, plainAmount } from "../src/lib/format.ts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { briefMoney, each, leaf, marketRate, plainAmount } from "../src/lib/format.ts";
 
 const rates: Rates = { base: "USD", updatedAt: 0, rates: { EUR: 0.93476733, RSD: 110.12562, JPY: 162.593, VND: 26105.626 } };
 
@@ -54,3 +54,30 @@ describe("an amount where the currency is known from what stands next to it", ()
   });
 });
 
+
+describe("a day as a leaf of a calendar", () => {
+  /** Noon of a day, in the time of the machine the tests run on, as the app counts days. */
+  const noon = (year: number, month: number, day: number) => Math.floor(new Date(year, month - 1, day, 12).getTime() / 1000);
+  beforeEach(() => void vi.useFakeTimers({ now: new Date(2026, 11, 25, 9), toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("shows the month in short and the number, and says how near the day is", () => {
+    expect(leaf(noon(2026, 12, 25))).toEqual({ month: "Dec", day: "25", under: "Today" });
+    expect(leaf(noon(2026, 12, 24))).toEqual({ month: "Dec", day: "24", under: "Yesterday" });
+    expect(leaf(noon(2026, 12, 26))).toEqual({ month: "Dec", day: "26", under: "Tomorrow" });
+  });
+
+  it("names the day of the week of any other day of this year", () => {
+    expect(leaf(noon(2026, 12, 22))).toEqual({ month: "Dec", day: "22", under: "Tue" });
+    expect(leaf(noon(2026, 3, 1))).toEqual({ month: "Mar", day: "1", under: "Sun" });
+  });
+
+  it("names the year of a day in another one", () => {
+    expect(leaf(noon(2025, 12, 31))).toEqual({ month: "Dec", day: "31", under: "2025" });
+    expect(leaf(noon(2027, 1, 5))).toEqual({ month: "Jan", day: "5", under: "2027" });
+  });
+
+  it("keeps what is under it short enough for the leaf", () => {
+    for (const day of [24, 25, 26, 22]) expect(leaf(noon(2026, 12, day)).under.length).toBeLessThanOrEqual(9);
+  });
+});

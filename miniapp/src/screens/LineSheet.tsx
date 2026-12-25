@@ -4,7 +4,7 @@ import { newId } from "../data/store.ts";
 import { t } from "../i18n/index.ts";
 import { type Key, press, typedAmount, typedParts, typing } from "../lib/typed.ts";
 import { restKeys } from "../ui/frame.ts";
-import { Button, IconButton, Keypad, Segmented, Sheet, TypedAmount, useShake } from "../ui/kit.tsx";
+import { Erase, IconButton, Keypad, Segmented, Sheet, TypedAmount, useShake } from "../ui/kit.tsx";
 
 /** One line of a receipt: its name, price and what kind of line it is. */
 export function LineSheet({ line, currency, onSave, onDelete, onClose }: {
@@ -32,15 +32,15 @@ function Editor({ line, currency, onSave, onDelete }: {
     if (next === text && k !== "back") shake();
     setText(next);
   };
+  const save = () => {
+    if (amount === 0) return shake();
+    onSave({
+      ...line, id: line?.id ?? newId(8), name: name.trim(), kind,
+      amount: kind === "discount" ? -amount : amount, assignees: kind === "item" ? (line?.assignees ?? []) : [],
+    });
+  };
   return (
-    <form className="line-sheet" onSubmit={(event) => {
-      event.preventDefault();
-      if (amount === 0) return shake();
-      onSave({
-        ...line, id: line?.id ?? newId(8), name: name.trim(), kind,
-        amount: kind === "discount" ? -amount : amount, assignees: kind === "item" ? (line?.assignees ?? []) : [],
-      });
-    }}>
+    <form className="line-sheet" onSubmit={(event) => { event.preventDefault(); save(); }}>
       <div className="line-name">
         {/* The price is typed with the keys of the sheet, and they are under the phone's keyboard: the key that ends the name puts the keyboard away, it doesn't save. */}
         <input id="line-name" value={name} maxLength={160} placeholder={t.receipt.line.name} autoComplete="off" enterKeyHint="done" onChange={(event) => setName(event.target.value)}
@@ -48,12 +48,15 @@ function Editor({ line, currency, onSave, onDelete }: {
         {line && <IconButton icon="trash" label={t.delete} onClick={() => onDelete(line.id)} />}
       </div>
       <TypedAmount parts={typedParts(text, currency, t.locale)} currency={currency} shaking={shaking} />
-      <Segmented<LineKind> label={t.receipt.line.name} value={kind} onChange={setKind} options={[
-        { value: "item", label: t.receipt.line.item },
-        { value: "fee", label: t.split.service.fee }, { value: "tip", label: t.split.service.tip }, { value: "discount", label: t.split.service.discount },
-      ]} />
-      <Keypad onKey={key} />
-      <Button submit>{t.save}</Button>
+      {/* What kind of line it is, and at the end of that row what takes a digit back: over the keys, as everywhere. The last key saves. */}
+      <div className="keys-tools">
+        <Segmented<LineKind> label={t.receipt.line.name} value={kind} onChange={setKind} options={[
+          { value: "item", label: t.receipt.line.item },
+          { value: "fee", label: t.split.service.fee }, { value: "tip", label: t.split.service.tip }, { value: "discount", label: t.split.service.discount },
+        ]} />
+        <Erase disabled={text === ""} onClick={() => key("back")} />
+      </div>
+      <Keypad onKey={key} onDone={save} ready={amount !== 0} done={t.save} />
     </form>
   );
 }

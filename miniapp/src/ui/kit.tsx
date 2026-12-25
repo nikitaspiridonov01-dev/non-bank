@@ -299,14 +299,14 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: bo
 const KEYS: readonly Key[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
 
 /** Keys of a real keyboard go to one set of keys: the last one put on the screen that is still listening. */
-const keypads: { current: { onKey: (key: Key) => void; onDone?: () => void; active: boolean } }[] = [];
+const keypads: { current: { onKey: (key: Key) => void; onDone: () => void; active: boolean } }[] = [];
 window.addEventListener("keydown", (event) => {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.metaKey || event.ctrlKey || event.altKey) return;
   const top = keypads.filter((keys) => keys.current.active).pop()?.current;
   if (!top) return;
   if (event.key === "Enter") {
     // A focused button answers Enter itself.
-    if (!top.onDone || event.target instanceof HTMLButtonElement) return;
+    if (event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
     return top.onDone();
   }
@@ -317,13 +317,14 @@ window.addEventListener("keydown", (event) => {
 });
 
 /**
- * The app's own keys: a phone keyboard would cover half of the screen. With
- * `onDone` the last key confirms what was typed, and the screen puts its own
- * backspace next to the amount. On a computer the number keys work too,
+ * The app's own keys: a phone keyboard would cover half of the screen. The
+ * last of them ends the typing, on every screen alike; what takes a digit
+ * back stands over the keys at their right end (`Erase`), which the screen
+ * puts into the row it has there. On a computer the number keys work too,
  * unless something lies over these keys (`active` is false then).
  */
 export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.done, active = true }: {
-  onKey: (key: Key) => void; decimals?: boolean; onDone?: () => void; ready?: boolean; done?: string; active?: boolean;
+  onKey: (key: Key) => void; decimals?: boolean; onDone: () => void; ready?: boolean; done?: string; active?: boolean;
 }) {
   const latest = useRef({ onKey, onDone, active });
   latest.current = { onKey, onDone, active };
@@ -335,18 +336,32 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
   const face = (content: ReactNode) => <motion.span className="key-face" variants={PRESSED} transition={{ duration: 0.05 }}>{content}</motion.span>;
   return (
     <div className="keypad" data-holds="">
-      {KEYS.map((key) => (key === "back" && onDone ? (
+      {KEYS.map((key) => (key === "back" ? (
         <Tap key="done" className={ready ? "keypad-done ready" : "keypad-done"} aria-label={done} feel={null} whileTap="down" onClick={onDone}>
           {face(<Icon name="check" size={28} />)}
         </Tap>
       ) : (
         // These keys take over from a field that was typed into: its keyboard goes.
-        <Tap key={key} aria-label={key === "back" ? t.erase : key} disabled={key === "." && !decimals} whileTap="down"
+        <Tap key={key} aria-label={key} disabled={key === "." && !decimals} whileTap="down"
           onClick={() => { restKeys(); onKey(key); }}>
-          {face(key === "back" ? <Icon name="backspace" /> : key === "." && !decimals ? "" : key)}
+          {face(key === "." && !decimals ? "" : key)}
         </Tap>
       )))}
     </div>
+  );
+}
+
+/**
+ * Takes back the last digit typed with the keys. It is not one of them: it
+ * stands over them at their right end, in the same place on every screen
+ * that has keys, so the finger that knows it from one knows it from all.
+ * With nothing to take back it is pale, and stays where it is.
+ */
+export function Erase({ disabled = false, onClick }: { disabled?: boolean; onClick: () => void }) {
+  return (
+    <Tap className="erase" aria-label={t.erase} disabled={disabled} onClick={() => { restKeys(); onClick(); }}>
+      <Icon name="backspace" size={26} />
+    </Tap>
   );
 }
 const PRESSED = { down: { y: 4 } };

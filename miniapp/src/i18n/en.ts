@@ -199,6 +199,12 @@ export const en = {
     fromReceipt: "The amount comes from the receipt",
     editItems: (n: number) => many(n, { one: "# item, tap to edit", other: "# items, tap to edit" }),
     category: "What kind of thing is it?",
+    /** The kind is being worked out from what the expense is called. */
+    guessing: "Choosing a kind…",
+    /** Said of a kind that was chosen for the user, by what the expense is called. */
+    guessed: "chosen by its name",
+    /** What brings the keys back while the kinds are open in their place. */
+    keys: "Back to the numbers",
     paidFor: (who: string, whom: string) => `${who} paid for ${whom}`,
     /**
      * The ways side by side at the top of an expense: what each is called,
@@ -423,6 +429,8 @@ export const en = {
     week: (day: string) => `Every ${day}`,
     month: (day: number) => `Monthly on the ${ordinal(day)}`,
     year: (date: string) => `Every year on ${date}`,
+    /** How often, in a word: what stands under the day of an expense that comes back. */
+    short: { day: "Daily", week: "Weekly", month: "Monthly", year: "Yearly" },
     remind: "The bot will remind you that day",
   },
 

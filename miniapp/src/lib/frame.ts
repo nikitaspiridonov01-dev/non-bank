@@ -11,8 +11,16 @@
 // bottom the keyboard covers, as soon as that is known or can be guessed,
 // and moves for it by itself. Everything else stays where it is.
 
-/** A short phone gets everything a little smaller. Under Telegram's header about 590 pixels are left on a small one. */
-export const SHORT = 720;
+/**
+ * A short phone gets everything a little smaller. Under Telegram's header
+ * about 590 pixels are left on a small one, and a little under 700 on the
+ * first ones without a button below the screen. A phone of today's usual
+ * size has 720 there, and stands as it was drawn: the line is between the
+ * two, clear of both, so a pixel more or less never turns one into the other.
+ */
+export const SHORT = 706;
+/** A window that got lower by itself has to stay so this long before the app is laid out for a short phone. */
+export const DWELL_MS = 1200;
 /** After a field is left the keyboard takes about this long to go, and the window to be whole again. */
 export const SETTLES_MS = 1000;
 /** A keyboard that hasn't come by now isn't coming: the phone has keys of its own. */
@@ -35,6 +43,21 @@ export interface Frame {
   typing: boolean;
   /** When the last field was left. */
   left: number;
+}
+
+/**
+ * What a window that tall means for an app laid out as `short` or not:
+ * nothing new, a change at once, or one that waits until the window has
+ * stayed that low. A window that grows is believed at once, and so is one
+ * that `turned`, of another width or seen for the first time. One that only
+ * got lower may be a keyboard late in going: laid out anew for it, a tall
+ * phone would be a short one for the blink of an eye, with everything on
+ * the screen smaller and then large again.
+ */
+export function shorter(short: boolean, tall: number, turned: boolean): "same" | "now" | "wait" {
+  const next = tall <= SHORT;
+  if (next === short) return "same";
+  return !next || turned ? "now" : "wait";
 }
 
 /** The window as it is right now, a keyboard counted. */

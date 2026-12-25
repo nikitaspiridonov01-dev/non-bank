@@ -86,6 +86,8 @@ const way = async (app, name) => {
   await turn(app, name);
   await who(app).click();
 };
+/** What is asked before a bin takes something away, answered with yes. */
+const yes = (app, question) => app.locator(".sheet", { hasText: question }).getByRole("button", { name: "Delete", exact: true }).click();
 const person = (app, name) => step(app).locator(".roster .row", { hasText: name }).click();
 const next = (app) => step(app).locator(".step-foot .button").click();
 const title = async (app, text) => {
@@ -952,7 +954,7 @@ await run({
     await app.locator("#expense-search").fill("taxi");
     await becomes(() => app.locator(".feed .swipe").count(), 1, "one own expense found");
     // The list is one: the split with a taxi in its name is found along with it.
-    same(await text(app.locator(".feed .row", { hasText: "Taxi to the airport" }))(), "🚕 Taxi to the airport Boris paid RSD 2,400 RSD 1,200 you owe RSD 1,200", "and a split, by the same word");
+    same(await text(app.locator(".feed .row", { hasText: "Taxi to the airport" }))(), "🚕 Taxi to the airport RSD 1,200 you owe RSD 1,200", "and a split, by the same word");
     await app.getByRole("button", { name: "Close" }).click();
     // The list went up for the search; it is at rest again before a row of it is pulled.
     await page.waitForTimeout(400);
@@ -977,13 +979,22 @@ await run({
     // Deleted from where it is changed: the card under that screen goes too.
     await edit(app);
     await app.locator(".compose").getByRole("button", { name: "Delete" }).click();
+    await yes(app, "Delete this expense?");
     await app.locator(".expense").waitFor({ state: "detached" });
     await becomes(() => row.count(), 0, "gone from the list");
     await app.getByRole("button", { name: "Undo" }).click();
     await becomes(text(row), "🚗 Taxi home €7.29", "and back, as it was changed");
     // Deleted from the card itself.
     await row.click();
+    // The bin asks first, and says what goes. Told no, it leaves the expense where it is.
     await app.locator(".expense").getByRole("button", { name: "Delete" }).click();
+    const asked = app.locator(".sheet", { hasText: "Delete this expense?" });
+    await becomes(text(asked.locator(".leave-note")), "It goes from your list and from the month’s total.", "what will be gone");
+    await asked.getByRole("button", { name: "Cancel" }).click();
+    await asked.waitFor({ state: "detached" });
+    same(await app.locator(".expense").count(), 1, "still there");
+    await app.locator(".expense").getByRole("button", { name: "Delete" }).click();
+    await yes(app, "Delete this expense?");
     await app.locator(".expense").waitFor({ state: "detached" });
     await becomes(() => row.count(), 0, "gone again");
     await app.getByRole("button", { name: "Undo" }).click();
@@ -992,6 +1003,7 @@ await run({
     await app.locator(".plan", { hasText: "Rent" }).click();
     await becomes(dayOf(app), "Monthly on the 1st", "the rule on its own day");
     await app.getByRole("button", { name: "Delete" }).click();
+    await yes(app, "Delete this repeating expense?");
     await becomes(() => app.locator(".plan").count(), 1, "the repeat is gone");
     same(page.errors, [], "errors");
   },
@@ -1012,8 +1024,8 @@ await run({
       ["💊 Pharmacy ibuprofen for Mila €4.80"], "found by its note");
     await app.getByRole("button", { name: "Close" }).click();
     // A split in the list says who paid its total, what of it is the user's own, and what that did to the debts.
-    await becomes(text(app.locator(".feed .row", { hasText: "Trattoria Gatto" })), "🍕 Trattoria Gatto You paid €84.15 €26.82 you lent €57.33", "a split among the expenses");
-    same(await text(app.locator(".feed .row", { hasText: "Weekend house" }))(), "🏡 Weekend house Boris paid €360 €120 you owe €120", "one that someone else paid");
+    await becomes(text(app.locator(".feed .row", { hasText: "Trattoria Gatto" })), "🍕 Trattoria Gatto €26.82 you lent €57.33", "a split among the expenses: what it cost the user, and what it did to who owes whom");
+    same(await text(app.locator(".feed .row", { hasText: "Weekend house" }))(), "🏡 Weekend house €120 you owe €120", "one that someone else paid");
     same(await text(app.locator(".feed .row", { hasText: "paid Boris back" }))(), "💸 You paid Boris back Paid back €50", "and what was paid back");
 
     // The list of currencies says what the main one is worth in each.
@@ -1245,6 +1257,7 @@ await run({
     // Taken back, and brought back.
     await card.click();
     await app.getByRole("button", { name: "Delete" }).click();
+    await yes(app, "Delete this planned split?");
     await app.locator(".toast", { hasText: "It won’t be added any more" }).waitFor();
     await becomes(() => card.count(), 0, "gone");
     await app.locator(".toast").getByRole("button", { name: "Undo" }).click();
@@ -1310,7 +1323,7 @@ await run({
     await app.locator("#currency-search").fill("VND");
     await app.locator(".currencies .row").first().click();
     await app.getByRole("button", { name: "Back", exact: true }).click();
-    await becomes(text(app.locator(".hero h1 .sr").first()), "≈₫1,891,918", "the total in dong");
+    await becomes(text(app.locator(".hero h1 .sr").first()), "≈VND 1,891,918", "the total in dong, by its code: the app's typeface has no shape for its sign");
     const overflow = await app.locator(".hero-head").first().evaluate((head) => {
       const [title, button] = [head.querySelector(".rolling > span:last-child"), head.querySelector("button")];
       return title.getBoundingClientRect().right - button.getBoundingClientRect().left;
@@ -2066,9 +2079,9 @@ await run({
     const { page, app } = await alex();
     const last = await ownClipboard(page);
     await app.locator(".home-page .row", { hasText: "Dan" }).first().click();
-    await becomes(text(app.locator(".friend-invite p")), "Dan isn’t in Non Bank yet. Send a link so they see what you share.", "Dan is only a name");
+    await becomes(text(app.locator(".send-card p")), "Dan isn’t in Non Bank yet. Send a link so they see what you share.", "Dan is only a name");
     const copied = async () => {
-      await app.locator(".friend-invite .link", { hasText: "No Telegram? All of it in a browser" }).click();
+      await app.locator(".send-card .link", { hasText: "No Telegram? All of it in a browser" }).click();
       await app.locator(".toast", { hasText: "Link copied. It opens in any browser." }).waitFor();
       return last();
     };
@@ -2083,7 +2096,7 @@ await run({
     await app.locator(".friend-head").waitFor({ state: "detached" });
     await app.locator(".home-page .row", { hasText: "Mila" }).first().click();
     await app.locator(".friend-head").waitFor();
-    same(await app.locator(".friend-invite").count(), 0, "nothing to send to Mila");
+    same(await app.locator(".send-card").count(), 0, "nothing to send to Mila");
     same(page.errors, [], "errors");
   },
 
@@ -2740,7 +2753,9 @@ await run({
     await page.waitForTimeout(200);
     same(await typedIn(page, ".compose")(), "€84", "nothing is typed while the keys are away");
     // In the place of the key that takes a digit back is the way back to the numbers.
-    same([await app.locator(".compose-about > .erase").count(), await app.locator(".keys-back").getAttribute("aria-label"), await text(app.locator(".keys-back"))()], [1, "Back to the numbers", "123"], "the way back to the numbers, where that key was");
+    // It is a picture of the keys, with its name for those who can't see it.
+    same([await app.locator(".compose-about > .erase").count(), await app.locator(".keys-back").getAttribute("aria-label"), await text(app.locator(".keys-back"))(), await app.locator(".keys-back svg rect").count()],
+      [1, "Back to the numbers", "", 10], "the way back to the numbers, where that key was");
     await app.locator(".keys-back").click();
     await shut("the keys are back, and everything is where it was");
     // The bubble puts its field away as it opened it, and so do the way back of the phone and a tap on the amount.
@@ -3016,7 +3031,10 @@ await run({
   "a friend opens the link and becomes one of the cats": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
-    await app.getByRole("button", { name: "Send to friends" }).click();
+    // Who can't see it yet is said over the button that sends it; a split everyone can see has the plain one.
+    await becomes(text(app.locator(".send-note > span")), "Dan can’t see this yet", "who it waits for");
+    same(await app.locator(".send-note .link").textContent(), "No Telegram?", "and the way for a friend without Telegram");
+    await app.getByRole("button", { name: "Send in Telegram" }).click();
     await page.locator(".note-card").getByRole("button", { name: "Dan" }).click();
     await app.locator(".invite-cat").click();
     await app.getByRole("button", { name: "I’m Dan" }).click();

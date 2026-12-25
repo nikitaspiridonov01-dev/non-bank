@@ -1,11 +1,10 @@
 import type { Minor } from "@nonbank/core";
-import { moneyParts } from "@nonbank/core";
 import { AnimatePresence, type HTMLMotionProps, type MotionValue, animate, motion, useDragControls, useIsPresent, useMotionValue, useTransform } from "motion/react";
 import { type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
-import { plainAmount } from "../lib/format.ts";
+import { moneyPieces, plainAmount } from "../lib/format.ts";
 import type { Key } from "../lib/typed.ts";
 import { haptic } from "../telegram.ts";
 import { letGo, restKeys, typing } from "./frame.ts";
@@ -91,7 +90,7 @@ export function Money({ amount, currency, sign, className = "" }: {
 }) {
   return (
     <span className={`money ${className}`} data-copy={plainAmount(amount, currency)}>
-      {moneyParts(amount, currency, { locale: t.locale, sign }).map((part, i) =>
+      {moneyPieces(amount, currency, sign).map((part, i) =>
         part.type === "fraction" ? <small key={i}>{part.value}</small> : part.value)}
     </span>
   );
@@ -561,4 +560,26 @@ export function useShake(): [number, () => void] {
     haptic.error();
     setCount((n) => n + 1);
   }];
+}
+
+/**
+ * A question before something is deleted: what will be gone, the button
+ * that does it, and the one that leaves all as it is. Asked wherever a tap
+ * on a bin would take a whole expense or split away.
+ */
+export function Confirm({ open, title, note, yes, no = t.cancel, icon = "trash", onYes, onClose }: {
+  open: boolean; title: string; note: string; yes: string;
+  /** What leaves all as it is. "Cancel", unless cancelling is the very thing asked about. */
+  no?: string;
+  icon?: IconName; onYes: () => void; onClose: () => void;
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title={title}>
+      <p className="leave-note">{note}</p>
+      <div className="leave-buttons">
+        <Button kind="danger" icon={icon} onClick={() => { onClose(); onYes(); }}>{yes}</Button>
+        <Button kind="quiet" onClick={onClose}>{no}</Button>
+      </div>
+    </Sheet>
+  );
 }

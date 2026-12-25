@@ -11,7 +11,7 @@ import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
+import { Button, Confirm, Empty, IconButton, Money, Row, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -35,6 +35,7 @@ export function ExpenseScreen({ id }: { id: string }) {
   const state = useApp((s) => s);
   const expense = state.expenses.find((one) => one.id === id);
   const [whole, setWhole] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   if (!expense) {
     // Deleted on another device while it was open here.
     return (
@@ -69,7 +70,7 @@ export function ExpenseScreen({ id }: { id: string }) {
           <Sky />
           <Header plain>
             <IconButton icon="edit" label={t.edit} onClick={() => nav.open({ name: "compose", expense, card: true })} />
-            <IconButton icon="trash" label={t.delete} onClick={remove} />
+            <IconButton icon="trash" label={t.delete} onClick={() => setDeleting(true)} />
           </Header>
           <div className="split-head">
             <span className="split-emoji"><Pic emoji={kind.emoji} size={48} /></span>
@@ -114,6 +115,8 @@ export function ExpenseScreen({ id }: { id: string }) {
       <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
         <div className="scroll"><Paper lines={lines} currency={currency} total owners={false} /></div>
       </Sheet>
+      <Confirm open={deleting} title={income ? t.expenses.deleteIncomeAsk : t.expenses.deleteAsk} note={t.expenses.deleteNote} yes={t.delete}
+        onYes={remove} onClose={() => setDeleting(false)} />
     </div>
   );
 }

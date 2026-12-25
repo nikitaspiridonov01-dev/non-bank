@@ -1,5 +1,5 @@
 /* The categories as a field of pixel bubbles seen through a lens. A bubble is a circle drawn on twelve by twelve squares; where it is and how large is set by the field itself, many times a second. */
-.bubbles { --d: 104px; position: relative; flex: 1; min-height: 0; margin: 0 -16px calc(var(--bottom) * -1 - 8px); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.bubbles { --d: 104px; position: relative; isolation: isolate; flex: 1; min-height: 0; margin: 0 -16px calc(var(--bottom) * -1 - 8px); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .bubbles:active { cursor: grabbing; }
 .category { position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); padding: 0; color: var(--ink); transform: scale(0); will-change: transform; }
 .bubble-face, .bubble-ring {

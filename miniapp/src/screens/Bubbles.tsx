@@ -156,7 +156,7 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
 
   /** Everything is drawn here, straight onto the bubbles: many times a second, and nothing else on the screen has to hear of it. */
   const draw = (now: number): boolean => {
-    const { rx, ry, step } = view.current;
+    const { rx, ry, wide, step } = view.current;
     // A view much taller than wide would leave the bubbles above and below as large as the one in the middle.
     const lens = { rx, ry: Math.min(ry, rx * 1.5) };
     let moving = false;
@@ -178,6 +178,10 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
         size *= 1 - gone * gone;
       }
       node.style.transform = `translate(${drawn.x.toFixed(1)}px, ${drawn.y.toFixed(1)}px) scale(${size.toFixed(3)})`;
+      // The field has no upper edge to be cut along. A bubble that goes over it fades as a whole, the more of it is over:
+      // whole while it only touches the edge, gone by the time half of it would be cut off.
+      const inside = size > 0 ? (drawn.y + ry) / ((size * wide) / 2) : 1;
+      node.style.opacity = inside >= 1 ? "" : (Math.max(0, inside) ** 3).toFixed(2);
       node.style.zIndex = popped.current?.index === i ? "200" : String(Math.round(drawn.scale * 100));
       // A name is read only on a bubble large enough to hold it. On the ones around the middle, which are smaller where
       // the field is low, its letters are drawn larger for the bubble: to the eye they stay the size they can be read at.

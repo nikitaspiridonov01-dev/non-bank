@@ -62,12 +62,13 @@ export function FriendScreen({ id }: { id: string }) {
           <Header plain title={name}>
             <IconButton icon="edit" label={t.friend.rename} onClick={() => setRenaming(true)} />
           </Header>
-          <div className="friend-head">
+          {/* Debts in several currencies are several debts, each as large as the next and joined by a plus: a smaller one under a larger one read as the same money in another currency. */}
+          <div className={sums.length > 2 ? "friend-head many" : sums.length === 2 ? "friend-head two" : "friend-head"}>
             {ways.length === 0 && <p>{t.friend.settled}</p>}
             {ways.map(({ title, sums }) => (
               <Fragment key={title}>
                 <p>{title}</p>
-                {sums.map(([currency, amount]) => <b key={currency}><Money amount={Math.abs(amount)} currency={currency} /></b>)}
+                {sums.map(([currency, amount], i) => <b key={currency}>{i > 0 && <i>+</i>}<Money amount={Math.abs(amount)} currency={currency} /></b>)}
               </Fragment>
             ))}
           </div>
@@ -83,7 +84,7 @@ export function FriendScreen({ id }: { id: string }) {
             {!isGrey(id) && sums.some(([, amount]) => amount > 0) && <Button kind="quiet" icon="bell" onClick={() => void remind()}>{t.friend.remind}</Button>}
           </div>
           {isGrey(id) && together[0] && (
-            <div className="friend-invite">
+            <div className="send-card">
               <p>{t.friend.inviteNote(name)}</p>
               <Button kind="quiet" icon="send" busy={share.busy} onClick={() => void share.send(together[0]!)}>{t.friend.invite}</Button>
               <Tap className="link" onClick={() => void copyAll()}><Icon name="link" size={18} />{t.friend.webLink}</Tap>

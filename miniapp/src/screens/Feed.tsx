@@ -145,7 +145,7 @@ export function Feed() {
           <div className={searching ? "feed searching" : "feed"}>
             {days.length === 0 && <p className="home-none">{found ? t.nothingFound : t.expenses.emptyMonth}</p>}
             {days.map(([title, ofDay]) => (
-              <div key={title}>
+              <div key={title} className="day-group">
                 <h3 className="day">{title}</h3>
                 <div className="list">
                   <AnimatePresence initial={false}>

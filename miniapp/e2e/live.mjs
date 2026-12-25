@@ -155,7 +155,9 @@ await run({
     for (const name of ["ready", "disableVerticalSwipes", "back.show", "enableClosingConfirmation"]) same(names.includes(name), true, name);
     same((await calls(alex)).find(([name]) => name === "setHeaderColor"), ["setHeaderColor", "#cfbdf5"], "the header is lavender");
 
-    await alex.getByRole("button", { name: "Send to friends" }).click();
+    // Dan is only a name so far: the card says so over the button that sends it to him.
+    await becomes(text(alex.locator(".send-note > span")), "Dan can’t see this yet", "who it waits for");
+    await alex.getByRole("button", { name: "Send in Telegram" }).click();
     await alex.waitForFunction(() => window.telegramCalls.some(([name]) => name === "openTelegramLink"));
     const [, share] = (await calls(alex)).find(([name]) => name === "openTelegramLink");
     const start = new URL(new URL(share).searchParams.get("url")).searchParams.get("startapp");
@@ -187,7 +189,7 @@ await run({
     await split(alex, "Mila", "30", "Lunch");
     await becomes(text(alex.locator(".debt")), "Mila You $15", "the split is saved");
 
-    await alex.getByRole("button", { name: "No Telegram? Link for a browser" }).click();
+    await alex.getByRole("button", { name: "No Telegram?" }).click();
     await alex.getByText("Link copied").waitFor();
     const link = await copied();
     same(/^http:\/\/127\.0\.0\.1:\d+\/s\/[0-9A-Za-z]{22}$/.test(link), true, `the link: ${link}`);
@@ -225,7 +227,7 @@ await run({
     await becomes(text(alex.locator(".debt")), "Mila You $15", "the split is saved");
     await alex.evaluate(() => window.telegramBack());
     await alex.locator(".home-page .row", { hasText: "Mila" }).first().click();
-    await alex.locator(".friend-invite .link", { hasText: "No Telegram? All of it in a browser" }).click();
+    await alex.locator(".send-card .link", { hasText: "No Telegram? All of it in a browser" }).click();
     await alex.getByText("Link copied").waitFor();
     const link = await copied();
     same(/^http:\/\/127\.0\.0\.1:\d+\/d\/[0-9A-Za-z]{22}$/.test(link), true, `the link: ${link}`);
@@ -311,7 +313,7 @@ await run({
     // Saved all the same: its card says where it is, and how it stands is counted at once.
     await becomes(text(alex.locator(".debt")), "Zoe You $12", "the split is on the screen");
     await becomes(text(alex.locator(".notice.unsent p")), "Saved on this phone. It goes to the server by itself when there is a connection.", "it waits");
-    same(await alex.getByRole("button", { name: "Send to friends" }).count(), 0, "not to be sent to friends before the server has it");
+    same(await alex.getByRole("button", { name: /^Send (to friends|in Telegram)$/ }).count(), 0, "not to be sent to friends before the server has it");
     await alex.evaluate(() => window.telegramBack());
     await becomes(() => alex.locator(".home-page .row", { hasText: "Night bus" }).locator(".tile-mark").getAttribute("aria-label"), "Not sent yet", "marked in the list");
     // Dan pays his five back, also without a connection.
@@ -336,7 +338,7 @@ await run({
     // Its card is like any other now.
     await alex.locator(".toast").waitFor({ state: "detached" });
     await alex.locator(".home-page .row", { hasText: "Night bus" }).click();
-    await alex.getByRole("button", { name: "Send to friends" }).waitFor();
+    await alex.getByRole("button", { name: "Send in Telegram" }).waitFor();
     same(await alex.locator(".notice.unsent").count(), 0, "nothing to say about sending");
     await becomes(text(alex.locator(".history li p").first()), "You added it", "with its history from the server");
     same(alex.errors, [], "errors");

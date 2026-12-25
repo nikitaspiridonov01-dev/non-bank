@@ -138,3 +138,7 @@
 .toasts { position: absolute; left: 16px; right: 16px; bottom: calc(var(--bottom) + 84px); z-index: 30; display: grid; justify-items: center; pointer-events: none; }
 .toast { grid-area: 1 / 1; display: flex; align-items: center; gap: 14px; max-width: 100%; padding: 13px 18px; border-radius: 18px; background: var(--ink); color: var(--page); font-size: 15px; pointer-events: auto; box-shadow: 0 8px 30px rgb(0 0 0 / 0.2); }
 .toast button { flex: none; font: 600 15px/1 var(--display); color: var(--wood); padding: 6px 0; }
+
+/* A question on a sheet: what it is about, and its two answers side by side. */
+.leave-note { padding: 0 4px 16px; color: var(--ink-2); }
+.leave-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

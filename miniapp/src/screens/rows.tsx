@@ -6,7 +6,7 @@ import type { Split } from "../data/store.ts";
 import { byValue, nameOf, payers, useApp } from "../data/view.ts";
 import { categoryTitle } from "../lib/categories.ts";
 import { addedByRepeat } from "../lib/feed.ts";
-import { day, money } from "../lib/format.ts";
+import { money } from "../lib/format.ts";
 import { madeByPlan } from "../lib/plan.ts";
 import { Avatar } from "../ui/Cat.tsx";
 import { Money, Row, Tile } from "../ui/kit.tsx";
@@ -38,28 +38,27 @@ export function PersonRow({ id, sums, onClick }: { id: string; sums: ByCurrency;
   return <Row left={<Avatar id={id} />} title={name} note={standing(sums)} right={<Sums sums={sums} />} onClick={onClick} />;
 }
 
-export function SplitRow({ split, withDay = false, onClick }: { split: Split; withDay?: boolean; onClick: () => void }) {
+export function SplitRow({ split, onClick }: { split: Split; onClick: () => void }) {
   const me = useApp((state) => state.me);
   const people = useApp((state) => state.people);
   const name = (id: string) => nameOf({ me, people }, id);
   const unsent = useApp((state) => state.unsent.get(split.id));
-  const paid = payers(split);
-  const date = withDay ? `${day(split.date)} · ` : "";
   if (split.kind === "payback") {
+    const paid = payers(split);
     const to = split.members.find((m) => m.owed > 0)?.id ?? "";
     return (
       <Row left={<Tile emoji={split.emoji} unsent={unsent} />} title={t.split.paidBack(name(paid[0] ?? ""), name(to))}
-        note={date + t.split.payback} right={<Money amount={split.total} currency={split.currency} />} onClick={onClick} />
+        note={t.split.payback} right={<Money amount={split.total} currency={split.currency} />} onClick={onClick} />
     );
   }
   const stand = position(split.members, me.id);
-  // What it cost the user, like any expense in the list; under it, what it did to who owes whom.
+  // What it cost the user, like any expense in the list; under it, what it did to who owes whom. Who paid and the whole bill
+  // are on its card: under every split of the list they were a third and a fourth figure next to those two.
   const share = split.members.find((member) => member.id === me.id)?.owed ?? 0;
   return (
     <Row
       left={<Tile emoji={split.emoji} repeats={madeByPlan(split.id)} unsent={unsent} />}
       title={split.title || t.compose.new}
-      note={<>{date}{paid.length === 1 ? t.split.paid(name(paid[0]!)) : t.split.severalPaid(paid.length)} <Money amount={split.total} currency={split.currency} className="inline" /></>}
       right={
         <>
           {share > 0 && <Money amount={share} currency={split.currency} />}

@@ -136,6 +136,28 @@ describe("parseAmount", () => {
   });
 });
 
+describe("a sign the screen's font has no shape for", () => {
+  const plain = (text: string) => text.replace("\u00a0", " ");
+  const latin = (sign: string) => /^[ -~]*$/.test(sign);
+
+  it("is written as the currency's code, set as the language sets a code", () => {
+    expect(plain(formatMoney(5000000, "VND", { drawn: latin }))).toBe("VND 5,000,000");
+    expect(plain(formatMoney(-1250, "TRY", { drawn: latin }))).toBe("−TRY 12.50");
+    expect(moneyParts(1250, "TRY", { drawn: latin }).map((part) => part.type)).toEqual(["currency", "literal", "whole", "fraction"]);
+    // In a language that puts the money after the number, the code goes there too.
+    expect(plain(formatMoney(1250, "TRY", { locale: "de", drawn: latin }))).toBe("12,50 TRY");
+  });
+
+  it("leaves a sign that can be drawn as it is, and so does asking nothing", () => {
+    expect(formatMoney(1250, "USD", { drawn: latin })).toBe("$12.50");
+    expect(formatMoney(1250, "EUR", { drawn: () => true })).toBe("€12.50");
+    expect(formatMoney(5000000, "VND")).toBe("₫5,000,000");
+    // One screen asking does not change what another gets.
+    expect(formatMoney(5000000, "VND", { drawn: latin })).not.toBe(formatMoney(5000000, "VND"));
+    expect(formatMoney(5000000, "VND")).toBe("₫5,000,000");
+  });
+});
+
 describe("formatMoney", () => {
   it("shows decimals only when there are any", () => {
     expect(formatMoney(129000, "EUR")).toBe("€1,290");

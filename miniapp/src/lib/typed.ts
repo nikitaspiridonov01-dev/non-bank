@@ -1,7 +1,8 @@
 // An amount while it is being typed on the app's own keypad: a string like
 // "12.5", because "12." and "12.50" are steps on the way to a number.
 
-import { type Minor, minorDigits, moneyParts, toMajor, toMinor } from "@nonbank/core";
+import { type Minor, minorDigits, toMajor, toMinor } from "@nonbank/core";
+import { moneyPieces } from "./format.ts";
 
 export type Key = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "back";
 
@@ -46,7 +47,7 @@ export function retyped(text: string, currency: string): string {
 export function typedParts(text: string, currency: string, locale: string): { before: string; typed: string; ghost: string; after: string } {
   const [whole = "", places] = text.split(".");
   // A sample with every place in it shows where this language puts the symbol.
-  const parts = moneyParts(toMinor(Number(whole) || 0, currency), currency, { locale });
+  const parts = moneyPieces(toMinor(Number(whole) || 0, currency), currency, undefined, locale);
   const at = parts.findIndex((part) => part.type === "whole");
   const point = new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
   const digits = minorDigits(currency);

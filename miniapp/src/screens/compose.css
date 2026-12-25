@@ -33,6 +33,8 @@
 
 /* Money that came in has the colour of a plus, and one before it. */
 .compose .typed.plus { color: var(--plus); }
+/* Its sign is green as well, a shade away from the digits, the way the sign of an expense is a shade away from its own. */
+.compose .typed.plus .typed-currency { color: var(--plus-2); }
 
 .compose-bottom { flex: none; display: grid; gap: 10px; padding: 8px 16px calc(var(--bottom) + 8px); }
 /* What it was and of what kind: one row over the keys, out of the way of the amount, two lines tall, which is what the bubble is. On the first what it is called; on the second the name of its kind, on a tag of the bubble's colour, and after it the note. At its end, over the last of the keys, what takes a digit back. */
@@ -97,7 +99,7 @@
 /* What takes a digit back ends where the keys do, and is as tall as the row. */
 .compose-about > .erase { grid-area: 1 / 3 / 3 / 4; height: var(--kind); margin-left: -6px; }
 /* In its place, while the kinds stand where the keys were: the way back to the numbers, as a small key. */
-.keys-back > span { --px: 2px; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 32px; padding: 0 8px 1px; background: var(--fill); color: var(--ink-2); font: 600 14px/1 var(--display); letter-spacing: 0.04em;
+.keys-back > span { --px: 2px; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 32px; padding: 0 8px 1px; background: var(--fill); color: var(--ink-2);
   clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }
 
 /* The keys, or what stands in their place when the amount comes from a receipt. */
@@ -109,6 +111,10 @@
 .compose.kinds .compose-keys { position: absolute; left: 16px; right: 16px; bottom: calc(var(--bottom) + 8px); }
 .compose-kinds { position: relative; display: flex; min-height: 0; animation: kinds-in 0.2s ease-out 0.06s both; }
 @keyframes kinds-in { from { opacity: 0; } }
+/* The field has no upper edge. A bubble that goes over it fades as a whole, which the field itself sees to; what is left of the
+   line it would be cut along lies under a short veil in the colour of the page. A veil, not a mask over the field: the bubbles
+   under it are moved many times a second, and a mask over them would be drawn anew each time. */
+.compose-kinds::before { content: ""; position: absolute; z-index: 1; inset: -6px -16px auto; height: 18px; background: linear-gradient(var(--page), transparent); pointer-events: none; }
 /* By how tall the app stands, not by its window: that one gets lower for a keyboard, and the keys would shrink under the sheet that is typed into and grow again when it is gone. */
 .compose .keypad > button { height: clamp(44px, calc(var(--tall, 100vh) * 0.072), 60px); }
 .compose-receipt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 16px 10px 12px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }
@@ -127,5 +133,3 @@
 #expense-note { flex: 1; min-height: 96px; padding: 8px 20px 20px; font: 17px/1.5 var(--text); }
 .words-paper .button { position: absolute; top: 14px; right: 14px; z-index: 1; width: auto; min-height: 40px; padding: 0 16px; border-radius: 14px; font-size: 15px; }
 
-.leave-note { padding: 0 4px 16px; color: var(--ink-2); }
-.leave-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }

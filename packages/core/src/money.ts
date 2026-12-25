@@ -113,25 +113,41 @@ export interface FormatOptions {
   locale?: string;
   /** "always" puts a plus on positive amounts. */
   sign?: "auto" | "always" | "never";
+  /**
+   * Whether the typeface of the screen has a shape for a currency's sign.
+   * One it has none for is written as the currency's code, "VND 50,000" and
+   * not "₫50,000": a sign taken from another font stands thinner and at
+   * another height in the middle of an amount. Without it every sign is kept.
+   */
+  drawn?: (sign: string) => boolean;
 }
 
 /** Signs of more than one currency. In their longer form they differ: "CA$", "CN¥", "NOK". */
 const SHARED_SIGNS = new Set(["$", "£", "¥", "kr", "Rs"]);
 
-/** Making one is slow, and a screen full of amounts needs the same few. */
-const formats = new Map<string, Intl.NumberFormat>();
+/** Making one is slow, and a screen full of amounts needs the same few. With each, the sign it writes. */
+const formats = new Map<string, { format: Intl.NumberFormat; sign: string }>();
 
-function formatOf(locale: string, currency: string, digits: number): Intl.NumberFormat {
-  const key = `${locale} ${currency} ${digits}`;
-  const known = formats.get(key);
-  if (known) return known;
-  const make = (currencyDisplay: "narrowSymbol" | "symbol") =>
+function formatOf(locale: string, currency: string, digits: number, drawn?: (sign: string) => boolean): Intl.NumberFormat {
+  const make = (currencyDisplay: "narrowSymbol" | "symbol" | "code") =>
     new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay, minimumFractionDigits: digits, maximumFractionDigits: digits });
-  let format = make("narrowSymbol");
-  const sign = format.formatToParts(0).find((part) => part.type === "currency")?.value ?? "";
-  if (SHARED_SIGNS.has(sign)) format = make("symbol");
-  formats.set(key, format);
-  return format;
+  const signOf = (format: Intl.NumberFormat) => format.formatToParts(0).find((part) => part.type === "currency")?.value ?? "";
+  const key = `${locale} ${currency} ${digits}`;
+  let known = formats.get(key);
+  if (!known) {
+    let format = make("narrowSymbol");
+    if (SHARED_SIGNS.has(signOf(format))) format = make("symbol");
+    known = { format, sign: signOf(format) };
+    formats.set(key, known);
+  }
+  if (!drawn || drawn(known.sign)) return known.format;
+  // By its code, set as the language sets a code: with a space where a sign has none.
+  let coded = formats.get(`${key} code`);
+  if (!coded) {
+    coded = { format: make("code"), sign: currency };
+    formats.set(`${key} code`, coded);
+  }
+  return coded.format;
 }
 
 /** "€1,290", "€12.50", "RSD 5,890": decimals only when there are any. */
@@ -143,14 +159,14 @@ export function formatMoney(minor: Minor, currency: string, options: FormatOptio
 export function moneyParts(
   minor: Minor,
   currency: string,
-  { locale = "en", sign = "auto" }: FormatOptions = {},
+  { locale = "en", sign = "auto", drawn }: FormatOptions = {},
 ): { type: "sign" | "currency" | "whole" | "fraction" | "literal"; value: string }[] {
   const digits = minorDigits(currency);
   const hasFraction = minor % 10 ** digits !== 0;
   const amount = Math.abs(toMajor(minor, currency));
   let parts: Intl.NumberFormatPart[];
   try {
-    parts = formatOf(locale, currency, hasFraction ? digits : 0).formatToParts(amount);
+    parts = formatOf(locale, currency, hasFraction ? digits : 0, drawn).formatToParts(amount);
   } catch {
     // A code Intl doesn't know: plain number after the code.
     parts = [

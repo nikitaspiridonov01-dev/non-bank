@@ -15,7 +15,7 @@ import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Avatar, Avatars, Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Empty, IconButton, Money, Section, Sheet, Tap } from "../ui/kit.tsx";
+import { Button, Confirm, Empty, IconButton, Money, Section, Sheet, Tap } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -205,13 +205,6 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             </div>
           )}
 
-          {grey.length > 0 && !payback && unsent === undefined && (
-            <div className="notice">
-              <p>{t.split.waiting(list(grey))}</p>
-              <Tap className="link web-link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={18} />{t.split.webLink}</Tap>
-            </div>
-          )}
-
           {!payback && payers.length > 0 && (
             <Section title={t.split.whoPaid}>
               <div className="payers">
@@ -277,7 +270,21 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             ? <Button kind="danger" icon="undo" onClick={() => setDeleting(true)}>{t.split.cancelPayback}</Button>
             // It can be sent to friends once the server has it: until then the way there is to send it to the server.
             : unsent !== undefined ? <Button icon="repeat" kind="quiet" busy={trying} onClick={() => void sendNow()}>{t.unsent.tryNow}</Button>
-            : <Button icon="send" kind={fresh || grey.length > 0 ? "main" : "quiet"} busy={share.busy} onClick={() => void share.send(split)}>{t.split.send}</Button>}
+            : (
+              <>
+                {/* Said where it is done: who can't see the split yet stands over the button that sends it to them, and next to
+                    it is the way for a friend without Telegram. It waits at the bottom with the button, wherever the card is read. */}
+                {grey.length > 0 && (
+                  <p className="send-note">
+                    <span>{t.split.waiting(list(grey))}</span>
+                    <Tap className="link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={16} />{t.split.webLink}</Tap>
+                  </p>
+                )}
+                <Button icon="send" kind={fresh || grey.length > 0 ? "main" : "quiet"} busy={share.busy} onClick={() => void share.send(split)}>
+                  {grey.length > 0 ? t.split.sendIn : t.split.send}
+                </Button>
+              </>
+            )}
         </div>
       </div>
       <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
@@ -290,10 +297,9 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           <Button kind="danger" onClick={() => void stop()}>{t.plan.card.stop}</Button>
         </div>
       </Sheet>
-      <Sheet open={deleting} onClose={() => setDeleting(false)} title={payback ? t.split.cancelAsk : t.split.deleteAsk}>
-        <p className="leave-note">{payback ? t.split.cancelNote : t.split.deleteFor}</p>
-        <Button kind="danger" icon={payback ? "undo" : "trash"} onClick={() => void remove()}>{payback ? t.split.cancelYes : t.delete}</Button>
-      </Sheet>
+      <Confirm open={deleting} onClose={() => setDeleting(false)} onYes={() => void remove()} title={payback ? t.split.cancelAsk : t.split.deleteAsk}
+        note={payback ? t.split.cancelNote : t.split.deleteFor} yes={payback ? t.split.cancelYes : t.delete} no={payback ? t.split.cancelNo : undefined}
+        icon={payback ? "undo" : "trash"} />
     </div>
   );
 }

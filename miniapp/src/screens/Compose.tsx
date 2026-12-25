@@ -19,8 +19,8 @@ import { SLIDES, type Shared, type Slide, isSet, opened, settle, turn, wayOf } f
 import { MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.ts";
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.ts";
-import { Icon } from "../ui/Icon.tsx";
-import { Button, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
+import { Icon, Pad } from "../ui/Icon.tsx";
+import { Button, Confirm, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CategoryField, KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
 import { CategoryEditor, categoryTitle } from "./Categories.tsx";
@@ -31,7 +31,7 @@ import { Flow } from "./flow/Flow.tsx";
 import { Rain, Scenes, Stage } from "./Scenes.tsx";
 import "./compose.css";
 
-type Open = "words" | "currency" | "date" | "leave" | "mine" | null;
+type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | null;
 
 /**
  * How long the bubble of the kind is seen making up its mind when the
@@ -536,7 +536,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
               <DayLeaf className="compose-date" date={when} rule={planning ? rule : null} onClick={() => setOpen("date")} />
             </span>
             <span>
-              {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={remove} />}
+              {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={() => setOpen("delete")} />}
               {/* By items the receipt is where the split begins: who had what comes right after it. */}
               {total === 0 && !locked && !income && <IconButton icon="scan" label={t.compose.scan} onClick={() => begin(way === "items" ? "focus" : "scan")} />}
             </span>
@@ -587,7 +587,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           </Tap>
           {/* Where the key that takes a digit back is, the way back to the keys is while the kinds stand in their place. */}
           {kinds ? (
-            <Tap className="erase keys-back" aria-label={t.compose.keys} onClick={closeKinds}><span>{locked ? <Icon name="down" size={20} /> : "123"}</span></Tap>
+            <Tap className="erase keys-back" aria-label={t.compose.keys} onClick={closeKinds}><span>{locked ? <Icon name="down" size={20} /> : <Pad />}</span></Tap>
           ) : !locked && <Erase disabled={draft.total === ""} onClick={() => onKey("back")} />}
         </motion.div>
         {kinds && (
@@ -657,6 +657,10 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           <Button onClick={() => setOpen(null)}>{t.compose.leaveNo}</Button>
         </div>
       </Sheet>
+      {/* What goes is said as what it is: one expense, a rule that keeps adding them, or a split that makes itself. */}
+      <Confirm open={open === "delete"} onClose={() => setOpen(null)} onYes={remove} yes={t.delete}
+        title={plan ? t.plan.deleteAsk : repeat ? t.expenses.deleteRepeatAsk : income ? t.expenses.deleteIncomeAsk : t.expenses.deleteAsk}
+        note={plan ? t.plan.deleteNote : repeat ? t.expenses.deleteRepeatNote : t.expenses.deleteNote} />
       <Sheet open={open === "mine"} onClose={() => setOpen(null)} title={t.compose.mine}>
         <p className="leave-note">{t.compose.mineNote}</p>
         <div className="leave-buttons">

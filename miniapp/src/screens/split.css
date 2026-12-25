@@ -24,6 +24,13 @@
 .split-page { display: grid; gap: 24px; padding: 18px 0 24px; }
 .split-page .section + .section { margin-top: 0; }
 .split-page .notice { margin: 0 16px; }
+/* Over the button that sends a split: who can't see it yet, and at the end of the line the way for a friend without Telegram. */
+.send-note { display: flex; align-items: center; gap: 12px; padding: 0 4px 10px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+.send-note > span { flex: 1; min-width: 0; }
+.send-note > .link { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; font-weight: 600; }
+.send-note > .link > svg { align-self: center; }
+/* Its place to tap is larger than its words. */
+.send-note > .link::after { content: ""; position: absolute; inset: -10px -8px; }
 .web-link { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; }
 
 /* One person's part: a slip with stepped corners, of the color of the block they stand on, pointing up at it. */

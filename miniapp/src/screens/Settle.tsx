@@ -116,13 +116,13 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
       <CoinTrack key={`${from}${currency}`} from={from} to={to} disabled={amount === 0} onPaid={pay} onDone={onDone}
         hint={iPay ? t.settle.slidePay(name) : t.settle.slideGot(name)} />
       {/* The keys come when the sum is tapped, with what takes a digit back over them. Their last one puts them away again: what pays is the coin. */}
-      {/* With the keys open the sheet is tall as it is: what it says about the payment waits until they are put away. */}
+      {/* What is said about the payment is always there: under the coin, or, with the keys open, in their row, where there was nothing left of the key that erases. */}
       <div className="settle-foot">
         <AnimatePresence initial={false}>
           {editing ? (
             <motion.div key="keys" className="settle-keys" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.25 }} style={{ overflow: "hidden" }}>
-              <div className="keys-tools"><Erase disabled={text === ""} onClick={() => key("back")} /></div>
+              <div className="keys-tools"><p className="settle-note">{t.settle.note}</p><Erase disabled={text === ""} onClick={() => key("back")} /></div>
               <Keypad onKey={key} decimals={minorDigits(pays) > 0} onDone={() => (typed === 0 ? shake() : setEditing(false))} ready={typed !== 0} />
             </motion.div>
           ) : (

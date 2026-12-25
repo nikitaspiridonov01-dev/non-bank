@@ -29,7 +29,8 @@
 .plan small { font-size: 14px; color: var(--ink-2); }
 .plan-marks { display: flex; align-items: center; gap: 6px; }
 
-.filters { display: flex; align-items: center; gap: 8px; min-height: 48px; margin-bottom: 8px; }
+/* What comes under it brings its own room: a day begins with ten pixels over its name. */
+.filters { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .filters > .icon-button { width: 38px; height: 38px; border-radius: 13px; background: var(--fill); }
 .filters > .chips { flex: 1; margin-right: -16px; padding-right: 16px; }
 .filters > input { flex: 1; min-height: 44px; font-size: 17px; }

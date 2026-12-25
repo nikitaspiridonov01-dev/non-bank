@@ -155,8 +155,11 @@ export const en = {
     sharedBy: (n: number) => many(n, { one: "1 of # person", other: "1 of #" }),
     send: "Send to friends",
     sendText: (title: string) => `“${title}” is split in Non Bank. Open it to see your share.`,
-    waiting: (names: string) => `${names} can’t see this yet. Send them the link.`,
-    webLink: "No Telegram? Link for a browser",
+    /** Over the button that sends the split: the friends who are only names so far. */
+    waiting: (names: string) => `${names} can’t see this yet`,
+    sendIn: "Send in Telegram",
+    /** Next to it, for a friend without Telegram: a link to the split's page in a browser. */
+    webLink: "No Telegram?",
     linkCopied: "Link copied. It opens in any browser.",
     deleted: "Split deleted",
     deleteFor: "It will disappear for everyone in it.",
@@ -164,6 +167,7 @@ export const en = {
     cancelAsk: "Cancel this payback?",
     cancelNote: "The debt will be as it was before, for both of you.",
     cancelYes: "Cancel it",
+    cancelNo: "Keep it",
     created: (who: string) => `${who} added it`,
     changed: (who: string) => `${who} changed it`,
     removed: (who: string) => `${who} deleted it`,
@@ -260,8 +264,8 @@ export const en = {
       newName: "Friend’s name",
       all: "Select all",
       none: "Deselect all",
-      /** Under the name of a friend who has not opened the app. "Here" would be read as the place where the money was spent. */
-      notHere: "not in Non Bank yet",
+      /** Under the name of a friend who has not opened the app yet. */
+      notHere: "not here yet",
       hint: "A friend doesn’t need Telegram for this: they open your link, pick their name and see their share.",
       selected: (n: number) => many(n, { one: "# selected", other: "# selected" }),
     },
@@ -408,6 +412,12 @@ export const en = {
     all: "All",
     emptyMonth: "Nothing that month",
     deleted: "Expense deleted",
+    /** Asked before one of the user's own is deleted. */
+    deleteAsk: "Delete this expense?",
+    deleteIncomeAsk: "Delete this income?",
+    deleteNote: "It goes from your list and from the month’s total.",
+    deleteRepeatAsk: "Delete this repeating expense?",
+    deleteRepeatNote: "It won’t be added any more. What it has added so far stays.",
     inDays: (n: number) => many(n, { one: "in # day", other: "in # days" }),
   },
 
@@ -443,6 +453,9 @@ export const en = {
     repeats: (day: string) => `It repeats: the first is added ${day}`,
     changed: (day: string) => `Saved: the next is added ${day}`,
     ended: "It won’t be added any more",
+    /** Asked before a split that is made by itself is deleted. */
+    deleteAsk: "Delete this planned split?",
+    deleteNote: "It won’t be added any more. Splits it has added so far stay.",
     split: "split",
     card: {
       repeats: (how: string) => `Repeats: ${how}`,

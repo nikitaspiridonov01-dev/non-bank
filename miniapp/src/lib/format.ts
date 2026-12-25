@@ -1,8 +1,14 @@
 import { type Minor, type Rates, formatMoney, minorDigits, moneyParts, rate } from "@nonbank/core";
 import { t } from "../i18n/index.ts";
+import { drawn } from "./signs.ts";
 
 export function money(amount: Minor, currency: string, sign?: "auto" | "always" | "never"): string {
-  return formatMoney(amount, currency, { locale: t.locale, sign });
+  return formatMoney(amount, currency, { locale: t.locale, sign, drawn });
+}
+
+/** The same in pieces, for a screen that sets the decimals smaller. Every amount of the app is made here or in `money`: a sign the typeface lacks is a code in both. */
+export function moneyPieces(amount: Minor, currency: string, sign?: "auto" | "always" | "never", locale: string = t.locale): ReturnType<typeof moneyParts> {
+  return moneyParts(amount, currency, { locale, sign, drawn });
 }
 
 /**
@@ -11,7 +17,7 @@ export function money(amount: Minor, currency: string, sign?: "auto" | "always" 
  * letters if it hasn't ("742.99", not "ALL 742.99").
  */
 export function briefMoney(amount: Minor, currency: string): string {
-  const parts = moneyParts(amount, currency, { locale: t.locale });
+  const parts = moneyPieces(amount, currency);
   const signed = parts.some(({ type, value }) => type === "currency" && value.length === 1);
   return parts.filter(({ type }) => signed || type === "whole" || type === "fraction").map(({ value }) => value).join("").trim();
 }

@@ -1,6 +1,7 @@
 // A picture for what is being typed: "Pizza with Mila" → 🍕.
 
-const WORDS: readonly [words: string, emoji: string, category: string][] = [
+/** Words an expense is named with, the picture they call for and the category that picture belongs to. */
+export const WORDS: readonly [words: string, emoji: string, category: string][] = [
   ["pizza pizzeria trattoria", "🍕", "food"], ["sushi ramen", "🍣", "food"], ["burger mcdonald", "🍔", "food"],
   ["coffee cafe café starbucks", "☕️", "food"], ["beer pub", "🍺", "food"], ["wine", "🍷", "food"], ["cocktail bar drinks", "🍸", "food"],
   ["breakfast brunch", "🥐", "food"], ["dinner lunch restaurant food", "🍽️", "food"], ["ice cream gelato", "🍦", "food"], ["bbq grill", "🍖", "food"],

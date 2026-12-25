@@ -3,14 +3,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { nameOf, overview, sentence, useApp, useStore } from "../data/view.ts";
 import { money, plainAmount } from "../lib/format.ts";
+import { atHand } from "../lib/friends.ts";
 import { exampleAmount } from "../lib/where.ts";
 import { useNav } from "../nav.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Empty, IconButton, Rolling, Section, Swipe, Tap, fit } from "../ui/kit.tsx";
+import { Button, Empty, IconButton, Rolling, Row, Section, Swipe, Tap, fit } from "../ui/kit.tsx";
 import { Cat } from "../ui/Cat.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { Feed } from "./Feed.tsx";
-import { AddFriend, useFriendSearch } from "./People.tsx";
+import { AddFriend } from "./People.tsx";
 import { PersonRow } from "./rows.tsx";
 import { Seesaw } from "./Seesaw.tsx";
 import { SettleSheet } from "./Settle.tsx";
@@ -31,6 +32,8 @@ export function Home() {
   const waiting = [...unsent.values()].filter((why) => why === null).length;
   const refused = [...unsent].filter(([, why]) => why !== null).map(([id]) => id);
   const [settling, setSettling] = useState<string | null>(null);
+  /** Friends added on this page since it was opened. */
+  const [fresh, setFresh] = useState<string[]>([]);
   /** Where the list of friends begins: the seesaw sends there when it has no seat for some of them. */
   const friends = useRef<HTMLElement>(null);
 
@@ -56,9 +59,10 @@ export function Home() {
   // Debts in other currencies are in it at today's rate. It isn't marked as "about": what is owed exactly stands in the list under it.
   const total = money(Math.abs(net), currency);
   const settled = people.filter(({ id }) => !open.some((debt) => debt.id === id));
-  // With many friends one of them is looked up by name: those who owe come first, as in the list.
-  const search = useFriendSearch([...open.map(({ id }) => id), ...settled.map(({ id }) => id)], "find-friend");
-  const listed = (id: string) => search.shown.includes(id);
+  // The page has rows for a few of them: everyone while they fit, then only those with a debt. Someone added here a moment ago
+  // keeps a row as well, until the app is opened anew.
+  const near = atHand(open.map(({ id }) => id), settled.map(({ id }) => id), fresh);
+  const farDebts = near.rest.filter((id) => open.some((debt) => debt.id === id)).length;
   // The example asks the question the seesaw answers, and ends the way a real debt does.
   const first = played ? t.home.square : trying ? t.welcome.question : t.home.nothingYet;
   const title = !synced ? t.appName : newcomer ? first : open.length === 0 ? t.home.square : null;
@@ -105,25 +109,32 @@ export function Home() {
             {/* With something on the page already, friends have their place on it even before the first one. */}
             {(people.length > 0 || !starting) && (
               <Section title={t.home.friends} ref={friends}>
-                {search.field && <div className="home-find">{search.field}</div>}
-                {people.length === 0 ? null : search.shown.length === 0 ? <p className="home-none">{t.nothingFound}</p> : (
+                {people.length > 0 && (
                   <div className="list">
-                    {open.filter(({ id }) => listed(id)).map(({ id, sums }, i) => (
+                    {open.filter(({ id }) => near.open.includes(id)).map(({ id, sums }, i) => (
                       <Appear key={id} order={i}>
                         <Swipe label={t.friend.settle} icon="check" onSwipe={() => setSettling(id)}>
                           <PersonRow id={id} sums={sums} onClick={() => nav.open({ name: "friend", id })} />
                         </Swipe>
                       </Appear>
                     ))}
-                    {settled.filter(({ id }) => listed(id)).map(({ id }, i) => (
-                      <Appear key={id} order={open.length + i}>
+                    {near.settled.map((id, i) => (
+                      <Appear key={id} order={near.open.length + i}>
                         <PersonRow id={id} sums={debts.get(id) ?? {}} onClick={() => nav.open({ name: "friend", id })} />
                       </Appear>
                     ))}
+                    {/* Everyone else is a tap away, with a word about who they are: nobody the page left out is owed or owing unseen. */}
+                    {near.rest.length > 0 && (
+                      <Appear key="all" order={near.open.length + near.settled.length}>
+                        <Row className="all-friends" left={<span className="tile all-friends-tile"><Icon name="people" /></span>} title={t.home.allFriends}
+                          note={t.home.restOfFriends(farDebts, near.rest.length - farDebts)} right={<Icon name="next" size={18} />}
+                          onClick={() => nav.open({ name: "friends" })} />
+                      </Appear>
+                    )}
                   </div>
                 )}
                 {/* Someone to split with later: a friend needs no split to be one. */}
-                <div className="home-add"><AddFriend /></div>
+                <div className="home-add"><AddFriend onAdded={(id) => setFresh((ids) => [...ids, id])} /></div>
               </Section>
             )}
             <Feed />

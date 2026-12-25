@@ -57,6 +57,11 @@ export const en = {
     nothingYet: "No debts yet",
     squareNote: "Nobody owes anybody. Enjoy it.",
     friends: "Friends",
+    /** The way to everyone, under the few friends the first page lists. */
+    allFriends: "All friends",
+    /** Under it: who the list above has no row for. "2 more debts · 7 settled up". */
+    restOfFriends: (debts: number, settled: number) =>
+      [debts > 0 ? many(debts, { one: "# more debt", other: "# more debts" }) : "", settled > 0 ? `${settled} settled up` : ""].filter(Boolean).join(" · "),
     findFriend: "Search friends",
     owesYou: "owes you",
     youOwe: "you owe",
@@ -484,7 +489,10 @@ export const en = {
     edit: "Category",
     name: "Name",
     picture: "Picture",
-    ownPicture: "Type any emoji, or pick one",
+    ownPicture: "Search, or type any emoji",
+    /** What reads the screen aloud says these of the pictures a word has found, and of the button that shows the rest of them. */
+    found: "Found",
+    moreFound: (n: number) => `${n} more`,
     taken: "There is a category with this name already",
     pictureTaken: "Another category has this picture. Pick a different one.",
     deleted: (title: string) => `“${title}” is removed`,

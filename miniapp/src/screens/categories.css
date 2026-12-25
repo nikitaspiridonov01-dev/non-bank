@@ -36,7 +36,16 @@
 .category-picture i { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
 .category-warn { padding: 0 4px; font-size: 14px; color: var(--danger); }
 .pictures-box { display: grid; gap: 2px; padding: 6px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); }
-.pictures-box input { height: 44px; padding: 0 12px; border-radius: 12px; background: var(--fill); font: 16px/1 var(--text); }
+/* The field a picture is looked up in. What is found over the phone's keys stands at the end of its row: under it the keys leave no room. */
+.pictures-find { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 12px; border-radius: 12px; background: var(--fill); color: var(--ink-3); }
+.pictures-find input { flex: 1; min-width: 56px; height: 100%; font: 16px/1 var(--text); color: var(--ink); }
+.pictures-find .search-clear { margin-right: 0; }
+.pictures-near { flex: none; display: flex; gap: 2px; }
+.pictures-near button { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; }
+.pictures-near button:disabled { opacity: 0.22; }
+.pictures-near .pictures-more { font: 600 13px/1 var(--display); color: var(--ink-2); background: var(--card); }
+.pictures-none { flex: none; padding-right: 8px; font: 14px/1 var(--text); }
+.pictures-empty { display: grid; place-items: center; min-height: 84px; margin: 0; font: 15px/1.3 var(--text); color: var(--ink-3); }
 .pictures { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 188px; padding-top: 4px; overflow-y: auto; overscroll-behavior: contain; }
 .pictures button { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; font-size: 24px; line-height: 1; }
 .pictures button.on { background: var(--field); }

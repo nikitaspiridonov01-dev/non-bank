@@ -11,6 +11,8 @@ import { usePull } from "./ui/pull.ts";
 export type Route =
   | { name: "split"; id: string; fresh?: boolean }
   | { name: "friend"; id: string }
+  /** Everyone the user splits with: the first page lists only those it has rows for. */
+  | { name: "friends" }
   /** An expense or income of the user's own, to look at. */
   | { name: "expense"; id: string }
   /** A new friend, by name. Whoever asked for them hears who it is. */

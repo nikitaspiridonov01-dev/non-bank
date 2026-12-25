@@ -1,6 +1,7 @@
 .add-friend { display: inline-flex; align-items: center; gap: 6px; }
-.add-friend-tile { color: var(--accent); background: var(--accent-soft); }
-:root[data-shade="dark"] .add-friend-tile { color: var(--on-field); }
+.add-friend-tile, .all-friends-tile { color: var(--accent); background: var(--accent-soft); }
+:root[data-shade="dark"] .add-friend-tile, :root[data-shade="dark"] .all-friends-tile { color: var(--on-field); }
+.friends-page { padding: 4px 16px 30px; }
 .check { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 9px; background: var(--fill); color: transparent; }
 .check.on { background: var(--accent); color: var(--on-accent); }
 

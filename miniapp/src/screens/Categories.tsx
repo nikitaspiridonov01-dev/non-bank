@@ -1,16 +1,17 @@
 import { type Category, GENERAL, MAX_CATEGORY_TITLE, categoryOf } from "@nonbank/core";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { Header } from "../nav.tsx";
 import { categoryTitle, nameTaken, namedCategory } from "../lib/categories.ts";
+import { type Named, emojiNames, lookUp } from "../lib/emoji.ts";
 import { PICTURES, freePicture, lastEmoji } from "../lib/pictures.ts";
 import { haptic } from "../telegram.ts";
-import { atOnce, restKeysNow } from "../ui/frame.ts";
+import { atOnce, keyboard, restKeys, restKeysNow } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Row, Sheet, Tap, typedInto } from "../ui/kit.tsx";
-import { Pic, warm } from "../ui/Pic.tsx";
+import { Pic, drawable, warm } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import "./categories.css";
 
@@ -65,6 +66,34 @@ export function CategoryEditor({ open, category, onClose, onSaved }: {
 
 /** The room between the name and what is under it: the form lays its rows out this far apart (.category-form). */
 const GAP = 12;
+/** As long as a word an emoji is looked up by gets. */
+const LONGEST_WORD = 24;
+/** How many found pictures are listed, and how many of them the row of the field has room for over the phone's keys. */
+const MOST = 48;
+const NEAR = 5;
+
+/** The first of these that the phone can draw, as many as asked for. */
+function drawn(emojis: readonly string[], most: number): string[] {
+  const made: string[] = [];
+  for (const emoji of emojis) {
+    if (made.length >= most) break;
+    if (drawable(emoji)) made.push(emoji);
+  }
+  return made;
+}
+
+/** What every emoji is called: a long list, fetched when a category is first given a picture. Null until it is here. */
+function useEmojiNames(): readonly Named[] | null {
+  const [names, setNames] = useState(emojiNames.now);
+  useEffect(() => {
+    if (names) return;
+    let here = true;
+    // Without it a picture is still picked, or typed as an emoji: only looking one up by a word has to wait.
+    emojiNames.load().then((all) => { if (here) setNames(all); }, () => {});
+    return () => { here = false; };
+  }, [names]);
+  return names;
+}
 
 function CategoryForm({ category, onClose, onSaved }: { category: Category | null; onClose: () => void; onSaved?: (category: Category) => void }) {
   const store = useStore();
@@ -75,8 +104,15 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
   const [title, setTitle] = useState(category ? categoryTitle(category) : "");
   // Two categories with one picture, as a file from elsewhere may bring them: the choice is open at once.
   const [picking, setPicking] = useState(() => taken.has(emoji));
-  /** What is in the field for an emoji of one's own while it isn't one yet. */
+  /** What is in the field of the pictures while it isn't an emoji: a word that one is looked up by. */
   const [typed, setTyped] = useState("");
+  /** That field is typed into. */
+  const [holding, setHolding] = useState(false);
+  const keys = useSyncExternalStore(keyboard.listen, keyboard.now);
+  const names = useEmojiNames();
+  // The letter is in the field at once; the pictures it finds may come a moment after it.
+  const asked = useDeferredValue(typed.trim());
+  const found = useMemo(() => (asked && names ? drawn(lookUp(names, asked, PICTURES), MOST) : null), [asked, names]);
   const form = useRef<HTMLFormElement>(null);
   const name = useRef<HTMLInputElement>(null);
   // A new category begins with its name: typed at once, where the field stands.
@@ -106,18 +142,39 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
         });
         restKeysNow();
       } else {
-        flushSync(() => setPicking(false));
+        flushSync(() => {
+          setPicking(false);
+          setHolding(false);
+          setTyped("");
+        });
         if (room !== null) typedInto(name.current);
       }
     });
   };
-  const type = (text: string) => {
-    const own = lastEmoji(text);
-    if (!own) return setTyped(text.slice(0, 12));
-    setEmoji(own);
-    setTyped("");
+  const choose = (picture: string) => {
+    setEmoji(picture);
     pick(false);
   };
+  const type = (text: string) => {
+    const own = lastEmoji(text);
+    if (own) choose(own);
+    else setTyped(text.slice(0, LONGEST_WORD));
+  };
+  /** The key that ends the typing takes the first picture found, if there is one to take. */
+  const enter = () => {
+    const first = names && drawn(lookUp(names, typed, PICTURES).filter((picture) => !taken.has(picture)), 1)[0];
+    if (first) choose(first);
+    else restKeys();
+  };
+  /**
+   * Over the phone's keys there is room for the field and nothing under
+   * it: the likeliest of what was found stand in the row of the field
+   * itself, and the rest wait under the keys. Nothing moves for them.
+   * The few places go to pictures that can be taken, before those another
+   * category has.
+   */
+  const free = found && [...found.filter((picture) => !taken.has(picture)), ...found.filter((picture) => taken.has(picture))];
+  const near = holding && keys > 0 && free ? free.slice(0, free.length > NEAR ? NEAR - 1 : NEAR) : null;
 
   const clash = nameTaken(categories, category, title);
   const ready = title.trim() !== "" && !clash && !taken.has(emoji);
@@ -154,10 +211,29 @@ function CategoryForm({ category, onClose, onSaved }: { category: Category | nul
       {!clash && taken.has(emoji) && <p className="category-warn">{t.category.pictureTaken}</p>}
       {picking && (
         <div className={room === null ? "pictures-box" : "pictures-box filling"} style={room === null ? undefined : { height: room }}>
-          {/* Any emoji of the phone's keyboard will do: the ones below are only the likely ones. */}
-          <input id="category-emoji" value={typed} placeholder={t.category.ownPicture} aria-label={t.category.ownPicture} autoComplete="off" autoCapitalize="off"
-            autoCorrect="off" enterKeyHint="done" onChange={(event) => type(event.target.value)} />
-          <Pictures all={pictures} chosen={emoji} taken={taken} onPick={(picture) => { setEmoji(picture); setTyped(""); pick(false); }} />
+          {/* A word finds the emoji called so, and any emoji of the phone's keyboard will do as it is: the ones below are only the likely ones. */}
+          <div className="pictures-find">
+            <Icon name="search" size={18} />
+            <input id="category-emoji" value={typed} placeholder={t.category.ownPicture} aria-label={t.category.ownPicture} autoComplete="off" autoCapitalize="off"
+              autoCorrect="off" enterKeyHint="search" onChange={(event) => type(event.target.value)} onFocus={() => setHolding(true)} onBlur={() => setHolding(false)}
+              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); enter(); } }} />
+            {near && found && (near.length === 0 ? <span className="pictures-none">{t.nothingFound}</span> : (
+              <span className="pictures-near" role="listbox" aria-label={t.category.found}>
+                {near.map((picture) => (
+                  <Tap key={picture} feel="select" role="option" aria-selected={picture === emoji} disabled={taken.has(picture)} onClick={() => choose(picture)}>
+                    <Pic emoji={picture} size={32} />
+                  </Tap>
+                ))}
+                {/* The rest are under the keys: they go, and all of what was found is there. */}
+                {found.length > near.length && (
+                  <Tap className="pictures-more" aria-label={t.category.moreFound(found.length - near.length)} onClick={restKeys}>+{found.length - near.length}</Tap>
+                )}
+              </span>
+            ))}
+            {!near && typed !== "" && <Tap className="search-clear" aria-label={t.erase} feel={null} onClick={() => setTyped("")}><Icon name="close" size={18} /></Tap>}
+          </div>
+          {found?.length === 0 ? <p className="pictures-empty">{t.nothingFound}</p>
+            : <Pictures all={found ?? pictures} chosen={emoji} taken={taken} onPick={choose} />}
         </div>
       )}
       <div className={category && category.id !== GENERAL ? "leave-buttons" : "category-buttons"}>

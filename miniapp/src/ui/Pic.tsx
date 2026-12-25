@@ -32,6 +32,25 @@ function art(emoji: string): PixelArt | null {
   return made;
 }
 
+const whole = new Map<string, boolean>();
+
+/**
+ * Whether the phone has this emoji as one picture. An emoji newer than the
+ * phone comes out as letters, or as the two pictures it is put together
+ * from, side by side: neither is offered where one is looked up by a word.
+ */
+export function drawable(emoji: string): boolean {
+  if (art(emoji) === null) return false;
+  let one = whole.get(emoji);
+  if (one === undefined) {
+    // The pen still writes as large as `art` left it.
+    const pen = paper?.getContext("2d", { willReadFrequently: true });
+    one = !pen || pen.measureText(emoji).width <= pen.measureText("🙂").width * 1.4;
+    whole.set(emoji, one);
+  }
+  return one;
+}
+
 /**
  * Makes the pictures of these emoji ahead of time, a few at a moment when
  * nothing else is going on: a long list of them is then there at once when

@@ -1153,14 +1153,25 @@ await run({
     await page.mouse.up();
     await becomes(clipboard, "67.74", "the total");
 
-    // With a handful of friends there is nothing to search; with eight there is a field.
-    same(await app.locator("#find-friend").count(), 0, "no field over a short list");
+    // A handful of friends are all on the first page: nothing to search, and no page of everyone to go to.
+    const near = () => app.locator(".home-page .section").first().locator(".list .row .row-title").allInnerTexts();
+    same([await near(), await app.locator(".all-friends").count()], [["Mila", "Dan", "Boris", "Vera"], 0], "four friends, all of them here");
     for (const name of ["Zoë", "Đorđe Petrović", "Ana", "Petra"]) {
       await app.locator(".home-add .add-friend").click();
       await befriend(app, name);
+      // Added here a moment ago, each keeps a row, however long the list has grown: adding someone shows.
       await app.locator(".home-page .list").first().locator(".row", { hasText: name }).waitFor();
     }
-    const friends = () => app.locator(".home-page .section").first().locator(".list .row .row-title").allInnerTexts();
+    same([(await near()).length, await app.locator(".all-friends").count()], [8, 0], "all eight in sight while the page stays open");
+    // Opened anew, the page lists those with a debt, the largest first. Those with nothing owed are a tap away, and it says so.
+    await as(page, app, "Boris");
+    await as(page, app, "Alex");
+    await becomes(near, ["Mila", "Dan", "Boris", "Vera", "All friends"], "the four who owe or are owed, and the way to everyone");
+    same([await text(app.locator(".all-friends .row-note"))(), await app.locator(".home-page #find-friend").count()], ["4 settled up", 0], "who is behind it; nothing to search in five rows");
+    await app.locator(".all-friends").click();
+    // Everyone has a page of their own, those with a debt first. With eight of them there is a field to look one up.
+    const friends = () => app.locator(".friends-page .list .row .row-title").allInnerTexts();
+    await becomes(async () => (await friends()).slice(0, 4), ["Mila", "Dan", "Boris", "Vera"], "the same four come first");
     same((await friends()).length, 8, "eight friends");
     await app.locator("#find-friend").fill("petrovic");
     await becomes(friends, ["Đorđe Petrović"], "found without the accents");
@@ -1170,6 +1181,13 @@ await run({
     await becomes(text(app.locator(".home-none")), "Nothing found", "nobody");
     await app.locator(".home-find .search-clear").click();
     await becomes(async () => (await friends()).length, 8, "all of them again");
+    // A row of it leads to the friend, as on the first page.
+    await app.locator(".friends-page .row", { hasText: "Petra" }).click();
+    await becomes(text(app.locator(".friend-head")), "You’re all square", "Petra's page");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".friend-head").waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".friends-page").waitFor({ state: "detached" });
 
     // The same field is over the people of a new split. Whoever is ticked stays ticked while another is looked up.
     await split(app);
@@ -1738,10 +1756,27 @@ await run({
     await app.locator("#category-title").fill("Fishing trips");
     await app.locator(".category-picture").click();
     same(await app.locator(".pictures button", { hasText: "🛒" }).isDisabled(), true, "a picture another category has can't be taken");
-    // Any emoji of the keyboard can be the picture, not only the ones offered. Letters are not one.
+    // A word finds the emoji that is called so: not only the pictures offered, any the phone can draw. Letters alone are no picture.
     const before = await text(app.locator(".category-picture .sr"))();
+    const listed = () => app.locator(".pictures button .sr").allInnerTexts();
     await app.locator("#category-emoji").fill("fish");
-    same(await text(app.locator(".category-picture .sr"))(), before, "letters change nothing");
+    await becomes(async () => (await listed()).slice(0, 3), ["🐟", "🍣", "🎣"], "the fish, and what else is known by that word");
+    same([await text(app.locator(".category-picture .sr"))(), (await listed()).includes("🛒")], [before, false], "letters change nothing, and what isn't called so is not listed");
+    await app.locator("#category-emoji").fill("RENT");
+    await becomes(async () => (await listed())[0], "🏠", "a word of money finds what an expense called so would get");
+    await app.locator("#category-emoji").fill("no such thing");
+    await becomes(text(app.locator(".pictures-empty")), "Nothing found", "nothing is called that");
+    await app.locator(".pictures-find .search-clear").click();
+    await becomes(async () => (await listed()).slice(0, 2), ["🛒", "🍽️"], "cleared, the field leaves the pictures as they were");
+    // The key that ends the typing takes the first one found. It doesn't save the category: that is another button.
+    await app.locator("#category-emoji").fill("fishing");
+    await becomes(async () => (await listed())[0], "🎣", "found");
+    await app.locator("#category-emoji").press("Enter");
+    await becomes(text(app.locator(".category-picture .sr")), "🎣", "Enter takes the first one found");
+    same([await app.locator(".pictures").count(), await form.count()], [0, 1], "the choice closes once made, and the sheet stays");
+    await app.locator(".category-picture").click();
+    same(await app.locator("#category-emoji").inputValue(), "", "the word is gone with the choice");
+    // Any emoji of the keyboard can be the picture as it is.
     await app.locator("#category-emoji").fill("🧑‍🍳");
     await becomes(text(app.locator(".category-picture .sr")), "🧑‍🍳", "an emoji typed by hand");
     same(await app.locator(".pictures").count(), 0, "the choice closes once made");
@@ -3004,6 +3039,40 @@ await run({
     await keys(true);
     same([await typedInto(), (await look()).name], ["category-emoji", typing.name], "the field for an emoji is typed into where it stands");
     same(await page.evaluate(() => document.querySelector("#category-emoji").getBoundingClientRect().bottom <= innerHeight), true, "and it is above the keys");
+    // A word typed there finds the emoji called so. Under the field the keys leave no room: the likeliest stand in its own row, and nothing moves for them.
+    same(await app.locator(".pictures-near").count(), 0, "nothing in the row before a word is typed");
+    await app.locator("#category-emoji").pressSequentially("piz");
+    await becomes(async () => (await app.locator(".pictures-near .sr").allInnerTexts())[0], "🍕", "found as it is typed");
+    const found = await page.evaluate(() => {
+      const [field, row] = [document.querySelector("#category-emoji").getBoundingClientRect(), document.querySelector(".pictures-near").getBoundingClientRect()];
+      return { over: row.bottom <= innerHeight, beside: row.left >= field.right, room: Math.round(field.width) >= 56, more: document.querySelector(".pictures-more")?.textContent ?? "" };
+    });
+    same([found.over, found.beside, found.room], [true, true, true], "over the keys, after the word, which still has room");
+    same([found.more, await app.locator(".pictures-near button").count()], ["", 1], "the one picture called so, and no word of more");
+    same((await look()).name, typing.name, "the name is where it was");
+    await app.locator(".pictures-near button").first().click();
+    await becomes(typedInto, "category-title", "one tap, and the name is typed into again");
+    same([await text(app.locator(".category-picture .sr"))(), await look()], ["🍕", { name: typing.name, lift: "298px", pictures: null }], "with the picture found, over the same keys");
+    // The rest of what a word finds is under the keys: the button that counts them puts the keys away.
+    await app.locator(".category-picture").click();
+    await keys(false);
+    await app.locator("#category-emoji").click();
+    await keys(true);
+    await app.locator("#category-emoji").pressSequentially("food");
+    await becomes(async () => [await app.locator(".pictures-near button").count(), /^\+\d+$/.test(await text(app.locator(".pictures-more"))())], [5, true],
+      "four of what a wide word finds, and how many more there are");
+    same(await page.evaluate(() => {
+      const [field, row] = [document.querySelector("#category-emoji").getBoundingClientRect(), document.querySelector(".pictures-near").getBoundingClientRect()];
+      return [row.left >= field.right, Math.round(field.width) >= 56, row.right <= document.querySelector(".pictures-find").getBoundingClientRect().right];
+    }), [true, true, true], "the word still has room beside them, and they stay within the field");
+    await app.locator(".pictures-more").click();
+    await becomes(typedInto, "", "the keys are put away");
+    await keys(false);
+    same([await app.locator(".pictures-near").count(), (await app.locator(".pictures button").count()) > 5, (await look()).name], [0, true, typing.name],
+      "all of them are listed where the keys were, and the name has not moved");
+    // An emoji of the phone's own keyboard is the picture as it is.
+    await app.locator("#category-emoji").click();
+    await keys(true);
     await app.locator("#category-emoji").fill("🧑‍🍳");
     await becomes(typedInto, "category-title", "an emoji typed by hand is the picture, and the name is typed into again");
     same(await look(), { name: typing.name, lift: "298px", pictures: null }, "over the same keys");

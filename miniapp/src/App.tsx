@@ -8,6 +8,7 @@ import { CategoriesScreen } from "./screens/Categories.tsx";
 import { Compose } from "./screens/Compose.tsx";
 import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
 import { FriendScreen } from "./screens/FriendScreen.tsx";
+import { FriendsScreen } from "./screens/Friends.tsx";
 import { Home } from "./screens/Home.tsx";
 import { InviteScreen } from "./screens/InviteScreen.tsx";
 import { NewFriend } from "./screens/NewFriend.tsx";
@@ -124,6 +125,7 @@ function screen(route: Route) {
   switch (route.name) {
     case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
     case "friend": return <FriendScreen id={route.id} />;
+    case "friends": return <FriendsScreen />;
     case "expense": return <ExpenseScreen id={route.id} />;
     case "person": return <NewFriend onAdded={route.onAdded} />;
     case "compose": return <Compose split={route.split} expense={route.expense} card={route.card} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} scan={route.scan} />;

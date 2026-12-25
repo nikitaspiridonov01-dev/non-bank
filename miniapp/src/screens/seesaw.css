@@ -1,9 +1,26 @@
 .seesaw { position: relative; height: 168px; margin: 0 14px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
 .seesaw-beam { position: absolute; left: 0; right: 0; bottom: 54px; height: 9px; transform-origin: 50% 50%; }
 .seesaw-plank { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(var(--wood) 0 6px, var(--wood-2) 6px); }
-.seesaw-seat { position: absolute; bottom: 9px; display: grid; justify-items: center; gap: 4px; transform-origin: 50% 100%; touch-action: manipulation; }
-.seesaw-seat b { padding: 3px 7px; border-radius: 8px; background: var(--field-3); font: 600 12px/1.1 var(--display); color: var(--on-field); white-space: nowrap; }
-.seesaw-seat::after { content: ""; position: absolute; inset: -6px -4px -2px; }
+/* A seat is as wide as its place on the beam. Its tag may be wider: as wide as leaves it clear of the tags two places away,
+   of the edge of the screen at the end of the beam, and of the other side in its middle. Next to each other, two wide ones
+   would meet: the one between the others then stands a row higher (see Seesaw.tsx), clear of them at any tilt. */
+.seesaw-seat { position: absolute; bottom: 9px; display: grid; justify-items: center; gap: 4px; width: 15%; transform-origin: 50% 100%; touch-action: manipulation; }
+.seesaw-seat b { max-width: calc(200% - 4px); padding: 3px 6px; overflow: hidden; border-radius: 8px; background: var(--field-3); font: 600 12px/1.1 var(--display); color: var(--on-field); text-overflow: ellipsis; white-space: nowrap; transition: transform 0.2s; }
+.seesaw-seat.at-0 b { max-width: calc(133% + 20px); }
+.seesaw-seat.at-2 b { max-width: calc(133% - 4px); }
+.seesaw-seat.up b { transform: translateY(-28px); }
+/* A tag a row up keeps hold of its cat. */
+.seesaw-seat.up::before { content: ""; position: absolute; left: calc(50% - 1px); top: -10px; width: 2px; height: 31px; background: var(--field-3); }
+.seesaw-seat::after { content: ""; position: absolute; inset: -6px 0 -2px; }
+/* Those there was no seat for, as tall together as one cat alone. */
+.seesaw-pile { display: flex; align-items: flex-end; justify-content: center; height: 36px; }
+.seesaw-pile .cat + .cat { margin-left: -11px; }
+/* What each side comes to, on its side of the cat that holds the beam: under the plank, which is lowest at its ends. */
+.seesaw-side { position: absolute; bottom: 7px; display: grid; gap: 1px; max-width: calc(50% - 40px); }
+.seesaw-side.owed { right: calc(50% + 40px); justify-items: end; text-align: right; }
+.seesaw-side.owe { left: calc(50% + 40px); justify-items: start; text-align: left; }
+.seesaw-side span { font: 500 11px/1.2 var(--text); color: var(--on-field-2); white-space: nowrap; }
+.seesaw-side b { font: 650 14px/1.2 var(--display); color: var(--on-field); white-space: nowrap; }
 .seesaw-me { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
 .seesaw-sleep { position: absolute; left: calc(50% + 34px); bottom: 38px; font: 600 14px/1 var(--display); color: var(--on-field-2); }
 .seesaw-sleep i { position: absolute; font-style: normal; opacity: 0; animation: sleep 3s ease-out infinite; }

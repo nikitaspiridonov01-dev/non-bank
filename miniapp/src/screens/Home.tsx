@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { nameOf, overview, sentence, useApp, useStore } from "../data/view.ts";
 import { money, plainAmount } from "../lib/format.ts";
@@ -31,6 +31,8 @@ export function Home() {
   const waiting = [...unsent.values()].filter((why) => why === null).length;
   const refused = [...unsent].filter(([, why]) => why !== null).map(([id]) => id);
   const [settling, setSettling] = useState<string | null>(null);
+  /** Where the list of friends begins: the seesaw sends there when it has no seat for some of them. */
+  const friends = useRef<HTMLElement>(null);
 
   const { currency, open, net, about, missing } = useMemo(() => overview(state), [state]);
   const newcomer = synced && splits.length === 0 && people.length === 0;
@@ -50,7 +52,10 @@ export function Home() {
   }, [store, synced, newcomer]);
 
   const riders = trying && !played ? [{ id: EXAMPLE, name: t.welcome.friend, amount: sum }]
-    : open.filter(({ amount }) => amount !== 0).map(({ id, amount }) => ({ id, name: nameOf(state, id), amount }));
+    : open.filter(({ amount }) => amount !== 0).map(({ id, sums, amount }) => ({
+      id, amount, name: nameOf(state, id),
+      about: Object.keys(sums).some((code) => code !== currency && !missing.includes(code)),
+    }));
   const total = (about ? t.approximately : "") + money(Math.abs(net), currency);
   const settled = people.filter(({ id }) => !open.some((debt) => debt.id === id));
   // With many friends one of them is looked up by name: those who owe come first, as in the list.
@@ -74,7 +79,11 @@ export function Home() {
           </div>
           <IconButton icon="sliders" label={t.settings.title} onClick={() => nav.open({ name: "settings" })} />
         </div>
-        <Seesaw riders={riders} me={me.id} currency={currency} onPick={(id) => { if (id !== EXAMPLE) nav.open({ name: "friend", id }); }} />
+        <Seesaw
+          riders={riders} me={me.id} currency={currency}
+          onPick={(id) => { if (id !== EXAMPLE) nav.open({ name: "friend", id }); }}
+          onRest={() => friends.current?.scrollIntoView({ behavior: "smooth", block: "start" })}
+        />
       </div>
 
       <div className="home-page">
@@ -97,7 +106,7 @@ export function Home() {
             {starting && <Starts />}
             {/* With something on the page already, friends have their place on it even before the first one. */}
             {(people.length > 0 || !starting) && (
-              <Section title={t.home.friends}>
+              <Section title={t.home.friends} ref={friends}>
                 {search.field && <div className="home-find">{search.field}</div>}
                 {people.length === 0 ? null : search.shown.length === 0 ? <p className="home-none">{t.nothingFound}</p> : (
                   <div className="list">

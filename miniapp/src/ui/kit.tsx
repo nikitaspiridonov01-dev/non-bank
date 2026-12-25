@@ -1,7 +1,7 @@
 import type { Minor } from "@nonbank/core";
 import { moneyParts } from "@nonbank/core";
 import { AnimatePresence, type HTMLMotionProps, type MotionValue, animate, motion, useDragControls, useIsPresent, useMotionValue, useTransform } from "motion/react";
-import { type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
@@ -159,9 +159,9 @@ function Digit({ value }: { value: number }) {
   );
 }
 
-export function Section({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) {
+export function Section({ title, action, children, ref }: { title?: string; action?: ReactNode; children: ReactNode; ref?: Ref<HTMLElement> }) {
   return (
-    <section className="section">
+    <section ref={ref} className="section">
       {(title || action) && <header><h2>{title}</h2>{action}</header>}
       {children}
     </section>

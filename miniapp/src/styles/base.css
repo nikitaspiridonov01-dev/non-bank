@@ -206,6 +206,8 @@ input:focus { outline: none; }
 :where(:root[data-short]) .sheet-grip { padding-bottom: 6px; }
 :where(:root[data-short]) .sheet-grip i { margin-bottom: 6px; }
 :where(:root[data-short]) .settle, :where(:root[data-short]) .line-sheet { gap: 8px; }
+/* With the rows this close, what a sum in another currency counts as keeps its distance from the sum. */
+:where(:root[data-short]) .settle-worth { margin-top: -2px; }
 :where(:root[data-short]) .line-name input { min-height: 42px; }
 :where(:root[data-short]) .compose-about { --kind: 38px; gap: 8px; min-height: calc(var(--kind) + 14px); }
 :where(:root[data-short]) .kind-name { font-size: 10.5px; }

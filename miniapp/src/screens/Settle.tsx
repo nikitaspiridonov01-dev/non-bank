@@ -1,15 +1,13 @@
-import { convert, currencyFlag, rate } from "@nonbank/core";
+import { type Minor, convert, rate } from "@nonbank/core";
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { marketRate, money } from "../lib/format.ts";
-import { type Key, press, typedAmount, typedParts, typing } from "../lib/typed.ts";
+import { type Key, press, retyped, typedAmount, typedParts, typing } from "../lib/typed.ts";
 import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
-import { Pic } from "../ui/Pic.tsx";
-import { Icon } from "../ui/Icon.tsx";
 import { Keypad, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
@@ -27,28 +25,51 @@ export function SettleSheet({ person, onClose }: { person: string | null; onClos
 function Settle({ person, onDone }: { person: string; onDone: () => void }) {
   const store = useStore();
   const state = useApp((s) => s);
+  const { rates } = state;
   // The debts as they were when the sheet opened: they are gone as soon as the coin lands.
   const [debts] = useState(() => byValue(state.debts.get(person) ?? {}, state));
+  /** What it is counted in: the currency of the debt that is paid back, or with no debt whatever it is paid in. */
   const [currency, setCurrency] = useState(debts[0]?.[0] ?? state.settings.currency);
+  /** A debt may be paid in another currency: then that one is typed, and the debt takes what it is worth at the market rate. */
+  const [paidIn, setPaidIn] = useState<string | null>(null);
+  /** The sum that was turned into the other currency: it counts as what it was, not as what the rate makes of it on the way back. */
+  const [turned, setTurned] = useState<{ paid: Minor; counts: Minor } | null>(null);
   const owed = debts.find(([code]) => code === currency)?.[1] ?? 0;
   const [text, setText] = useState(() => typing(Math.abs(owed), currency));
   const [editing, setEditing] = useState(owed === 0);
+  const [choosing, setChoosing] = useState(false);
   const [shaking, shake] = useShake();
-  const [paidIn, setPaidIn] = useState<string | null>(null);
 
   const name = nameOf(state, person);
-  // With nothing owed either side may be paying ahead.
+  // With nothing owed either side may be paying ahead, and in any currency.
+  const free = debts.length === 0;
   const [ahead, setAhead] = useState<"me" | "them">("me");
   const iPay = owed === 0 ? ahead === "me" : owed < 0;
   const [from, to] = iPay ? [state.me.id, person] : [person, state.me.id];
-  const amount = typedAmount(text, currency);
+  /** The currency of what is typed. */
+  const pays = paidIn ?? currency;
+  const typed = typedAmount(text, pays);
+  const amount = paidIn === null ? typed : turned?.paid === typed ? turned.counts : convert(typed, paidIn, currency, rates) ?? 0;
+  // A debt is paid in another currency only by the market rate: without one its currency stays what it is.
+  const changes = free || (rates !== null && rate(currency, rates.base, rates) !== null);
 
-  const choose = (code: string) => {
+  /** `sum` of the debt in `of`, as it is typed in the currency it is paid in. */
+  const show = (sum: Minor, of: string, into: string | null) => {
+    const other = into === null || into === of ? null : convert(sum, of, into, rates);
+    setCurrency(of);
+    setPaidIn(other === null ? null : into);
+    setTurned(other === null ? null : { paid: other, counts: sum });
+    setText(typing(other ?? sum, other === null ? of : into!));
+  };
+  /** Another debt of the same friend, in the currency that was chosen to pay in. */
+  const choose = (code: string) => show(Math.abs(debts.find(([c]) => c === code)?.[1] ?? 0), code, paidIn);
+  const payIn = (code: string) => {
+    if (!free) return show(amount, currency, code);
     setCurrency(code);
-    setText(typing(Math.abs(debts.find(([c]) => c === code)?.[1] ?? 0), code));
+    setText(retyped(text, code));
   };
   const key = (k: Key) => {
-    const next = press(text, k, currency);
+    const next = press(text, k, pays);
     if (next === text && k !== "back") shake();
     setText(next);
   };
@@ -61,6 +82,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
       toast(explain(error));
     }
   };
+  const worth = paidIn === null ? null : marketRate(currency, paidIn, rates);
 
   return (
     <div className="settle">
@@ -73,13 +95,24 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
           ))}
         </div>
       )}
-      {debts.length === 0 && (
+      {free && (
         <Segmented label={t.settle.title} value={ahead} onChange={setAhead}
           options={[{ value: "me", label: t.settle.iPay }, { value: "them", label: t.settle.theyPay(name) }]} />
       )}
-      <Tap className="settle-amount" feel={null} aria-label={t.edit} onClick={() => setEditing((on) => !on)}>
-        <TypedAmount parts={typedParts(text, currency, t.locale)} currency={currency} shaking={shaking} />
-      </Tap>
+      {/* The digits open the keys; the sign of the currency is a button of its own over them, and the way to pay in another one. */}
+      <div className="settle-amount">
+        <Tap className="settle-edit" feel={null} aria-label={t.edit} aria-expanded={editing} onClick={() => setEditing((on) => !on)} />
+        <TypedAmount parts={typedParts(text, pays, t.locale)} currency={pays} shaking={shaking} onCurrency={changes ? () => setChoosing(true) : undefined} />
+      </div>
+      <AnimatePresence initial={false}>
+        {worth !== null && (
+          <motion.p key="worth" className="settle-worth" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2 }}>
+            <b>{t.settle.counts(money(amount, currency))}</b>
+            <span>{t.settle.rate(...worth)}</span>
+          </motion.p>
+        )}
+      </AnimatePresence>
       <CoinTrack key={`${from}${currency}`} from={from} to={to} disabled={amount === 0} onPaid={pay} onDone={onDone}
         hint={iPay ? t.settle.slidePay(name) : t.settle.slideGot(name)} />
       <AnimatePresence initial={false}>
@@ -90,8 +123,9 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
           </motion.div>
         )}
       </AnimatePresence>
-      {iPay && amount > 0 && <OtherCurrency amount={amount} from={currency} to={paidIn} onChoose={setPaidIn} />}
       <p className="settle-note">{t.settle.note}</p>
+      {/* For a debt, only the currencies its own has a market rate to. */}
+      <CurrencySheet open={choosing} value={pays} from={free ? undefined : currency} onClose={() => setChoosing(false)} onChoose={payIn} />
     </div>
   );
 }
@@ -165,31 +199,5 @@ export function Coin({ size = 44 }: { size?: number }) {
       <path fill="#ffd98a" d="M3 1h4v1h-3v1h-1v1h-1v-2h1z" />
       <path fill="#c9652b" d="M4 4h1v1h-1zM6 4h1v1h-1zM5 6h1v1h-1z" />
     </svg>
-  );
-}
-
-/** The same sum in the currency the other side wants, at the market rate. */
-function OtherCurrency({ amount, from, to, onChoose }: { amount: number; from: string; to: string | null; onChoose: (currency: string) => void }) {
-  const rates = useApp((s) => s.rates);
-  const [choosing, setChoosing] = useState(false);
-  // No rates yet, or a rare currency that has none.
-  if (!rates || rate(from, rates.base, rates) === null) return null;
-  const chosen = to && to !== from && rate(from, to, rates) !== null ? to : null;
-
-  return (
-    <div>
-      <Tap className="other-choose" onClick={() => setChoosing(true)}>
-        <Icon name="swap" size={20} />
-        <span>{chosen ? <><Pic emoji={currencyFlag(chosen)} size={16} /> {chosen}</> : t.settle.otherCurrency}</span>
-        {chosen && <b>{t.approximately} {money(convert(amount, from, chosen, rates)!, chosen)}</b>}
-        <Icon name="next" size={18} />
-      </Tap>
-      {chosen && (
-        <motion.p key={chosen} className="other-rate" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}>
-          {t.settle.rate(...marketRate(from, chosen, rates)!)}
-        </motion.p>
-      )}
-      <CurrencySheet open={choosing} value={chosen ?? from} from={from} onClose={() => setChoosing(false)} onChoose={onChoose} />
-    </div>
   );
 }

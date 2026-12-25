@@ -28,16 +28,30 @@ export function typing(amount: Minor, currency: string): string {
 }
 
 /**
+ * What was typed, as it stands in another currency: the same text where that
+ * currency has places for all of it, and else the amount it comes to there.
+ * "5.25" is "5" in yen, which have no hundredths.
+ */
+export function retyped(text: string, currency: string): string {
+  const fraction = text.split(".")[1];
+  const digits = minorDigits(currency);
+  if (fraction === undefined || (digits > 0 && fraction.length <= digits)) return text;
+  return typing(typedAmount(text, currency), currency);
+}
+
+/**
  * The typed text as money: grouped whole part, then exactly the decimals
  * typed so far, and separately the zeros still to come.
  */
 export function typedParts(text: string, currency: string, locale: string): { before: string; typed: string; ghost: string; after: string } {
-  const [whole = "", fraction] = text.split(".");
+  const [whole = "", places] = text.split(".");
   // A sample with every place in it shows where this language puts the symbol.
   const parts = moneyParts(toMinor(Number(whole) || 0, currency), currency, { locale });
   const at = parts.findIndex((part) => part.type === "whole");
   const point = new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
   const digits = minorDigits(currency);
+  // A text typed for another currency may have more places than this one: they are not shown, and are no reason to fail.
+  const fraction = places === undefined || digits === 0 ? undefined : places.slice(0, digits);
   return {
     before: parts.slice(0, at).map((part) => part.value).join(""),
     typed: parts[at]!.value + (fraction === undefined ? "" : point + fraction),

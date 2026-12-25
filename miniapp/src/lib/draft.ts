@@ -2,10 +2,10 @@
 // with other people. Amounts stay as typed text until it is saved.
 
 import {
-  type Minor, type SplitLine, type SplitMode, allocate, equalShares, itemShares, linesTotal, splitEvenly, unassigned,
+  type Minor, type SplitLine, type SplitMode, allocate, equalShares, itemShares, linesTotal, minorDigits, splitEvenly, unassigned,
 } from "@nonbank/core";
 import type { SplitData } from "@nonbank/server";
-import { typedAmount, typing } from "./typed.ts";
+import { retyped, typedAmount, typing } from "./typed.ts";
 import { type Weights, fromKept, toKeep, weighted, weightsLeft, weightsUnset } from "./weights.ts";
 
 /** Typed amounts by person. People who aren't here share what is left. */
@@ -40,6 +40,25 @@ export type Problem =
 
 /** How an expense is shared, as the screens name it: the stored mode plus the two shapes that need no arithmetic. */
 export type Way = "own" | "for" | SplitMode;
+
+/**
+ * The same expense in another currency: the numbers stay what they are, as
+ * far as that currency has places for them. What was typed stays typed, and
+ * the lines of a receipt keep their prices: 12.50 is 12.50 in francs and
+ * 13 in yen, not 1,250 of them.
+ */
+export function inCurrency(draft: Draft, currency: string): Draft {
+  const each = (typed: Typed): Typed => Object.fromEntries(Object.entries(typed).map(([id, text]) => [id, retyped(text, currency)]));
+  const places = minorDigits(currency) - minorDigits(draft.currency);
+  const price = (amount: Minor): Minor => (places >= 0 ? amount * 10 ** places : Math.round(amount / 10 ** -places));
+  return {
+    ...draft, currency,
+    total: retyped(draft.total, currency),
+    owed: each(draft.owed),
+    paid: typeof draft.paid === "string" ? draft.paid : each(draft.paid),
+    lines: places === 0 ? draft.lines : draft.lines.map((line) => ({ ...line, amount: price(line.amount) })),
+  };
+}
 
 /** A receipt fixes the total, however it is split. */
 export function draftTotal(draft: Draft): Minor {

@@ -1,9 +1,9 @@
 import type { SplitLine } from "@nonbank/core";
 import { checkSplit } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, fromSplit, toSplit } from "../src/lib/draft.ts";
+import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, fromSplit, inCurrency, toSplit } from "../src/lib/draft.ts";
 import { guess } from "../src/lib/guess.ts";
-import { press, typedAmount, typedParts, typing } from "../src/lib/typed.ts";
+import { press, retyped, typedAmount, typedParts, typing } from "../src/lib/typed.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
   title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", date: 1000, mode: "equal", total: "10",
@@ -118,6 +118,44 @@ describe("typing an amount", () => {
     expect(typedParts("1234.5", "EUR", "en")).toEqual({ before: "€", typed: "1,234.5", ghost: "0", after: "" });
     expect(typedParts("", "EUR", "en")).toEqual({ before: "€", typed: "0", ghost: "", after: "" });
     expect(typedParts("1234.", "EUR", "de")).toEqual({ before: "", typed: "1.234,", ghost: "00", after: "\u00a0€" });
+  });
+
+  it("stands in another currency as far as that one has places for it", () => {
+    // The same text where it fits.
+    expect([retyped("12.5", "CHF"), retyped("12.", "CHF"), retyped("12", "JPY"), retyped("", "JPY"), retyped("1.25", "KWD")]).toEqual(["12.5", "12.", "12", "", "1.25"]);
+    // Yen have no hundredths, euros no thousandths: the amount it comes to there.
+    expect([retyped("5.25", "JPY"), retyped("5.75", "JPY"), retyped("5.", "JPY"), retyped("0.4", "JPY"), retyped("1.234", "EUR")]).toEqual(["5", "6", "5", "", "1.23"]);
+    for (const [text, currency] of [["5.25", "JPY"], ["5.75", "JPY"], ["1.234", "EUR"]] as const) {
+      expect(typedAmount(retyped(text, currency), currency)).toBe(typedAmount(text, currency));
+    }
+  });
+
+  it("shows no more places than the currency has, whatever was typed for another one", () => {
+    expect(typedParts("5.25", "JPY", "en")).toEqual({ before: "¥", typed: "5", ghost: "", after: "" });
+    expect(typedParts("5.", "JPY", "en")).toEqual({ before: "¥", typed: "5", ghost: "", after: "" });
+    expect(typedParts("1.2345", "EUR", "en")).toEqual({ before: "€", typed: "1.23", ghost: "", after: "" });
+  });
+
+  it("moves a draft to another currency with all that was typed in it", () => {
+    const typed = draft({ total: "10.55", mode: "amounts", owed: { me: "5.25", ana: "5.3" }, paid: { me: "10.55" } });
+    expect(inCurrency(typed, "CHF")).toEqual({ ...typed, currency: "CHF" });
+    const yen = inCurrency(typed, "JPY");
+    expect([yen.currency, yen.total, yen.owed, yen.paid]).toEqual(["JPY", "11", { me: "5", ana: "5" }, { me: "11" }]);
+    // Who paid, when it is one person, is a name and not a sum.
+    expect(inCurrency(draft({ total: "9.99" }), "JPY")).toMatchObject({ total: "10", paid: "me" });
+  });
+
+  it("keeps the prices of a receipt in a currency with other places", () => {
+    const receipt = draft({ mode: "items", lines: [line("soup", 1250, ["me"]), line("tea", 349, ["ana"]), line("discount", -150, [], { kind: "discount" })] });
+    const prices = (d: Draft) => d.lines.map(({ amount }) => amount);
+    // The same places: the same numbers, and the very same lines.
+    expect(inCurrency(receipt, "CHF").lines).toBe(receipt.lines);
+    // 12.50, 3.49 and −1.50 in yen, which have no hundredths, and in dinars of Kuwait, which have thousandths.
+    expect(prices(inCurrency(receipt, "JPY"))).toEqual([13, 3, -1]);
+    expect(prices(inCurrency(receipt, "KWD"))).toEqual([12500, 3490, -1500]);
+    // And back from yen: whole numbers stay whole.
+    expect(prices(inCurrency(inCurrency(receipt, "JPY"), "EUR"))).toEqual([1300, 300, -100]);
+    expect(inCurrency(receipt, "JPY").lines[0]).toMatchObject({ id: "soup", name: "soup", assignees: ["me"] });
   });
 });
 

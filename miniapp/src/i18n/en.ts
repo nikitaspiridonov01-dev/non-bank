@@ -61,6 +61,10 @@ export const en = {
     findFriend: "Search friends",
     owesYou: "owes you",
     youOwe: "you owe",
+    /** All of one side of the seesaw. */
+    owedToYou: "owed to you",
+    /** Those the seesaw had no seat for. */
+    more: (n: number) => many(n, { one: "# more friend", other: "# more friends" }),
     settled: "settled up",
     offline: "No connection. Showing what this device remembers.",
     /** With something made in the meantime. */
@@ -385,7 +389,7 @@ export const en = {
     paid: (who: string) => `You paid ${who} back`,
     got: (who: string) => `${who} paid you back`,
     note: "It counts at once. The other side gets a message and can cancel it.",
-    otherCurrency: "Pay in another currency",
+    counts: (sum: string) => `Counts as ${sum}`,
     rate: (one: string, other: string) => `Market rate: ${one} = ${other}`,
   },
 

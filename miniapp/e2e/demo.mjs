@@ -169,6 +169,95 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "the cats of the seesaw are called by name, and each side says what it comes to": async () => {
+    const { page, app } = await alex();
+    const tags = () => app.locator(".seesaw-seat b").allInnerTexts();
+    // What a friend owes is in the list under the seesaw: over the cats are their names, the heaviest at the end of a side.
+    await becomes(tags, ["Mila", "Dan", "Boris", "Vera"], "names over the cats");
+    same(await app.locator(".seesaw-seat").evaluateAll((seats) => seats.map((seat) => seat.getAttribute("aria-label"))),
+      ["Mila: +€75.77", "Dan: +€33.31", "Boris: −€26.34", "Vera: −€15"], "read aloud with what they owe");
+    // The sums it does say are the ones the list has not got: what each side comes to.
+    same([await text(app.locator(".seesaw-side.owed"))(), await text(app.locator(".seesaw-side.owe"))()], ["owed to you €109.08", "you owe ≈€41.34"], "the two sides");
+    same(await text(app.locator(".hero h1 .sr"))(), "≈€67.74", "and the total is what is between them");
+    const drawn = () => page.evaluate(() => {
+      const box = (node) => node.getBoundingClientRect();
+      const [plank, me] = [box(document.querySelector(".seesaw-plank")), box(document.querySelector(".seesaw-me"))];
+      const seats = [...document.querySelectorAll(".seesaw-seat")].map((seat) => {
+        const [tag, cat] = [box(seat.querySelector("b")), box(seat.querySelector(".cat"))];
+        return { name: seat.querySelector("b").textContent, left: tag.left, right: tag.right, top: tag.top, bottom: tag.bottom,
+          over: Math.abs((tag.left + tag.right) / 2 - (cat.left + cat.right) / 2) <= 3 && tag.bottom <= cat.top + 1,
+          whole: seat.querySelector("b").scrollWidth <= seat.querySelector("b").clientWidth, up: seat.classList.contains("up") };
+      });
+      const [owed, owe] = [box(document.querySelector(".seesaw-side.owed")), box(document.querySelector(".seesaw-side.owe"))];
+      return {
+        seats,
+        // No tag runs into another, or off the screen.
+        apart: seats.every((a, i) => seats.every((b, j) => i >= j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)),
+        within: seats.every((seat) => seat.left >= 0 && seat.right <= innerWidth),
+        sides: owed.right <= me.left && owe.left >= me.right && owed.left >= 0 && owe.right <= innerWidth && Math.min(owed.top, owe.top) >= plank.top,
+      };
+    });
+    // The seesaw comes to rest first: the cats drop onto it one after another.
+    await page.waitForTimeout(1500);
+    const first = await drawn();
+    same([first.seats.map((seat) => seat.over), first.seats.map((seat) => seat.whole), first.apart, first.within, first.sides],
+      [[true, true, true, true], [true, true, true, true], true, true, true], "every name whole over its cat, the sides under the plank by the user's cat");
+    same(first.seats.map((seat) => seat.up), [false, false, false, false], "short names stand in one row");
+    // A long name: its first word, whole, a row over its neighbour instead of cut to its place.
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Dan" }).click();
+    await app.getByRole("button", { name: "Rename" }).click();
+    await app.locator("#friend-name").fill("Alexander Hamilton");
+    await app.locator("#friend-name").press("Enter");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(tags, ["Mila", "Alexander", "Boris", "Vera"], "the first word of a long name");
+    await page.waitForTimeout(700);
+    const long = await drawn();
+    same([long.seats.map((seat) => seat.whole), long.seats.map((seat) => seat.up), long.apart, long.within],
+      [[true, true, true, true], [false, true, false, false], true, true], "whole, a row up, clear of the others");
+    same(long.seats[1].over, true, "still over its cat");
+    // On a narrow phone too.
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.waitForTimeout(500);
+    const narrow = await drawn();
+    same([narrow.seats.map((seat) => seat.whole), narrow.apart, narrow.within, narrow.sides], [[true, true, true, true], true, true, true], "on a narrow phone");
+    // A tap on a cat is still the way to the friend.
+    await app.locator(".seesaw-seat", { hasText: "Mila" }).click();
+    await becomes(text(app.locator(".friend-head")), "Mila owes you €75.77", "Mila's page");
+    same(page.errors, [], "errors");
+  },
+
+  "one side of the seesaw alone says no sum twice, and more friends than seats share the last one": async () => {
+    const { page, app } = await alex();
+    // Alex pays for all four: every one of them owes then.
+    await split(app);
+    await page.keyboard.type("400");
+    await way(app, "Split evenly");
+    for (const name of ["Mila", "Dan", "Boris", "Vera"]) await person(app, name);
+    await next(app);
+    await person(app, "You");
+    await save(app);
+    await becomes(() => app.locator(".podium-place").count(), 5, "saved");
+    // The bot tells the others about it, over the top of the screen.
+    await clearNotes(page);
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(text(app.locator(".hero h1 .sr")), "≈€387.74", "all of it is owed to Alex");
+    await becomes(() => app.locator(".seesaw-seat b").allInnerTexts(), ["Mila", "Dan", "+2"], "two by name, the other two together");
+    same(await app.locator(".seesaw-seat").last().getAttribute("aria-label"), "2 more friends", "what the last seat is");
+    same(await app.locator(".seesaw-seat").last().locator(".cat").count(), 2, "two small cats on it");
+    // With one side only, what it comes to is the total over the seesaw: it is not said again.
+    same(await app.locator(".seesaw-side").count(), 0, "no sums of the sides");
+    // The seat of the rest leads to the list, where each of them is.
+    const top = () => app.locator(".home-page .section").first().evaluate((section) => Math.round(section.getBoundingClientRect().top));
+    const before = await top();
+    await page.waitForTimeout(1200);
+    await app.locator(".seesaw-seat").last().click();
+    await becomes(async () => (await top()) < before - 100, true, "the page went to the list of friends");
+    await becomes(async () => (await top()) >= 0, true, "which begins on the screen");
+    same(await app.locator(".friend-head").count(), 0, "and no friend's page opened");
+    same(page.errors, [], "errors");
+  },
+
   "a payback can be undone by the other side": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Boris" }).click();
@@ -184,24 +273,100 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "a debt shows what it is in another currency, at the market rate": async () => {
+  "a debt is paid in another currency by the sign of its amount, at the market rate": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Boris" }).click();
     await app.getByRole("button", { name: "Settle up" }).click();
-    await app.getByRole("button", { name: "Pay in another currency" }).click();
+    await app.locator(".coin").waitFor();
+    /** The amount as it is set, without the digits on their way out. */
+    const sum = () => app.locator(".settle .typed-line").evaluate((line) =>
+      [...line.children].filter((part) => getComputedStyle(part).position !== "absolute").map((part) => part.textContent).join("").replace(/\s+/g, " "));
+    const worth = text(app.locator(".settle-worth"));
+    const payIn = async (words, name = "") => {
+      await app.locator(".settle .typed-currency").click();
+      await app.locator("#currency-search").fill(words);
+      await app.locator(".currencies .row", { hasText: name }).first().click();
+      await app.locator(".currencies").waitFor({ state: "detached" });
+    };
+    same([await sum(), await app.locator(".settle-worth").count()], ["€16.15", 0], "the debt, in its own currency");
+    same(await app.getByRole("button", { name: "Pay in another currency" }).count(), 0, "no button apart from the amount");
+    // The sign of the currency is the way to another one: it is a button, called by the letters of the currency.
+    same(await app.locator(".settle .typed-currency").getAttribute("aria-label"), "EUR", "the sign is the button");
+    await app.locator(".settle .typed-currency").click();
     await app.locator("#currency-search").fill("belize");
     await becomes(text(app.locator(".currencies")), "No market rate for BZD", "a currency CC doesn't know");
     await app.locator("#currency-search").fill("GBP");
     await app.locator(".currencies .row").click();
-    await becomes(text(app.locator(".other-choose")), "🇬🇧 GBP ≈ £13.51", "the debt in pounds");
-    same(await text(app.locator(".other-rate"))(), "Market rate: 1 GBP = 1.1951 EUR", "the rate behind it");
+    await becomes(sum, "£13.51", "the debt in pounds, as the amount");
+    same(await worth(), "Counts as €16.15 Market rate: 1 GBP = 1.1951 EUR", "what the debt takes it for, and the rate behind it");
+    // The other debt of the same friend, in the currency that was picked.
     await app.locator(".chip", { hasText: "RSD" }).click();
-    await becomes(text(app.locator(".other-choose")), "🇬🇧 GBP ≈ £8.52", "the other debt in pounds");
-    await app.locator(".other-choose").click();
-    await app.locator("#currency-search").fill("RSD");
-    await app.locator(".currencies .row").click();
-    await becomes(text(app.locator(".other-choose")), "Pay in another currency", "its own currency takes the choice back");
+    await becomes(sum, "£8.52", "the other debt in pounds");
+    same((await worth()).startsWith("Counts as RSD 1,200 Market rate: 1 GBP = "), true, "counted in dinars");
+    // Its own currency takes the choice back.
+    await payIn("RSD");
+    await becomes(sum, "RSD 1,200", "in dinars again");
+    await becomes(() => app.locator(".settle-worth").count(), 0, "nothing to turn into anything");
     same(await app.locator(".settle a").count(), 0, "no links to other services");
+    // A round sum of pounds for the euros: it counts as what the rate makes of it.
+    await app.locator(".chip", { hasText: "€" }).click();
+    await payIn("GBP");
+    await becomes(sum, "£13.51", "pounds for the euros");
+    await app.locator(".settle-edit").click();
+    await app.locator(".settle .keypad").waitFor();
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press("Backspace");
+    await page.keyboard.type("10");
+    await becomes(worth, "Counts as €11.95 Market rate: 1 GBP = 1.1951 EUR", "ten pounds in euros");
+    // Typed back to all of it, the debt is paid to the cent, not by the rate there and back.
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("13.51");
+    await becomes(worth, "Counts as €16.15 Market rate: 1 GBP = 1.1951 EUR", "all of it again");
+    await app.locator(".coin").focus();
+    await page.keyboard.press("Enter");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await becomes(text(app.locator(".friend-head")), "You owe Boris RSD 1,200", "the euros are paid, to the cent");
+    same(page.errors, [], "errors");
+  },
+
+  "with nothing owed, what is paid ahead is in the currency picked at its amount": async () => {
+    const { page, app } = await alex();
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Vera" }).click();
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await app.locator(".coin").waitFor();
+    await page.waitForTimeout(1300);
+    await app.locator(".coin").focus();
+    await page.keyboard.press("Enter");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await becomes(text(app.locator(".friend-head")), "You’re all square", "nothing between them any more");
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await app.locator(".coin").waitFor();
+    const sum = () => app.locator(".settle .typed-line").evaluate((line) =>
+      [...line.children].filter((part) => getComputedStyle(part).position !== "absolute").map((part) => part.textContent).join("").replace(/\s+/g, " "));
+    const payIn = async (words, name = "") => {
+      await app.locator(".settle .typed-currency").click();
+      await app.locator("#currency-search").fill(words);
+      await app.locator(".currencies .row", { hasText: name }).first().click();
+      await app.locator(".currencies").waitFor({ state: "detached" });
+    };
+    await page.keyboard.type("5.25");
+    await becomes(sum, "€5.25", "in the user's own currency to begin with");
+    same(await app.getByRole("button", { name: "Pay in another currency" }).count(), 0, "no button apart from the amount");
+    // Any currency, also one without a market rate: nothing is turned into anything.
+    await payIn("belize");
+    await becomes(sum, "BZD 5.25", "the same sum in the currency that was picked");
+    same(await app.locator(".settle-worth").count(), 0, "it counts as what it is");
+    // Yen have no hundredths: the sum is what it comes to there, and the screen stays.
+    await payIn("yen");
+    await becomes(sum, "¥5", "without the cents");
+    await payIn("franc", "Swiss Franc");
+    await becomes(sum, "CHF 5", "francs");
+    await page.keyboard.type(".5");
+    await becomes(sum, "CHF 5.50", "typed on in francs, with the place still to come");
+    await app.locator(".coin").focus();
+    await page.keyboard.press("Enter");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await becomes(text(app.locator(".friend-head")), "Vera owes you CHF 5.50", "paid ahead in francs");
     same(page.errors, [], "errors");
   },
 
@@ -581,7 +746,8 @@ await run({
     await app.getByRole("button", { name: "Make it mine" }).click();
     // In the list it is the user's own now, to be swiped away like any other, and no split of that name is left.
     await becomes(text(app.locator(".feed .swipe .row", { hasText: "Concert tickets" })), "🍿 Concert tickets €96", "among the user's own expenses");
-    same(await app.locator(".feed .row", { hasText: "Concert tickets" }).count(), 1, "no longer a split");
+    // The row of the split is on its way out of the list when the expense comes into it.
+    await becomes(() => app.locator(".feed .row", { hasText: "Concert tickets" }).count(), 1, "no longer a split");
     same(await debt(app, "Mila")() === before, false, "and the debts are without it");
     same(page.errors, [], "errors");
   },
@@ -1371,6 +1537,14 @@ await run({
     await becomes(text(app.locator(".typed-currency")), "RSD", "the letters of the dinar");
     const letters = await line();
     same([letters.sign, letters.fits, letters.middle], [letters.size, true, short.middle], "letters as large as the digits, within the line");
+    // A currency without hundredths takes a sum with cents as what it comes to there: the screen stays, and shows what will be saved.
+    await page.keyboard.press("Backspace");
+    await becomes(async () => (await line()).text.replace(/\s+/g, " "), "RSD 1,234,567.10", "one place typed after the point, the other still to come");
+    await app.locator(".typed-currency").click();
+    await app.locator("#currency-search").fill("yen");
+    await app.locator(".currencies .row").first().click();
+    await becomes(async () => (await line()).text, "¥1,234,567", "yen have no hundredths");
+    same(await app.locator(".compose .keypad").count(), 1, "the screen is still there");
     same(page.errors, [], "errors");
   },
 

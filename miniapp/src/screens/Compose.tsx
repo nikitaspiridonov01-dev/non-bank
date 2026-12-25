@@ -8,7 +8,7 @@ import { type Plan, type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { goBack, useBack } from "../lib/back.ts";
 import { type Room, piles } from "../lib/bench.ts";
-import { type Draft, type Problem, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, involved, payingFor, toSplit } from "../lib/draft.ts";
+import { type Draft, type Problem, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { day, money } from "../lib/format.ts";
 import { guess } from "../lib/guess.ts";
@@ -515,7 +515,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         )}
       </Sheet>
       <CategorySheet open={open === "category"} value={draft.category} onChoose={({ id, emoji: picture }) => { change({ category: id, emoji: picture }); setPicked(true); }} onClose={() => setOpen(null)} />
-      <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change({ currency: code })} onClose={() => setOpen(null)} />
+      <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change(inCurrency(draft, code))} onClose={() => setOpen(null)} />
       <DateSheet open={open === "date"} value={draft.date} future={planning} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
         repeat={planning ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, note: dateNote() } : undefined} />
       <Sheet open={open === "leave"} onClose={() => setOpen(null)} title={t.compose.leave}>

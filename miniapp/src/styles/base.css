@@ -184,6 +184,9 @@ input:focus { outline: none; }
 /* The strip a screen is pulled back by for sure, whatever lies under the finger there. It is narrow: a list isn't scrolled from it, and a finger pulls the screen from anywhere else as well. */
 .edge { position: absolute; inset: 0 auto 0 0; width: 16px; touch-action: none; z-index: 6; }
 
+/* What lies under another screen, or beside the one in the middle, is not looked at: its cats don't blink there and its stars don't twinkle. Each of those is a little work on every frame, and under a screen that slides it is the slide that pays for it. */
+[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i) { animation-play-state: paused; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }

@@ -1,12 +1,43 @@
 /* Who is in an expense: cats on a plank, with coins next to whoever pays. Their sizes are set by Bench itself. */
 .bench { display: grid; justify-items: center; padding: 0; }
-.bench-row { display: flex; align-items: flex-end; justify-content: center; gap: 6px; padding: 0 14px; }
-.bench-seat { display: flex; align-items: flex-end; gap: 3px; }
+.bench-row { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 6px; padding: 0 14px; }
+/* A seat slides along the plank to where it now stands, on its feet: that is played from `moves`. What comes and goes with it is inside. */
+.bench-seat, .bench-free-place { display: block; transform-origin: 50% 100%; }
+.bench-in { display: flex; align-items: flex-end; gap: 3px; transform-origin: 50% 100%; }
+/* A cat lands on the plank and bounces twice; one that leaves is gone into the ground. The browser plays these by itself: no script moves them frame by frame. */
+.bench-in.new { animation: bench-land 0.52s both; }
+.bench-in.off, .bench-free.off { animation: bench-leave 0.17s ease-in both; }
+.bench-free.new { animation: bench-pop 0.4s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
+[data-gone].bench-more { display: none; }
+@keyframes bench-land {
+  0% { transform: translateY(-70px); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  24% { opacity: 1; }
+  44% { transform: translateY(0); animation-timing-function: cubic-bezier(0.1, 0.5, 0.5, 1); }
+  62% { transform: translateY(-11px); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  80% { transform: translateY(0); animation-timing-function: cubic-bezier(0.1, 0.5, 0.5, 1); }
+  90% { transform: translateY(-3px); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes bench-leave { to { transform: scale(0); opacity: 0; } }
+@keyframes bench-pop { from { transform: scale(0); } }
 .bench-cat { display: grid; justify-items: center; gap: 3px; }
 /* Over the one who paid, as on the blocks of a split. */
 .bench-paid { padding: 2px 6px; border-radius: 7px; background: var(--wood); color: #3d1a05; font: 600 11px/1.1 var(--display); font-style: normal; white-space: nowrap; }
 .bench-pile { display: flex; flex-direction: column-reverse; }
 .bench-coin, .coin-side { display: block; }
+/* A coin drops on its pile and bounces once; one taken away flies off. */
+.bench-coin.new { animation: coin-drop 0.44s both; }
+.bench-coin.off { animation: coin-off 0.15s ease-out both; }
+@keyframes coin-drop {
+  0% { transform: translateY(-46px); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  20% { opacity: 1; }
+  48% { transform: translateY(0); animation-timing-function: cubic-bezier(0.1, 0.5, 0.5, 1); }
+  68% { transform: translateY(-8px); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+  88% { transform: translateY(0); animation-timing-function: cubic-bezier(0.1, 0.5, 0.5, 1); }
+  95% { transform: translateY(-2px); }
+  100% { transform: translateY(0); opacity: 1; }
+}
+@keyframes coin-off { to { transform: translateY(-26px); opacity: 0; } }
 /* A coin that is owed is only its rim: the place of money that has not come yet. */
 .coin-rim { fill: var(--wood-2); opacity: 0.75; }
 .coin-hole { fill: var(--wood); opacity: 0.16; }

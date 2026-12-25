@@ -27,11 +27,17 @@ interface Turn { forward: boolean; from: number }
 /** Where the step before stands while the one over it is `shown` of the way out, and how pale it is. */
 const behind = (shown: number) => `${-26 * (1 - shown)}%`;
 const pale = (shown: number) => 0.4 + 0.6 * shown;
-/** A step comes in from the side it lies on: forward from the right, back from the left. */
+/**
+ * A step comes in from the side it lies on: forward from the right, back
+ * from the left. Its place is given as a whole `transform`, not as an `x`:
+ * that way the browser plays the slide by itself, and it goes on evenly
+ * while the page is busy drawing the step that comes.
+ */
+const aside = (by: string) => `translateX(${by})`;
 const slide = {
-  enter: ({ forward, from }: Turn) => ({ x: forward ? "100%" : behind(from), opacity: forward ? 1 : pale(from), zIndex: forward ? 1 : 0 }),
-  rest: { x: "0%", opacity: 1, zIndex: 0 },
-  exit: ({ forward }: Turn) => ({ x: forward ? "-26%" : "100%", opacity: forward ? 0.4 : 1, zIndex: forward ? 0 : 1 }),
+  enter: ({ forward, from }: Turn) => ({ transform: aside(forward ? "100%" : behind(from)), opacity: forward ? 1 : pale(from), zIndex: forward ? 1 : 0 }),
+  rest: { transform: aside("0%"), opacity: 1, zIndex: 0 },
+  exit: ({ forward }: Turn) => ({ transform: aside(forward ? "-26%" : "100%"), opacity: forward ? 0.4 : 1, zIndex: forward ? 0 : 1 }),
 };
 const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
 

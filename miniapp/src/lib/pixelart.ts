@@ -93,18 +93,38 @@ export function pixelArt(rgba: ArrayLike<number>, side: number, cells = CELLS, c
     }
     palette = palette.map((known, i) => (sums[i]![3]! > 0 ? [sums[i]![0]! / sums[i]![3]!, sums[i]![1]! / sums[i]![3]!, sums[i]![2]! / sums[i]![3]!] : known));
   }
-  const paint = (color: Color, dark = 1) => `rgb(${color.map((part) => Math.round(part * dark)).join(",")})`;
+  return rimmed(grid.map((line) => line.map((color) => (color ? palette[nearestOf(color)]! : null))));
+}
 
-  // The picture, one square in from every edge, and around it a rim in the dark of whatever it lies against.
+/**
+ * A picture drawn by hand, a letter a square: rows of letters, a dot where
+ * there is nothing, and the color of each letter as `#rrggbb`. It gets the
+ * same dark rim as a picture made of an emoji, so in a list the two are of
+ * one kind. For the few emoji whose thin lines don't survive being made
+ * into squares.
+ */
+export function handDrawn(rows: readonly string[], colors: Readonly<Record<string, string>>): PixelArt {
+  const color = (letter: string): Color | null => {
+    const hex = colors[letter];
+    return hex ? [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)] : null;
+  };
+  const cells = Math.max(rows.length, ...rows.map((row) => row.length));
+  return rimmed(Array.from({ length: cells }, (_, row) => Array.from({ length: cells }, (_, column) => color(rows[row]?.[column] ?? "."))));
+}
+
+/** The squares of a picture, each of its final color, with a rim around them: one square in from every edge, and the rim in the dark of whatever it lies against. */
+function rimmed(grid: readonly (readonly (Color | null)[])[]): PixelArt {
+  const cells = grid.length;
+  const paint = (color: Color, dark = 1) => `rgb(${color.map((part) => Math.round(part * dark)).join(",")})`;
   const size = cells + 2;
   const squares: (string | null)[][] = Array.from({ length: size }, () => new Array<string | null>(size).fill(null));
-  grid.forEach((line, row) => line.forEach((color, column) => { if (color) squares[row + 1]![column + 1] = paint(palette[nearestOf(color)]!); }));
+  grid.forEach((line, row) => line.forEach((color, column) => { if (color) squares[row + 1]![column + 1] = paint(color); }));
   const at = (row: number, column: number) => (row < 0 || column < 0 || row >= cells || column >= cells ? null : grid[row]![column]!);
   for (let row = -1; row <= cells; row += 1) {
     for (let column = -1; column <= cells; column += 1) {
       if (at(row, column)) continue;
       const beside = at(row, column - 1) ?? at(row, column + 1) ?? at(row - 1, column) ?? at(row + 1, column);
-      if (beside) squares[row + 1]![column + 1] = paint(palette[nearestOf(beside)]!, 0.42);
+      if (beside) squares[row + 1]![column + 1] = paint(beside, 0.42);
     }
   }
 

@@ -1,13 +1,22 @@
-import { AnimatePresence, motion, useAnimationControls } from "motion/react";
-import { useEffect, useSyncExternalStore } from "react";
+import { motion } from "motion/react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
 import { LOW, MOST, type Pile, type Room, catSize, catSizeIn, coinUnit } from "../lib/bench.ts";
 import { short as shortPhone } from "../ui/frame.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { spring } from "../ui/kit.tsx";
+import { hop, useLingering, useSlide } from "../ui/moves.ts";
 import "./bench.css";
 
+/** How long a cat or a free place takes to land on the plank, and to leave it; and a coin to drop on its pile, and to fly off. As long as their movements in the styles. */
+const SEAT_IN = 520;
+const SEAT_OFF = 170;
+const COIN_IN = 440;
+const COIN_OFF = 150;
+/** Not anybody's seat: the place that is free, and the number of those who don't fit. */
+const FREE = "+free";
+const MORE = "+more";
 
 /**
  * Who is in an expense, large: their cats on a plank like the one of the
@@ -41,26 +50,39 @@ export function Bench({ people, piles, payers, beat, free, label, room, onClick 
   const count = shown.length + (more > 0 ? 1 : 0);
   const cat = room ? catSizeIn(count, room) : catSize(count, short);
   const unit = coinUnit(cat);
+  // Who has left is seen going, and who has come is seen landing. Nothing here is moved by a script frame by frame: see `moves`.
+  const places = useLingering([...shown, ...(more > 0 ? [MORE] : []), ...(free ? [FREE] : [])], SEAT_IN, SEAT_OFF);
+  const row = useRef<HTMLSpanElement>(null);
+  // Whatever makes a seat wider or narrower moves the others: who is there, a pile where there was none, a word over a cat.
+  const widths = places.map(({ id, state }) => `${id}${state === "leaving" ? "-" : ""}${(piles.get(id)?.coins ?? 0) > 0 ? "c" : ""}${payers.includes(id) ? "p" : ""}`).join();
+  useSlide(row, `${widths}|${people.length}|${short}`, cat);
   const scene = (
     <>
-      <span className="bench-row">
-        <AnimatePresence initial={false} mode="popLayout">
-          {shown.map((id) => (
-            <motion.span key={id} layout className="bench-seat" initial={{ y: -70, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ scale: 0, opacity: 0 }} transition={spring.bouncy}>
-              <Hopping beat={payers.includes(id) ? beat : 0}>
-                {/* Alone, it goes without saying who paid; and a short screen has no room to say it. */}
-                {payers.includes(id) && people.length > 1 && !short && <i className="bench-paid">{t.split.paidShort}</i>}
-                <Cat id={id} size={cat} />
-              </Hopping>
-              <Coins pile={piles.get(id) ?? NONE} unit={unit} />
-            </motion.span>
-          ))}
-          {more > 0 && <motion.span key="more" layout className="bench-more">+{more}</motion.span>}
-          {free && (
-            <motion.span key="free" layout className="bench-free" style={{ width: Math.round(cat * 0.66), height: Math.round(cat * 0.66) }}
-              initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} transition={spring.bouncy}><Icon name="plus" size={20} /></motion.span>
-          )}
-        </AnimatePresence>
+      <span ref={row} className="bench-row">
+        {places.map(({ id, state }) => {
+          const gone = state === "leaving" ? "" : undefined;
+          const coming = state === "new" ? " new" : state === "leaving" ? " off" : "";
+          if (id === MORE) return <span key={id} data-gone={gone} className="bench-more">+{more}</span>;
+          if (id === FREE) {
+            return (
+              <span key={id} data-gone={gone} className="bench-free-place">
+                <span className={`bench-free${coming}`} style={{ width: Math.round(cat * 0.66), height: Math.round(cat * 0.66) }}><Icon name="plus" size={20} /></span>
+              </span>
+            );
+          }
+          return (
+            <span key={id} data-gone={gone} className="bench-seat">
+              <span className={`bench-in${coming}`}>
+                <Hopping beat={payers.includes(id) ? beat : 0}>
+                  {/* Alone, it goes without saying who paid; and a short screen has no room to say it. */}
+                  {payers.includes(id) && people.length > 1 && !short && <i className="bench-paid">{t.split.paidShort}</i>}
+                  <Cat id={id} size={cat} />
+                </Hopping>
+                <Coins pile={piles.get(id) ?? NONE} unit={unit} />
+              </span>
+            </span>
+          );
+        })}
       </span>
       {!room && <span className={short ? "bench-plank thin" : "bench-plank"} />}
     </>
@@ -72,11 +94,13 @@ export function Bench({ people, piles, payers, beat, free, label, room, onClick 
 
 /** A cat that hops once whenever the beat goes on. */
 function Hopping({ beat, children }: { beat: number; children: React.ReactNode }) {
-  const hop = useAnimationControls();
+  const cat = useRef<HTMLSpanElement>(null);
+  const last = useRef(beat);
   useEffect(() => {
-    if (beat > 0) void hop.start({ y: [0, -8, 0], transition: { duration: 0.2 } });
-  }, [beat, hop]);
-  return <motion.span className="bench-cat" animate={hop}>{children}</motion.span>;
+    if (beat > last.current) hop(cat.current);
+    last.current = beat;
+  }, [beat]);
+  return <span ref={cat} className="bench-cat">{children}</span>;
 }
 
 const NONE: Pile = { coins: 0, whole: 0 };
@@ -87,18 +111,18 @@ const NONE: Pile = { coins: 0, whole: 0 };
  * away flies off.
  */
 function Coins({ pile, unit }: { pile: Pile; unit: number }) {
+  const coins = useLingering(Array.from({ length: pile.coins }, (_, i) => String(i)), COIN_IN, COIN_OFF);
   return (
     <span className="bench-pile" aria-hidden="true">
-      <AnimatePresence initial={false}>
-        {Array.from({ length: pile.coins }, (_, i) => (
+      {coins.map(({ id, state }) => {
+        const i = Number(id);
+        return (
           // A coin lies on the one below: of that one only the edge is seen.
-          <motion.span key={i} className="bench-coin" style={{ marginBottom: i > 0 ? -unit : 0 }}
-            initial={{ y: -46, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -26, opacity: 0, transition: { duration: 0.14 } }}
-            transition={{ type: "spring", stiffness: 520, damping: 17 }}>
+          <span key={id} className={state === "new" ? "bench-coin new" : state === "leaving" ? "bench-coin off" : "bench-coin"} style={{ marginBottom: i > 0 ? -unit : 0 }}>
             <Coin whole={i < pile.whole} unit={unit} />
-          </motion.span>
-        ))}
-      </AnimatePresence>
+          </span>
+        );
+      })}
     </span>
   );
 }

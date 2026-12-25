@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CELLS, pixelArt } from "../src/lib/pixelart.ts";
+import { ownPicture } from "../src/lib/drawn.ts";
+import { CELLS, handDrawn, pixelArt } from "../src/lib/pixelart.ts";
 
 /** A square picture painted by a function: a color for a pixel, or nothing there. */
 function picture(side: number, paint: (x: number, y: number) => [number, number, number] | null): Uint8ClampedArray {
@@ -86,5 +87,32 @@ describe("a picture turned into pixel art", () => {
   it("makes the same art of the same picture every time", () => {
     const rainbow = picture(64, (x, y) => (Math.hypot(x - 30, y - 34) < 28 ? [x * 4, 255 - y * 3, 120] : null));
     expect(pixelArt(rainbow, 64)).toEqual(pixelArt(rainbow, 64));
+  });
+});
+
+describe("a picture drawn by hand", () => {
+  it("is its letters as squares of their colors, one square in from every edge", () => {
+    const art = handDrawn(["AB", ".A"], { A: "#ff0000", B: "#0000ff" });
+    expect(art.size).toBe(4);
+    const grid = squares(art);
+    expect([grid[1]![1], grid[1]![2], grid[2]![2]]).toEqual(["rgb(255,0,0)", "rgb(0,0,255)", "rgb(255,0,0)"]);
+  });
+
+  it("gets the same dark rim as a picture made of an emoji, and none at the corners", () => {
+    const grid = squares(handDrawn(["A"], { A: "#c86432" }));
+    expect(grid).toEqual([
+      [null, "rgb(84,42,21)", null],
+      ["rgb(84,42,21)", "rgb(200,100,50)", "rgb(84,42,21)"],
+      [null, "rgb(84,42,21)", null],
+    ]);
+  });
+
+  it("stands for the cart, written with the mark that asks for a picture or without, and is as large as the others", () => {
+    const cart = ownPicture("🛒");
+    expect(cart?.size).toBe(CELLS + 2);
+    expect(ownPicture("🛒\uFE0F")).toBe(cart);
+    expect(ownPicture("🍕")).toBeNull();
+    // Every square is painted once: no stroke lies over another.
+    expect(squares(cart!).flat().filter(Boolean).length).toBeGreaterThan(80);
   });
 });

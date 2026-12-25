@@ -1,0 +1,94 @@
+// Movement the browser plays by itself. A script that moves something
+// writes its place frame after frame, and each time the page puts all its
+// layers together again; while the page is busy with something else, the
+// movement stands still. What is started here is handed over whole and
+// goes on evenly.
+
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type Held, type Lingering, drawn, held, moved, nextEnd, settled } from "../lib/linger.ts";
+
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+/**
+ * A list with its comings and goings: what has left stays drawn for `leave`
+ * ms, and what has come is `new` for `stay` ms. Each of them is to have a
+ * movement of that length in the styles.
+ */
+export function useLingering(ids: readonly string[], stay: number, leave: number): Lingering[] {
+  const [was, setWas] = useState<Held>(() => held(ids));
+  const now = moved(was, ids, performance.now(), stay, leave);
+  // Kept at once, from what was drawn before: the way a list is compared with itself between two drawings.
+  if (now !== was) setWas(now);
+  useEffect(() => {
+    const end = nextEnd(now);
+    if (end === null) return;
+    const timer = setTimeout(() => setWas((then) => settled(then, performance.now())), Math.max(0, end - performance.now()) + 8);
+    return () => clearTimeout(timer);
+  }, [now]);
+  return drawn(now);
+}
+
+/** How a child of a row stood when it was last looked at: its middle, from the middle of the row. */
+type Places = Map<Element, number>;
+const sliding = new WeakMap<Element, Animation>();
+/** A little past where it is going, and back: the way a cat lands. */
+const LANDING = "cubic-bezier(0.34, 1.45, 0.64, 1)";
+
+/**
+ * Lets the children of a row that stands in the middle slide to where they
+ * now are, and grow or shrink to `size`, whenever `key` says that something
+ * about them has changed. A child marked `data-gone` is taken out of the
+ * row and left where it stood, so that the others close up at once while it
+ * is seen going.
+ */
+export function useSlide(row: RefObject<HTMLElement | null>, key: string, size: number, ms = 420): void {
+  const before = useRef<{ places: Places; size: number } | null>(null);
+  useLayoutEffect(() => {
+    const within = row.current;
+    const was = before.current;
+    before.current = null;
+    // Not on the page, or not laid out: there is nothing to tell where anything stands.
+    if (!within || within.offsetWidth === 0) return;
+    const children = [...within.children].filter((child): child is HTMLElement => child instanceof HTMLElement);
+    for (const child of children) {
+      if (child.dataset.gone === undefined) {
+        if (child.style.position) Object.assign(child.style, { position: "", left: "", bottom: "" });
+        continue;
+      }
+      if (child.style.position) continue;
+      const stood = was?.places.get(child);
+      const wide = child.offsetWidth;
+      Object.assign(child.style, { position: "absolute", bottom: "0", left: `calc(50% + ${Math.round((stood ?? 0) - wide / 2)}px)` });
+    }
+    const middle = within.offsetWidth / 2;
+    const places: Places = new Map();
+    for (const child of children) {
+      if (child.dataset.gone === undefined) places.set(child, child.offsetLeft + child.offsetWidth / 2 - middle);
+    }
+    before.current = { places, size };
+    if (!was || calm.matches) return;
+    const grown = was.size / size;
+    for (const [child, at] of places) {
+      const stood = was.places.get(child);
+      // Whoever has only now come has a way in of their own.
+      if (stood === undefined) continue;
+      // Still on its way from the last change: it goes on from where it is seen, not from where it would have come to rest.
+      const running = sliding.get(child);
+      const seen = running?.playState === "running" ? new DOMMatrixReadOnly(getComputedStyle(child).transform) : null;
+      const by = stood - at + (seen?.m41 ?? 0);
+      const scale = grown * (seen?.a ?? 1);
+      running?.cancel();
+      if (Math.abs(by) < 0.5 && Math.abs(scale - 1) < 0.01) continue;
+      sliding.set(child, (child as HTMLElement).animate(
+        [{ transform: `translateX(${by.toFixed(1)}px) scale(${scale.toFixed(3)})` }, { transform: "translateX(0) scale(1)" }],
+        { duration: ms, easing: LANDING },
+      ));
+    }
+  }, [row, key, size, ms]);
+}
+
+/** A short hop up and back, for a cat that has something to be glad about. */
+export function hop(element: Element | null, by = 8, ms = 200): void {
+  if (!element || calm.matches) return;
+  element.animate([{ transform: "translateY(0)", easing: "ease-out" }, { transform: `translateY(${-by}px)`, easing: "ease-in" }, { transform: "translateY(0)" }], { duration: ms });
+}

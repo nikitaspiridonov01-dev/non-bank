@@ -1,4 +1,5 @@
 import { memo } from "react";
+import { ownPicture } from "../lib/drawn.ts";
 import { type PixelArt, pixelArt } from "../lib/pixelart.ts";
 import "./pic.css";
 
@@ -9,11 +10,19 @@ const FONT = '"Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoj
 const drawn = new Map<string, PixelArt | null>();
 let paper: HTMLCanvasElement | null = null;
 
-/** An emoji as the phone draws it, turned into pixel art. Once for each, and null where the phone can't draw it. */
+/**
+ * An emoji as the phone draws it, turned into pixel art. Once for each, and
+ * null where the phone can't draw it. The few that come out of that as a
+ * smudge are drawn by hand instead, the same on every phone.
+ */
 function art(emoji: string): PixelArt | null {
   const known = drawn.get(emoji);
   if (known !== undefined) return known;
-  let made: PixelArt | null = null;
+  let made = ownPicture(emoji);
+  if (made) {
+    drawn.set(emoji, made);
+    return made;
+  }
   try {
     paper ??= Object.assign(document.createElement("canvas"), { width: SIDE, height: SIDE });
     const pen = paper.getContext("2d", { willReadFrequently: true });

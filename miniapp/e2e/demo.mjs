@@ -102,6 +102,21 @@ const typedIn = (page, within) => () => page.evaluate((within) => {
   const line = [...document.querySelectorAll(`${within} .typed-line`)].at(-1);
   return [...line.children].filter((part) => getComputedStyle(part).position !== "absolute").map((part) => part.textContent).join("").replace(/\s+/g, " ");
 }, within);
+/**
+ * Counts how often a script rewrites the style of anything within `where`
+ * from `act` on. A movement written frame after frame shows as a hundred
+ * of them; one handed to the browser as none.
+ */
+const rewritten = async (page, where, act) => {
+  await page.evaluate((where) => {
+    window.rewritten = 0;
+    window.rewriting?.disconnect();
+    window.rewriting = new MutationObserver((records) => { window.rewritten += records.length; });
+    for (const within of document.querySelectorAll(where)) window.rewriting.observe(within, { attributes: true, attributeFilter: ["style"], subtree: true });
+  }, where);
+  await act();
+  return () => page.evaluate(() => window.rewritten);
+};
 /** The key that saves, once nothing lies over the keys. */
 const save = async (app) => {
   await app.locator(".flow").waitFor({ state: "detached" });
@@ -811,9 +826,15 @@ await run({
     await becomes(() => app.locator(".compose .scenes-slide.on .bench-seat").count(), 3, "their cats are on the plank of the expense already");
     await person(app, "Boris");
     await becomes(() => step(app).locator(".recent-group.on").count(), 0, "one of them less is no longer that company");
-    await next(app);
+    // A step slides as a movement of the browser's own, not written by a script frame after frame: it goes on evenly while the page draws the step that comes.
+    const sliding = () => page.evaluate(() => [...document.querySelectorAll(".flow > .layer.clear")].map((layer) => layer.getAnimations()
+      .filter((one) => one.playState === "running" && Object.keys(one.effect.getKeyframes()[0] ?? {}).includes("transform")).length));
+    const written = await rewritten(page, ".flow", () => next(app));
+    same(await sliding(), [1, 1], "the step that leaves and the one that comes are both slid by the browser");
     await becomes(text(step(app).locator(".step-title")), "Who paid", "on to who paid");
+    same(await written() < 12, true, "and no script moved them meanwhile");
     await page.keyboard.press("Escape");
+    same(await sliding(), [1, 1], "the same on the way back");
     await becomes(text(step(app).locator(".step-title")), "Who to split with", "one step back");
     same(await step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila"], "as it was left");
     await next(app);
@@ -1981,7 +2002,14 @@ await run({
     await becomes(() => seats.count(), 1, "the user's cat");
     same([await free(), await coins(0)], [1, 0], "a free place, and no coins before an amount");
     same(await seats.first().locator(".cat").getAttribute("width"), "90", "alone, the cat is large");
-    await page.keyboard.type("12");
+    // The coins and the cats are moved by the browser itself, not by a script frame after frame: they go on evenly while the page is busy with the digits.
+    const plank = ".compose .scenes-slide.on";
+    const playing = () => page.evaluate((plank) => [...new Set(document.querySelector(plank).getAnimations({ subtree: true }).map((one) => one.animationName ?? "slide"))].sort(), plank);
+    let written = await rewritten(page, plank, () => page.keyboard.type("1"));
+    await becomes(async () => (await playing()).filter((name) => name === "coin-drop" || name === "slide"), ["coin-drop", "slide"], "the first coin drops, and the cat makes room for its pile");
+    await page.waitForTimeout(600);
+    same(await written() < 12, true, "and no script moved either of them");
+    await page.keyboard.type("2");
     await becomes(() => coins(0), 2, "a coin for each digit");
     await page.keyboard.type(".5");
     await becomes(() => coins(0), 3, "the point is no coin");
@@ -1994,8 +2022,17 @@ await run({
     // The plank is the way to the others: they stand on it, and the coins lie next to whoever paid.
     await who(app).click();
     same(await middle(app)(), "Split evenly", "evenly, until said otherwise");
-    await person(app, "Mila");
+    written = await rewritten(page, plank, () => person(app, "Mila"));
+    await becomes(async () => (await playing()).filter((name) => name === "bench-land" || name === "slide"), ["bench-land", "slide"], "who is ticked lands on the plank, and the one there moves over");
     await person(app, "Boris");
+    await becomes(() => seats.count(), 3, "three of them");
+    await person(app, "Boris");
+    await becomes(async () => (await playing()).includes("bench-leave"), true, "who is unticked is seen going");
+    await becomes(() => seats.count(), 2, "and is gone");
+    await person(app, "Boris");
+    await page.waitForTimeout(600);
+    // What is written is the new size of the coins, once for each, when the cats get smaller: moved frame after frame, these would be hundreds.
+    same(await written() < 48, true, "all of it without a script moving anything");
     await next(app);
     await person(app, "Mila");
     await app.locator(".flow").waitFor({ state: "detached" });

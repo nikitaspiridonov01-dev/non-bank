@@ -207,9 +207,9 @@ input:focus { outline: none; }
 :where(:root[data-short]) .sheet-grip i { margin-bottom: 6px; }
 :where(:root[data-short]) .settle, :where(:root[data-short]) .line-sheet { gap: 8px; }
 :where(:root[data-short]) .line-name input { min-height: 42px; }
-:where(:root[data-short]) .compose-what { min-height: 62px; }
-:where(:root[data-short]) .kind-bubble { width: 48px; height: 48px; }
-:where(:root[data-short]) .compose-title > span { font-size: 24px !important; }
+:where(:root[data-short]) .compose-about { --kind: 38px; gap: 8px; min-height: calc(var(--kind) + 14px); }
+:where(:root[data-short]) .kind-name { font-size: 10.5px; }
+:where(:root[data-short]) .compose-title > span { font-size: 16px; line-height: 1.18; }
 :where(:root[data-short]) .scenes-dots { padding-top: 6px; }
 /* Under the plank there is little room left: a sheet there says what it asks, not why. */
 :where(:root[data-short]) .layer.low .step-note { display: none; }

@@ -26,10 +26,17 @@ export interface Room { wide: number; tall: number }
  * the plank the cats are those of a short screen.
  */
 export function catSizeIn(count: number, room: Room): number {
-  if (room.tall < LOW) return catSize(count, true);
-  if (room.tall < HIGH || room.wide < 350 || count > 3) return catSize(count, false);
-  return count === 1 ? 90 : count === 2 ? 80 : 70;
+  const large = room.tall >= HIGH && room.wide >= 350 && count <= 3;
+  let size = room.tall < LOW ? catSize(count, true) : large ? (count === 1 ? 90 : count === 2 ? 80 : 70) : catSize(count, false);
+  // On a narrow plank they still stand on it whole, each with their coins: smaller, down to the smallest a cat gets.
+  while (size > SMALLEST && rowWidth(count, size) > room.wide) size -= 10;
+  return size;
 }
+/** How wide a row of cats is with a pile of coins next to each and the gaps between them. */
+export function rowWidth(count: number, cat: number): number {
+  return count * (cat + 3 + coinUnit(cat) * 10) + (count - 1) * 6;
+}
+const SMALLEST = 30;
 /** Under this much room there is no place for a word over a cat; from `HIGH` on the cats are large. */
 export const LOW = 84;
 const HIGH = 110;

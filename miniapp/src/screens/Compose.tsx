@@ -437,25 +437,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           )}
         </div>
 
-        {/* What it was and what it came to stand together, in the middle of the room between the ways and the keys. */}
+        {/* What it came to stands alone in the middle of the room between the ways and the keys. */}
         <div className="compose-middle">
-          <div className="compose-what">
-            {/* What kind of thing it was: the bubble it is in the field of categories, which a tap on it opens. */}
-            <Tap className="compose-kind" aria-label={`${t.compose.category}: ${categoryTitle(kind)}`} onClick={() => setOpen("category")}>
-              <motion.span key={emoji} className="kind-bubble" style={{ "--hue": hue } as React.CSSProperties}
-                initial={arrived.current ? { scale: 0.3, rotate: -40 } : false} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>
-                <span className="bubble-face"><Pic emoji={emoji} size={28} /></span>
-              </motion.span>
-              <span className="kind-name">{categoryTitle(kind)}</span>
-            </Tap>
-            <Tap className={title ? "compose-title" : "compose-title empty"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>
-              <span style={{ fontSize: title.length > 28 ? 22 : title.length > 16 ? 26 : 30 }}>{title || t.compose.titleHint}</span>
-              {!title && <Icon name="edit" size={22} />}
-              {/* The note is the rest of the same paper: its first line shows under the title. */}
-              {draft.note.trim() && <small>{draft.note.trim().split("\n")[0]}</small>}
-            </Tap>
-          </div>
-
           <div className="compose-amount">
             <TypedAmount parts={parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income} />
             {!locked && <Tap className="compose-erase" aria-label={t.erase} disabled={draft.total === ""} feel={null} onClick={() => onKey("back")}><Icon name="backspace" size={26} /></Tap>}
@@ -464,10 +447,26 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       </div>
 
       <div className="compose-bottom">
-        <div className="compose-date">
-          <Tap className="chip" onClick={() => setOpen("date")}>
-            <Icon name={planning && rule ? "repeat" : "calendar"} size={18} />{planning && rule ? repeatLabel(rule, when) : day(when)}
+        {/* What it was, of what kind and when: one row over the keys, out of the way of the amount. Each is tapped for itself. */}
+        <div className="compose-about">
+          {/* The bubble it is in the field of categories, which a tap on it opens. */}
+          <Tap className="compose-kind" aria-label={`${t.compose.category}: ${categoryTitle(kind)}`} onClick={() => setOpen("category")}>
+            <motion.span key={emoji} className="kind-bubble" style={{ "--hue": hue } as React.CSSProperties}
+              initial={arrived.current ? { scale: 0.3, rotate: -40 } : false} animate={{ scale: 1, rotate: 0 }} transition={spring.bouncy}>
+              <span className="bubble-face"><Pic emoji={emoji} size={22} /></span>
+            </motion.span>
+            <span className="kind-name">{categoryTitle(kind)}</span>
           </Tap>
+          <Tap className={`compose-title${title ? "" : " empty"}${draft.note.trim() ? " noted" : ""}`} feel={null} whileTap={{ scale: 0.98 }} onClick={() => setOpen("words")}>
+            <span>{title || t.compose.titleHint}{!title && <Icon name="edit" size={15} />}</span>
+            {/* The note is the rest of the same paper: its first line shows under the title. */}
+            {draft.note.trim() && <small>{draft.note.trim().split("\n")[0]}</small>}
+          </Tap>
+          <div className="compose-date">
+            <Tap className={planning && rule ? "chip repeats" : "chip"} onClick={() => setOpen("date")}>
+              <Icon name={planning && rule ? "repeat" : "calendar"} size={18} /><span>{planning && rule ? repeatLabel(rule, when) : day(when)}</span>
+            </Tap>
+          </div>
         </div>
         {locked ? (
           <>

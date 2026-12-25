@@ -1,7 +1,7 @@
-/* An expense being put together: at its top the ways to share it, under them what it was and the amount, large; everything else one tap away. */
-/* How tall the strip of sky is: what Telegram draws at the top, and under it as much as the keys and the amount leave, two cats tall at most. */
-.compose { --ground: 10px; --room: calc(var(--tall, 100vh) - var(--top)); --scene: calc(var(--top) + clamp(76px, calc(var(--room) - 602px), 180px)); }
-:where(:root[data-short]) .compose { --ground: 8px; --scene: calc(var(--top) + clamp(76px, calc(var(--tall, 100vh) - var(--top) - 430px), 124px)); }
+/* An expense being put together: at its top the ways to share it, under them the amount, large and alone; over the keys a row with what it was, of what kind and when. Everything else is one tap away. */
+/* How tall the strip of sky is: what Telegram draws at the top, and under it as much as the keys and the amount leave. It grows first, to where the cats are at their full size; then the amount gets its air; on the tallest phones the sky takes some more, two cats tall at most. */
+.compose { --ground: 10px; --room: calc(var(--tall, 100vh) - var(--top)); --scene: calc(var(--top) + clamp(76px, calc(var(--room) - 550px), 150px) + clamp(0px, calc((var(--room) - 770px) * 0.5), 30px)); }
+:where(:root[data-short]) .compose { --ground: 8px; --scene: calc(var(--top) + clamp(76px, calc(var(--tall, 100vh) - var(--top) - 392px), 124px)); }
 /* What a header would hold lies in the corners of the sky, under what Telegram draws there. */
 .compose-tools { position: absolute; inset: var(--top) 0 auto; z-index: 2; display: flex; justify-content: space-between; padding: 0 8px; color: var(--on-field); pointer-events: none; }
 .compose-tools > span { display: flex; pointer-events: auto; }
@@ -22,21 +22,8 @@
 .way-line.warn { color: var(--wood-2); font-weight: 550; }
 :root[data-shade="dark"] .way-line.warn { color: var(--wood); }
 
-.compose-middle { flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; min-height: 0; }
-/* What it was: the bubble of its kind, as it is in the field of categories, and next to it its name in large letters. Each is tapped for itself. */
-/* Where the sky is as low as it gets and there is still too little room, this row gives next. */
-.compose-what { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: clamp(62px, calc(var(--room) - 574px), 84px); }
-.compose-kind { flex: none; display: grid; justify-items: center; gap: 3px; width: 72px; }
-.kind-bubble { position: relative; display: block; width: 60px; height: 60px; }
-.kind-bubble .bubble-face { padding: 0; }
-/* It floats a little, as a bubble does. */
-.compose-kind .kind-bubble { animation: kind-float 3.4s ease-in-out infinite; }
-@keyframes kind-float { 50% { translate: 0 -3px; } }
-.kind-name { max-width: 100%; font: 600 11.5px/1.2 var(--display); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.compose-title { flex: 0 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; align-content: center; gap: 2px 10px; padding: 4px 4px; text-align: left; }
-.compose-title > span { font: 650 30px/1.15 var(--display); letter-spacing: -0.015em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.compose-title.empty { color: var(--ink-3); opacity: 0.7; }
-.compose-title > small { flex-basis: 100%; max-width: 100%; font-size: 14px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What it came to stands alone in the middle of the room between the ways and the keys. */
+.compose-middle { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 0; }
 
 .compose-amount { position: relative; flex: none; width: 100%; padding: 0 38px; }
 .compose-erase { position: absolute; right: -6px; top: 50%; display: grid; place-items: center; width: 48px; height: 48px; margin-top: -24px; color: var(--ink-3); transition: opacity 0.15s; }
@@ -46,11 +33,38 @@
 .compose .typed.plus { color: var(--plus); }
 
 .compose .chip { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); }
-.compose .chip > span { display: block; font-size: 17px; line-height: 1; }
-.compose .chip svg { color: var(--ink-3); }
+.compose .chip > span { min-width: 0; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compose .chip svg { flex: none; color: var(--ink-3); }
 
 .compose-bottom { flex: none; display: grid; gap: 10px; padding: 8px 16px calc(var(--bottom) + 8px); }
-.compose-date { display: flex; }
+/* What it was, of what kind and when: one row over the keys, out of the way of the amount. Each is tapped for itself. */
+.compose-about { --kind: 46px; display: flex; align-items: flex-start; gap: 10px; min-width: 0; min-height: calc(var(--kind) + 16px); }
+/* Its kind: the bubble it is in the field of categories, with its name under it. */
+.compose-kind { flex: none; display: grid; justify-items: center; gap: 2px; width: 48px; }
+.kind-bubble { position: relative; display: block; width: var(--kind); height: var(--kind); }
+.kind-bubble .bubble-face { padding: 0; }
+/* It floats a little, as a bubble does. */
+.compose-kind .kind-bubble { animation: kind-float 3.4s ease-in-out infinite; }
+@keyframes kind-float { 50% { translate: 0 -3px; } }
+/* A name longer than the bubble is wide spreads to both sides of it. */
+.kind-name { width: max-content; max-width: 70px; font: 600 11.5px/1.2 var(--display); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* What it was called: a line to type on, not a heading. Two lines of a long name, or one and the first line of the note. */
+/* It stands on the line of the bubble, as the day does: the name of the kind hangs under them. */
+.compose-title { flex: 1 1 0; min-width: 0; display: grid; align-content: center; justify-items: start; gap: 1px; height: var(--kind); padding: 0 2px; text-align: left; }
+.compose-title > span { max-width: 100%; font: 600 17px/1.25 var(--display); letter-spacing: -0.005em; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.compose-title.noted > span { -webkit-line-clamp: 1; }
+.compose-title > span > svg { display: inline-block; margin-left: 6px; vertical-align: -1px; }
+.compose-title.empty > span { color: var(--ink-3); }
+.compose-title > small { max-width: 100%; font-size: 13.5px; line-height: 1.3; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The day takes what it needs, up to a little over half the row; what it was called gets the rest. */
+.compose-date { flex: 0 1 auto; min-width: 0; max-width: 60%; display: flex; align-items: center; height: var(--kind); }
+.compose-date .chip { min-width: 0; max-width: 100%; }
+/* How it repeats is a longer word than a day: set a little closer, it is whole on a narrow phone too. On the narrowest it goes without its sign: the words say it. */
+.compose-date .chip.repeats { gap: 6px; padding: 0 12px; font-size: 14px; }
+@media (max-width: 340px) {
+  .compose-date .chip.repeats { padding: 0 10px; font-size: 13px; }
+  .compose-date .chip.repeats svg { display: none; }
+}
 .compose .keypad > button { height: clamp(44px, 7.2vh, 60px); }
 .compose-receipt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 16px 10px 12px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }
 .compose-receipt .tile { color: var(--plus); background: color-mix(in srgb, var(--plus) 14%, var(--card)); }

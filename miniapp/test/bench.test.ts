@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PILE, catSize, catSizeIn, coinUnit, piles } from "../src/lib/bench.ts";
+import { PILE, catSize, catSizeIn, coinUnit, piles, rowWidth } from "../src/lib/bench.ts";
 
 const map = (entries: Record<string, number>) => new Map(Object.entries(entries));
 const pile = (coins: number, whole = coins) => ({ coins, whole });
@@ -17,14 +17,28 @@ describe("the cats of an expense on their plank", () => {
     expect(sizes(393, 152)).toEqual([90, 80, 70, 50, 40, 30]);
     // Less above the plank, or a narrow phone: as on a card.
     expect(sizes(393, 100)).toEqual([70, 60, 50, 50, 40, 30]);
-    expect(sizes(320, 152)).toEqual([70, 60, 50, 50, 40, 30]);
+    expect(sizes(340, 152)).toEqual([70, 60, 50, 40, 40, 30]);
     // Hardly any: as on a short screen.
     expect(sizes(393, 70)).toEqual([40, 40, 40, 40, 30, 30]);
     // With their coins and the gaps between them, the cats of any number fit a phone of 360 pixels.
     for (const count of [1, 2, 3, 4, 5, 6]) {
       const cat = catSizeIn(count, { wide: 360, tall: 152 });
       expect(count * (cat + 3 + coinUnit(cat) * 10) + (count - 1) * 6).toBeLessThanOrEqual(360);
+      expect(rowWidth(count, cat)).toBe(count * (cat + 3 + coinUnit(cat) * 10) + (count - 1) * 6);
     }
+  });
+
+  it("makes them smaller on a narrow plank, so that all of them stand on it whole", () => {
+    const sizes = (wide: number, tall: number) => [1, 2, 3, 4, 5, 6].map((count) => catSizeIn(count, { wide, tall }));
+    // Four of 50 pixels with their coins are 350 wide: on a phone of 320 they are a size smaller, and five likewise.
+    expect(sizes(320, 152)).toEqual([70, 60, 50, 40, 30, 30]);
+    expect(sizes(320, 100)).toEqual([70, 60, 50, 40, 30, 30]);
+    for (const count of [1, 2, 3, 4, 5]) expect(rowWidth(count, catSizeIn(count, { wide: 320, tall: 108 }))).toBeLessThanOrEqual(320);
+    // Where they fit, nothing changes.
+    expect(sizes(360, 152)).toEqual([90, 80, 70, 50, 40, 30]);
+    expect(sizes(393, 70)).toEqual([40, 40, 40, 40, 30, 30]);
+    // A cat is never smaller than the smallest one, however many there are.
+    expect(catSizeIn(6, { wide: 280, tall: 152 })).toBe(30);
   });
 
   it("gives a coin squares half as large as the cat's", () => {

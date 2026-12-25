@@ -1648,7 +1648,7 @@ await run({
     // Alone on the plank, with a place next to them for someone else.
     await becomes(() => seats.count(), 1, "the user's cat");
     same([await free(), await coins(0)], [1, 0], "a free place, and no coins before an amount");
-    same(await seats.first().locator(".cat").getAttribute("width"), "70", "alone, the cat is large");
+    same(await seats.first().locator(".cat").getAttribute("width"), "90", "alone, the cat is large");
     await page.keyboard.type("12");
     await becomes(() => coins(0), 2, "a coin for each digit");
     await page.keyboard.type(".5");
@@ -1674,7 +1674,7 @@ await run({
     await becomes(async () => [await coins(0), await coins(1), await coins(2)], [4, 4, 4], "three equal shares");
     same([await paid(0), await paid(1), await paid(2)], [0, 4, 0], "Mila's is paid, the others are owed");
     same([await seats.locator(".bench-paid").count(), await text(seats.nth(1).locator(".bench-paid"))()], [1, "paid"], "one of them is marked as the one who paid: Mila");
-    same(await seats.evaluateAll((all) => all.map((seat) => seat.querySelector(".cat").getAttribute("width"))), ["50", "50", "50"], "three cats of one size");
+    same(await seats.evaluateAll((all) => all.map((seat) => seat.querySelector(".cat").getAttribute("width"))), ["70", "70", "70"], "three cats of one size");
     // Two paid: a pile each, by what each of them put in.
     await app.locator(".way-line").click();
     await next(app);
@@ -1982,7 +1982,9 @@ await run({
     await page.waitForTimeout(300);
     same((await pile(page)).length, 2, "across the keys nothing is pulled");
     await app.locator(".keypad button", { hasText: "7" }).click();
-    await pull(200, 200, 220, 0);
+    // Under the scene, which turns under a finger: over the name of the way.
+    const name = await app.locator(".compose .way-name").boundingBox();
+    await pull(200, name.y + name.height / 2, 220, 0);
     await app.locator(".sheet", { hasText: "Leave without saving?" }).waitFor();
     await becomes(async () => (await pile(page))[1]?.screen, 0, "the expense falls back while it asks");
     await becomes(async () => (await pile(page))[0].frame, -86, "and the home page stays aside");
@@ -2271,6 +2273,71 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "what an expense came to stands alone in the middle: what it was, of what kind and when are one row over the keys": async () => {
+    // A narrow phone, where the row has the least room.
+    const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", viewport: { width: 320, height: 820 } } });
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    await page.waitForTimeout(900);
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await page.waitForTimeout(600);
+    const drawn = () => page.evaluate(() => {
+      const box = (selector) => {
+        const at = document.querySelector(selector).getBoundingClientRect();
+        return { left: Math.round(at.left), right: Math.round(at.right), top: Math.round(at.top), bottom: Math.round(at.bottom) };
+      };
+      const [middle, amount, row, kind, bubble, title, date, keys, way] = [".compose-middle", ".compose .typed", ".compose-about", ".compose-kind", ".kind-bubble", ".compose-title", ".compose-date .chip", ".compose .keypad", ".compose-way"].map(box);
+      const [line, label] = [document.querySelector(".compose-title > span"), document.querySelector(".compose-date .chip > span")];
+      return {
+        middle: [...document.querySelector(".compose-middle").children].map((child) => child.className),
+        row: [...document.querySelector(".compose-about").children].map((child) => child.className.split(" ")[0]),
+        down: way.bottom <= amount.top && amount.bottom <= row.top && row.bottom <= keys.top,
+        across: row.left <= kind.left && kind.right <= title.left && title.right <= date.left && date.right <= row.right && row.right <= innerWidth,
+        centred: Math.abs((amount.top + amount.bottom) / 2 - (middle.top + middle.bottom) / 2) <= 1,
+        level: Math.abs((bubble.top + bubble.bottom) / 2 - (date.top + date.bottom) / 2) <= 3,
+        lines: Math.round(line.getBoundingClientRect().height / parseFloat(getComputedStyle(line).lineHeight)),
+        whole: label.scrollWidth <= label.clientWidth,
+        keys: keys.top,
+      };
+    });
+    const empty = await drawn();
+    same(empty.middle, ["compose-amount"], "only the amount is in the middle");
+    same(empty.row, ["compose-kind", "compose-title", "compose-date"], "the kind, the name and the day stand in one row");
+    same([empty.down, empty.across, empty.centred, empty.level], [true, true, true, true], "under the amount and over the keys, side by side, within the screen");
+    same([await text(app.locator(".compose-kind"))(), await text(app.locator(".compose-title"))(), await text(app.locator(".compose-date"))()], ["🙂 Other", "What was it?", "Today"], "what each of them says before anything is known");
+    // A long name takes two lines and no more; nothing under it moves.
+    await page.keyboard.type("84.15");
+    await title(app, "Dinner at the new place by the river with everyone");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    const long = await drawn();
+    same([long.lines, long.keys, long.across, long.down], [2, empty.keys, true, true], "two lines of it, and the keys where they were");
+    // With a note the name is one line, and the first line of the note is under it.
+    await app.locator(".compose-title").click();
+    await app.locator("#expense-note").fill("after the release\nwith the team");
+    await app.getByRole("button", { name: "Done" }).click();
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    const noted = await drawn();
+    same(await text(app.locator(".compose-title > small"))(), "after the release", "the first line of the note");
+    same([noted.lines, noted.keys, noted.down], [1, empty.keys, true], "one line of the name over it, and the keys where they were");
+    // How it repeats is the longest thing the day can say: it is whole, within the screen, and leaves the name its place.
+    await app.locator(".compose-date .chip").click();
+    await app.locator(".repeat .chip", { hasText: "Monthly" }).click();
+    await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    const repeating = await drawn();
+    same((await text(app.locator(".compose-date"))()).startsWith("Monthly on the "), true, "the day says how often");
+    same([repeating.whole, repeating.across, repeating.down, repeating.keys], [true, true, true, empty.keys], "all of it is read, and nothing has moved");
+    // Each of the three is tapped for itself.
+    await app.locator(".compose-kind").click();
+    await app.locator(".bubbles .category").first().waitFor();
+    await app.locator(".bubbles .category", { hasText: "Fun" }).click();
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    await becomes(text(app.locator(".compose-kind")), "🍿 Fun", "the bubble opens the field of kinds, and shows what was picked there");
+    same((await drawn()).middle, ["compose-amount"], "the amount is still alone");
+    same(page.errors, [], "errors");
+  },
+
   "the bubble of the category is there as it is when the expense opens, and the month doesn't move for a line that comes and goes": async () => {
     const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", viewport: { width: 390, height: 920 } } });
     const app = page.locator(".app");
@@ -2288,7 +2355,7 @@ await run({
     });
     await add(app);
     await becomes(() => page.evaluate(() => window.seen.length), 30, "the bubble is on the screen");
-    same(await page.evaluate(() => Math.min(...window.seen)), 60, "at its size from the first frame");
+    same(await page.evaluate(() => Math.min(...window.seen)), 46, "at its size from the first frame");
     // The date: the line about the reminder has its place before it has anything to say.
     await page.keyboard.type("12");
     await app.locator(".compose-date .chip").click();

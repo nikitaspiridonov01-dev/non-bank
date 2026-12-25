@@ -10,23 +10,23 @@ const all = (debts: Record<string, ByCurrency>, known: Rates | null = rates) =>
 describe("what all debts come to", () => {
   it("is in the main currency, the largest debt first", () => {
     const { open, ...total } = all({ dan: { EUR: 1000 }, boris: { EUR: -500, RSD: -200_000 }, mila: {} });
-    expect(total).toEqual({ currency: "EUR", net: -1500, about: true, missing: [] });
+    expect(total).toEqual({ currency: "EUR", net: -1500, missing: [] });
     expect(open.map(({ id, amount }) => [id, amount])).toEqual([["boris", -2500], ["dan", 1000]]);
   });
-  it("isn't approximate when nothing was converted", () => {
-    expect(all({ dan: { EUR: 1000 } })).toMatchObject({ net: 1000, about: false });
-    expect(all({ dan: { EUR: 1000, BZD: 700 } })).toMatchObject({ net: 1000, about: false, missing: ["BZD"] });
+  it("counts only what it has a rate for", () => {
+    expect(all({ dan: { EUR: 1000 } })).toMatchObject({ net: 1000, missing: [] });
+    expect(all({ dan: { EUR: 1000, BZD: 700 } })).toMatchObject({ net: 1000, missing: ["BZD"] });
   });
   it("names what it leaves out", () => {
     expect(all({ dan: { EUR: 1000 }, boris: { BZD: -700 }, mila: { RSD: 100_000, BZD: 300 } }))
-      .toMatchObject({ currency: "EUR", net: 2000, about: true, missing: ["BZD"] });
+      .toMatchObject({ currency: "EUR", net: 2000, missing: ["BZD"] });
   });
   it("is in the debts' own currency when none of them can be converted", () => {
     expect(all({ boris: { RSD: -120_000 }, dan: { RSD: 20_000 } }, null))
-      .toMatchObject({ currency: "RSD", net: -100_000, about: false, missing: [] });
-    expect(all({ boris: { BZD: -700 } })).toMatchObject({ currency: "BZD", net: -700, about: false, missing: [] });
+      .toMatchObject({ currency: "RSD", net: -100_000, missing: [] });
+    expect(all({ boris: { BZD: -700 } })).toMatchObject({ currency: "BZD", net: -700, missing: [] });
   });
   it("is nothing without debts", () => {
-    expect(all({ mila: {} }, null)).toEqual({ currency: "EUR", open: [], net: 0, about: false, missing: [] });
+    expect(all({ mila: {} }, null)).toEqual({ currency: "EUR", open: [], net: 0, missing: [] });
   });
 });

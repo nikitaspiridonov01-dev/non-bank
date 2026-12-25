@@ -8,7 +8,7 @@ import { type Plan, type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { goBack, useBack } from "../lib/back.ts";
 import { type Room, piles } from "../lib/bench.ts";
-import { type Draft, type Problem, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, payingFor, toSplit } from "../lib/draft.ts";
+import { type Draft, type Problem, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, paidEvenly, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { day, money } from "../lib/format.ts";
 import { guess } from "../lib/guess.ts";
@@ -435,7 +435,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   // What the screen says
 
   const paid = [...draftPaid(draft).keys()];
-  const paidBy = paid.length === 1 ? t.split.paid(name(paid[0]!)) : t.split.severalPaid(paid.length);
+  const paidBy = paid.length === 1 ? t.split.paid(name(paid[0]!)) : paidEvenly(draft) ? t.split.severalPaidEvenly(paid.length) : t.split.severalPaid(paid.length);
   const pair = payingFor(draft);
   /** The line under the name of the way: what it is waiting for, what is missing, or how it is shared. */
   const sentence = (): string => {
@@ -447,7 +447,6 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       case "unassigned": return t.compose.problems.unassigned(unassigned(draft.lines, draft.people).length);
       case "owed_unset": return t.compose.problems.owedUnset;
       case "owed_left": case "owed_over": return t.compose.problems.owed(draft.weights?.unit === "percent" ? typedPercent("100", t.locale) : money(total, currency));
-      case "paid_unset": return t.compose.problems.paidUnset;
       case "paid_left": case "paid_over": return t.compose.problems.paid(money(total, currency));
     }
     if (way === "for") return pair ? t.compose.paidFor(name(pair.payer), pair.other === me ? t.toYou : name(pair.other)) : t.compose.slides.for.line;

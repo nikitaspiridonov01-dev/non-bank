@@ -6,8 +6,6 @@ export interface Rider {
   name: string;
   /** In the main currency; positive is owed to the user. */
   amount: Minor;
-  /** Some of it was turned into the main currency at a rate: it is about that much. */
-  about?: boolean;
 }
 
 /** A seat of the beam: a friend, or everyone of a side there was no seat for. */
@@ -27,18 +25,13 @@ export function seated(riders: readonly Rider[], seats = SEATS): Seated[] {
   return [...sorted.slice(0, seats - 1).map((rider) => ({ rider })), { rest: sorted.slice(seats - 1) }];
 }
 
-export interface Side { amount: Minor; about: boolean }
-
 /**
  * What each side of the beam comes to. Only when there are both: with one
  * of them it is the total the page begins with, and saying it twice tells
  * nothing.
  */
-export function sides(riders: readonly Rider[]): { owed: Side; owe: Side } | null {
-  const sum = (side: Rider[]): Side => ({
-    amount: side.reduce((all, { amount }) => all + Math.abs(amount), 0),
-    about: side.some(({ about }) => about === true),
-  });
+export function sides(riders: readonly Rider[]): { owed: Minor; owe: Minor } | null {
+  const sum = (side: Rider[]): Minor => side.reduce((all, { amount }) => all + Math.abs(amount), 0);
   const owed = riders.filter(({ amount }) => amount > 0);
   const owe = riders.filter(({ amount }) => amount < 0);
   return owed.length > 0 && owe.length > 0 ? { owed: sum(owed), owe: sum(owe) } : null;

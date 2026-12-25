@@ -175,7 +175,7 @@ await run({
     same(await app.locator(".sheet").count(), 1, "a coin let go halfway changes nothing");
     await drag(page, app.locator(".coin"), 260);
     await becomes(debt(app, "Mila"), "Mila settled up", "Mila's row");
-    await becomes(text(app.locator(".hero h1 .sr")), "≈€8.03", "the total turned over");
+    await becomes(text(app.locator(".hero h1 .sr")), "€8.03", "the total turned over");
     await becomes(() => app.locator(".seesaw-seat").count(), 3, "Mila's cat jumped off");
     same(page.errors, [], "errors");
   },
@@ -188,8 +188,8 @@ await run({
     same(await app.locator(".seesaw-seat").evaluateAll((seats) => seats.map((seat) => seat.getAttribute("aria-label"))),
       ["Mila: +€75.77", "Dan: +€33.31", "Boris: −€26.34", "Vera: −€15"], "read aloud with what they owe");
     // The sums it does say are the ones the list has not got: what each side comes to.
-    same([await text(app.locator(".seesaw-side.owed"))(), await text(app.locator(".seesaw-side.owe"))()], ["owed to you €109.08", "you owe ≈€41.34"], "the two sides");
-    same(await text(app.locator(".hero h1 .sr"))(), "≈€67.74", "and the total is what is between them");
+    same([await text(app.locator(".seesaw-side.owed"))(), await text(app.locator(".seesaw-side.owe"))()], ["owed to you €109.08", "you owe €41.34"], "the two sides");
+    same(await text(app.locator(".hero h1 .sr"))(), "€67.74", "and the total is what is between them: no mark of \"about\" on any of them, the exact debts are in the list");
     const drawn = () => page.evaluate(() => {
       const box = (node) => node.getBoundingClientRect();
       const [plank, me] = [box(document.querySelector(".seesaw-plank")), box(document.querySelector(".seesaw-me"))];
@@ -252,7 +252,7 @@ await run({
     // The bot tells the others about it, over the top of the screen.
     await clearNotes(page);
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
-    await becomes(text(app.locator(".hero h1 .sr")), "≈€387.74", "all of it is owed to Alex");
+    await becomes(text(app.locator(".hero h1 .sr")), "€387.74", "all of it is owed to Alex");
     await becomes(() => app.locator(".seesaw-seat b").allInnerTexts(), ["Mila", "Dan", "+2"], "two by name, the other two together");
     same(await app.locator(".seesaw-seat").last().getAttribute("aria-label"), "2 more friends", "what the last seat is");
     same(await app.locator(".seesaw-seat").last().locator(".cat").count(), 2, "two small cats on it");
@@ -287,6 +287,9 @@ await run({
   "a debt is paid in another currency by the sign of its amount, at the market rate": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Boris" }).click();
+    // Two debts in two currencies, both the same way: said as one sentence, with no sign that could be read as a direction.
+    await becomes(text(app.locator(".friend-head")), "You owe Boris €16.15 and RSD 1,200", "both debts, in words");
+    same(await app.locator(".friend-head b").evaluateAll((all) => new Set(all.map((one) => getComputedStyle(one).fontSize)).size), 1, "each as large as the other");
     await app.getByRole("button", { name: "Settle up" }).click();
     await app.locator(".coin").waitFor();
     /** The amount as it is set, without the digits on their way out. */
@@ -402,7 +405,7 @@ await run({
     await save(app);
     await becomes(text(app.locator(".debt")), "You Mila BZD 25", "the split is saved");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
-    await becomes(text(app.locator(".hero h1 .sr").first()), "≈€67.74", "the total");
+    await becomes(text(app.locator(".hero h1 .sr").first()), "€67.74", "the total");
     same(await text(app.locator(".hero-head p").last())(), "BZD not counted: no market rate", "what is not in it");
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Mila" }).click();
     await becomes(text(app.locator(".friend-head")), "Mila owes you €75.77 You owe Mila BZD 25", "both ways");
@@ -436,6 +439,9 @@ await run({
     await app.getByRole("button", { name: "Someone else, or several people" }).click();
     await person(app, "Mila");
     await next(app);
+    // Several people paid the same each until someone says otherwise; here someone does.
+    await becomes(() => step(app).getByRole("radio", { name: "Equally" }).getAttribute("aria-checked"), "true", "the same each, to begin with");
+    await step(app).getByRole("radio", { name: "Amounts" }).click();
     await page.keyboard.type("60");
     await share(app, "Mila");
     await page.keyboard.type("35");
@@ -500,6 +506,44 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "several people who paid are taken to have paid the same, and that follows the total": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await page.keyboard.type("90");
+    await way(app, "Split evenly");
+    await person(app, "Mila");
+    await next(app);
+    await app.getByRole("button", { name: "Someone else, or several people" }).click();
+    await person(app, "Mila");
+    await next(app);
+    // Nothing to type: the usual case is there already, each row an answer.
+    await becomes(text(step(app).locator(".step-title")), "How much did each pay?", "what each of them paid");
+    same(await step(app).getByRole("radiogroup", { name: "What they paid" }).getByRole("radio").evaluateAll((all) => all.map((one) => `${one.textContent}${one.getAttribute("aria-checked") === "true" ? " ✓" : ""}`)),
+      ["Equally ✓", "Amounts"], "the same each, or an amount each");
+    same(await text(step(app).locator(".shares-list"))(), "You €45 Mila €45", "the total in equal parts");
+    same(await step(app).locator(".keypad").count(), 0, "no keys: there is nothing to type");
+    // The other way is a tap away, and nothing is lost by looking at it.
+    await step(app).getByRole("radio", { name: "Amounts" }).click();
+    await step(app).locator(".keypad").waitFor();
+    await step(app).getByRole("radio", { name: "Equally" }).click();
+    await next(app);
+    await becomes(text(app.locator(".way-line")), "2 people paid equally, split between 2 people", "back on the expense, which says so");
+    // A dearer evening: what each paid follows the total, nothing has to be put right.
+    await page.keyboard.type("0");
+    await becomes(text(app.locator(".way-line")), "2 people paid equally, split between 2 people", "nothing is wrong with it");
+    await save(app);
+    await becomes(() => app.locator(".podium-paid").allInnerTexts().then((marks) => marks.map((mark) => mark.replace(/\s+/g, " ")).join(", ")), "paid €450, paid €450", "half of it each");
+    // Opened again it is still "the same each", not two amounts that happen to be alike.
+    await edit(app);
+    await who(app).click();
+    // With several payers already, what each of them paid comes right after who is in it; who they are is a step back.
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "How much did each pay?", "what each of them paid");
+    await becomes(() => step(app).getByRole("radio", { name: "Equally" }).getAttribute("aria-checked"), "true", "the same each, as it was saved");
+    same(await text(step(app).locator(".shares-list"))(), "You €450 Mila €450", "half of the new total each");
+    same(page.errors, [], "errors");
+  },
+
   "payments that no longer add up lead to the shares first, then to who paid how much": async () => {
     const { page, app } = await alex();
     await add(app);
@@ -516,6 +560,7 @@ await run({
     await app.getByRole("button", { name: "Someone else, or several people" }).click();
     await person(app, "Mila");
     await next(app);
+    await step(app).getByRole("radio", { name: "Amounts" }).click();
     await page.keyboard.type("70");
     await share(app, "Mila");
     await page.keyboard.type("30");
@@ -1323,7 +1368,7 @@ await run({
     await app.locator("#currency-search").fill("VND");
     await app.locator(".currencies .row").first().click();
     await app.getByRole("button", { name: "Back", exact: true }).click();
-    await becomes(text(app.locator(".hero h1 .sr").first()), "≈VND 1,891,918", "the total in dong, by its code: the app's typeface has no shape for its sign");
+    await becomes(text(app.locator(".hero h1 .sr").first()), "VND 1,891,918", "the total in dong, by its code: the app's typeface has no shape for its sign");
     const overflow = await app.locator(".hero-head").first().evaluate((head) => {
       const [title, button] = [head.querySelector(".rolling > span:last-child"), head.querySelector("button")];
       return title.getBoundingClientRect().right - button.getBoundingClientRect().left;
@@ -1827,9 +1872,9 @@ await run({
     const heading = text(app.locator(".hero-head h1"));
     await becomes(heading, "Who owes whom?", "the question the seesaw answers");
     same(await text(app.locator(".hero-head p").first())(), "Hi, Alex!", "by the first name");
-    same((await text(card)()).includes("Sam owes you RSD 2,000 for pizza"), true, "an example in the money of the place");
+    same((await text(card)()).includes("Your friend owes you RSD 2,000 for pizza"), true, "an example in the money of the place, about a friend without a name");
     await becomes(() => app.locator(".seesaw-seat").count(), 1, "the friend of the example is on the seesaw");
-    same((await app.locator(".seesaw-seat").getAttribute("aria-label")).replace(/\s+/g, " "), "Sam: +RSD 2,000", "with what they owe");
+    same((await app.locator(".seesaw-seat").getAttribute("aria-label")).replace(/\s+/g, " "), "Friend: +RSD 2,000", "with what they owe");
     // Their cat is nobody's friend: there is no page behind it.
     await app.locator(".seesaw-seat").click();
     await page.waitForTimeout(400);
@@ -1934,6 +1979,7 @@ await run({
     // Mila is ticked already: she is the one who paid so far.
     await person(app, "You");
     await next(app);
+    await step(app).getByRole("radio", { name: "Amounts" }).click();
     await page.keyboard.type("2.5");
     await share(app, "Mila");
     await page.keyboard.type("10");

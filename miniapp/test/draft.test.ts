@@ -59,6 +59,7 @@ describe("saving and editing", () => {
     "a payer who has no share": draft({ people: ["ana", "bo"] }),
     amounts: draft({ mode: "amounts", owed: { me: "2.5", ana: "7.5" }, people: ["me", "ana"] }),
     "several payers": draft({ paid: { me: "4", bo: "6" } }),
+    "several payers who paid the same": draft({ total: "10.01", paid: { me: "", bo: "" } }),
     items: draft({ mode: "items", lines: [line("a", 700, ["me", "bo"]), line("b", 350, ["ana"]), line("d", -50, [], { kind: "discount" })] }),
     "a discount larger than an item": draft({ mode: "items", lines: [line("a", 100, ["me"]), line("b", 900, ["ana"]), line("d", -950, [], { kind: "discount" })] }),
     "equally, from a receipt": draft({ total: "", lines: [line("a", 700, []), line("b", 350, []), line("s", 50, [], { kind: "fee" })] }),
@@ -73,6 +74,20 @@ describe("saving and editing", () => {
       expect(draftProblem(again)).toBeNull();
     });
   }
+});
+
+describe("what several people paid, saved and opened again", () => {
+  it("is the same for each when it was the total in equal parts, and follows the total from then on", () => {
+    const again = fromSplit(toSplit(draft({ total: "10.01", paid: { me: "", bo: "" } }), 1000).data, []);
+    expect(again.paid).toEqual({ me: "", bo: "" });
+    expect([...draftPaid({ ...again, total: "30" })]).toEqual([["me", 1500], ["bo", 1500]]);
+  });
+
+  it("is what was typed when it was anything else", () => {
+    expect(fromSplit(toSplit(draft({ paid: { me: "4", bo: "6" } }), 1000).data, []).paid).toEqual({ me: "4", bo: "6" });
+    // The odd cent with the second of them: nobody splits a bill that way without typing it.
+    expect(fromSplit(toSplit(draft({ total: "10.01", paid: { me: "5", bo: "5.01" } }), 1000).data, []).paid).toEqual({ me: "5", bo: "5.01" });
+  });
 });
 
 describe("a receipt", () => {

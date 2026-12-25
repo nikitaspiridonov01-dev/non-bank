@@ -53,7 +53,7 @@ export function Tryout({ amount, currency, onPaid, onEnd }: {
                 <span className="tryout-tag">{t.welcome.tag}</span>
                 <IconButton icon="close" label={t.welcome.hide} onClick={onEnd} />
               </header>
-              <p>{t.welcome.story(t.welcome.friend, money(amount, currency))}</p>
+              <p>{t.welcome.story(money(amount, currency))}</p>
               <CoinTrack from={EXAMPLE} to={me} disabled={false} hint={t.welcome.slide}
                 onPaid={async () => onPaid()} onDone={() => setDone(true)} />
             </motion.div>

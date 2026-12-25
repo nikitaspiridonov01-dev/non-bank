@@ -76,6 +76,10 @@
 .shares > .segmented { margin-top: 14px; }
 .shares > .segmented + .shares-list { margin-top: 10px; }
 /* Parts: a tap more, a tap fewer, and under each name what it comes to. */
+/* The same for everyone: nothing to tap or type, each row is an answer already. */
+.share.same { background: var(--card); box-shadow: var(--lift); }
+.share.same .share-name { color: var(--ink); font-weight: 600; }
+.share.same .share-sum { font-weight: 650; color: var(--ink); }
 .share.parts { background: var(--card); box-shadow: var(--lift); }
 .share.parts .share-name { color: var(--ink); font-weight: 600; }
 .share.parts .share-who > small { color: var(--ink-2); }

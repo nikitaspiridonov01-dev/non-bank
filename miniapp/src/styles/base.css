@@ -68,8 +68,10 @@
 
   --wood: #f18a4d;
   --wood-2: #c9652b;
-  --plus: #1b7a51;
-  --plus-2: #35a374;
+  /* Money that came in, or is owed to the user: a plain leaf green with no blue in it, which looked cold next to the wood and
+     the lavender. The second one is for the sign of the currency next to a large amount. */
+  --plus: #17803c;
+  --plus-2: #2f9e4f;
   --minus: #b14d19;
   --danger: #a3183f;
   --shade: rgb(41 27 60 / 0.42);
@@ -96,8 +98,8 @@
   --accent-soft: #2f2548;
   --wood: #f59b63;
   --wood-2: #b9642f;
-  --plus: #70d7a3;
-  --plus-2: #44b382;
+  --plus: #6ee07f;
+  --plus-2: #49b35c;
   --minus: #f7a878;
   --danger: #f2718f;
   --shade: rgb(0 0 0 / 0.6);

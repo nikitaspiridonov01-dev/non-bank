@@ -5,7 +5,7 @@ import type { Scanned } from "../../data/store.ts";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { useBack } from "../../lib/back.ts";
-import { type Draft, type Way, draftPayers, draftTotal, payingFor, withLines, withPeople } from "../../lib/draft.ts";
+import { type Draft, type Way, draftPayers, draftTotal, paidEvenly, payingFor, withLines, withPeople } from "../../lib/draft.ts";
 import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isLow, payerSteps, stepKey } from "../../lib/flow.ts";
 import { list } from "../../lib/format.ts";
 import { guess } from "../../lib/guess.ts";
@@ -250,10 +250,12 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
       case "paid":
         return (
           <AmountsStep title={t.flow.paid.title} people={draftPayers(work)} total={total} currency={currency} listening={here && live}
-            first={typeof work.paid === "string" ? {} : work.paid} exceed={work.lines.length === 0}
+            first={typeof work.paid === "string" ? {} : work.paid} evenly={typeof work.paid === "string" || paidEvenly(work)} exceed={work.lines.length === 0}
             onConfirm={(typed, sum) => {
               const paid = Object.fromEntries(Object.entries(typed).filter(([, text]) => typedAmount(text, currency) > 0));
               const [only, ...more] = Object.keys(paid);
+              // Nothing typed: they paid the same, and go on doing so whatever the total comes to be.
+              if (only === undefined) return done({ ...work, paid: Object.fromEntries(draftPayers(work).map((id) => [id, ""])) });
               done({ ...work, paid: only !== undefined && more.length === 0 ? only : paid, ...(sum === total ? {} : { total: typing(sum, currency) }) });
             }} />
         );

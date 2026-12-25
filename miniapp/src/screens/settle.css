@@ -9,8 +9,9 @@
 .settle-worth b { font: 600 15px/1.25 var(--display); color: var(--ink-2); }
 .settle-worth span { font-size: 13.5px; line-height: 1.3; color: var(--ink-3); }
 .settle-note { font-size: 14px; color: var(--ink-3); text-align: center; text-wrap: balance; overflow: hidden; }
-/* In the row of the keys it starts where the keys start, and is a little smaller: two lines of it are no taller than the key beside it. */
-.keys-tools > .settle-note { padding: 0 6px 0 4px; font-size: 13px; line-height: 1.3; text-align: left; }
+/* In the row of the keys it stands in the middle of the row, as it does without them: the room the key takes on the right is left
+   empty on the left as well. A little smaller there, so that two lines of it are no taller than the key beside it. */
+.keys-tools > .settle-note { padding: 0 0 0 58px; font-size: 13px; line-height: 1.3; }
 /* Under the coin either the keys or what is said about the payment: one goes as the other comes, and nothing else on the sheet moves for it. */
 .settle-foot { display: grid; }
 .settle-keys { display: grid; gap: 2px; }

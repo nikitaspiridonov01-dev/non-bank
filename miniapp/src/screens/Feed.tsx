@@ -48,7 +48,7 @@ export function Feed() {
   // What the month cost: the user's own expenses and their shares of the splits.
   const entries = useMemo(() => feed(expenses, splits, me.id, categories, now), [expenses, splits, me.id, categories, now]);
   const totals = monthTotals(entries.filter(inMonth), length, settings.currency, rates);
-  const spent = (totals.about ? t.approximately : "") + money(totals.spent, settings.currency);
+  const spent = money(totals.spent, settings.currency);
   const next = planned(expenses, repeats, plans, now);
 
   const items = useMemo(() => timeline(expenses, splits, now), [expenses, splits, now]);

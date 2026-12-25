@@ -62,13 +62,14 @@ export function FriendScreen({ id }: { id: string }) {
           <Header plain title={name}>
             <IconButton icon="edit" label={t.friend.rename} onClick={() => setRenaming(true)} />
           </Header>
-          {/* Debts in several currencies are several debts, each as large as the next and joined by a plus: a smaller one under a larger one read as the same money in another currency. */}
+          {/* Debts in several currencies are several debts, each as large as the next and joined by "and": a smaller one under a larger
+              one read as the same money in another currency, and a plus between them read as money going the other way. */}
           <div className={sums.length > 2 ? "friend-head many" : sums.length === 2 ? "friend-head two" : "friend-head"}>
             {ways.length === 0 && <p>{t.friend.settled}</p>}
             {ways.map(({ title, sums }) => (
               <Fragment key={title}>
                 <p>{title}</p>
-                {sums.map(([currency, amount], i) => <b key={currency}>{i > 0 && <i>+</i>}<Money amount={Math.abs(amount)} currency={currency} /></b>)}
+                {sums.map(([currency, amount], i) => <b key={currency}>{i > 0 && <><i>{t.friend.and}</i>{" "}</>}<Money amount={Math.abs(amount)} currency={currency} /></b>)}
               </Fragment>
             ))}
           </div>

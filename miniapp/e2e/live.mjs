@@ -607,7 +607,7 @@ await run({
     same(await text(page.locator(".hero-head p").first())(), "Hi, Nina!", "by the first name");
     // Without rates the example is twenty of the app's own default.
     const card = page.locator(".tryout");
-    same((await text(card)()).includes("Sam owes you $20 for pizza"), true, "what the example says");
+    same((await text(card)()).includes("Your friend owes you $20 for pizza"), true, "what the example says");
     const before = sent.length;
     // The coin answers a keyboard as well as a finger.
     await card.locator(".coin").focus();

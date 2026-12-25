@@ -1,4 +1,4 @@
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { InvitePreview } from "../data/store.ts";
@@ -98,9 +98,15 @@ export function InviteScreen({ token }: { token: string }) {
           </div>
         </div>
       </div>
-      {people.length > 0 && (
-        <div className="footer"><Button disabled={!chosen} busy={busy && !joined} onClick={() => void accept()}>{name ? t.invite.itsMe(name) : t.invite.which}</Button></div>
-      )}
+      {/* The button comes with the choice and says it back: "I'm Dan". Before that the question over the cats is all there is to
+          answer, and a button that could only repeat it had nothing to add. */}
+      <AnimatePresence initial={false}>
+        {name && (
+          <motion.div className="footer" initial={{ y: 28, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ opacity: 0 }} transition={spring.quick}>
+            <Button busy={busy && !joined} onClick={() => void accept()}>{t.invite.itsMe(name)}</Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

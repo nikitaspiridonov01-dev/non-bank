@@ -88,18 +88,16 @@ export interface MonthTotals {
   days: Minor[];
   /** Currencies left out because there is no rate. */
   missing: string[];
-  about: boolean;
 }
 
 export function monthTotals(entries: readonly Entry[], days: number, currency: string, rates: Rates | null): MonthTotals {
-  const totals: MonthTotals = { spent: 0, earned: 0, days: new Array<Minor>(days).fill(0), missing: [], about: false };
+  const totals: MonthTotals = { spent: 0, earned: 0, days: new Array<Minor>(days).fill(0), missing: [] };
   for (const entry of entries) {
     const amount = convert(entry.amount, entry.currency, currency, rates);
     if (amount === null) {
       if (!totals.missing.includes(entry.currency)) totals.missing.push(entry.currency);
       continue;
     }
-    totals.about ||= entry.currency !== currency;
     if (entry.income) totals.earned += amount;
     else {
       totals.spent += amount;

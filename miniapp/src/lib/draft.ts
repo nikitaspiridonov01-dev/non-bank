@@ -28,7 +28,7 @@ export interface Draft {
   owed: Typed;
   /** For "amounts", when the shares were given as percent or as parts instead: the amounts follow the total. */
   weights?: Weights | undefined;
-  /** One person, or how much each of several put in. */
+  /** One person, or how much each of several put in. With nothing typed for any of them they paid the same, whatever the total is. */
   paid: string | Typed;
   lines: readonly SplitLine[];
 }
@@ -36,7 +36,7 @@ export interface Draft {
 export type Problem =
   | "amount" | "people" | "unassigned"
   | "owed_unset" | "owed_left" | "owed_over"
-  | "paid_unset" | "paid_left" | "paid_over";
+  | "paid_left" | "paid_over";
 
 /** How an expense is shared, as the screens name it: the stored mode plus the two shapes that need no arithmetic. */
 export type Way = "own" | "for" | SplitMode;
@@ -121,6 +121,11 @@ export function draftShares(draft: Draft): Map<string, Minor> {
   return fillIn(draft.owed, draft.people, draftTotal(draft), draft.currency).amounts;
 }
 
+/** Several people paid and none of them has an amount of their own: they paid the same. */
+export function paidEvenly(draft: Draft): boolean {
+  return typeof draft.paid !== "string" && Object.keys(draft.paid).length > 1 && Object.values(draft.paid).every((text) => !text);
+}
+
 export function draftPaid(draft: Draft): Map<string, Minor> {
   const total = draftTotal(draft);
   if (typeof draft.paid === "string") return new Map([[draft.paid, total]]);
@@ -147,7 +152,6 @@ export function draftProblem(draft: Draft): Problem | null {
   if (draft.mode === "amounts" && (draft.weights ? weightsUnset(draft.weights, draft.people) : draft.people.every((id) => !draft.owed[id]))) return "owed_unset";
   const owed = draftLeft(draft, "owed");
   if (owed !== 0) return owed > 0 ? "owed_left" : "owed_over";
-  if (typeof draft.paid !== "string" && Object.keys(draft.paid).length > 1 && Object.values(draft.paid).every((text) => !text)) return "paid_unset";
   const paid = draftLeft(draft, "paid");
   if (paid !== 0) return paid > 0 ? "paid_left" : "paid_over";
   return null;
@@ -198,6 +202,7 @@ export function toSplit(draft: Draft, now: number): { data: SplitData; lines: Sp
 export function fromSplit(split: SplitData, lines: readonly SplitLine[]): Draft {
   const text = (amount: Minor) => typing(amount, split.currency);
   const paying = split.members.filter((m) => m.paid > 0);
+  const evenly = splitEvenly(split.total, paying.length).every((amount, i) => amount === paying[i]!.paid);
   // Typed as percent or as parts when it was made: it is changed the same way, and the amounts follow the total.
   const weights = split.mode === "amounts" ? fromKept(split.weights, split.total, split.members) : null;
   // Someone with neither was there and had nothing; a payer without a share only paid. With weights, whoever has one shares.
@@ -209,7 +214,10 @@ export function fromSplit(split: SplitData, lines: readonly SplitLine[]): Draft 
     people: sharing.map((m) => m.id),
     owed: split.mode === "equal" ? {} : Object.fromEntries(sharing.map((m) => [m.id, text(m.owed) || "0"])),
     ...(weights ? { weights } : {}),
-    paid: paying.length === 1 ? paying[0]!.id : Object.fromEntries(paying.map((m) => [m.id, text(m.paid)])),
+    // Payments that are the total in equal parts were most likely made that way: they go on following the total. Anything else
+    // was typed, and stays what it is.
+    paid: paying.length === 1 ? paying[0]!.id
+      : Object.fromEntries(paying.map((m) => [m.id, evenly ? "" : text(m.paid)])),
     lines,
   };
 }

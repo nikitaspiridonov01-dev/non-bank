@@ -29,7 +29,6 @@ export const en = {
   today: "Today",
   yesterday: "Yesterday",
   tomorrow: "Tomorrow",
-  approximately: "≈",
   nothingFound: "Nothing found",
   /** What was put on the clipboard after an amount was held. */
   copied: (what: string) => `Copied ${what}`,
@@ -80,11 +79,11 @@ export const en = {
   /** The first screen of someone new: an example to play with, and where to start. */
   welcome: {
     question: "Who owes whom?",
-    /** The friend of the example. */
-    friend: "Sam",
+    /** The friend of the example, as the tag over their cat says it. Nobody's real one, so it has nobody's name: a name there reads as someone the app knows about. */
+    friend: "Friend",
     tag: "Try it",
-    story: (who: string, amount: string) => `${who} owes you ${amount} for pizza, and has just paid you back.`,
-    slide: "Slide the coin",
+    story: (amount: string) => `Your friend owes you ${amount} for pizza, and has just paid you back.`,
+    slide: "Slide to settle",
     hide: "Hide the example",
     done: "Settled!",
     doneNote: "That is all it takes. Real debts are paid off the same way.",
@@ -106,6 +105,8 @@ export const en = {
     deleteAsk: "Delete this split?",
     showAll: "Show all",
     severalPaid: (n: number) => many(n, { one: "# person paid", other: "# people paid" }),
+    /** Each of them the same. */
+    severalPaidEvenly: (n: number) => many(n, { one: "# person paid", other: "# people paid equally" }),
     youLent: "you lent",
     youBorrowed: "you owe",
     /** Under the user's share of a split, in the list of everything. */
@@ -238,7 +239,6 @@ export const en = {
       unassigned: (n: number) => many(n, { one: "# item has no owner yet", other: "# items have no owner yet" }),
       owedUnset: "Set each person’s share",
       owed: (total: string) => `Shares don’t add up to ${total}`,
-      paidUnset: "Set how much each person paid",
       paid: (total: string) => `Payments don’t add up to ${total}`,
     },
     leave: "Leave without saving?",
@@ -280,7 +280,7 @@ export const en = {
       more: "One part more",
       fewer: "One part fewer",
     },
-    paid: { title: "How much did each pay?" },
+    paid: { title: "How much did each pay?", label: "What they paid", evenly: "Equally" },
     amounts: {
       upTo: (total: string) => `Enter up to ${total}`,
       left: (amount: string) => `${amount} left`,
@@ -368,6 +368,8 @@ export const en = {
   friend: {
     owesYou: (who: string) => `${who} owes you`,
     youOwe: (who: string) => `You owe ${who}`,
+    /** Before the second debt and each one after it, when they are in several currencies: "You owe Boris €16.15 and RSD 1,200". */
+    and: "and",
     settled: "You’re all square",
     settle: "Settle up",
     remind: "Remind",

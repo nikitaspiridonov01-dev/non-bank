@@ -34,7 +34,7 @@ export function Home() {
   /** Where the list of friends begins: the seesaw sends there when it has no seat for some of them. */
   const friends = useRef<HTMLElement>(null);
 
-  const { currency, open, net, about, missing } = useMemo(() => overview(state), [state]);
+  const { currency, open, net, missing } = useMemo(() => overview(state), [state]);
   const newcomer = synced && splits.length === 0 && people.length === 0;
   // Nothing to show yet: the page says where to begin instead.
   const starting = synced && splits.length === 0 && expenses.length === 0;
@@ -52,11 +52,9 @@ export function Home() {
   }, [store, synced, newcomer]);
 
   const riders = trying && !played ? [{ id: EXAMPLE, name: t.welcome.friend, amount: sum }]
-    : open.filter(({ amount }) => amount !== 0).map(({ id, sums, amount }) => ({
-      id, amount, name: nameOf(state, id),
-      about: Object.keys(sums).some((code) => code !== currency && !missing.includes(code)),
-    }));
-  const total = (about ? t.approximately : "") + money(Math.abs(net), currency);
+    : open.filter(({ amount }) => amount !== 0).map(({ id, amount }) => ({ id, amount, name: nameOf(state, id) }));
+  // Debts in other currencies are in it at today's rate. It isn't marked as "about": what is owed exactly stands in the list under it.
+  const total = money(Math.abs(net), currency);
   const settled = people.filter(({ id }) => !open.some((debt) => debt.id === id));
   // With many friends one of them is looked up by name: those who owe come first, as in the list.
   const search = useFriendSearch([...open.map(({ id }) => id), ...settled.map(({ id }) => id)], "find-friend");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type Rider, seated, sides, tag } from "../src/lib/seesaw.ts";
 
-const rider = (id: string, amount: number, about = false): Rider => ({ id, name: id, amount, about });
+const rider = (id: string, amount: number): Rider => ({ id, name: id, amount });
 const names = (seats: ReturnType<typeof seated>) => seats.map(({ rider, rest }) => (rider ? rider.id : rest.map(({ id }) => id)));
 
 describe("who sits where on the seesaw", () => {
@@ -35,13 +35,8 @@ describe("what the sides of the seesaw come to", () => {
   it("adds up each side apart, and they differ by the total", () => {
     const riders = [rider("a", 7577), rider("b", 3331), rider("c", -2634), rider("d", -1500)];
     const both = sides(riders)!;
-    expect([both.owed.amount, both.owe.amount]).toEqual([10908, 4134]);
-    expect(both.owed.amount - both.owe.amount).toBe(riders.reduce((sum, { amount }) => sum + amount, 0));
-  });
-
-  it("is about that much only on the side where something was turned into the main currency", () => {
-    const both = sides([rider("a", 7577), rider("b", -2634, true), rider("c", -1500)])!;
-    expect([both.owed.about, both.owe.about]).toEqual([false, true]);
+    expect([both.owed, both.owe]).toEqual([10908, 4134]);
+    expect(both.owed - both.owe).toBe(riders.reduce((sum, { amount }) => sum + amount, 0));
   });
 });
 

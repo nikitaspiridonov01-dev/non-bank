@@ -1,4 +1,4 @@
-import { type Minor, minorDigits } from "@nonbank/core";
+import { type Minor, minorDigits, splitEvenly } from "@nonbank/core";
 import { animate, useIsPresent } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
@@ -13,9 +13,10 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Button, Erase, Keypad, Money, Segmented, Sheet, Tap, useShake } from "../../ui/kit.tsx";
 import { Step } from "./Step.tsx";
 
-/** How shares are given: as amounts, or in a unit that works the amounts out. */
-type How = "amounts" | Unit;
-const HOWS: readonly How[] = ["amounts", "percent", "parts"];
+/** How shares are given: as amounts, or in a unit that works the amounts out. What was paid can be the same for everyone instead. */
+type How = "amounts" | Unit | "even";
+const HOWS: readonly ("amounts" | Unit)[] = ["amounts", "percent", "parts"];
+const PAID: readonly How[] = ["even", "amounts"];
 
 /**
  * An amount for each person, typed one row at a time until they add up to
@@ -24,8 +25,11 @@ const HOWS: readonly How[] = ["amounts", "percent", "parts"];
  *
  * Shares can be given as percent or as parts as well. Each of the three
  * keeps what was put into it; the one on the screen is the answer.
+ *
+ * What several people paid is the same for each of them until someone says
+ * otherwise: that is the usual case, and it needs no typing at all.
  */
-export function AmountsStep({ title, people, total, currency, first, weights, exceed = false, listening = true, onConfirm }: {
+export function AmountsStep({ title, people, total, currency, first, weights, evenly, exceed = false, listening = true, onConfirm }: {
   title: string; people: readonly string[]; total: Minor; currency: string;
   /** The keys of a computer are for this step. */
   listening?: boolean;
@@ -33,12 +37,15 @@ export function AmountsStep({ title, people, total, currency, first, weights, ex
   first: Typed;
   /** Percent and parts are on offer, with what was given in one of them the last time. Left out, it is amounts only: what was paid is never a percent. */
   weights?: Weights | null;
+  /** "The same for everyone" is on offer next to the amounts, and is where the step opens when this is true. Left out, it isn't offered. */
+  evenly?: boolean | undefined;
   /** More than the total may become the total: what people have paid is a fact. */
   exceed?: boolean;
+  /** Without anything typed the answer is "the same for everyone". */
   onConfirm: (typed: Record<string, string>, total: Minor, weights?: Weights) => void;
 }) {
   const state = useApp((s) => s);
-  const [how, setHow] = useState<How>(weights?.unit ?? "amounts");
+  const [how, setHow] = useState<How>(weights?.unit ?? (evenly ? "even" : "amounts"));
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(people.map((id) => [id, first[id] === "0" ? "" : (first[id] ?? "")])));
   const [percents, setPercents] = useState<Record<string, string>>(() => (weights?.unit === "percent" ? Object.fromEntries(people.map((id) => [id, weights.of[id] ?? ""])) : {}));
   /** Everyone has one part until they are given more or fewer. */
@@ -64,10 +71,12 @@ export function AmountsStep({ title, people, total, currency, first, weights, ex
   const closed = (id: string) => left <= 0 && value(id) === 0 && id !== active;
 
   const count = (id: string) => parts[id] ?? 1;
-  const given: Weights | null = how === "amounts" ? null
+  const given: Weights | null = how === "amounts" || how === "even" ? null
     : { unit: how, of: how === "percent" ? percents : Object.fromEntries(people.map((id) => [id, String(count(id))])) };
   const amounts = given && weighted(given, people, total);
   const part = how === "parts" && given ? onePart(given, people, total) : null;
+  /** The same for everyone: the total in equal parts, the odd cents with the first. */
+  const same = how === "even" ? splitEvenly(total, people.length) : null;
 
   const key = (k: Key) => {
     const text = texts[active] ?? "";
@@ -81,6 +90,7 @@ export function AmountsStep({ title, people, total, currency, first, weights, ex
     setActive(id);
   };
   const confirm = () => {
+    if (how === "even") return onConfirm({}, total);
     if (how === "parts") return part && given ? onConfirm(typed, total, given) : shake();
     if (even) return onConfirm(typed, total, given ?? undefined);
     if (over && exceed && !byPercent) return setAsking(true);
@@ -100,7 +110,7 @@ export function AmountsStep({ title, people, total, currency, first, weights, ex
 
   return (
     <Step className="shares" title={title} top={<Money amount={total} currency={currency} />}
-      footer={how === "parts" ? (
+      footer={how === "even" ? <Button onClick={confirm}>{t.flow.confirm}</Button> : how === "parts" ? (
         <>
           <div className="shares-tools">
             <Tap className="link" disabled={people.every((id) => count(id) === 1)} onClick={() => setParts({})}>{t.flow.amounts.reset}</Tap>
@@ -121,7 +131,22 @@ export function AmountsStep({ title, people, total, currency, first, weights, ex
       {weights !== undefined && (
         <Segmented<How> label={t.flow.units.label} value={how} onChange={setHow} options={HOWS.map((unit) => ({ value: unit, label: t.flow.units[unit] }))} />
       )}
-      {how === "parts" ? (
+      {evenly !== undefined && (
+        <Segmented<How> label={t.flow.paid.label} value={how} onChange={setHow} options={PAID.map((one) => ({ value: one, label: one === "even" ? t.flow.paid.evenly : t.flow.units.amounts }))} />
+      )}
+      {same ? (
+        <div className="shares-list">
+          {people.map((id, i) => (
+            <div key={id} className="share same">
+              <div className="share-row">
+                <Avatar id={id} size={36} />
+                <span className="share-who"><span className="share-name">{nameOf(state, id)}</span></span>
+                <span className="share-sum"><Money amount={same[i] ?? 0} currency={currency} /></span>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : how === "parts" ? (
         <div className="shares-list">
           {people.map((id) => (
             <Parts key={id} id={id} name={nameOf(state, id)} count={count(id)} under={under(id)}

@@ -57,7 +57,7 @@ describe("the feed", () => {
       [], "me", DEFAULT_CATEGORIES, at(31, 23),
     );
     const totals = monthTotals(entries, 31, "EUR", rates);
-    expect(totals).toMatchObject({ spent: 600, earned: 9000, missing: ["XAF"], about: true });
+    expect(totals).toMatchObject({ spent: 600, earned: 9000, missing: ["XAF"] });
     expect([totals.days[0], totals.days[30], totals.days.length]).toEqual([600, 0, 31]);
   });
 

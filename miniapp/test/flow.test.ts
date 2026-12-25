@@ -1,6 +1,6 @@
 import type { SplitLine } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { type Draft, draftProblem, draftTotal, draftWay, involved, isOwn, payingFor, withLines, withPeople } from "../src/lib/draft.ts";
+import { type Draft, draftPaid, draftProblem, draftTotal, draftWay, involved, isOwn, paidEvenly, payingFor, withLines, withPeople } from "../src/lib/draft.ts";
 import { type Start, afterPeople, endsEarly, firstSteps, isLow, payerSteps, stepKey } from "../src/lib/flow.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
@@ -54,12 +54,16 @@ describe("what an expense is", () => {
 });
 
 describe("what keeps an expense from being saved", () => {
-  it("is shares nobody has typed, or amounts paid that nobody has typed", () => {
+  it("is shares nobody has typed; what several people paid is the same for each until someone types", () => {
     expect(draftProblem(draft({ mode: "amounts" }))).toBe("owed_unset");
     expect(draftProblem(draft({ mode: "amounts", owed: { me: "0", ana: "10", bo: "0" } }))).toBeNull();
-    expect(draftProblem(draft({ paid: { me: "", ana: "" } }))).toBe("paid_unset");
+    const evenly = draft({ paid: { me: "", ana: "" }, total: "12.01" });
+    expect([draftProblem(evenly), paidEvenly(evenly), [...draftPaid(evenly)]]).toEqual([null, true, [["me", 601], ["ana", 600]]]);
+    // It follows the total, which is the point of not typing it.
+    expect([...draftPaid({ ...evenly, total: "30" })]).toEqual([["me", 1500], ["ana", 1500]]);
     // One of them typed: the other one paid the rest.
-    expect(draftProblem(draft({ paid: { me: "7", ana: "" } }))).toBeNull();
+    const typed = draft({ paid: { me: "7", ana: "" } });
+    expect([draftProblem(typed), paidEvenly(typed), paidEvenly(draft())]).toEqual([null, false, false]);
   });
 
   it("is shares that stopped adding up when the total changed", () => {
@@ -101,7 +105,6 @@ describe("the steps", () => {
     expect(path(draft({ mode: "amounts", owed: { me: "4" }, total: "12" }), "owed_left")).toBe("people › shares");
     // Payments that don't add up are not jumped to: the shares come first, as when the walk is made anew, and who paid how much after them.
     expect(path(draft({ paid: { me: "4", ana: "4" } }), "paid_left")).toBe("people");
-    expect(path(draft({ mode: "amounts", owed: { me: "10" }, paid: { me: "", ana: "" } }), "paid_unset")).toBe("people › shares");
     expect(path(draft({ mode: "amounts", owed: { me: "6", ana: "4" }, paid: { me: "9", ana: "4" } }), "paid_over")).toBe("people › shares");
     expect(path(draft({ mode: "items", lines: [line("a", 600, ["me"]), line("b", 300, ["ana", "bo"])], paid: { me: "1", ana: "1" } }), "paid_left"))
       .toBe("people › items0 › items1 › items2 › review");
@@ -112,7 +115,7 @@ describe("the steps", () => {
   });
 
   it("end as soon as what the way asks is put right, unless who paid is what is wrong or everything is walked through", () => {
-    const starts: Start[] = ["people", "unassigned", "owed_unset", "owed_left", "owed_over", "paid_unset", "paid_left", "paid_over", "focus", "scan", "photo", "receipt"];
+    const starts: Start[] = ["people", "unassigned", "owed_unset", "owed_left", "owed_over", "paid_left", "paid_over", "focus", "scan", "photo", "receipt"];
     expect(starts.filter(endsEarly)).toEqual(["people", "unassigned", "owed_unset", "owed_left", "owed_over"]);
   });
 

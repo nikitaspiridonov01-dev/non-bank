@@ -39,8 +39,6 @@ export interface Overview {
   open: { id: string; sums: ByCurrency; amount: Minor }[];
   /** Negative when the user owes more than they get back. */
   net: Minor;
-  /** Something had to be converted: show "≈". */
-  about: boolean;
   /** Currencies left out because there is no rate. */
   missing: string[];
 }
@@ -57,7 +55,6 @@ export function overview({ debts, settings, rates }: Pick<State, "debts" | "sett
   return {
     currency, open, missing,
     net: open.reduce((sum, { amount }) => sum + amount, 0),
-    about: codes.some((code) => code !== currency && !missing.includes(code)),
   };
 }
 

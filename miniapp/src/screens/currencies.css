@@ -1,7 +1,8 @@
 .currencies-kind { flex: none; margin-top: 10px; }
 .currencies { margin: 8px -14px 0; }
-/* Whose rates these are: small, under the list, where it is in nobody's way. */
-.rates-by { flex: none; align-self: center; margin-top: 4px; padding: 6px 14px 0; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+/* Whose rates these are, and of what kind: two small lines under the list, where they are in nobody's way. The first is a key to whose they are. */
+.rates-by { flex: none; align-self: center; display: flex; flex-direction: column; align-items: center; margin: 4px 0 0; padding: 6px 14px 0; font-size: 12px; line-height: 16px; color: var(--ink-3); text-align: center; }
+.rates-by > button { color: inherit; font: inherit; }
 /* Every row is as tall as any other: only the ones that are seen are on the page, and the rest are counted by this height (ROW in Currencies.tsx). */
 .currencies .row { height: 64px; }
 .currencies > p { padding: 28px 20px; text-align: center; color: var(--ink-3); }

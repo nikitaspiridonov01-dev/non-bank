@@ -387,11 +387,11 @@ await run({
     await app.locator("#currency-search").fill("GBP");
     await app.locator(".currencies .row").click();
     await becomes(sum, "£13.51", "the debt in pounds, as the amount");
-    same(await worth(), "Counts as €16.15 Market rate: 1 GBP = 1.1951 EUR", "what the debt takes it for, and the rate behind it");
+    same(await worth(), "Counts as €16.15 Market rate: 1 GBP ≈ 1.1951 EUR", "what the debt takes it for, and the rate behind it");
     // The other debt of the same friend, in the currency that was picked.
     await app.locator(".chip", { hasText: "RSD" }).click();
     await becomes(sum, "£8.52", "the other debt in pounds");
-    same((await worth()).startsWith("Counts as RSD 1,200 Market rate: 1 GBP = "), true, "counted in dinars");
+    same((await worth()).startsWith("Counts as RSD 1,200 Market rate: 1 GBP ≈ "), true, "counted in dinars");
     // Its own currency takes the choice back.
     await payIn("RSD");
     await becomes(sum, "RSD 1,200", "in dinars again");
@@ -405,12 +405,12 @@ await run({
     await app.locator(".settle .keypad").waitFor();
     for (let i = 0; i < 5; i += 1) await page.keyboard.press("Backspace");
     await page.keyboard.type("10");
-    await becomes(worth, "Counts as €11.95 Market rate: 1 GBP = 1.1951 EUR", "ten pounds in euros");
+    await becomes(worth, "Counts as €11.95 Market rate: 1 GBP ≈ 1.1951 EUR", "ten pounds in euros");
     // Typed back to all of it, the debt is paid to the cent, not by the rate there and back.
     await page.keyboard.press("Backspace");
     await page.keyboard.press("Backspace");
     await page.keyboard.type("13.51");
-    await becomes(worth, "Counts as €16.15 Market rate: 1 GBP = 1.1951 EUR", "all of it again");
+    await becomes(worth, "Counts as €16.15 Market rate: 1 GBP ≈ 1.1951 EUR", "all of it again");
     await app.locator(".coin").focus();
     await page.keyboard.press("Enter");
     await app.locator(".sheet").waitFor({ state: "detached" });
@@ -3099,8 +3099,9 @@ await run({
     await crypto();
     // The rates are CC's: the line under the list says so, and leads there.
     await page.evaluate(() => { window.opened = []; window.open = (url) => { window.opened.push(url); return null; }; });
-    await app.locator(".rates-by").click();
-    same([await text(app.locator(".rates-by"))(), await page.evaluate(() => window.opened)], ["Market rates by CC · ccvia.app", ["https://ccvia.app"]], "whose rates they are");
+    await app.locator(".rates-by button").click();
+    same([await text(app.locator(".rates-by"))(), await page.evaluate(() => window.opened)],
+      ["Market rates by CC · ccvia.app Approximate: a bank’s rate may differ", ["https://ccvia.app"]], "whose rates they are, and that they are not a bank's");
     await app.locator(".currencies .row", { hasText: "USDT" }).click();
     await app.locator(".currencies").waitFor({ state: "detached" });
     // The letters of a coin stand after its number, and it is typed to the cent, as dollars are.
@@ -3163,7 +3164,7 @@ await run({
     await app.locator(".currencies .row", { hasText: "USDT" }).click();
     await app.locator(".currencies").waitFor({ state: "detached" });
     await becomes(typedIn(page, ".settle"), "104.70 USDT", "what it comes to in tether");
-    same(await text(app.locator(".settle-worth"))(), "Counts as 0.0021 BTC Market rate: 1 BTC = 49,856.91 USDT", "what the debt takes it for, and the rate behind it");
+    same(await text(app.locator(".settle-worth"))(), "Counts as 0.0021 BTC Market rate: 1 BTC ≈ 49,856.91 USDT", "what the debt takes it for, and the rate behind it");
     same(page.errors, [], "errors");
   },
 

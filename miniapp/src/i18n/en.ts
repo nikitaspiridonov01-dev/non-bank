@@ -472,7 +472,8 @@ export const en = {
     changeNote: "The other side gets a message about the change.",
     changed: "Payback changed",
     counts: (sum: string) => `Counts as ${sum}`,
-    rate: (one: string, other: string) => `Market rate: ${one} = ${other}`,
+    /** The rate a payback in another currency is counted at. It is the market's, so about what a bank gives and not the same. */
+    rate: (one: string, other: string) => `Market rate: ${one} ≈ ${other}`,
   },
 
   expenses: {
@@ -623,6 +624,8 @@ export const en = {
     kinds: { label: "Kind of money", money: "Currencies", coins: "Crypto", found: (kind: string, n: number) => `${kind} · ${n}` },
     /** Under the list. CC gives the rates and asks to be named next to them. */
     ratesBy: "Market rates by CC · ccvia.app",
+    /** With it, for reference: what kind of rates these are, so nobody takes a total for what a bank will charge. */
+    ratesNote: "Approximate: a bank’s rate may differ",
     /** What one currency is worth in another, at the market rate: "1 EUR ≈ 117.81 RSD". */
     oneIs: (one: string, other: string) => `${one} ≈ ${other}`,
     noRate: (codes: string) => `No market rate for ${codes}`,

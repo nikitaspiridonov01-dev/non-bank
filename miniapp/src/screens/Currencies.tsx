@@ -96,7 +96,12 @@ function Currencies({ value, from, onChoose }: { value: string; from?: string; o
           </Tap>
         )}
       </Rows>
-      {rates && <Tap className="rates-by" feel={null} onClick={() => openPage(CC)}>{t.settings.ratesBy}</Tap>}
+      {rates && (
+        <p className="rates-by">
+          <Tap feel={null} onClick={() => openPage(CC)}>{t.settings.ratesBy}</Tap>
+          <span>{t.settings.ratesNote}</span>
+        </p>
+      )}
     </>
   );
 }

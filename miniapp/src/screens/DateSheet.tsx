@@ -30,23 +30,24 @@ export function repeatLabel(rule: RepeatRule, date: number): string {
 }
 
 /**
- * The day of an expense as a leaf torn off a calendar, with a word under
- * it: "Today", a day of the week, or how often it comes back. It is as
- * wide as this whatever it says, so what stands next to it keeps its room
- * when another day is chosen. Read aloud it is the day in full.
+ * The day of an expense as a leaf torn off a calendar. Read aloud it is
+ * the day in full. The word that goes with the leaf is `leafWord`: whoever
+ * shows the leaf writes it where there is room for it.
  */
 export function DayLeaf({ date, rule, className = "", onClick }: { date: number; rule: RepeatRule | null; className?: string; onClick: () => void }) {
-  const { month, day, under } = leaf(date);
+  const { month, day } = leaf(date);
   return (
     <Tap className={`day-leaf${rule ? " repeats" : ""} ${className}`} aria-label={rule ? repeatLabel(rule, date) : dayName(date)} onClick={onClick}>
       <span className="leaf-box" aria-hidden="true">
         <span className="leaf"><b>{month}</b><span>{day}</span></span>
         {rule && <i className="leaf-mark"><Icon name="repeat" size={11} /></i>}
       </span>
-      <span className="leaf-name" aria-hidden="true">{rule ? t.repeat.short[rule.every] : under}</span>
     </Tap>
   );
 }
+
+/** The word that goes with the leaf of a day: "Today", a day of the week, or how often it comes back. */
+export const leafWord = (date: number, rule: RepeatRule | null): string => (rule ? t.repeat.short[rule.every] : leaf(date).under);
 
 interface Repeating {
   rule: RepeatRule | null;

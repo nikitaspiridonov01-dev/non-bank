@@ -17,10 +17,18 @@
 .compose-head > * { pointer-events: auto; }
 .compose-what { --leaf: 44px; position: relative; flex: 1; min-width: 0; display: block; pointer-events: none; }
 .compose-what > * { pointer-events: auto; }
-/* The leaf is a key as large as itself. What the day is called hangs out of it at its foot, under the heading: it is the leaf's, so a tap on it is a tap on the leaf, and the heading lies over no part of the key. */
+/* The leaf is a key as large as itself: the heading lies over no part of it. */
 .compose-what > .day-leaf { position: relative; width: var(--leaf); margin: 4px 0 0 8px; }
 .compose-tools .leaf { box-shadow: 0 2px 0 rgb(0 0 0 / 0.18); }
-.compose-tools .leaf-name { position: absolute; left: calc(100% + 8px); bottom: 0; max-width: 120px; padding-bottom: 3px; font-size: 13px; color: inherit; opacity: 0.86; }
+/* Under the heading, at the foot of the leaf, in one line: what the day is called, and after it the note, folded to its first line. The word of the day is the leaf's, so a tap on it is a tap on the leaf. */
+.compose-under { position: absolute; left: calc(var(--leaf) + 16px); bottom: 0; display: flex; align-items: center; gap: 8px; max-width: calc(100% - var(--leaf) - 20px); height: 20px; }
+.compose-day { flex: none; max-width: 120px; font: 600 13px/20px var(--display); opacity: 0.86; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+/* The note is a slip of paper with a few squares that say so and its first line, pale on the sky: the heading alone is written there. It is a thing in front of the sky, not a tint of it: where the plank is close, whoever stands there is behind the slip. The key reaches a little further than the slip is drawn. */
+.compose-note { flex: 0 1 auto; display: flex; min-width: 0; margin: -6px -4px; padding: 6px 4px; }
+.compose-note > span { --px: 2px; display: flex; align-items: center; gap: 5px; min-width: 0; height: 20px; padding: 0 8px 0 6px; background: color-mix(in srgb, var(--on-field) 14%, color-mix(in srgb, var(--field), var(--field-2))); color: var(--on-field);
+  clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }
+.compose-note svg { flex: none; color: var(--on-field-2); }
+.compose-note b { min-width: 0; font: 500 12.5px/20px var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* How it repeats is marked on the corner of the leaf that is away from what is written next to it. */
 .compose-tools .leaf-mark { left: -5px; right: auto; }
 /* It is written, not set on a plate: a line of the sky's own writing, as long as what it says and no longer than the sky has room for, with a pencil after the words that ask for it. A finger finds it a little over the line as well. */
@@ -28,6 +36,11 @@
 .compose-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compose-title > svg { flex: none; }
 .compose-title.unnamed { color: var(--on-field-2); }
+/* Typed, it is a field where it stood, in the same writing and on the same line, as wide as the sky leaves it: a long name runs on under its own end, and nothing next to it moves. */
+textarea.compose-title { display: block; width: calc(100% - var(--leaf) - 20px); max-width: none; height: 36px; min-height: 0; margin: 0; padding: 9px 4px 5px 0; border: 0; border-radius: 0; background: none; resize: none; outline: none; overflow: hidden; white-space: pre; caret-color: var(--on-field); user-select: text; -webkit-user-select: text; }
+textarea.compose-title::placeholder { color: var(--on-field-2); opacity: 1; }
+/* All there is to say, said: the way to end the typing stands in the corner of the sky, where the receipt is asked for otherwise. */
+.compose-tools .button { align-self: flex-start; width: auto; min-height: 0; height: 36px; margin: 4px 8px 0 0; padding: 0 14px; border-radius: 12px; font-size: 15px; }
 
 .compose-top { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0 16px; overflow: hidden; }
 
@@ -56,10 +69,10 @@
 .compose .typed.plus .typed-currency { color: var(--plus-2); }
 
 .compose-bottom { flex: none; display: grid; gap: 10px; padding: 8px 16px calc(var(--bottom) + 8px); }
-/* Of what kind it was: one row over the keys, out of the way of the amount, as tall as the bubble. The bubble, next to it the name of its kind on a tag of the bubble's colour, after that the first line of the note when there is one, and at the end, over the last of the keys, what takes a digit back. */
-.compose-about { --kind: 48px; --gap: 6px; position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--gap); align-items: center; min-width: 0; height: var(--kind); }
+/* Of what kind it was: one row over the keys, out of the way of the amount, as tall as the bubble. The bubble, next to it the name of its kind on a tag of the bubble's colour, and at the end, over the last of the keys, what takes a digit back. What it is called and the note are in the sky. */
+.compose-about { --kind: 48px; --gap: 6px; position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gap); align-items: center; min-width: 0; height: var(--kind); }
 /* Its kind: the bubble it is in the field of kinds, and the tag with its name, tied to it. The bubble is as large as this on every phone: twelve squares of four pixels, and in the bubble a picture of sixteen squares of two. */
-.compose-kind { position: relative; z-index: 1; display: flex; align-items: center; height: var(--kind); padding: 0; }
+.compose-kind { justify-self: start; position: relative; z-index: 1; display: flex; align-items: center; height: var(--kind); padding: 0; }
 .kind-tag { display: block; padding: 5px 4px 5px 6px; }
 .kind-bubble { position: relative; flex: none; display: block; width: var(--kind); height: var(--kind); }
 .kind-pop { position: absolute; inset: 0; display: block; }
@@ -107,9 +120,6 @@
   33% { box-shadow: 6px 0 var(--ink-3), 12px 0 var(--ink), 18px 0 var(--ink-3); }
   66% { box-shadow: 6px 0 var(--ink-3), 12px 0 var(--ink-3), 18px 0 var(--ink); }
 }
-/* The first line of the note, only written: it is the rest of the paper the name is on. */
-.compose-note { display: flex; align-items: center; min-width: 0; height: var(--kind); padding: 0 4px; font-size: 13.5px; line-height: 20px; color: var(--ink-3); text-align: left; }
-.compose-note > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* What takes a digit back ends where the keys do, and is as tall as the row. */
 .compose-about > .erase { height: var(--kind); margin-left: -2px; }
 /* In its place, while the kinds stand where the keys were: the way back to the numbers, as a small key. */
@@ -136,14 +146,31 @@
 .compose-receipt .row-title { white-space: normal; }
 .compose-receipt > svg { flex: none; color: var(--ink-3); }
 
-/* The title and a note on one sheet of paper, typed with the phone's keyboard: the first line is large, what comes under it is the note. */
-.words { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-.words-paper { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 18px 0 0; border-radius: 22px; background: var(--card); box-shadow: var(--lift); overflow: hidden; cursor: text; }
-.words-paper textarea { display: block; width: 100%; margin: 0; border: 0; background: none; color: inherit; resize: none; outline: none; }
-.words-paper textarea::placeholder { color: var(--ink-3); opacity: 1; }
-/* The title makes room for the button next to its first lines. */
-#expense-title { flex: none; padding: 0 96px 0 20px; font: 650 26px/32px var(--display); letter-spacing: -0.01em; overflow: hidden; }
-#expense-title::placeholder { opacity: 0.7; }
-#expense-note { flex: 1; min-height: 96px; padding: 8px 20px 20px; font: 17px/1.5 var(--text); }
-.words-paper .button { position: absolute; top: 14px; right: 14px; z-index: 1; width: auto; min-height: 40px; padding: 0 16px; border-radius: 14px; font-size: 15px; }
+/* What it is called is typed in the heading, where it stands. Everything else on the screen steps back under a shade meanwhile; the heading and the paper of the note are over it. */
+.compose-hush { position: absolute; inset: 0; z-index: 3; background: var(--shade); }
+.compose-paper.unframed { --at: 100px; }
+.compose.wording .compose-tools { z-index: 4; }
+/* Whoever stands on the plank steps out of the way of the paper, and is back when it is gone. */
+.compose .scenes-track { transition: opacity 0.16s; }
+.compose.wording .scenes-track { opacity: 0; }
+/* The paper the note is written on hangs under the heading, with a corner that points up at it, and is as tall as the note has lines, down to the keyboard at most. Squares at its corners, as on everything that is set on the sky. */
+.compose-paper { --px: 3px; --tail: calc(2 * var(--px)); --at: 56px; position: absolute; z-index: 4; top: calc(var(--top) + 56px); left: 12px; right: 12px; display: flex; flex-direction: column;
+  max-height: calc(var(--tall, 100vh) - var(--keyboard, 0px) - var(--top) - 68px); padding-top: calc(var(--tail) + 12px); background: var(--card); color: var(--ink); cursor: text;
+  clip-path: polygon(0 calc(var(--tail) + 2 * var(--px)), var(--px) calc(var(--tail) + 2 * var(--px)), var(--px) calc(var(--tail) + var(--px)), calc(2 * var(--px)) calc(var(--tail) + var(--px)), calc(2 * var(--px)) var(--tail),
+    var(--at) var(--tail), var(--at) calc(var(--tail) - var(--px)), calc(var(--at) + var(--px)) calc(var(--tail) - var(--px)), calc(var(--at) + var(--px)) 0, calc(var(--at) + 3 * var(--px)) 0, calc(var(--at) + 3 * var(--px)) calc(var(--tail) - var(--px)), calc(var(--at) + 4 * var(--px)) calc(var(--tail) - var(--px)), calc(var(--at) + 4 * var(--px)) var(--tail),
+    calc(100% - 2 * var(--px)) var(--tail), calc(100% - 2 * var(--px)) calc(var(--tail) + var(--px)), calc(100% - var(--px)) calc(var(--tail) + var(--px)), calc(100% - var(--px)) calc(var(--tail) + 2 * var(--px)), 100% calc(var(--tail) + 2 * var(--px)),
+    100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%,
+    calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }
+/* The note: two lines of room to begin with, and its own lines after that. Longer than the paper can be, it moves inside it. */
+#expense-note { flex: 0 1 auto; display: block; width: 100%; min-height: 60px; margin: 0; padding: 0 16px 14px; border: 0; background: none; color: inherit; font: 16px/23px var(--text); resize: none; outline: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+#expense-note::placeholder { color: var(--ink-3); opacity: 1; }
+/* The names the user gave before, under a line of squares: two rows of them at most, one on a short phone, and a row that has no room is not shown at all. */
+.before-names { flex: none; display: flex; flex-wrap: wrap; gap: 8px; max-height: 80px; margin: 0 14px 14px; padding: 12px 0 0; overflow: hidden; cursor: default;
+  background: linear-gradient(90deg, var(--press) 50%, transparent 0) 0 0 / 8px 2px repeat-x; }
+:where(:root[data-short]) .before-names { max-height: 42px; }
+.before-name { flex: none; display: flex; max-width: 100%; }
+.before-name > span { --px: 2px; display: flex; align-items: center; gap: 6px; min-width: 0; height: 30px; padding: 0 10px 0 8px; background: var(--fill); color: var(--ink);
+  clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }
+.before-name .pic { flex: none; }
+.before-name b { min-width: 0; max-width: 200px; font: 600 14px/30px var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

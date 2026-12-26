@@ -1,8 +1,8 @@
 import {
   type Category, type Expense, type ExpenseLine, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, ahead, categoryOf, minorDigits, nextOccurrence, unassigned,
 } from "@nonbank/core";
-import { AnimatePresence, animate, motion, useMotionValue } from "motion/react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, animate, motion, useIsPresent, useMotionValue } from "motion/react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { type Plan, type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
@@ -13,6 +13,7 @@ import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShare
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
 import { type Guess, filedBefore, told } from "../lib/guess.ts";
+import { type Named, namedBefore, namesFor } from "../lib/names.ts";
 import { sceneUnit } from "../lib/scenes.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
@@ -20,13 +21,15 @@ import { SLIDES, type Shared, type Slide, isSet, opened, settle, turn, wayOf } f
 import { MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.ts";
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.ts";
-import { Icon, Pad } from "../ui/Icon.tsx";
+import { restKeys } from "../ui/frame.ts";
+import { Icon, Pad, Slip } from "../ui/Icon.tsx";
 import { Button, Confirm, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
+import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CategoryField, KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
 import { CategoryEditor, categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
-import { DateSheet, DayLeaf } from "./DateSheet.tsx";
+import { DateSheet, DayLeaf, leafWord } from "./DateSheet.tsx";
 import { Bench } from "./Bench.tsx";
 import { Flow } from "./flow/Flow.tsx";
 import { Rain, Scenes, Stage } from "./Scenes.tsx";
@@ -526,7 +529,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const parts = typedParts(locked ? typing(total, currency) : calc ? calc.right : draft.total, currency, t.locale);
   const lead = calc ? `${bareMoney(leftAmount(calc, currency), currency)} ${OPERATOR_SIGN[calc.op]} ` : undefined;
   const emoji = mine ? (kind?.emoji ?? draft.emoji) : draft.emoji;
-  /** The paper with the title and the note is opened to be typed on, at the one that was tapped. What the title makes of the kind is looked at when it is closed. */
+  /** What it is called and its note are typed where the heading stands, beginning at the one that was tapped. What the title makes of the kind is looked at when that is over. */
   const wordsAt = useRef<"head" | "body">("head");
   const openWords = (at: "head" | "body" = "head") => {
     wordsAt.current = at;
@@ -570,13 +573,34 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       setBook((now) => (now.draft.title.trim() === called ? { ...now, draft: { ...now.draft, ...read } } : now));
     });
   };
-  const closeWords = () => {
+  /** The typing is over, and the keyboard goes. `named`: what the expense was called in this very moment, by a name that was picked. */
+  const closeWords = (named?: string) => {
+    restKeys();
     setOpen(null);
     const was = asked.current;
     asked.current = null;
-    const called = draft.title.trim();
+    const called = (named ?? draft.title).trim();
     if (!picked && was !== null && was !== called) kindBy(called);
   };
+  const wording = open === "words";
+  useBack(wording, () => closeWords());
+  const words = useWords({
+    on: wording, start: wordsAt.current, title: draft.title, note: draft.note,
+    onTitle: (text) => change({ title: text }), onNote: (text) => change({ note: text }),
+  });
+  /** What the user called things before: looked up once, when the typing begins. */
+  const named = useMemo(
+    () => (wording ? namedBefore(filedBefore(state.expenses, state.splits, income), new Map(state.categories.map((category) => [category.id, category.emoji])), now()) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [wording],
+  );
+  /** A name that was used before is taken as it is, and that is all there was to type. */
+  const pickName = (name: Named) => {
+    change({ title: name.title });
+    closeWords(name.title);
+  };
+  /** The leaf of the day, and the word next to it. While something is typed, a tap anywhere but into it only ends the typing. */
+  const toDay = () => (wording ? closeWords() : setOpen("date"));
   /** The kind was chosen for the user, by the title or by what the money is: until they choose one themselves. */
   const guessed = !picked && draft.category !== GENERAL;
   const title = draft.title.trim();
@@ -635,8 +659,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const slides = SLIDES.map((of) => ({ key: of, label: t.compose.slides[of].name, node: (room: Room) => scene(of, room) }));
 
   return (
-    <div ref={screen} className={`layer compose${income ? " income" : ""}${kinds ? " kinds" : ""}`}>
-      <Scenes slides={slides} at={SLIDES.indexOf(slide)} onAt={(at) => turnTo(SLIDES[at] ?? "own")} still={flow !== null || busy || kinds} sudden={sudden.current}>
+    <div ref={screen} className={`layer compose${income ? " income" : ""}${kinds ? " kinds" : ""}${wording ? " wording" : ""}`}>
+      <Scenes slides={slides} at={SLIDES.indexOf(slide)} onAt={(at) => turnTo(SLIDES[at] ?? "own")} still={flow !== null || busy || kinds || wording} sudden={sudden.current}>
         {/* What a header would hold lies in the corners of the sky. While the steps are open they have their own way back. */}
         {flow === null && (
           <div className="compose-tools">
@@ -644,17 +668,36 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
               {!framed && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}
               <span className="compose-what">
                 {/* The day it was: a leaf of a calendar pinned up in the sky, out of the way of everything that is typed. */}
-                <DayLeaf className="compose-date" date={when} rule={planning ? rule : null} onClick={() => setOpen("date")} />
-                {/* What it was: the heading of the screen, written in the sky at the leaf of its day and over the name of that day. A tap opens the paper it is written on. */}
-                <Tap className={title ? "compose-title" : "compose-title unnamed"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => openWords()}>
-                  <span>{title || t.compose.titleHint}</span>{!title && <Icon name="edit" size={14} />}
-                </Tap>
+                <DayLeaf className="compose-date" date={when} rule={planning ? rule : null} onClick={toDay} />
+                {/* What it was: the heading of the screen, written in the sky at the leaf of its day and over the name of that day. A tap makes
+                    a field of it where it stands, in the same writing: it is typed right there, and nothing moves for it. */}
+                {wording ? (
+                  <textarea id="expense-title" ref={words.head} className="compose-title" rows={1} wrap="off" value={draft.title} placeholder={t.compose.titleHint}
+                    autoComplete="off" enterKeyHint="next" onFocus={() => words.setAt("head")} onChange={(event) => words.typeTitle(event.target.value)} />
+                ) : (
+                  <Tap className={title ? "compose-title" : "compose-title unnamed"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => openWords()}>
+                    <span>{title || t.compose.titleHint}</span>{!title && <Icon name="edit" size={14} />}
+                  </Tap>
+                )}
+                {/* Under the heading, at the foot of the leaf: what the day is called, which is the leaf's, and after it the note, folded
+                    to its first line. A tap on the note unfolds it into the paper it is written on. Without a note nothing stands there. */}
+                <span className="compose-under">
+                  <span className="compose-day" aria-hidden="true" onClick={toDay}>{leafWord(when, planning ? rule : null)}</span>
+                  {note && !wording && (
+                    <Tap className="compose-note" feel={null} whileTap={{ scale: 0.97 }} onClick={() => openWords("body")}><span><Slip /><b>{note}</b></span></Tap>
+                  )}
+                </span>
               </span>
             </span>
             <span>
-              {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={() => setOpen("delete")} />}
-              {/* By items the receipt is where the split begins: who had what comes right after it. */}
-              {total === 0 && !locked && !income && <IconButton icon="scan" label={t.compose.scan} onClick={() => begin(way === "items" ? "focus" : "scan")} />}
+              {/* While it is typed, the way to say that this is all stands in the corner. */}
+              {wording ? <Button feel={null} onClick={() => closeWords()}>{t.done}</Button> : (
+                <>
+                  {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={() => setOpen("delete")} />}
+                  {/* By items the receipt is where the split begins: who had what comes right after it. */}
+                  {total === 0 && !locked && !income && <IconButton icon="scan" label={t.compose.scan} onClick={() => begin(way === "items" ? "focus" : "scan")} />}
+                </>
+              )}
             </span>
           </div>
         )}
@@ -694,8 +737,6 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
               <span key={draft.category} className={thinking && !kinds ? "kind-name thinking" : "kind-name"} style={{ "--hue": hue } as React.CSSProperties}>{categoryTitle(kind)}</span>
             </span>
           </Tap>
-          {/* The note is written on the same paper as the name: its first line shows after the tag, and a tap opens that paper. Without a note the room stays empty. */}
-          {note ? <Tap className="compose-note" feel={null} whileTap={{ scale: 0.98 }} onClick={() => openWords("body")}><span>{note}</span></Tap> : <span className="compose-note" />}
           {/* Where the key that takes a digit back is, the way back to the keys is while the kinds stand in their place. */}
           {kinds ? (
             <Tap className="erase keys-back" aria-label={t.compose.keys} onClick={closeKinds}><span>{locked ? <Icon name="down" size={20} /> : <Pad />}</span></Tap>
@@ -756,12 +797,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         )}
       </AnimatePresence>
 
-      <Sheet open={open === "words"} onClose={closeWords} label={t.compose.titleEdit} tall typed>
-        {open === "words" && (
-          <Words title={draft.title} note={draft.note} start={wordsAt.current} onDone={closeWords}
-            onTitle={(text) => change({ title: text })} onNote={(note) => change({ note })} />
+      {/* The paper of the note, while the heading is typed, and the shade everything else stands under meanwhile. */}
+      <AnimatePresence>
+        {wording && (
+          <Paper key="paper" note={draft.note} field={words.body} names={words.at === "head" ? namesFor(named, draft.title) : []}
+            onNote={(text) => change({ note: text })} onKeyDown={words.eraseIntoTitle} onAt={() => words.setAt("body")} onPick={pickName} onDone={() => closeWords()} />
         )}
-      </Sheet>
+      </AnimatePresence>
       {/* A kind that is missing is made on the spot, and is the one chosen. */}
       <CategoryEditor open={adding} category={null} onClose={() => setAdding(false)} onSaved={chooseKind} />
       <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change(inCurrency(draft, code))} onClose={() => setOpen(null)} />
@@ -790,27 +832,34 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 }
 
 /**
- * What it was, in the user's words, on one sheet of paper like a note: its
- * first line is large and is the title, whatever comes under it is the note.
- * A new line in the title is where the note begins; from the start of the
- * note, erasing leads back into the title.
+ * What an expense is called and its note are one text, typed in two
+ * places: the first line is the title, in the heading of the screen, and
+ * what comes under it is the note, on the paper that hangs under the
+ * heading meanwhile. A new line in the title is where the note begins;
+ * from the start of the note, erasing leads back into the title. `on`:
+ * they are typed now, beginning at `start`.
  */
-function Words({ title, note, start, onTitle, onNote, onDone }: {
-  title: string; note: string; start: "head" | "body"; onTitle: (title: string) => void; onNote: (note: string) => void; onDone: () => void;
+function useWords({ on, start, title, note, onTitle, onNote }: {
+  on: boolean; start: "head" | "body"; title: string; note: string; onTitle: (title: string) => void; onNote: (note: string) => void;
 }) {
   const head = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
-  // The title is typed into at once, where it stands: the page isn't moved to it. Opened by the note, it is the note that goes on, from its end.
+  /** Which of the two is typed into. */
+  const [at, setAt] = useState<"head" | "body">(start);
+  // The one that was tapped is typed into at once, from its end, where it stands: nothing on the screen is moved to it.
   useLayoutEffect(() => {
+    if (!on) return;
     const field = (start === "body" ? body : head).current;
     field?.focus({ preventScroll: true });
-    if (start === "body") field?.setSelectionRange(field.value.length, field.value.length);
-  }, [start]);
+    field?.setSelectionRange(field.value.length, field.value.length);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [on]);
   /** Where the caret goes once the text that moved has been drawn. */
   const caret = useRef<{ field: "head" | "body"; at: number } | null>(null);
   useLayoutEffect(() => {
-    // The title is as tall as its lines: the note begins right under the last one.
-    const field = head.current;
+    if (!on) return;
+    // The note is as tall as its lines, while there is room for them: its paper ends under the last one.
+    const field = body.current;
     if (field) {
       field.style.height = "auto";
       field.style.height = `${field.scrollHeight}px`;
@@ -821,18 +870,18 @@ function Words({ title, note, start, onTitle, onNote, onDone }: {
     const next = to.field === "head" ? head.current : body.current;
     next?.focus();
     next?.setSelectionRange(to.at, to.at);
-  }, [title, note]);
+  }, [on, title, note]);
 
   /** Text goes from one part to the other, and the caret with it. */
-  const move = (nextTitle: string, nextNote: string, field: "head" | "body", at: number) => {
+  const move = (nextTitle: string, nextNote: string, field: "head" | "body", to: number) => {
     if (nextTitle === title && nextNote === note) {
       // Nothing to draw anew: the caret goes at once.
-      const to = field === "head" ? head.current : body.current;
-      to?.focus();
-      to?.setSelectionRange(at, at);
+      const next = field === "head" ? head.current : body.current;
+      next?.focus();
+      next?.setSelectionRange(to, to);
       return;
     }
-    caret.current = { field, at };
+    caret.current = { field, at: to };
     onTitle(nextTitle);
     onNote(nextNote);
   };
@@ -848,16 +897,42 @@ function Words({ title, note, start, onTitle, onNote, onDone }: {
     const next = erasedIntoTitle(title, note);
     move(next.title, next.note, "head", title.length);
   };
+  return { head, body, at, setAt, typeTitle, eraseIntoTitle };
+}
+
+/**
+ * The paper the note is written on. It hangs under the heading while the
+ * heading is typed, and everything else on the screen steps back under a
+ * shade: a tap there is the end of the typing. Under the note, while it is
+ * the title that is typed, stand the names the user gave before that begin
+ * the same way, each with the picture of what it was filed under: one of
+ * them is picked instead of typed again.
+ */
+function Paper({ note, field, names, onNote, onKeyDown, onAt, onPick, onDone }: {
+  note: string; field: React.RefObject<HTMLTextAreaElement | null>; names: readonly Named[];
+  onNote: (note: string) => void; onKeyDown: (event: React.KeyboardEvent<HTMLTextAreaElement>) => void; onAt: () => void; onPick: (name: Named) => void; onDone: () => void;
+}) {
+  const present = useIsPresent();
   return (
-    <form className="words" onSubmit={(event) => { event.preventDefault(); onDone(); }}>
-      {/* A tap on the empty paper below the text is a tap into the note. */}
-      <div className="words-paper" onClick={(event) => { if (event.target === event.currentTarget) body.current?.focus(); }}>
-        <Button submit className="small">{t.done}</Button>
-        <textarea id="expense-title" ref={head} rows={1} value={title} placeholder={t.compose.titleHint} autoComplete="off" enterKeyHint="next"
-          onChange={(event) => typeTitle(event.target.value)} />
-        <textarea id="expense-note" ref={body} value={note} maxLength={MAX_NOTE} placeholder={t.compose.noteHint} onChange={(event) => onNote(event.target.value)}
-          onKeyDown={eraseIntoTitle} />
-      </div>
-    </form>
+    <>
+      {/* Neither of them is something to pull the screen aside by. On their way out they are in nobody's way. */}
+      <motion.div className="compose-hush" data-holds="" inert={!present} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onClick={onDone} />
+      <motion.div className={framed ? "compose-paper" : "compose-paper unframed"} data-holds="" inert={!present} role="group" aria-label={t.compose.titleEdit}
+        initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: "easeOut" }}
+        // A tap on the paper next to the text is a tap into the note.
+        onClick={(event) => { if (event.target === event.currentTarget) field.current?.focus(); }}>
+        <textarea id="expense-note" ref={field} value={note} maxLength={MAX_NOTE} placeholder={t.compose.noteHint} onFocus={onAt}
+          onChange={(event) => onNote(event.target.value)} onKeyDown={onKeyDown} />
+        {names.length > 0 && (
+          <div className="before-names" role="group" aria-label={t.compose.before}>
+            {names.map((name) => (
+              <Tap key={name.key} className="before-name" onClick={() => onPick(name)}>
+                <span>{name.emoji && <Pic emoji={name.emoji} size={16} bare />}<b>{name.title}</b></span>
+              </Tap>
+            ))}
+          </div>
+        )}
+      </motion.div>
+    </>
   );
 }

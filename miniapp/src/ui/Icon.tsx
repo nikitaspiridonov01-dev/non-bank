@@ -57,6 +57,16 @@ export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
  * The keys with numbers, as ten squares: three by three and the nought under them. It stands for them where there is
  * no room for a word, drawn on whole pixels like the keys themselves.
  */
+/** A slip of paper with a few lines written on it, made of squares: a note. */
+export function Slip() {
+  return (
+    <svg width="9" height="11" viewBox="0 0 9 11" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true">
+      <path d="M0 0h6v1h1v1h1v1h1v8H0zM1 1v9h7V4H5V1z" fillRule="evenodd" />
+      <path d="M2 5h5v1H2zM2 7h5v1H2z" />
+    </svg>
+  );
+}
+
 export function Pad() {
   const squares = [0, 5, 10, 15].flatMap((y) => (y === 15 ? [5] : [0, 5, 10]).map((x) => <rect key={`${x} ${y}`} x={x} y={y} width="3" height="3" />));
   return <svg width="13" height="18" viewBox="0 0 13 18" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true">{squares}</svg>;

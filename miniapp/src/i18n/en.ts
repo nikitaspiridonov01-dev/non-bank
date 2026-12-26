@@ -232,6 +232,7 @@ export const en = {
     titleHint: "What was it?",
     titleEdit: "Title and note",
     noteHint: "A note, if it needs one",
+    before: "Called so before",
     who: "Who is in it",
     scan: "Scan a receipt",
     add: (amount: string) => `Add ${amount}`,

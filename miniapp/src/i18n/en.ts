@@ -160,7 +160,16 @@ export const en = {
     wholeReceipt: (n: number) => many(n, { one: "The whole receipt, # line", other: "The whole receipt, # lines" }),
     history: "History",
     service: { fee: "Service", tip: "Tip", discount: "Discount" },
-    sharedBy: (n: number) => many(n, { one: "1 of # person", other: "1 of #" }),
+    /** How a line of the receipt is shared. */
+    line: {
+      /** One person's part: one of three who share it equally, two of three parts. */
+      part: (mine: number, whole: number) => `${mine} of ${whole}`,
+      byItems: "In proportion to items",
+      equally: (who: string) => `${who}, equally`,
+      everyone: "Everyone, equally",
+      only: (who: string) => `Only ${who}`,
+      nobody: "Nobody yet",
+    },
     send: "Send to friends",
     sendText: (title: string) => `“${title}” is split in Non Bank. Open it to see your share.`,
     /** Over the button that sends the split: the friends who are only names so far. */
@@ -311,13 +320,27 @@ export const en = {
       count: (n: number, of: number) => `${n} of ${of} selected`,
       skip: "Skip this person",
       orphans: (n: number) => many(n, { one: "# item still has no owner", other: "# items still have no owner" }),
-      also: "Also shared by",
+      /** On what opens how a line is shared: who else has it stands there. */
+      share: (line: string) => `How ${line} is shared`,
+    },
+    /** One line of a receipt: who shares it, and in what proportions. */
+    line: {
+      note: "Who shares it, and how.",
+      label: "Shared",
+      items: "By items",
+      even: "Equally",
+      /** What "by items" means: it is how a fee, a tip or a discount is shared unless someone says otherwise. */
+      itemsNote: "It follows the items: whoever had more pays more of it.",
+      nobody: "Tick who shares it",
+      done: "Done",
     },
     review: {
       title: "Review the split",
       note: "Tap a person to see what their share is made of.",
-      noteCharges: "Service, tips and discounts are shared in proportion to each person’s items. Tap a person to see theirs.",
       items: (n: number) => many(n, { one: "# item", other: "# items" }),
+      /** The lines that more than one person has a part of, with service, tips and discounts: each can be shared another way. */
+      shared: "Shared lines",
+      sharedNote: "Tap a line to change who shares it, and in what proportions.",
     },
     payer: {
       title: "Who paid",

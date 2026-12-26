@@ -7,7 +7,7 @@
 // messenger opens links in. What it shows and what "I paid" does is in
 // packages/server/src/web.ts. Off (404) until TELEGRAM_BOT_TOKEN is set.
 
-import { type LineKind, breakdown, formatMoney, pixelCat } from "../../packages/core/src/index.ts";
+import { type LineKind, type SplitLine, breakdown, formatMoney, pixelCat, sharing } from "../../packages/core/src/index.ts";
 import {
   ApiError, type WebDebt, type WebPerson, type WebSplit, appLink, countWebVisit, markPaidOnWeb, openWebSplit,
 } from "../../packages/server/src/index.ts";
@@ -86,7 +86,9 @@ export const TEXT = {
   share: (name: string) => `${name}, your share`,
   notYou: "Not you?",
   had: "What you had",
-  sharedLine: (people: number) => `1 of ${people}`,
+  /** One person's part of a line others have too: one of three who share it equally, two of three parts. */
+  sharedLine: (mine: number, whole: number) => `${mine} of ${whole}`,
+  percent: (value: number) => `${value}%`,
   charge: { fee: "Service", tip: "Tip", discount: "Discount" } satisfies Record<Exclude<LineKind, "item">, string>,
   owe: (name: string, sum: string) => `You owe ${name} ${sum}`,
   iPaid: (name: string) => `I paid ${name}`,
@@ -139,6 +141,7 @@ export interface SplitPlace {
 export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPlace, origin: string, nonce: string): string {
   const money = (amount: number) => esc(formatMoney(amount, view.currency));
   const byItems = view.mode === "items";
+  const ids = view.members.map((member) => member.id);
   const name = (id: string) => esc(view.members.find((member) => member.id === id)?.name ?? "Someone");
   const title = view.title || "Split";
   const me = view.people.find(({ id }) => id === asked) ?? (asked === null && view.people.length === 1 ? view.people[0] : undefined);
@@ -208,7 +211,7 @@ ${view.lines.length === 0 ? "" : `<section>
   <details class="card receipt">
     <summary>${TEXT.receipt(view.lines.length)}</summary>
     <ul class="lines">${view.lines.map((line) => `<li${line.kind === "item" ? "" : ' class="pale"'}><span>${esc(line.name || (line.kind === "item" ? "—" : TEXT.charge[line.kind]))}${quantity(line.quantity)}${
-      byItems && line.kind === "item" && line.assignees.length > 0 ? `<small>${line.assignees.map(name).join(", ")}</small>` : ""}</span><b>${money(line.amount)}</b></li>`).join("")}</ul>
+      byItems ? whose(line, ids, name) : ""}</span><b>${money(line.amount)}</b></li>`).join("")}</ul>
   </details>
 </section>`}
 <section class="cta">
@@ -228,11 +231,16 @@ function mine(
   above: SplitPlace["above"],
 ): string {
   // Shared in any other way, the receipt is only what was bought: no line is anybody's.
-  const part = view.mode === "items" && view.lines.length > 0 ? breakdown(view.lines, view.members.map((member) => member.id)).get(me.id) : undefined;
+  const ids = view.members.map((member) => member.id);
+  const part = view.mode === "items" && view.lines.length > 0 ? breakdown(view.lines, ids).get(me.id) : undefined;
+  const of = (line: SplitLine | undefined) => {
+    const label = line ? partLabel(line, me.id, ids) : "";
+    return label && `<small>${label}</small>`;
+  };
   const had = !part || part.items.length + part.charges.length === 0 ? "" : `
     <ul class="lines">${part.items.map(({ line, amount }) =>
-      `<li><span>${esc(line.name || "—")}${quantity(line.quantity)}${line.assignees.length > 1 ? `<small>${TEXT.sharedLine(line.assignees.length)}</small>` : ""}</span><b>${money(amount)}</b></li>`).join("")}${
-      part.charges.map((charge) => `<li class="pale"><span>${esc(charge.name || TEXT.charge[charge.kind])}</span><b>${money(charge.amount)}</b></li>`).join("")}</ul>`;
+      `<li><span>${esc(line.name || "—")}${quantity(line.quantity)}${of(line)}</span><b>${money(amount)}</b></li>`).join("")}${
+      part.charges.map((charge) => `<li class="pale"><span>${esc(charge.name || TEXT.charge[charge.kind])}${of(charge.line)}</span><b>${money(charge.amount)}</b></li>`).join("")}</ul>`;
 
   const pay = (debt: WebDebt) => above ? `
     <a class="button quiet above" href="${above.href}">${esc(above.pay)}</a>` : `
@@ -303,6 +311,30 @@ export function cat(id: string, size: number): string {
   const paths = [...byColor].map(([color, d]) => `<path fill="${color}" d="${d}"/>`).join("");
   return `<span class="avatar${grey ? " grey" : ""}" style="width:${size}px;height:${size}px;--hue:${hue}">`
     + `<svg width="${inner}" height="${inner * 0.9}" viewBox="0 0 10 9" shape-rendering="crispEdges" aria-hidden="true">${paths}</svg></span>`;
+}
+
+/** A percent that was typed, as it was typed: 30, 12.5. */
+const typedPercent = (hundredths: number) => TEXT.percent(Number((hundredths / 100).toFixed(2)));
+
+/** One person's part of a line that others have too: "1 of 3", "2 of 3", "30%". Nothing when the line is all theirs. */
+function partLabel(line: SplitLine, id: string, ids: readonly string[]): string {
+  const shared = sharing(line, ids);
+  const mine = shared.parts.find((part) => part.id === id);
+  if (!mine || shared.parts.length < 2) return "";
+  return shared.unit === "percent" ? typedPercent(mine.weight) : TEXT.sharedLine(mine.weight, shared.whole);
+}
+
+/**
+ * Whose a line of the receipt is, under its name. Shared equally, the names
+ * say it; otherwise each has their part next to it. A fee, a tip or a
+ * discount that follows the items is nobody's by name.
+ */
+function whose(line: SplitLine, ids: readonly string[], name: (id: string) => string): string {
+  const shared = sharing(line, ids);
+  if (shared.parts.length === 0) return "";
+  const each = shared.parts.map((part) => (shared.unit === "equal" ? name(part.id)
+    : `${name(part.id)} ${shared.unit === "percent" ? typedPercent(part.weight) : TEXT.sharedLine(part.weight, shared.whole)}`));
+  return `<small>${each.join(", ")}</small>`;
 }
 
 function quantity(value: number | undefined): string {

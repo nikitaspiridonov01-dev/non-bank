@@ -2,7 +2,8 @@
 // with other people. Amounts stay as typed text until it is saved.
 
 import {
-  type Minor, type SplitLine, type SplitMode, allocate, equalShares, itemShares, linesTotal, minorDigits, splitEvenly, unassigned,
+  type Minor, type SplitLine, type SplitMode, allocate, equalShares, itemShares, keepPeople, linesTotal, minorDigits, sharedLike, splitEvenly, tidyLine,
+  unassigned,
 } from "@nonbank/core";
 import type { SplitData } from "@nonbank/server";
 import { retyped, typedAmount, typing } from "./typed.ts";
@@ -163,7 +164,7 @@ export function withPeople(draft: Draft, people: readonly string[]): Draft {
     ...draft, people,
     owed: Object.fromEntries(Object.entries(draft.owed).filter(([id]) => people.includes(id))),
     weights: draft.weights && { ...draft.weights, of: Object.fromEntries(Object.entries(draft.weights.of).filter(([id]) => people.includes(id))) },
-    lines: draft.lines.map((line) => ({ ...line, assignees: line.assignees.filter((id) => people.includes(id)) })),
+    lines: draft.lines.map((line) => keepPeople(line, people)),
   };
 }
 
@@ -194,7 +195,7 @@ export function toSplit(draft: Draft, now: number): { data: SplitData; lines: Sp
       ...(kept ? { weights: kept } : {}),
     },
     // The receipt stays with the split however it is shared; whose each line is, only by items.
-    lines: draft.mode === "items" ? [...draft.lines] : draft.lines.map((line) => ({ ...line, assignees: [] })),
+    lines: draft.mode === "items" ? draft.lines.map(tidyLine) : draft.lines.map((line) => sharedLike(line, { assignees: [] })),
   };
 }
 

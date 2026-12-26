@@ -811,6 +811,147 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a line of a receipt is shared by parts or by percent, and its service charge between the two who wanted it": async () => {
+    const { page, app } = await alex();
+    const clean = (texts) => texts.map((one) => one.replace(/\s+/g, " ").trim());
+    const rows = (within) => () => step(app).locator(within).allInnerTexts().then(clean);
+    const pick = (name) => step(app).locator(".pick", { hasText: name });
+    const shared = (name) => step(app).locator(".review-shared .row", { hasText: name });
+    const unit = (name) => step(app).getByRole("radio", { name, exact: true });
+    await split(app);
+    await way(app, "Split by items in receipt");
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    await next(app);
+    await person(app, "Mila");
+    await person(app, "Boris");
+    await next(app);
+    for (const name of ["Margherita", "Aperol", "Tiramisu"]) await pick(name).locator(".pick-main").click();
+    same(await step(app).locator(".pick-others").count(), 0, "nobody else has anything yet");
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Which items did Mila have?", "then Mila");
+    for (const name of ["Diavola", "Aperol", "Tiramisu", "Lemonade"]) await pick(name).locator(".pick-main").click();
+    // A line someone else has too is shared equally to begin with, and says what that comes to.
+    await becomes(text(pick("Aperol").locator(".pick-main")), "Aperol spritz ×2 1 of 2 · €7.50 €15", "half of it is hers");
+    same(await text(pick("Diavola").locator(".pick-main"))(), "Diavola €11.50", "all of a line needs no words");
+
+    // Who else has it stands at its end, and is the way to how it is shared: a step of its own.
+    await pick("Aperol").getByRole("button", { name: "How Aperol spritz is shared" }).click();
+    await becomes(text(step(app).locator(".step-title")), "Aperol spritz ×2", "the line");
+    same(await text(step(app).locator(".step-head p"))(), "€15", "and what it costs");
+    same(await step(app).locator(".segmented").getByRole("radio").allInnerTexts(), ["Equally", "Parts", "Percent"], "the ways to share an item");
+    same(await rows(".share")(), ["You €7.50", "Mila €7.50", "Boris"], "equally between the two who have it");
+    // Two glasses of which one person had... not quite: by parts, two of three are the user's.
+    await unit("Parts").click();
+    await becomes(rows(".share"), ["You €7.50 1", "Mila €7.50 1", "Boris 0"], "whoever has it starts with one part");
+    await step(app).locator(".share", { hasText: "You" }).getByRole("button", { name: "One part more" }).click();
+    await becomes(rows(".share"), ["You €10 2", "Mila €5 1", "Boris 0"], "two parts of three");
+    same(await text(step(app).locator(".parts-one"))(), "1 part is €5", "what a part is worth");
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Which items did Mila have?", "back where it was asked from");
+    await becomes(text(pick("Aperol").locator(".pick-main")), "Aperol spritz ×2 1 of 3 · €5 €15", "a third of it is hers now");
+    await next(app);
+    for (const name of ["Quattro", "Caesar", "Sparkling", "Tiramisu"]) await pick(name).locator(".pick-main").click();
+    // Someone who takes a part of a line shared by parts gets one; here the cake is still shared equally, by three now.
+    await becomes(text(pick("Tiramisu").locator(".pick-main")), "Tiramisu ×2 1 of 3 · €4 €12", "a third of the cake");
+    await next(app);
+
+    // Everyone's amount, and under them the lines that more than one person has a part of, with the service: each says how it is shared.
+    await becomes(rows(".review .row"), ["You 3 items · 30% €25.30", "Mila 4 items · 33% €27.50", "Boris 4 items · 37% €31.35"], "what everyone owes");
+    same(await rows(".review-shared .row")(), ["Aperol spritz ×2 You 2, Mila 1 €15", "Tiramisu ×2 Everyone, equally €12", "Service 10% In proportion to items €7.65"], "the lines that are shared");
+    // The cake by percent: half, thirty, and whatever is left.
+    await shared("Tiramisu").click();
+    await becomes(rows(".share"), ["You €4", "Mila €4", "Boris €4"], "equally so far");
+    await unit("Percent").click();
+    await page.keyboard.type("50");
+    await becomes(text(step(app).locator(".share.on")), "You €6 50% 50% left", "half of it, and what is still to hand out");
+    same(await step(app).locator(".keypad-done").getAttribute("class"), "keypad-done", "not done before it is a hundred");
+    await step(app).locator(".keypad-done").click();
+    same(await text(step(app).locator(".step-title"))(), "Tiramisu ×2", "and the key leads nowhere until then");
+    await share(app, "Mila");
+    await page.keyboard.type("30");
+    await share(app, "Boris");
+    await step(app).locator(".share-status.left").click();
+    await becomes(rows(".share"), ["You €6 50%", "Mila €3.60 30%", "Boris €2.40 20% Adds up"], "a hundred, and what each part comes to");
+    same(await step(app).locator(".keypad-done").getAttribute("class"), "keypad-done ready", "now it is done");
+    await step(app).locator(".keypad-done").click();
+    await becomes(text(shared("Tiramisu")), "Tiramisu ×2 You 50%, Mila 30%, Boris 20% €12", "said on the review");
+
+    // The service follows the items until it is given to people: equally to the two who wanted to leave it.
+    await shared("Service").click();
+    same(await step(app).locator(".segmented").getByRole("radio").allInnerTexts(), ["By items", "Equally", "Parts", "Percent"], "a fee can also follow the items");
+    await becomes(rows(".share"), ["You 33% €2.50", "Mila 32% €2.46", "Boris 35% €2.69"], "by what each had: who had more pays more of it");
+    await unit("Equally").click();
+    await becomes(rows(".share"), ["You €2.55", "Mila €2.55", "Boris €2.55"], "the same for everyone");
+    await step(app).locator(".share", { hasText: "Boris" }).click();
+    await becomes(rows(".share"), ["You €3.83", "Mila €3.82", "Boris"], "between the two of them");
+    await next(app);
+    await becomes(text(shared("Service")), "Service 10% You and Mila, equally €7.65", "said on the review");
+    await becomes(rows(".review .row"), ["You 3 items · 34% €28.83", "Mila 4 items · 34% €28.42", "Boris 4 items · 32% €26.90"], "what everyone owes now");
+    await app.locator(".review .row").first().click();
+    await becomes(text(app.locator(".breakdown")), "Margherita €9 Aperol spritz 2 of 3 €10 Tiramisu 50% €6 Service 10% 1 of 2 €3.83 Total €28.83", "what the user's share is made of");
+    await page.keyboard.press("Escape");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await next(app);
+    await person(app, "You");
+    await becomes(text(app.locator(".way-line")), "You paid, split between 3 people", "back on the expense");
+    await save(app);
+    await becomes(() => app.locator(".podium-place").count(), 3, "saved");
+
+    // On the card each one's slip says how much of a shared line is theirs.
+    const slip = text(app.locator(".split-part"));
+    await becomes(async () => {
+      const said = await slip();
+      return ["Aperol spritz ×2 2 of 3 €10", "Tiramisu ×2 50% €6", "Service 10% 1 of 2 €3.83"].filter((line) => !said.includes(line));
+    }, [], "the user's parts");
+    // And a line of the receipt opens to say who had it, how much of it, and what that came to.
+    await app.locator(".split-page .link", { hasText: "Show all" }).first().click();
+    const sheet = app.locator(".sheet", { hasText: "The whole receipt, 9 lines" });
+    await sheet.waitFor();
+    const line = (name) => sheet.locator(".paper-line", { hasText: name });
+    same(await text(line("Aperol"))(), "Aperol spritz 2 × €7.50 2 : 1 €15", "closed, a line shared unevenly shows in what proportion");
+    same(await text(line("Tiramisu"))(), "Tiramisu 2 × €6 50% : 30% : 20% €12", "or in what percents");
+    same(await sheet.locator(".paper-parts").count(), 0, "nothing is open");
+    for (const name of ["Aperol", "Tiramisu", "Service", "Margherita"]) await line(name).getByRole("button").click();
+    await becomes(text(line("Aperol").locator(".paper-parts")), "You 2 of 3 €10 Mila 1 of 3 €5", "who had the spritz");
+    same(await text(line("Tiramisu").locator(".paper-parts"))(), "You 50% €6 Mila 30% €3.60 Boris 20% €2.40", "who had the cake");
+    same(await text(line("Service").locator(".paper-parts"))(), "You 1 of 2 €3.83 Mila 1 of 2 €3.82", "who left the service");
+    same(await text(line("Margherita").locator(".paper-parts"))(), "You €9", "a line of one person names them");
+    // Each line opens by itself: nothing closes because another was opened.
+    same(await sheet.locator(".paper-parts").count(), 4, "all four stay open");
+    await line("Aperol").getByRole("button").click();
+    await becomes(() => sheet.locator(".paper-parts").count(), 3, "and closes by itself");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+
+    // Boris sees his part of it, by the same numbers.
+    await as(page, app, "Boris");
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).first().click();
+    const his = text(app.locator(".split-part"));
+    await becomes(async () => (await his()).includes("Tiramisu ×2 20% €2.40"), true, "a fifth of the cake");
+    same((await his()).includes("Service"), false, "and none of the service");
+    await as(page, app, "Alex");
+
+    // Changed later, the line is found as it was left: by parts.
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).first().click();
+    await edit(app);
+    await who(app).click();
+    await becomes(text(step(app).locator(".step-title")), "Review the split", "the shares, as they are");
+    await shared("Aperol").click();
+    await becomes(() => unit("Parts").getAttribute("aria-checked"), "true", "it was shared by parts");
+    same(await rows(".share")(), ["You €10 2", "Mila €5 1", "Boris 0"], "the parts as they were given");
+    // Equally again: the weights are gone, and the two who had it share it.
+    await unit("Equally").click();
+    await becomes(rows(".share"), ["You €7.50", "Mila €7.50", "Boris"], "the same for both");
+    await next(app);
+    await becomes(text(shared("Aperol")), "Aperol spritz ×2 You and Mila, equally €15", "said on the review");
+    await next(app);
+    await person(app, "You");
+    await save(app);
+    await becomes(async () => (await text(app.locator(".split-part").last())()).includes("Aperol spritz ×2 1 of 2 €7.50"), true, "half of it again");
+    same(page.errors, [], "errors");
+  },
+
   "a receipt can be corrected, and a line without an owner asks for one": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
@@ -1816,6 +1957,13 @@ await run({
     same(await sheet.locator(".paper-line").count(), 9, "every line");
     same(await sheet.locator(".paper-line", { hasText: "Sparkling water" }).locator(".avatar").count(), 4, "water was shared by four");
     same(await text(sheet.locator(".paper-line.charge"))(), "Service 10% Shared by everyone in proportion €7.65", "how the service is shared");
+    // A line opens to say who had it, how much of it each of them had, and what that came to. The reader comes first.
+    await sheet.locator(".paper-line", { hasText: "Aperol spritz" }).getByRole("button").click();
+    await becomes(text(sheet.locator(".paper-line", { hasText: "Aperol spritz" }).locator(".paper-parts")), "Mila 1 of 2 €7.50 Boris 1 of 2 €7.50", "the two who shared the spritz");
+    await sheet.locator(".paper-line", { hasText: "Sparkling water" }).getByRole("button").click();
+    await becomes(async () => (await text(sheet.locator(".paper-line", { hasText: "Sparkling water" }).locator(".paper-parts"))()).startsWith("You 1 of 4 €0.8"), true, "the user first of the four");
+    await sheet.locator(".paper-line.charge").getByRole("button").click();
+    await becomes(() => sheet.locator(".paper-line.charge .paper-parts li").count(), 4, "everyone's cut of the service");
     same(await text(sheet.locator(".paper-total"))(), "Total €84.15", "and what it comes to");
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });

@@ -144,6 +144,17 @@ describe("the lines of a receipt", () => {
     const sharing = { ...sharingOf(byItems), people: ["me", "ana"] };
     expect(whose(withSharing(byItems, sharing))).toEqual(["me", "ana", ""]);
   });
+
+  it("keep how each was shared: the parts of a line, and who a tip was given to", () => {
+    const uneven = [
+      line("l0", 600, ["me", "ana"], { weights: { unit: "parts", of: { me: 2, ana: 1 } } }),
+      line("l1", 100, ["ana", "bo"], { kind: "tip" }),
+    ];
+    const start = opened(draft({ mode: "items", total: "", people: ["me", "ana", "bo"], lines: uneven }), "me");
+    const even = turn(start, "items", "equal", "me");
+    expect(even.draft.lines).toEqual([line("l0", 600, []), line("l1", 100, [], { kind: "tip" })]);
+    expect(turn(even, "equal", "items", "me").draft.lines).toEqual(uneven);
+  });
 });
 
 describe("the steps of a way, done", () => {

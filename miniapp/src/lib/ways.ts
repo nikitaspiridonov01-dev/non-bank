@@ -4,7 +4,7 @@
 // keeps what it was set up with, and a way that was never set up starts
 // with the people who are already in.
 
-import type { SplitLine, SplitMode } from "@nonbank/core";
+import { type SplitLine, type SplitMode, keepPeople, sharedLike } from "@nonbank/core";
 import { type Draft, type Typed, type Way, draftWay, involved, isOwn, payingFor } from "./draft.ts";
 import type { Weights } from "./weights.ts";
 
@@ -55,7 +55,7 @@ export function withSharing(draft: Draft, sharing: Sharing): Draft {
     lines: draft.lines.map((line) => {
       const before = was.get(line.id);
       const same = before !== undefined && before.name === line.name && before.amount === line.amount && before.kind === line.kind;
-      return { ...line, assignees: same ? before.assignees.filter((id) => own.people.includes(id)) : [] };
+      return sharedLike(line, same ? keepPeople(before, own.people) : { assignees: [] });
     }),
   };
 }

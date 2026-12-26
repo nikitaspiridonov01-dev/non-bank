@@ -1,7 +1,7 @@
 import {
   type Backup, Book, type ByCurrency, COPY_DAYS, type Category, type CloudStore, CloudLog, type Expense, type Fetch, type ImportedExpense,
   type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
-  DEFAULT_SETTINGS, balances, fetchRates, makeBackup, mergeMembers, randomId, reminders, restoreBackup, toCsv, writeBackup,
+  DEFAULT_SETTINGS, balances, fetchRates, makeBackup, mergeMembers, randomId, reminders, renamed, restoreBackup, toCsv, writeBackup,
 } from "@nonbank/core";
 import type { DebtLink, Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
@@ -131,6 +131,12 @@ function keptUnsent(value: unknown): Unsent[] {
       && typeof each.data === "object" && each.data !== null && Array.isArray(each.data.members);
   });
 }
+/** A line with its people under the ids they have now, each of them once. */
+function relabelled(line: SplitLine, current: (id: string) => string): SplitLine {
+  const now = renamed(line, current);
+  return { ...now, assignees: [...new Set(now.assignees)] };
+}
+
 /** The server didn't answer for itself this many times in a row: the user is told, the split stops waiting quietly. */
 const TRIES = 5;
 
@@ -338,7 +344,7 @@ export class Store {
         ...plan.split, members: mergeMembers(plan.split.members, now),
         ...(plan.split.weights ? { weights: { ...plan.split.weights, of: Object.fromEntries(Object.entries(plan.split.weights.of).map(([id, weight]) => [now(id), weight])) } } : {}),
       },
-      lines: plan.lines.map((line) => ({ ...line, assignees: [...new Set(line.assignees.map(now))] })),
+      lines: plan.lines.map((line) => relabelled(line, now)),
     }));
     this.#set({
       splits, plans, people: [...this.#people, ...friends].filter(({ id }) => id !== me), debts: balances(splits, me), settings: this.#settings(),
@@ -449,7 +455,7 @@ export class Store {
       const current = this.#currentId();
       return {
         ...this.#shown(waiting), members: mergeMembers(waiting.data.members, current), weights: waiting.data.weights ?? null,
-        lines: waiting.lines.map((line) => ({ ...line, assignees: [...new Set(line.assignees.map(current))] })),
+        lines: waiting.lines.map((line) => relabelled(line, current)),
         history: [], deleted: false, plan: null,
       };
     }
@@ -464,7 +470,7 @@ export class Store {
     return {
       ...details,
       members: mergeMembers(details.members, current),
-      lines: details.lines.map((line) => ({ ...line, assignees: [...new Set(line.assignees.map(current))] })),
+      lines: details.lines.map((line) => relabelled(line, current)),
       weights: details.weights ? { ...details.weights, of: Object.fromEntries(Object.entries(details.weights.of).map(([person, weight]) => [current(person), weight])) } : null,
     };
   }

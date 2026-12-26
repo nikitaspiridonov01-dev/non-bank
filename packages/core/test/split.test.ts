@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type LineKind, type Member, type SplitLine,
-  breakdown, checkSplit, claimants, equalShares, itemShares, linesTotal, stableId, unassigned, weightsFit,
+  assign, breakdown, checkSplit, claimants, equalShares, itemShares, keepPeople, linesTotal, sharing, stableId, tidyLine, unassigned, weightsFit,
 } from "../src/index.ts";
 import { seeded } from "./random.ts";
 
@@ -140,6 +140,157 @@ describe("claimants and unassigned", () => {
     const free = line("Cake", 400);
     expect(unassigned([orphan, free, line("Pie", 500, ["bob"]), line("Tip", 100, [], "tip")], ["alice", "bob"]))
       .toEqual([orphan, free]);
+  });
+});
+
+describe("a line shared unevenly", () => {
+  const parts = (of: Record<string, number>) => ({ unit: "parts" as const, of });
+  const percent = (of: Record<string, number>) => ({ unit: "percent" as const, of });
+  const people = ["alice", "bob", "carol"];
+
+  it("goes by parts: three bottles, two of them for one person", () => {
+    const milk = { ...line("Milk", 387, ["alice", "bob"]), weights: parts({ alice: 2, bob: 1 }), quantity: 3 };
+    expect(claimants(milk, people)).toEqual([{ id: "alice", amount: 258 }, { id: "bob", amount: 129 }]);
+    expect(shares([milk], people)).toEqual({ alice: 258, bob: 129, carol: 0 });
+  });
+
+  it("goes by percent, to the cent", () => {
+    const cake = { ...line("Cake", 1001, ["bob", "alice"]), weights: percent({ alice: 3000, bob: 7000 }) };
+    expect(claimants(cake, people)).toEqual([{ id: "bob", amount: 701 }, { id: "alice", amount: 300 }]);
+    expect(claimants(cake, people).reduce((sum, part) => sum + part.amount, 0)).toBe(1001);
+  });
+
+  it("is shared equally when the weights don't say something for everyone", () => {
+    const cake = { ...line("Cake", 1000, ["alice", "bob"]), weights: parts({ alice: 3 }) };
+    expect(claimants(cake, people).map((part) => part.amount)).toEqual([500, 500]);
+    const zero = { ...line("Cake", 1000, ["alice", "bob"]), weights: parts({ alice: 3, bob: 0 }) };
+    expect(claimants(zero, people).map((part) => part.amount)).toEqual([500, 500]);
+    const half = { ...line("Cake", 1000, ["alice", "bob"]), weights: parts({ alice: 1.5, bob: 1 }) };
+    expect(claimants(half, people).map((part) => part.amount)).toEqual([500, 500]);
+  });
+
+  it("is all of one person's when the others have left, whatever the weights were", () => {
+    const cake = { ...line("Cake", 1000, ["alice", "ghost"]), weights: percent({ alice: 3000, ghost: 7000 }) };
+    expect(claimants(cake, people)).toEqual([{ id: "alice", amount: 1000 }]);
+  });
+
+  it("is as it was for a line without weights, cent for cent", () => {
+    const nachos = line("Nachos", 1000, ["bob", "alice", "carol"]);
+    expect(claimants(nachos, people).map((part) => part.amount)).toEqual([334, 333, 333]);
+    // Someone named twice has two shares of a line shared equally, and one weight of a line with weights.
+    expect(claimants(line("Nachos", 900, ["bob", "bob", "alice"]), people).map((part) => [part.id, part.amount])).toEqual([["bob", 300], ["bob", 300], ["alice", 300]]);
+    expect(claimants({ ...line("Nachos", 900, ["bob", "bob", "alice"]), weights: parts({ bob: 2, alice: 1 }) }, people))
+      .toEqual([{ id: "bob", amount: 600 }, { id: "alice", amount: 300 }]);
+  });
+
+  it("says how it is shared: who, how much of it, and what that comes to", () => {
+    expect(sharing(line("Nachos", 1000, ["bob", "alice"]), people)).toEqual({
+      unit: "equal", whole: 2, parts: [{ id: "alice", amount: 500, weight: 1 }, { id: "bob", amount: 500, weight: 1 }],
+    });
+    expect(sharing({ ...line("Milk", 387, ["bob", "alice"]), weights: parts({ alice: 2, bob: 1 }) }, people)).toEqual({
+      unit: "parts", whole: 3, parts: [{ id: "alice", amount: 258, weight: 2 }, { id: "bob", amount: 129, weight: 1 }],
+    });
+    expect(sharing({ ...line("Cake", 1000, ["alice", "bob"]), weights: percent({ alice: 3000, bob: 7000 }) }, people)).toMatchObject({ unit: "percent", whole: 10_000 });
+    expect(sharing(line("Tea", 300), people)).toEqual({ unit: "equal", whole: 0, parts: [] });
+  });
+});
+
+describe("a fee, a tip or a discount shared between the people named for it", () => {
+  const people = ["alice", "bob", "carol"];
+  const items = [line("Pizza", 3000, ["alice"]), line("Pasta", 1000, ["bob"]), line("Soup", 1000, ["carol"])];
+
+  it("follows the items when nobody is named, as it always did", () => {
+    const lines = [...items, line("Tip", 500, [], "tip")];
+    expect(shares(lines, people)).toEqual({ alice: 3300, bob: 1100, carol: 1100 });
+    expect(sharing(lines[3]!, people, lines)).toEqual({
+      unit: "items", whole: 5000,
+      parts: [{ id: "alice", amount: 300, weight: 3000 }, { id: "bob", amount: 100, weight: 1000 }, { id: "carol", amount: 100, weight: 1000 }],
+    });
+  });
+
+  it("is shared equally between two of three, whatever they had", () => {
+    const lines = [...items, line("Tip", 500, ["alice", "bob"], "tip")];
+    expect(shares(lines, people)).toEqual({ alice: 3250, bob: 1250, carol: 1000 });
+    const alice = breakdown(lines, people).get("alice")!;
+    expect(alice.charges).toEqual([{ kind: "tip", name: "Tip", amount: 250, line: lines[3] }]);
+    expect(breakdown(lines, people).get("carol")!.charges).toEqual([]);
+  });
+
+  it("can be a discount in halves, or in parts", () => {
+    const halves = [...items, line("Discount", -501, ["alice", "bob"], "discount")];
+    expect(shares(halves, people)).toEqual({ alice: 2749, bob: 750, carol: 1000 });
+    const uneven = [...items, { ...line("Discount", -600, ["alice", "bob"], "discount"), weights: { unit: "parts" as const, of: { alice: 2, bob: 1 } } }];
+    expect(shares(uneven, people)).toEqual({ alice: 2600, bob: 800, carol: 1000 });
+  });
+
+  it("keeps apart what follows the items and what doesn't, kind by kind", () => {
+    const lines = [...items, line("Service", 500, [], "fee"), line("Delivery", 300, ["carol"], "fee"), line("Tip", 200, ["alice", "bob"], "tip")];
+    const parts = breakdown(lines, people);
+    expect(parts.get("carol")!.charges).toEqual([{ kind: "fee", name: "Service", amount: 100 }, { kind: "fee", name: "Delivery", amount: 300, line: lines[4] }]);
+    expect(parts.get("alice")!.charges.map((cut) => [cut.name, cut.amount])).toEqual([["Service", 300], ["Tip", 100]]);
+    for (const [id, member] of parts) {
+      expect([...member.items, ...member.charges].reduce((sum, row) => sum + row.amount, 0)).toBe(member.total);
+      expect(member.total).toBe(itemShares(lines, people).get(id));
+    }
+    expect([...itemShares(lines, people).values()].reduce((a, b) => a + b, 0)).toBe(linesTotal(lines));
+  });
+
+  it("is handed out to the people named even when no item is anybody's yet", () => {
+    const lines = [line("Pizza", 3000), line("Tip", 500, ["alice", "bob"], "tip"), line("Service", 300, [], "fee")];
+    expect(shares(lines, people)).toEqual({ alice: 250, bob: 250, carol: 0 });
+  });
+
+  it("follows the items again once the people named for it have left", () => {
+    const lines = [...items, line("Tip", 500, ["ghost"], "tip")];
+    expect(shares(lines, people)).toEqual({ alice: 3300, bob: 1100, carol: 1100 });
+  });
+});
+
+describe("a line that is tidied, and people who come and go", () => {
+  const parts = (of: Record<string, number>) => ({ unit: "parts" as const, of });
+  const percent = (of: Record<string, number>) => ({ unit: "percent" as const, of });
+
+  it("keeps weights only where they say something", () => {
+    const cake = line("Cake", 1000, ["alice", "bob"]);
+    expect(tidyLine(cake)).toBe(cake);
+    expect(tidyLine({ ...cake, weights: parts({ alice: 2, bob: 1, ghost: 5 }) })).toEqual({ ...cake, weights: parts({ alice: 2, bob: 1 }) });
+    // All the same is sharing equally; so is a weight that is missing, not whole, or too large.
+    expect(tidyLine({ ...cake, weights: parts({ alice: 2, bob: 2 }) })).toEqual(cake);
+    expect(tidyLine({ ...cake, weights: percent({ alice: 5000, bob: 5000 }) })).toEqual(cake);
+    expect(tidyLine({ ...cake, weights: parts({ alice: 2 }) })).toEqual(cake);
+    expect(tidyLine({ ...cake, weights: parts({ alice: 100, bob: 1 }) })).toEqual(cake);
+    expect(tidyLine({ ...cake, weights: parts({ alice: 0.5, bob: 1 }) })).toEqual(cake);
+    const alone = { ...cake, assignees: ["alice"] };
+    expect(tidyLine({ ...alone, weights: parts({ alice: 3 }) })).toEqual(alone);
+    expect("weights" in tidyLine({ ...cake, weights: parts({ alice: 2, bob: 2 }) })).toBe(false);
+  });
+
+  it("gives one part to whoever joins a line shared by parts", () => {
+    const milk = { ...line("Milk", 400, ["alice", "bob"]), weights: parts({ alice: 2, bob: 1 }) };
+    expect(assign(milk, "carol", true)).toEqual({ ...milk, assignees: ["alice", "bob", "carol"], weights: parts({ alice: 2, bob: 1, carol: 1 }) });
+    expect(assign(milk, "alice", true)).toBe(milk);
+  });
+
+  it("shares a line equally again when someone joins percents that were typed without them", () => {
+    const plain = line("Cake", 1000, ["alice", "bob"]);
+    const cake = { ...plain, weights: percent({ alice: 3000, bob: 7000 }) };
+    expect(assign(cake, "carol", true)).toEqual({ ...plain, assignees: ["alice", "bob", "carol"] });
+    const tea = line("Tea", 300);
+    expect(assign(tea, "carol", true)).toEqual({ ...tea, assignees: ["carol"] });
+  });
+
+  it("lets the others keep their proportions when someone leaves", () => {
+    const plain = line("Milk", 400, ["alice", "bob", "carol"]);
+    const milk = { ...plain, weights: parts({ alice: 2, bob: 1, carol: 1 }) };
+    expect(assign(milk, "carol", false)).toEqual({ ...milk, assignees: ["alice", "bob"], weights: parts({ alice: 2, bob: 1 }) });
+    // Two who are left with the same have it equally; one who is left alone has all of it.
+    expect(assign(milk, "alice", false)).toEqual({ ...plain, assignees: ["bob", "carol"] });
+    expect(keepPeople(milk, ["alice"])).toEqual({ ...plain, assignees: ["alice"] });
+    const cake = { ...plain, weights: percent({ alice: 2000, bob: 3000, carol: 5000 }) };
+    expect(keepPeople(cake, ["alice", "bob"])).toEqual({ ...cake, assignees: ["alice", "bob"], weights: percent({ alice: 4000, bob: 6000 }) });
+    expect(keepPeople(cake, ["alice", "bob", "carol", "dan"])).toBe(cake);
+    const tea = line("Tea", 300, ["alice", "ghost"]);
+    expect(keepPeople(tea, ["alice"])).toEqual({ ...tea, assignees: ["alice"] });
   });
 });
 

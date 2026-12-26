@@ -50,6 +50,16 @@ describe("what an expense is", () => {
   it("forgets the shares and the lines of people who left", () => {
     const before = draft({ mode: "amounts", owed: { me: "4", ana: "3", bo: "3" }, lines: [line("a", 500, ["ana", "bo"])] });
     expect(withPeople(before, ["me", "bo"])).toMatchObject({ people: ["me", "bo"], owed: { me: "4", bo: "3" }, lines: [{ assignees: ["bo"] }] });
+    // Whoever stays on a line that was shared unevenly keeps their parts. Percents are a hundred again; one person alone has all of it.
+    const parts = line("p", 900, ["me", "ana", "bo"], { weights: { unit: "parts", of: { me: 2, ana: 1, bo: 3 } } });
+    const percents = line("c", 900, ["me", "ana", "bo"], { weights: { unit: "percent", of: { me: 2500, ana: 5000, bo: 2500 } } });
+    const left = withPeople(draft({ mode: "items", lines: [parts, percents] }), ["me", "bo"]).lines;
+    expect(left).toEqual([
+      { ...parts, assignees: ["me", "bo"], weights: { unit: "parts", of: { me: 2, bo: 3 } } },
+      // A quarter each of what is left is a half each, which is sharing equally.
+      line("c", 900, ["me", "bo"]),
+    ]);
+    expect(withPeople(draft({ mode: "items", lines: [parts] }), ["bo"]).lines).toEqual([line("p", 900, ["bo"])]);
   });
 });
 
@@ -141,6 +151,8 @@ describe("the steps", () => {
     expect(next(draft())).toEqual(["payer"]);
     expect(next(draft({ mode: "amounts" }))).toEqual(["shares"]);
     expect(next(draft({ mode: "items", lines }))).toEqual(["items0"]);
+    // How one line is shared is a step of its own, and each line has its own.
+    expect([stepKey({ name: "line", id: "l1" }), stepKey({ name: "line", id: "l2" })]).toEqual(["linel1", "linel2"]);
     // Nothing to divide yet: the shares are asked for when there is an amount.
     expect(next(draft({ mode: "amounts", total: "" }))).toEqual(["payer"]);
     expect(payerSteps(draft({ paid: { me: "4", ana: "6" } }), 1000).map(stepKey)).toEqual(["payer", "paid"]);

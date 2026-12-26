@@ -11,7 +11,7 @@ import type { Statement } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { ID } from "./input.ts";
 import type { WebPaid } from "./messages.ts";
-import type { SplitRow } from "./splits.ts";
+import { type SplitRow, relabel } from "./splits.ts";
 
 /** A payment can be marked, taken back and marked again; after this many times only the app can. */
 const MAX_MARKS = 3;
@@ -285,8 +285,8 @@ export async function viewOf(platform: Platform, { split, owner, inviter }: Foun
     }),
   }));
 
-  const lines = (JSON.parse(split.lines ?? "[]") as SplitLine[])
-    .map((line) => ({ ...line, assignees: [...new Set(line.assignees.map(current))] }));
+  const lines = relabel(JSON.parse(split.lines ?? "[]") as SplitLine[], current)
+    .map((line) => ({ ...line, assignees: [...new Set(line.assignees)] }));
   return {
     owner, marks,
     view: {

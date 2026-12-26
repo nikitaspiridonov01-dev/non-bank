@@ -109,6 +109,25 @@ describe("a receipt", () => {
   it("says whose each line is when it is shared by items", () => {
     expect(toSplit(draft({ mode: "items", total: "", lines }), 1000).lines).toEqual(lines);
   });
+
+  it("shares a line unevenly, and a tip between the people it was given to", () => {
+    const milk = line("m", 300, ["me", "ana"], { quantity: 3, weights: { unit: "parts", of: { me: 2, ana: 1 } } });
+    const cake = line("c", 1000, ["ana", "bo"], { weights: { unit: "percent", of: { ana: 3000, bo: 7000 } } });
+    // By the items it would be 20, 40 and 70: in halves, because the two were named for it.
+    const tip = line("t", 130, ["me", "bo"], { kind: "tip" });
+    const d = draft({ mode: "items", total: "", lines: [milk, cake, tip] });
+    expect(shares(d)).toEqual({ me: 200 + 65, ana: 100 + 300, bo: 700 + 65 });
+    expect(draftProblem(d)).toBeNull();
+    const saved = toSplit(d, 1000);
+    expect(saved.lines).toEqual([milk, cake, tip]);
+    expect(checkSplit(saved.data.kind, saved.data.total, saved.data.members)).toBeNull();
+    expect(toSplit(fromSplit(saved.data, saved.lines), 2000).lines).toEqual(saved.lines);
+    // Weights that say nothing are not kept: the same for everyone is sharing equally.
+    const flat = line("f", 500, ["me", "ana"], { weights: { unit: "parts", of: { me: 2, ana: 2 } } });
+    expect(toSplit(draft({ mode: "items", total: "", lines: [flat] }), 1000).lines).toEqual([line("f", 500, ["me", "ana"])]);
+    // Shared another way, a line is nobody's, and nobody has a part of it.
+    expect(toSplit(draft({ lines: [milk, cake, tip] }), 1000).lines).toEqual([milk, cake, tip].map(({ weights: _, ...plain }) => ({ ...plain, assignees: [] })));
+  });
 });
 
 describe("typing an amount", () => {

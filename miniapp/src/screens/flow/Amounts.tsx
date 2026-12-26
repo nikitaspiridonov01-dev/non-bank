@@ -183,7 +183,7 @@ function Typing({ text, currency }: { text: string; currency: string }) {
 }
 
 /** One person's row to type into. With percent, what it comes to stands under the name. */
-function Share({ id, name, on, off, even, shaking, label, sum, under, onPick, children }: {
+export function Share({ id, name, on, off, even, shaking, label, sum, under, onPick, children }: {
   id: string; name: string; on: boolean; off: boolean; even: boolean; shaking: number;
   /** The value in words, for a screen reader. */
   label: string;
@@ -218,7 +218,7 @@ function Share({ id, name, on, off, even, shaking, label, sum, under, onPick, ch
 }
 
 /** One person's number of parts: a tap more, a tap fewer. Nothing is typed. */
-function Parts({ id, name, count, under, onCount }: { id: string; name: string; count: number; under: ReactNode; onCount: (count: number) => void }) {
+export function Parts({ id, name, count, under, onCount }: { id: string; name: string; count: number; under: ReactNode; onCount: (count: number) => void }) {
   return (
     <div className={count > 0 ? "share parts" : "share parts none"}>
       <div className="share-row">

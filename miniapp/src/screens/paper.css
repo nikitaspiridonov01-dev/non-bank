@@ -13,5 +13,18 @@
 .paper-add { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 50px; padding: 0 16px; font: 550 15px/1 var(--display); color: var(--accent); }
 :root[data-shade="dark"] .paper-add { color: var(--on-field); }
 .paper-total { display: flex; justify-content: space-between; gap: 12px; margin: 0 14px; padding: 14px 2px 10px; border-top: 1.5px solid var(--ink); font: 650 17px/1.2 var(--display); }
-.paper-who { display: flex; margin-top: 4px; }
+.paper-who { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 4px; }
+.paper-who small { font-variant-numeric: tabular-nums; }
+/* A line that is somebody's opens to say whose, and how much of it each of them had. */
+.paper-line.shared { display: block; min-height: 0; padding: 0; }
+.paper-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 10px 8px 16px; text-align: left; color: inherit; }
+.paper-head > svg { flex: none; color: var(--ink-3); transition: rotate 0.2s; }
+.paper-line.open .paper-head > svg { rotate: 180deg; }
+.paper-parts { padding: 0 36px 0 16px; }
+.paper-parts li { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; color: var(--ink); }
+.paper-parts li:last-child { margin-bottom: 10px; }
+.paper-parts li > span:not(.money) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.paper-parts li > small { flex: 1; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.paper-parts li > .money { margin-left: auto; }
+.paper-line .paper-parts .money { font-size: 14px; }
 .paper.short { margin-bottom: 14px; }

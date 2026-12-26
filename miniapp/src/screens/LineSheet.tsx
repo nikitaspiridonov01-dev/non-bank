@@ -34,9 +34,14 @@ function Editor({ line, currency, onSave, onDelete }: {
   };
   const save = () => {
     if (amount === 0) return shake();
+    // Who shares a line, and how, stays with it. Not when a thing that was bought becomes a tip or a discount, or the other way
+    // round: those follow the items until someone says otherwise, and an item is nobody's until it is taken.
+    const { weights, ...rest } = line ?? {};
+    const same = line !== null && (line.kind === "item") === (kind === "item");
     onSave({
-      ...line, id: line?.id ?? newId(8), name: name.trim(), kind,
-      amount: kind === "discount" ? -amount : amount, assignees: kind === "item" ? (line?.assignees ?? []) : [],
+      ...rest, id: line?.id ?? newId(8), name: name.trim(), kind,
+      amount: kind === "discount" ? -amount : amount, assignees: same ? line.assignees : [],
+      ...(same && weights ? { weights } : {}),
     });
   };
   return (

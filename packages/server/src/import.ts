@@ -62,7 +62,9 @@ export async function importIos(ctx: Context, input: Input): Promise<ImportResul
     const members = list(raw, "members", 50).map((m) => ({ ...object(m), id: swap(object(m).id) }));
     const lines = list(raw, "lines", 200).map((l) => {
       const line = object(l);
-      return { ...line, assignees: list(line, "assignees", 50).map(swap) };
+      // What iOS knew: an item is whoever's it is, equally; a fee, a tip or a discount follows the items.
+      const { weights: _, ...plain } = line;
+      return { ...plain, assignees: line.kind === "item" || line.kind === undefined ? list(line, "assignees", 50).map(swap) : [] };
     });
     const { data, lines: checked } = readSplit(ctx, {
       ...raw, kind: "expense", members, lines, title: String(raw.title ?? "").slice(0, 60), emoji: raw.emoji || "🧾",

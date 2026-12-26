@@ -590,6 +590,29 @@ describe("the page of a split in a browser", () => {
     expect(items).toContain('<li class="pale"><span>Service</span><b>€0.69</b></li>');
   });
 
+  it("says how much of a line is the visitor's when it is not shared equally, and of a tip that was given to people", async () => {
+    const { app, friend, page } = await shared();
+    const lines = [
+      { id: "l1", name: "Milk", amount: 300, kind: "item", quantity: 3, assignees: ["u1001", friend], weights: { unit: "parts", of: { u1001: 2, [friend]: 1 } } },
+      { id: "l2", name: "Cake", amount: 1000, kind: "item", assignees: ["u1001", friend], weights: { unit: "percent", of: { u1001: 3000, [friend]: 7000 } } },
+      // By the items it would be 39 and 61: in halves because the two of them were named for it.
+      { id: "l3", name: "", amount: 100, kind: "tip", assignees: ["u1001", friend] },
+    ];
+    const split = {
+      kind: "expense", mode: "items", title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", total: 1400, date: NOW - 60,
+      members: [{ id: "u1001", paid: 1400, owed: 550 }, { id: friend, paid: 0, owed: 850 }], lines,
+    };
+    expect((await app.call(ana, "split_save", { id: "split0000001", base: 1, split })).status).toBe(200);
+    const { html } = await page(`?me=${friend}`);
+    expect(html).toContain("<li><span>Milk ×3<small>1 of 3</small></span><b>€1</b></li>");
+    expect(html).toContain("<li><span>Cake<small>70%</small></span><b>€7</b></li>");
+    expect(html).toContain('<li class="pale"><span>Tip<small>1 of 2</small></span><b>€0.50</b></li>');
+    // The receipt names everyone a line is shared by, each with their part.
+    expect(html).toMatch(/<li><span>Milk ×3<small>Ana 2 of 3, [^<]+ 1 of 3<\/small><\/span><b>€3<\/b><\/li>/);
+    expect(html).toMatch(/<li><span>Cake<small>Ana 30%, [^<]+ 70%<\/small><\/span><b>€10<\/b><\/li>/);
+    expect(html).toMatch(/<li class="pale"><span>Tip<small>Ana, [^<]+<\/small><\/span><b>€1<\/b><\/li>/);
+  });
+
   it("writes names and titles as text, whatever is in them", async () => {
     const { html } = await (await shared()).page();
     expect(html).not.toContain("<img");

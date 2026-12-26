@@ -64,8 +64,15 @@ export interface SplitLine {
   name: string;
   amount: Minor;
   kind: LineKind;
-  /** Who had it; several people share a line equally. Charges have none. */
+  /**
+   * Who shares it: equally, unless `weights` says otherwise. An item is
+   * theirs. A fee, a tip or a discount with nobody named follows the items,
+   * in proportion to what each person had; with people named it is shared
+   * between them, whatever they had.
+   */
   assignees: readonly string[];
+  /** How it is shared when that is not equally: a weight for everyone in `assignees`. */
+  weights?: ShareWeights;
   quantity?: number;
 }
 
@@ -88,6 +95,8 @@ export interface ChargeCut {
   /** The receipt's own name for it, or null when several different lines were added up. */
   name: string | null;
   amount: Minor;
+  /** The line, when it is shared between the people named for it rather than following the items. */
+  line?: SplitLine;
 }
 
 export interface MemberBreakdown {
@@ -98,10 +107,12 @@ export interface MemberBreakdown {
 
 /**
  * What each participant owes for a receipt, line by line. An item is shared
- * equally by the people it is assigned to; fees, tips and discounts follow
- * in proportion to what each person's items cost, so someone who had
- * nothing pays no service charge either. Unassigned items count for nobody.
- * Assignments to people outside `ids` are ignored: they left the split.
+ * by the people it is assigned to: equally, or by its weights. Fees, tips
+ * and discounts follow in proportion to what each person's items cost, so
+ * someone who had nothing pays no service charge either; one that names
+ * people is shared between them instead, like an item. Unassigned items
+ * count for nobody. Assignments to people outside `ids` are ignored: they
+ * left the split.
  */
 export function breakdown(
   lines: readonly SplitLine[],
@@ -123,20 +134,31 @@ export function breakdown(
   // whatever order the participants were picked in.
   const ordered = [...ids].sort(compareIds);
   const base = ordered.map((id) => result.get(id)!.total);
-  if (base.reduce((a, b) => a + b, 0) <= 0) return result;
+  const any = base.reduce((a, b) => a + b, 0) > 0;
 
   for (const kind of CHARGE_ORDER) {
     const charges = lines.filter((line) => line.kind === kind);
-    const sum = charges.reduce((acc, line) => acc + line.amount, 0);
-    if (sum === 0) continue;
-    const names = new Set(charges.map((line) => line.name.trim()).filter(Boolean));
-    const name = names.size === 1 ? [...names][0]! : null;
-    allocate(sum, base).forEach((amount, i) => {
-      if (amount === 0) return;
-      const member = result.get(ordered[i]!)!;
-      member.charges.push({ kind, name, amount });
-      member.total += amount;
-    });
+    const named = charges.filter((line) => line.assignees.some((id) => ids.includes(id)));
+    const following = charges.filter((line) => !named.includes(line));
+    const sum = following.reduce((acc, line) => acc + line.amount, 0);
+    if (sum !== 0 && any) {
+      const names = new Set(following.map((line) => line.name.trim()).filter(Boolean));
+      const name = names.size === 1 ? [...names][0]! : null;
+      allocate(sum, base).forEach((amount, i) => {
+        if (amount === 0) return;
+        const member = result.get(ordered[i]!)!;
+        member.charges.push({ kind, name, amount });
+        member.total += amount;
+      });
+    }
+    for (const line of named) {
+      for (const { id, amount } of claimants(line, ids)) {
+        if (amount === 0) continue;
+        const member = result.get(id)!;
+        member.charges.push({ kind, name: line.name.trim() || null, amount, line });
+        member.total += amount;
+      }
+    }
   }
   return result;
 }
@@ -146,11 +168,141 @@ export function itemShares(lines: readonly SplitLine[], ids: readonly string[]):
   return new Map([...breakdown(lines, ids)].map(([id, member]) => [id, member.total]));
 }
 
-/** Who shares one item and for how much, in assignment order. */
+/**
+ * The weights a line is shared by between `people`, one for each of them,
+ * or null when it is shared equally: there are none, there is nobody to
+ * share with, or they don't say something for everyone.
+ */
+function unevenly(line: Pick<SplitLine, "weights">, people: readonly string[]): number[] | null {
+  const of = line.weights?.of;
+  if (!of || people.length < 2) return null;
+  const weights = people.map((id) => of[id] ?? 0);
+  return weights.every((weight) => Number.isInteger(weight) && weight > 0) ? weights : null;
+}
+
+/** Who shares one line and for how much, in assignment order. */
 export function claimants(line: SplitLine, ids: readonly string[]): { id: string; amount: Minor }[] {
   const people = line.assignees.filter((id) => ids.includes(id));
+  // A weight is one person's: whoever is named twice still has one.
+  const once = [...new Set(people)];
+  const weights = unevenly(line, once);
+  if (weights) {
+    const parts = allocate(line.amount, weights);
+    return once.map((id, i) => ({ id, amount: parts[i]! }));
+  }
   const parts = splitEvenly(line.amount, people.length);
   return people.map((id, i) => ({ id, amount: parts[i]! }));
+}
+
+/**
+ * One person's part of a line: `weight` of the `whole` of its sharing. One
+ * of three when three share it equally, two of three by parts, 3000 of
+ * 10000 by percent, and what their items cost of what everyone's did for a
+ * charge that follows the items.
+ */
+export interface LinePart {
+  id: string;
+  amount: Minor;
+  weight: number;
+}
+
+export interface LineSharing {
+  /** "equal": the same for each. "items": in proportion to what each had. Otherwise the unit the weights were given in. */
+  unit: "equal" | "items" | ShareWeights["unit"];
+  /** In the order of `ids`. */
+  parts: LinePart[];
+  whole: number;
+}
+
+/**
+ * How a line is shared, to be shown: who has a part of it, how large, and
+ * what it comes to. `lines` is the whole receipt, which a charge that
+ * follows the items is handed out by. Several such charges of one kind are
+ * handed out as one sum in `breakdown`: of two, a part shown here can be a
+ * unit off what its person ends up with.
+ */
+export function sharing(line: SplitLine, ids: readonly string[], lines: readonly SplitLine[] = []): LineSharing {
+  const named = claimants(line, ids);
+  const inOrder = (parts: LinePart[]) => ids.flatMap((id) => parts.filter((part) => part.id === id));
+  if (named.length > 0) {
+    const of = unevenly(line, [...new Set(named.map(({ id }) => id))]) ? line.weights!.of : null;
+    const parts = new Map<string, LinePart>();
+    for (const { id, amount } of named) {
+      const known = parts.get(id);
+      parts.set(id, { id, amount: (known?.amount ?? 0) + amount, weight: of ? of[id]! : (known?.weight ?? 0) + 1 });
+    }
+    const all = inOrder([...parts.values()]);
+    return { unit: of ? line.weights!.unit : "equal", parts: all, whole: all.reduce((sum, part) => sum + part.weight, 0) };
+  }
+  if (line.kind === "item") return { unit: "equal", parts: [], whole: 0 };
+  const ordered = [...ids].sort(compareIds);
+  const items = lines.filter((one) => one.kind === "item");
+  const base = ordered.map((id) => items.reduce((sum, item) => sum + claimants(item, ids).reduce((mine, part) => mine + (part.id === id ? part.amount : 0), 0), 0));
+  const whole = base.reduce((a, b) => a + b, 0);
+  if (whole <= 0) return { unit: "items", parts: [], whole: 0 };
+  const cuts = allocate(line.amount, base);
+  return { unit: "items", whole, parts: inOrder(ordered.map((id, i) => ({ id, amount: cuts[i]!, weight: base[i]! })).filter((part) => part.weight > 0)) };
+}
+
+/**
+ * A line as it is kept: with weights only where they say something. They go
+ * when they aren't whole numbers above zero for everyone who shares the
+ * line, when fewer than two people do, and when they are all the same,
+ * which is sharing equally. So do the weights of people who don't share it.
+ */
+export function tidyLine(line: SplitLine): SplitLine {
+  const { weights, ...rest } = line;
+  if (!weights) return line;
+  const people = [...new Set(line.assignees)];
+  const values = unevenly(line, people);
+  const most = weights.unit === "percent" ? WHOLE_PERCENT : MAX_PARTS;
+  if (!values || values.some((value) => value > most) || values.every((value) => value === values[0])) return rest;
+  return { ...rest, assignees: people, weights: { unit: weights.unit, of: Object.fromEntries(people.map((id, i) => [id, values[i]!])) } };
+}
+
+/** A line shared as another one is: by the same people, in the same proportions. Nobody named is a line that is nobody's. */
+export function sharedLike(line: SplitLine, other: Pick<SplitLine, "assignees" | "weights">): SplitLine {
+  const { weights: _, ...plain } = line;
+  return { ...plain, assignees: other.assignees, ...(other.weights ? { weights: other.weights } : {}) };
+}
+
+/**
+ * A line with its people under the ids they have now. Two ids that have
+ * become one person have their weights together.
+ */
+export function renamed(line: SplitLine, current: (id: string) => string): SplitLine {
+  const assignees = line.assignees.map(current);
+  if (!line.weights) return { ...line, assignees };
+  const of: Record<string, number> = {};
+  for (const [id, weight] of Object.entries(line.weights.of)) of[current(id)] = (of[current(id)] ?? 0) + weight;
+  return tidyLine({ ...line, assignees, weights: { unit: line.weights.unit, of } });
+}
+
+/**
+ * A line without whoever is not among `ids`. Those who stay keep their
+ * proportions: parts as they are, percents made a hundred again.
+ */
+export function keepPeople(line: SplitLine, ids: readonly string[]): SplitLine {
+  const assignees = line.assignees.filter((id) => ids.includes(id));
+  if (assignees.length === line.assignees.length) return line;
+  const people = [...new Set(assignees)];
+  const values = unevenly(line, people);
+  if (!line.weights || !values) return tidyLine({ ...line, assignees });
+  const kept = line.weights.unit === "percent" ? allocate(WHOLE_PERCENT, values) : values;
+  return tidyLine({ ...line, assignees, weights: { unit: line.weights.unit, of: Object.fromEntries(people.map((id, i) => [id, kept[i]!])) } });
+}
+
+/**
+ * A line with one person more, or one fewer. By parts, whoever joins has
+ * one part. Percents were typed for the people they name: when someone
+ * joins, the line is shared equally again.
+ */
+export function assign(line: SplitLine, person: string, on: boolean): SplitLine {
+  if (!on) return keepPeople(line, line.assignees.filter((id) => id !== person));
+  if (line.assignees.includes(person)) return line;
+  const assignees = [...line.assignees, person];
+  if (line.weights?.unit !== "parts") return sharedLike(line, { assignees });
+  return tidyLine({ ...line, assignees, weights: { unit: "parts", of: { ...line.weights.of, [person]: 1 } } });
 }
 
 /** Items nobody has taken yet. A split by items can't be saved with any. */

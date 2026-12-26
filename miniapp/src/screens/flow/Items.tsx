@@ -1,25 +1,31 @@
-import { type MemberBreakdown, type SplitLine, breakdown, linesTotal, unassigned } from "@nonbank/core";
+import { type MemberBreakdown, type SplitLine, assign, breakdown, claimants, linesTotal, sharing, unassigned } from "@nonbank/core";
 import { formatQuantity } from "@nonbank/core/receipt";
 import { useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
-import { percent } from "../../lib/format.ts";
+import { money, percent } from "../../lib/format.ts";
+import { howShared, partOf, partText } from "../../lib/lines.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatar, Avatars, Cat } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Money, Row, Sheet, Tap } from "../../ui/kit.tsx";
+import { Button, Money, Row, Section, Sheet, Tap } from "../../ui/kit.tsx";
 import { Step } from "./Step.tsx";
 
 /**
  * One person at a time: which lines of the receipt did they have a part
  * of? Service, tips and discounts aren't asked about: they follow the items.
+ *
+ * A line that others have too is shared equally to begin with. Who they
+ * are stands at its end, and is the way to how it is shared: by parts or
+ * by percent, when that is not equally.
  */
-export function ItemsStep({ lines, people, at, currency, onChange, onNext }: {
+export function ItemsStep({ lines, people, at, currency, onChange, onNext, onShare }: {
   lines: readonly SplitLine[]; people: readonly string[]; at: number; currency: string;
   onChange: (lines: SplitLine[]) => void; onNext: () => void;
+  /** How a line is shared is asked on a step of its own. */
+  onShare: (line: SplitLine) => void;
 }) {
   const state = useApp((s) => s);
-  const [shown, setShown] = useState<SplitLine | null>(null);
   const person = people[at]!;
   const you = person === state.me.id;
   const items = lines.filter((line) => line.kind === "item");
@@ -29,8 +35,7 @@ export function ItemsStep({ lines, people, at, currency, onChange, onNext }: {
   const orphans = last ? unassigned(lines, people) : [];
   const all = mine.length === items.length;
 
-  const give = (ids: ReadonlySet<string>, on: boolean) => onChange(lines.map((line) => (!ids.has(line.id) ? line
-    : { ...line, assignees: on ? [...line.assignees.filter((id) => id !== person), person] : line.assignees.filter((id) => id !== person) })));
+  const give = (ids: ReadonlySet<string>, on: boolean) => onChange(lines.map((line) => (ids.has(line.id) ? assign(line, person, on) : line)));
   const toggle = (line: SplitLine) => give(new Set([line.id]), !line.assignees.includes(person));
 
   return (
@@ -51,72 +56,100 @@ export function ItemsStep({ lines, people, at, currency, onChange, onNext }: {
         {items.map((line) => {
           const on = line.assignees.includes(person);
           const others = people.filter((id) => id !== person && line.assignees.includes(id));
+          // Theirs of a line that others have too: how much of it, and what that comes to.
+          const shared = on && others.length > 0 ? sharing(line, people) : null;
+          const part = shared?.parts.find((one) => one.id === person);
+          const name = line.name || t.receipt.line.new;
           return (
             <div key={line.id} className={`pick${on ? " on" : ""}${!on && orphans.includes(line) ? " orphan" : ""}`}>
               <Tap className="pick-main" role="checkbox" aria-checked={on} feel="select" whileTap={{ scale: 0.985 }} onClick={() => toggle(line)}>
                 <span className={on ? "tick on" : "tick"}><Icon name="check" size={15} /></span>
-                <span className="pick-name">{line.name || t.receipt.line.new}{line.quantity ? <small> ×{formatQuantity(line.quantity)}</small> : null}</span>
+                <span className="pick-name">
+                  {name}{line.quantity ? <small> ×{formatQuantity(line.quantity)}</small> : null}
+                  {shared && part && <small className="pick-part">{partText(shared, part.weight)} · {money(part.amount, currency)}</small>}
+                </span>
                 <Money amount={line.amount} currency={currency} />
               </Tap>
               {others.length > 0 && (
-                <Tap className="pick-others" aria-label={t.flow.items.also} onClick={() => setShown(line)}><Avatars ids={others} size={22} max={3} /></Tap>
+                <Tap className="pick-others" aria-label={t.flow.items.share(name)} onClick={() => onShare(line)}>
+                  <Avatars ids={others} size={22} max={3} /><Icon name="next" size={13} />
+                </Tap>
               )}
             </div>
           );
         })}
       </div>
-      <Sheet open={shown !== null} onClose={() => setShown(null)} title={shown?.name}>
-        <p className="leave-note">{t.flow.items.also}</p>
-        <div className="list">
-          {shown && people.filter((id) => id !== person && shown.assignees.includes(id)).map((id) => <Row key={id} left={<Avatar id={id} />} title={nameOf(state, id)} />)}
-        </div>
-      </Sheet>
     </Step>
   );
 }
 
-/** Everyone's amount before it is confirmed, and what it is made of. */
-export function ReviewStep({ lines, people, currency, onConfirm }: {
+/**
+ * Everyone's amount before it is confirmed, and what it is made of. Under
+ * them the lines that more than one person has a part of, and the service,
+ * tips and discounts: each says how it is shared, and a tap changes that.
+ */
+export function ReviewStep({ lines, people, currency, onConfirm, onShare }: {
   lines: readonly SplitLine[]; people: readonly string[]; currency: string; onConfirm: () => void;
+  onShare: (line: SplitLine) => void;
 }) {
   const state = useApp((s) => s);
   const [shown, setShown] = useState<string | null>(null);
   const parts = breakdown(lines, people);
   const total = linesTotal(lines);
-  const charges = lines.some((line) => line.kind !== "item");
+  const shared = lines.filter((line) => line.kind !== "item" || new Set(claimants(line, people).map(({ id }) => id)).size > 1);
   const part = shown === null ? undefined : parts.get(shown);
+  const name = (id: string) => nameOf(state, id);
   return (
-    <Step title={t.flow.review.title} note={charges ? t.flow.review.noteCharges : t.flow.review.note}
+    <Step title={t.flow.review.title} note={t.flow.review.note}
       footer={<Button feel="thud" onClick={onConfirm}>{t.flow.confirm}</Button>}>
       <div className="list review">
         {people.map((id) => {
           const mine = parts.get(id)!;
           return (
-            <Row key={id} left={<Avatar id={id} />} title={nameOf(state, id)}
+            <Row key={id} left={<Avatar id={id} />} title={name(id)}
               note={`${t.flow.review.items(mine.items.length)} · ${percent(total > 0 ? mine.total / total : 0)}`}
               right={<Money amount={mine.total} currency={currency} />} onClick={() => { haptic.tap(); setShown(id); }} />
           );
         })}
       </div>
-      <Sheet open={part !== undefined} onClose={() => setShown(null)} title={shown === null ? "" : nameOf(state, shown)}>
-        {part && <Breakdown part={part} currency={currency} />}
+      {shared.length > 0 && (
+        <Section title={t.flow.review.shared}>
+          <p className="review-shared-note">{t.flow.review.sharedNote}</p>
+          <div className="list review-shared">
+            {shared.map((line) => (
+              <Row key={line.id} title={<>{line.name || (line.kind === "item" ? t.receipt.line.new : t.split.service[line.kind])}{line.quantity ? <small> ×{formatQuantity(line.quantity)}</small> : null}</>}
+                note={howShared(line, people, lines, name)}
+                right={<><Money amount={line.amount} currency={currency} sign="auto" /><Icon name="next" size={16} /></>} onClick={() => onShare(line)} />
+            ))}
+          </div>
+        </Section>
+      )}
+      <Sheet open={part !== undefined} onClose={() => setShown(null)} title={shown === null ? "" : name(shown)}>
+        {part && shown !== null && <Breakdown part={part} currency={currency} label={(line) => partOf(line, shown, people)} />}
       </Sheet>
     </Step>
   );
 }
 
-function Breakdown({ part, currency }: { part: MemberBreakdown; currency: string }) {
+function Breakdown({ part, currency, label }: {
+  part: MemberBreakdown; currency: string;
+  /** Their part of a line that others have too: "1 of 2", "30%". */
+  label: (line: SplitLine) => string | null;
+}) {
   return (
     <div className="scroll">
       <ul className="breakdown">
         {part.items.map(({ line, amount }) => (
           <li key={line.id}>
-            <span>{line.name || t.receipt.line.new}{line.assignees.length > 1 && <small> {t.split.sharedBy(line.assignees.length)}</small>}</span>
+            <span>{line.name || t.receipt.line.new}{label(line) && <small> {label(line)}</small>}</span>
             <Money amount={amount} currency={currency} />
           </li>
         ))}
-        {part.charges.map(({ kind, name, amount }) => (
-          <li key={kind} className="pale"><span>{name ?? t.split.service[kind]}</span><Money amount={amount} currency={currency} sign="auto" /></li>
+        {part.charges.map(({ kind, name, amount, line }) => (
+          <li key={line?.id ?? kind} className="pale">
+            <span>{name ?? t.split.service[kind]}{line && label(line) && <small> {label(line)}</small>}</span>
+            <Money amount={amount} currency={currency} sign="auto" />
+          </li>
         ))}
         <li className="breakdown-total"><span>{t.receipt.total}</span><Money amount={part.total} currency={currency} /></li>
       </ul>

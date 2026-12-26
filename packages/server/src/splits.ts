@@ -1,5 +1,5 @@
 import {
-  type LineKind, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, checkSplit, isCurrency, mergeMembers, weightsFit,
+  type LineKind, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, checkSplit, isCurrency, mergeMembers, renamed, tidyLine, weightsFit,
 } from "../../core/src/index.ts";
 import type { Context } from "./context.ts";
 import { type Statement, pick } from "./db.ts";
@@ -125,15 +125,20 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
     const lineKind = oneOf<LineKind>(line, "kind", ["item", "fee", "tip", "discount"]);
     const assignees = list(line, "assignees", MAX_MEMBERS);
     if (!assignees.every((id) => typeof id === "string" && ids.has(id))) throw bad(`lines.${i}.assignees`);
-    return {
+    const shared = lineWeights(line.weights);
+    // Weights that don't say how these people share the line are left out, like the ones of a split: it is shared equally then,
+    // which is what the app works out from such a line as well.
+    return tidyLine({
       id: text(line, "id", 64),
       name: text(line, "name", 160, { empty: true }),
       amount: integer(line, "amount", -Number.MAX_SAFE_INTEGER),
       kind: lineKind,
-      assignees: lineKind === "item" ? [...new Set(assignees as string[])] : [],
+      // A fee, a tip or a discount names people only when it is shared between them rather than following the items.
+      assignees: [...new Set(assignees as string[])],
+      ...(shared ? { weights: shared } : {}),
       ...(typeof line.quantity === "number" && Number.isFinite(line.quantity) && line.quantity !== 1
         ? { quantity: line.quantity } : {}),
-    };
+    });
   });
   // Only where there are any: a split without them looks as it always did, also as the template of a plan.
   const weights = kind === "expense" && mode === "amounts" ? readWeights(input.weights, total, members) : null;
@@ -157,6 +162,12 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
  * are is left out rather than refused: the split is right without it.
  */
 function readWeights(value: unknown, total: number, members: readonly Member[]): ShareWeights | null {
+  const weights = lineWeights(value);
+  return weights && weightsFit(weights, total, members) ? weights : null;
+}
+
+/** Weights in their shape: a unit, and a number for each person. Whether they say anything is for whoever asked. */
+function lineWeights(value: unknown): ShareWeights | null {
   if (typeof value !== "object" || value === null) return null;
   const { unit, of } = value as { unit?: unknown; of?: unknown };
   if ((unit !== "percent" && unit !== "parts") || typeof of !== "object" || of === null) return null;
@@ -165,7 +176,7 @@ function readWeights(value: unknown, total: number, members: readonly Member[]):
     if (typeof weight !== "number") return null;
     weights.of[person] = weight;
   }
-  return weightsFit(weights, total, members) ? weights : null;
+  return weights;
 }
 
 /**
@@ -328,8 +339,8 @@ function tellRemoved(ctx: Context, id: string, write: string): Statement {
   };
 }
 
-function relabel(lines: readonly SplitLine[], current: (person: string) => string): SplitLine[] {
-  return lines.map((line) => ({ ...line, assignees: line.assignees.map(current) }));
+export function relabel(lines: readonly SplitLine[], current: (person: string) => string): SplitLine[] {
+  return lines.map((line) => renamed(line, current));
 }
 
 /**

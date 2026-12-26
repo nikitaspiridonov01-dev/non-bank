@@ -93,7 +93,7 @@ export function ExpenseScreen({ id }: { id: string }) {
           )}
           {lines.length > 0 && (
             <Section title={t.split.receipt} action={lines.length > RECEIPT_FIRST ? <Tap className="link" onClick={() => setWhole(true)}>{t.split.showAll}</Tap> : null}>
-              <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency} short={lines.length > RECEIPT_FIRST} owners={false} />
+              <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency} short={lines.length > RECEIPT_FIRST} />
             </Section>
           )}
           {note && <Section><p className="split-note">{note}</p></Section>}
@@ -107,7 +107,7 @@ export function ExpenseScreen({ id }: { id: string }) {
         )}
       </div>
       <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
-        <div className="scroll"><Paper lines={lines} currency={currency} total owners={false} /></div>
+        <div className="scroll"><Paper lines={lines} currency={currency} total /></div>
       </Sheet>
       <Confirm open={deleting} title={income ? t.expenses.deleteIncomeAsk : t.expenses.deleteAsk} note={t.expenses.deleteNote} yes={t.delete}
         onYes={remove} onClose={() => setDeleting(false)} />

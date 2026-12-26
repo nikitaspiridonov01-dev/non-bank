@@ -75,6 +75,59 @@ describe("a new split", () => {
       lines: [{ id: "l1", name: "x", amount: 1, kind: "item", assignees: ["u2"] }],
     }) }))).toBe("bad_request: lines.0.assignees");
   });
+
+  it("keeps how a line is shared when that is not equally, and who a tip or a discount is for", async () => {
+    const person = await anna.add("Borya");
+    const lines = [
+      { id: "l1", name: "Milk", amount: 300, kind: "item", assignees: ["u1", person], quantity: 3, weights: { unit: "parts", of: { u1: 2, [person]: 1 } } },
+      { id: "l2", name: "Cake", amount: 1000, kind: "item", assignees: [person, "u1"], weights: { unit: "percent", of: { [person]: 7000, u1: 3000 } } },
+      { id: "l3", name: "Tip", amount: 200, kind: "tip", assignees: ["u1"] },
+      { id: "l4", name: "Card", amount: -100, kind: "discount", assignees: ["u1", person] },
+      { id: "l5", name: "Service", amount: 130, kind: "fee", assignees: [] },
+    ];
+    await anna.split("split001", [["u1", 1630, 715], [person, 0, 915]], { mode: "items", lines });
+    expect((await anna.call("split_get", { id: "split001" })).lines).toEqual(lines);
+  });
+
+  it("leaves out weights that don't say how the people of a line share it", async () => {
+    const person = await anna.add("Borya");
+    const tea = { id: "l1", name: "Tea", amount: 300, kind: "item", assignees: ["u1", person] };
+    const cases: unknown[] = [
+      { unit: "parts", of: { u1: 2 } }, { unit: "parts", of: { u1: 2, [person]: 0 } }, { unit: "parts", of: { u1: 2, [person]: 1.5 } },
+      { unit: "parts", of: { u1: 100, [person]: 1 } }, { unit: "parts", of: { u1: 3, [person]: 3 } }, { unit: "halves", of: { u1: 2, [person]: 1 } },
+      { unit: "parts", of: { u1: "2", [person]: 1 } }, { unit: "parts" }, "2:1", null,
+    ];
+    for (const [i, weights] of cases.entries()) {
+      const id = `split10${i}`;
+      await anna.split(id, [["u1", 300, 150], [person, 0, 150]], { mode: "items", lines: [{ ...tea, weights }] });
+      expect((await anna.call("split_get", { id })).lines).toEqual([tea]);
+    }
+    // Weights of people the line doesn't name go, and so do weights of a line only one person has.
+    await anna.split("split200", [["u1", 300, 200], [person, 0, 100]], { mode: "items", lines: [{ ...tea, weights: { unit: "parts", of: { u1: 2, [person]: 1, u9: 5 } } }] });
+    expect((await anna.call("split_get", { id: "split200" })).lines).toEqual([{ ...tea, weights: { unit: "parts", of: { u1: 2, [person]: 1 } } }]);
+    await anna.split("split201", [["u1", 300, 300], [person, 0, 0]], { mode: "items", lines: [{ ...tea, assignees: ["u1"], weights: { unit: "parts", of: { u1: 2 } } }] });
+    expect((await anna.call("split_get", { id: "split201" })).lines).toEqual([{ ...tea, assignees: ["u1"] }]);
+  });
+
+  it("names the people of a line's weights by the id they have now, and says in the history that who had what changed", async () => {
+    const lena = await anna.add("Lena");
+    const milk = (ids: [string, string], weights: [number, number]) =>
+      [{ id: "l1", name: "Milk", amount: 300, kind: "item", assignees: ids, weights: { unit: "parts", of: { [ids[0]]: weights[0], [ids[1]]: weights[1] } } }];
+    await anna.split("split001", [["u1", 300, 200], [lena, 0, 100]], { mode: "items", lines: milk(["u1", lena], [2, 1]) });
+    await vera.join((await anna.call("invite_create", { split: "split001" })).token);
+    // The other way round, saved with the id the name had: it is kept under the one Vera has, and the history says that who had
+    // what is different.
+    await anna.call("split_save", { id: "split001", base: 1, split: splitOf(world, [["u1", 300, 100], [lena, 0, 200]], { mode: "items", lines: milk(["u1", lena], [1, 2]) }) });
+    const details = await vera.call("split_get", { id: "split001" });
+    expect(details.lines).toEqual(milk(["u1", "u3"], [1, 2]));
+    expect(details.history[0]!.changes.map(([field]) => field).sort()).toEqual(["lines", "owed", "owed"]);
+    // Saved once more as it is, by either id: nothing has changed.
+    expect(await anna.call("split_save", { id: "split001", base: 2, split: splitOf(world, [["u1", 300, 100], [lena, 0, 200]], { mode: "items", lines: milk(["u1", lena], [1, 2]) }) })).toEqual({ version: 2 });
+    expect(await anna.call("split_save", { id: "split001", base: 2, split: splitOf(world, [["u1", 300, 100], ["u3", 0, 200]], { mode: "items", lines: milk(["u1", "u3"], [1, 2]) }) })).toEqual({ version: 2 });
+    // It was not her after all: the line names the name again.
+    await anna.call("person_unlink", { id: "u3" });
+    expect((await anna.call("split_get", { id: "split001" })).lines).toEqual(milk(["u1", lena], [1, 2]));
+  });
 });
 
 describe("who can be in a split", () => {

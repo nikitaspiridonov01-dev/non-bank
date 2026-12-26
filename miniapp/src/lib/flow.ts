@@ -15,6 +15,8 @@ export type Step =
   | { name: "people" }
   | { name: "shares" }
   | { name: "items"; at: number }
+  /** One line of the receipt: who shares it, and how. It is turned to from the items and from the review, and leads back there. */
+  | { name: "line"; id: string }
   | { name: "review" }
   | { name: "payer" }
   | { name: "payers" }
@@ -49,7 +51,7 @@ export function isLow(step: Step): boolean {
 }
 
 export const stepKey = (step: Step): string =>
-  step.name === "items" ? `items${step.at}` : step.name === "forOther" ? `for${step.payer}` : step.name;
+  step.name === "items" ? `items${step.at}` : step.name === "line" ? `line${step.id}` : step.name === "forOther" ? `for${step.payer}` : step.name;
 
 /** Who paid comes last, and its amounts only when several people paid and there is something to divide. */
 export function payerSteps(draft: Draft, total: Minor): Step[] {

@@ -18,6 +18,7 @@ import { type Pulling, usePull } from "../../ui/pull.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
 import { ItemsStep, ReviewStep } from "./Items.tsx";
+import { LineStep } from "./Line.tsx";
 import { ReceiptStep, ScanStep } from "./Receipt.tsx";
 import { Step } from "./Step.tsx";
 import "./flow.css";
@@ -231,11 +232,25 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
       case "items":
         return (
           <ItemsStep lines={work.lines} people={work.people} at={place.at} currency={currency}
-            onChange={(lines) => setWork({ ...work, lines })}
+            onChange={(lines) => setWork({ ...work, lines })} onShare={(line) => go({ name: "line", id: line.id })}
             onNext={() => go(place.at + 1 < work.people.length ? { name: "items", at: place.at + 1 } : { name: "review" })} />
         );
+      case "line": {
+        const line = work.lines.find((one) => one.id === place.id);
+        // How it is shared is said, and the step it was asked from is in front again.
+        return line && (
+          <LineStep line={line} lines={work.lines} people={work.people} currency={currency} listening={here && live}
+            onDone={(next) => {
+              setWork({ ...work, lines: work.lines.map((old) => (old.id === next.id ? next : old)) });
+              back();
+            }} />
+        );
+      }
       case "review":
-        return <ReviewStep lines={work.lines} people={work.people} currency={currency} onConfirm={() => (fixing ? done(work) : go(...payerSteps(work, total)))} />;
+        return (
+          <ReviewStep lines={work.lines} people={work.people} currency={currency} onShare={(line) => go({ name: "line", id: line.id })}
+            onConfirm={() => (fixing ? done(work) : go(...payerSteps(work, total)))} />
+        );
       case "payer":
         return (
           <Step title={t.flow.payer.title} note={t.flow.payer.note}>

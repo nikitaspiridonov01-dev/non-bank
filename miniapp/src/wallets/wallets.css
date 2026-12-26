@@ -16,12 +16,15 @@
 .move-row.off .row-title, .move-row.off .money { color: var(--ink-2); }
 .move-row.off .tile { opacity: 0.75; }
 
-/* Watching one more: the lines under the address keep their room whatever they say, so that the sheet stands still as it is typed. */
+/* Watching one more: the lines under the address keep their room whatever they say, so that the sheet stands still as it is typed. The room is what the name of a
+   network and two lines about it take, and whatever stands in it stands in its middle: the addresses to try are a single row, with as much air over it as under it. */
 .wallet-form .wallet-address { font-size: 15px; letter-spacing: 0; }
-.wallet-found { display: flex; align-items: flex-start; gap: 12px; min-height: 88px; padding: 2px 4px 0; }
+.wallet-found { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 4px; }
+/* On a narrow phone the same words take a line more, and the addresses to try a second row. */
+@media (max-width: 359px) { .wallet-found { min-height: 84px; } }
 .wallet-found p { display: grid; gap: 2px; font-size: 14px; line-height: 1.3; color: var(--ink-2); }
 .wallet-found p b { font: 600 16px/1.25 var(--display); color: var(--ink); }
-.wallet-found p.warn { padding-top: 4px; color: var(--danger); }
+.wallet-found p.warn { color: var(--danger); }
 .wallet-found p.wallet-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 
 /* One wallet */

@@ -4,7 +4,7 @@ import { type ByCurrency, type Expense, categoryOf, position } from "@nonbank/co
 import { t } from "../i18n/index.ts";
 import type { Split } from "../data/store.ts";
 import { byValue, nameOf, payers, useApp } from "../data/view.ts";
-import { categoryTitle } from "../lib/categories.ts";
+import { unnamedTitle } from "../lib/categories.ts";
 import { addedByRepeat } from "../lib/feed.ts";
 import { money } from "../lib/format.ts";
 import { madeByPlan } from "../lib/plan.ts";
@@ -77,7 +77,7 @@ export function ExpenseRow({ expense, onClick }: { expense: Expense; onClick: ()
   const kind = useApp((state) => categoryOf(state.categories, expense.category));
   const items = (expense.lines ?? []).filter((line) => line.kind === "item").length;
   return (
-    <Row left={<Tile emoji={kind.emoji} repeats={addedByRepeat(expense.id)} />} title={expense.title || categoryTitle(kind)}
+    <Row left={<Tile emoji={kind.emoji} repeats={addedByRepeat(expense.id)} />} title={expense.title || unnamedTitle(kind, expense.income)}
       note={[items > 0 ? t.receipt.items(items) : "", expense.note].filter(Boolean).join(" · ")}
       right={<Money amount={expense.amount} currency={expense.currency} sign={expense.income ? "always" : "auto"} className={expense.income ? "plus" : ""} />}
       onClick={onClick} />

@@ -407,6 +407,31 @@ describe("shares given as percent or as parts", () => {
     expect(await kept(anna, "first000")).toBeNull();
   });
 
+  it("can be time: the days, weeks or months each one was there for", async () => {
+    await couple();
+    // €900 for a month of 31 days, of which one was away for all but 12.
+    const days = { unit: "days", of: { u1: 31, u2: 12 } };
+    expect(await anna.call("split_save", { id: "rentdays", base: 0, split: rent(days, [64_884, 25_116]) })).toEqual({ version: 1 });
+    expect(await kept(anna, "rentdays")).toEqual(days);
+    expect(await kept(boris, "rentdays")).toEqual(days);
+    // In months now, with the same amounts: the history says the way of sharing changed.
+    const months = { unit: "months", of: { u1: 31, u2: 12 } };
+    expect(await boris.call("split_save", { id: "rentdays", base: 1, split: rent(months, [64_884, 25_116]) })).toEqual({ version: 2 });
+    expect(await kept(anna, "rentdays")).toEqual(months);
+    const { history } = await anna.call("split_get", { id: "rentdays" });
+    expect(history.map(({ version, changes }) => [version, changes.filter(([field]) => field === "weights")])).toEqual([[2, [["weights", "days", "months"]]], [1, []]]);
+    // What doesn't say what the amounts are is left out, as with the other units.
+    for (const [i, weights] of [{ unit: "days", of: { u1: 31, u2: 31 } }, { unit: "days", of: { u1: 1000, u2: 387 } }, { unit: "years", of: { u1: 31, u2: 12 } }].entries()) {
+      const id = `rentday${i}`;
+      expect(await anna.call("split_save", { id, base: 0, split: rent(weights, [64_884, 25_116]) })).toEqual({ version: 1 });
+      expect(await kept(anna, id)).toBeNull();
+    }
+    // A line of a receipt is never shared by time: its weights go, and the line stays.
+    const tea = { id: "l1", name: "Tea", amount: 300, kind: "item", assignees: ["u1", "u2"] };
+    await anna.call("split_save", { id: "teadays0", base: 0, split: splitOf(world, [["u1", 300, 150], ["u2", 0, 150]], { mode: "items", lines: [{ ...tea, weights: { unit: "days", of: { u1: 2, u2: 1 } } }] }) });
+    expect((await anna.call("split_get", { id: "teadays0" })).lines).toEqual([tea]);
+  });
+
   it("are left out when they don't say what the amounts are, and the split is saved all the same", async () => {
     await couple();
     const cases: unknown[] = [

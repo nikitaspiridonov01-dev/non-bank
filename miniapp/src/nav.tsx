@@ -3,6 +3,7 @@ import { type ReactNode, createContext, useContext, useMemo, useRef, useState } 
 import { t } from "./i18n/index.ts";
 import { goBack, useBack } from "./lib/back.ts";
 import { ASIDE, aside, dim } from "./lib/swipe.ts";
+import type { Category } from "@nonbank/core";
 import type { Composing } from "./screens/Compose.tsx";
 import { framed } from "./telegram.ts";
 import { IconButton, settle, spring, useLetGo } from "./ui/kit.tsx";
@@ -22,6 +23,8 @@ export type Route =
   | { name: "invite"; token: string }
   | { name: "settings" }
   | { name: "categories" }
+  /** A category to name and give a picture: a new one, or the one with this id. Whoever asked for it hears what it is. */
+  | { name: "category"; id?: string; onSaved?: (category: Category) => void }
   /** The addresses the user watches: all of them, one, or one transfer. */
   | { name: "wallets"; wallet?: string; move?: string };
 

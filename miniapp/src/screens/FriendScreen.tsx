@@ -89,9 +89,10 @@ export function FriendScreen({ id }: { id: string }) {
               </Fragment>
             ))}
           </div>
-          {/* The two of them on the ground the page begins with, and the money that hasn't moved yet: a coin lies at the feet of
-              whoever owes it. That is all it does there. Arrows that ran from it to the other cat looked like something to pull, and
-              pulled it did nothing; the coin is moved on the sheet the key under the sky opens, between the same two, the same way. */}
+          {/* The two of them on the ground the page begins with, and the money that hasn't moved yet: a coin at the feet of whoever
+              owes it, tossed now and then. Arrows that ran from it to the other cat looked like something to pull, and pulled it did
+              nothing; lying still it was no clearer. The coin is moved on the sheet the key under the sky opens, between the same
+              two, the same way. */}
           <div className="friend-scene">
             {standing(!friendFirst, "left")}
             {coin(!friendFirst, "left")}

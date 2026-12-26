@@ -1,4 +1,4 @@
-import { type Minor, minorDigits, splitEvenly } from "@nonbank/core";
+import { type Minor, type TimeUnit, TIME_UNITS, isTimeUnit, minorDigits, splitEvenly } from "@nonbank/core";
 import { animate, useIsPresent } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
@@ -6,16 +6,23 @@ import { t } from "../../i18n/index.ts";
 import type { Typed } from "../../lib/draft.ts";
 import { money } from "../../lib/format.ts";
 import { type Key, press, typedAmount, typedParts, typedPercent, typing } from "../../lib/typed.ts";
-import { type Unit, type Weights, MAX_PARTS, WHOLE, onePart, partsOf, percentOf, pressPercent, typingPercent, weighted } from "../../lib/weights.ts";
+import { type Unit, type Weights, MAX_PARTS, WHOLE, onePart, partsOf, percentOf, pressPercent, timeOf, typingPercent, usualTime, weighted, wholeTime } from "../../lib/weights.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatar } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Button, Erase, Keypad, Money, Segmented, Sheet, Tap, useShake } from "../../ui/kit.tsx";
 import { Step } from "./Step.tsx";
 
-/** How shares are given: as amounts, or in a unit that works the amounts out. What was paid can be the same for everyone instead. */
-type How = "amounts" | Unit | "even";
-const HOWS: readonly ("amounts" | Unit)[] = ["amounts", "percent", "parts"];
+/**
+ * How shares are given: as amounts, or in a unit that works the amounts out. Time is one way with three units of its own: days, weeks or
+ * months. What was paid can be the same for everyone instead.
+ */
+type How = "amounts" | Unit | "time" | "even";
+const HOWS: readonly ("amounts" | Unit | "time")[] = ["amounts", "percent", "parts", "time"];
+/** The row that is nobody's: how long the whole time is. */
+const WHOLE_TIME = "*";
+/** How long it was about, and for whom it was less. Whoever has no number of their own was there all along. */
+interface Stay { whole: string; own: Record<string, string> }
 const PAID: readonly How[] = ["even", "amounts"];
 
 /**
@@ -23,14 +30,22 @@ const PAID: readonly How[] = ["even", "amounts"];
  * the total. Nothing is filled in beforehand: numbers that are already
  * there look like the app's answer and get confirmed unread.
  *
- * Shares can be given as percent or as parts as well. Each of the three
- * keeps what was put into it; the one on the screen is the answer.
+ * Shares can be given as percent, as parts or as time as well. Each of
+ * them keeps what was put into it; the one on the screen is the answer.
+ *
+ * By time, the bill is for so many days, weeks or months, and so is
+ * everyone's share of it until someone is given fewer: rent for a month
+ * of which one of the flat was away for two weeks. One number is typed
+ * for the whole time, and one for each person who wasn't there for all
+ * of it. A day costs each person the same.
  *
  * What several people paid is the same for each of them until someone says
  * otherwise: that is the usual case, and it needs no typing at all.
  */
-export function AmountsStep({ title, people, total, currency, first, weights, evenly, exceed = false, listening = true, onConfirm }: {
+export function AmountsStep({ title, people, total, currency, date, first, weights, evenly, exceed = false, listening = true, onConfirm }: {
   title: string; people: readonly string[]; total: Minor; currency: string;
+  /** The day of the expense, today when it has none yet: by time, the month it is in is how long the whole time is until someone says. */
+  date?: number | null;
   /** The keys of a computer are for this step. */
   listening?: boolean;
   /** What was typed the last time. */
@@ -45,12 +60,24 @@ export function AmountsStep({ title, people, total, currency, first, weights, ev
   onConfirm: (typed: Record<string, string>, total: Minor, weights?: Weights) => void;
 }) {
   const state = useApp((s) => s);
-  const [how, setHow] = useState<How>(weights?.unit ?? (evenly ? "even" : "amounts"));
+  const kept = weights && isTimeUnit(weights.unit) ? { ...weights, unit: weights.unit } : null;
+  const [how, setHow] = useState<How>(kept ? "time" : weights && !isTimeUnit(weights.unit) ? weights.unit : evenly ? "even" : "amounts");
   const [typed, setTyped] = useState<Record<string, string>>(() => Object.fromEntries(people.map((id) => [id, first[id] === "0" ? "" : (first[id] ?? "")])));
   const [percents, setPercents] = useState<Record<string, string>>(() => (weights?.unit === "percent" ? Object.fromEntries(people.map((id) => [id, weights.of[id] ?? ""])) : {}));
   /** Everyone has one part until they are given more or fewer. */
   const [parts, setParts] = useState<Record<string, number>>(() => (weights?.unit === "parts" ? Object.fromEntries(people.map((id) => [id, partsOf(weights.of[id])])) : {}));
   const [active, setActive] = useState(people[0] ?? "");
+  // Days, weeks and months each keep what was put into them, like the other ways do.
+  const [timeUnit, setTimeUnit] = useState<TimeUnit>(kept?.unit ?? "days");
+  const [stays, setStays] = useState<Partial<Record<TimeUnit, Stay>>>(() => {
+    if (!kept) return {};
+    const whole = wholeTime(kept.of);
+    const own = people.flatMap((id) => (kept.of[id] !== undefined && timeOf(kept.of[id]) < whole ? [[id, String(timeOf(kept.of[id]))] as const] : []));
+    return { [kept.unit]: { whole: String(whole), own: Object.fromEntries(own) } };
+  });
+  const [timeAt, setTimeAt] = useState(WHOLE_TIME);
+  /** The row was just picked: the first key types its number anew, as nobody adds a digit to "31". */
+  const [fresh, setFresh] = useState(true);
   const [asking, setAsking] = useState(false);
   const [shaking, shake] = useShake();
   const here = useIsPresent();
@@ -71,10 +98,17 @@ export function AmountsStep({ title, people, total, currency, first, weights, ev
   const closed = (id: string) => left <= 0 && value(id) === 0 && id !== active;
 
   const count = (id: string) => parts[id] ?? 1;
+  const stay: Stay = stays[timeUnit] ?? { whole: String(usualTime(timeUnit, date ?? Date.now() / 1000)), own: {} };
+  const setStay = (next: Stay) => setStays({ ...stays, [timeUnit]: next });
+  const whole = timeOf(stay.whole);
+  /** Nobody was there for longer than it lasted: a number typed while the whole time was longer waits, and counts as far as it can. */
+  const span = (id: string) => Math.min(stay.own[id] === undefined ? whole : timeOf(stay.own[id]), whole);
+  const less = (id: string) => stay.own[id] !== undefined && span(id) < whole;
   const given: Weights | null = how === "amounts" || how === "even" ? null
+    : how === "time" ? { unit: timeUnit, of: Object.fromEntries(people.map((id) => [id, String(span(id))])) }
     : { unit: how, of: how === "percent" ? percents : Object.fromEntries(people.map((id) => [id, String(count(id))])) };
   const amounts = given && weighted(given, people, total);
-  const part = how === "parts" && given ? onePart(given, people, total) : null;
+  const part = (how === "parts" || how === "time") && given ? onePart(given, people, total) : null;
   /** The same for everyone: the total in equal parts, the odd cents with the first. */
   const same = how === "even" ? splitEvenly(total, people.length) : null;
 
@@ -89,9 +123,31 @@ export function AmountsStep({ title, people, total, currency, first, weights, ev
     haptic.select();
     setActive(id);
   };
+  const timeKey = (k: Key) => {
+    if (k === ".") return shake();
+    const text = timeAt === WHOLE_TIME ? stay.whole : String(span(timeAt));
+    const next = k === "back" ? text.slice(0, -1) : fresh || text === "0" ? k : text + k;
+    if (next === text) return undefined;
+    // A person is there for the whole time at most; the whole time has the room the server gives it.
+    if (timeOf(next) !== (Number(next) || 0) || (timeAt !== WHOLE_TIME && timeOf(next) > whole)) return shake();
+    setFresh(false);
+    setStay(timeAt === WHOLE_TIME ? { ...stay, whole: next } : { ...stay, own: { ...stay.own, [timeAt]: next } });
+  };
+  const pickTime = (id: string) => {
+    haptic.select();
+    setTimeAt(id);
+    setFresh(true);
+  };
+  /** Back to the whole time, for one person. */
+  const allAlong = (id: string) => {
+    const { [id]: _, ...own } = stay.own;
+    setStay({ ...stay, own });
+    setFresh(true);
+  };
+  const days = (n: number) => t.time.count[timeUnit](n);
   const confirm = () => {
     if (how === "even") return onConfirm({}, total);
-    if (how === "parts") return part && given ? onConfirm(typed, total, given) : shake();
+    if (how === "parts" || how === "time") return part && given ? onConfirm(typed, total, given) : shake();
     if (even) return onConfirm(typed, total, given ?? undefined);
     if (over && exceed && !byPercent) return setAsking(true);
     shake();
@@ -110,7 +166,16 @@ export function AmountsStep({ title, people, total, currency, first, weights, ev
 
   return (
     <Step className="shares" title={title} top={<Money amount={total} currency={currency} />}
-      footer={how === "even" ? <Button onClick={confirm}>{t.flow.confirm}</Button> : how === "parts" ? (
+      footer={how === "even" ? <Button onClick={confirm}>{t.flow.confirm}</Button> : how === "time" ? (
+        <>
+          <div className="shares-tools">
+            <Tap className="link" disabled={stays[timeUnit] === undefined} onClick={() => { const { [timeUnit]: _, ...rest } = stays; setStays(rest); setFresh(true); }}>{t.flow.amounts.reset}</Tap>
+            <span className={part ? "parts-one" : "parts-one none"} aria-live="polite">{part ? t.flow.time.one[timeUnit](money(part.amount, currency), part.exact) : t.flow.time.none}</span>
+            <Erase disabled={timeAt === WHOLE_TIME ? stay.whole === "" : span(timeAt) === 0 && stay.own[timeAt] === ""} onClick={() => timeKey("back")} />
+          </div>
+          <Keypad onKey={timeKey} decimals={false} onDone={confirm} ready={part !== null} done={t.flow.confirm} active={listening && here && !asking} />
+        </>
+      ) : how === "parts" ? (
         <>
           <div className="shares-tools">
             <Tap className="link" disabled={people.every((id) => count(id) === 1)} onClick={() => setParts({})}>{t.flow.amounts.reset}</Tap>
@@ -144,6 +209,33 @@ export function AmountsStep({ title, people, total, currency, first, weights, ev
                 <span className="share-sum"><Money amount={same[i] ?? 0} currency={currency} /></span>
               </div>
             </div>
+          ))}
+        </div>
+      ) : how === "time" ? (
+        <div className="shares-list" role="radiogroup">
+          {/* What the bill is for: so many days, weeks or months. Everyone has all of them until a row of their own says fewer. */}
+          <div className={timeAt === WHOLE_TIME ? "share whole on" : "share whole"}>
+            <Tap className="share-row" role="radio" aria-checked={timeAt === WHOLE_TIME} data-time="whole" aria-label={`${t.flow.time.whole}: ${days(whole)}`} feel={null} whileTap={{ scale: 0.985 }}
+              onClick={() => pickTime(WHOLE_TIME)}>
+              <span className="tile whole-tile"><Icon name="calendar" size={22} /></span>
+              <span className="share-who"><span className="share-name">{t.flow.time.whole}</span></span>
+              <span className="share-sum">{days(whole)}</span>
+            </Tap>
+            {/* Always there, so that nothing under it moves when another row is typed into. */}
+            <div className="chips time-units" role="group" aria-label={t.flow.time.in}>
+              {TIME_UNITS.map((unit) => (
+                <Tap key={unit} className={unit === timeUnit ? "chip on" : "chip"} aria-pressed={unit === timeUnit} feel={unit === timeUnit ? null : "select"}
+                  onClick={() => { setTimeUnit(unit); setFresh(true); }}>{t.time.units[unit]}</Tap>
+              ))}
+            </div>
+          </div>
+          {people.map((id) => (
+            <Share key={id} id={id} name={nameOf(state, id)} on={id === timeAt} off={false} even={false} shaking={id === timeAt ? shaking : 0}
+              label={days(span(id))} under={under(id)} onPick={() => pickTime(id)} sum={<span className={less(id) ? undefined : "all-along"}>{days(span(id))}</span>}>
+              {id === timeAt && (less(id)
+                ? <Tap className="share-status left" feel="select" onClick={() => allAlong(id)}>{t.flow.time.back}<Icon name="undo" size={14} /></Tap>
+                : <span className="share-status">{t.flow.time.same}</span>)}
+            </Share>
           ))}
         </div>
       ) : how === "parts" ? (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lookUp, named } from "../src/lib/emoji.ts";
+import { grouped, lookUp, named, picturesFor } from "../src/lib/emoji.ts";
 import { NAMES } from "../src/lib/emoji-names.en.ts";
 import { PICTURES } from "../src/lib/pictures.ts";
 
@@ -84,5 +84,55 @@ describe("an emoji looked up by a word", () => {
     expect(find("")).toEqual([]);
     expect(find("  ")).toEqual([]);
     expect(find("qwertyuiop")).toEqual([]);
+  });
+});
+
+describe("the picture a name asks for", () => {
+  const first = (name: string) => picturesFor(all, name, PICTURES)[0];
+
+  it("is the one the name says, whatever else is in it", () => {
+    expect(first("Coffee")).toBe("☕");
+    expect(first("Fishing trips")).toBe("🎣");
+    expect(first("My dog")).toBe("🐶");
+    expect(first("Pizza")).toBe("🍕");
+    // The list has no plurals: "Books" are a book.
+    expect(picturesFor(all, "Books", PICTURES)).not.toEqual([]);
+  });
+
+  it("is told by our own words of money as well", () => {
+    expect(first("Rent")).toBe("🏠");
+    expect(first("Kids")).toBe("🧸");
+  });
+
+  it("takes whole words only: a name being typed doesn't flicker through pictures on its way", () => {
+    // "car" finds a car, and "carpet" has none in it.
+    expect(first("Car")).toBe("🚗");
+    expect(picturesFor(all, "Carp", PICTURES).includes("🚗")).toBe(false);
+    expect(picturesFor(all, "Carpet", PICTURES).includes("🚗")).toBe(false);
+    expect(picturesFor(all, "Cof", PICTURES)).toEqual([]);
+  });
+
+  it("says nothing of a name that says nothing", () => {
+    expect(picturesFor(all, "", PICTURES)).toEqual([]);
+    expect(picturesFor(all, "Qwertyuiop", PICTURES)).toEqual([]);
+    // Two letters are no word to go by.
+    expect(picturesFor(all, "TV", PICTURES)).toEqual([]);
+  });
+});
+
+describe("every emoji by its group", () => {
+  const groups = grouped(all);
+
+  it("has them all, each once, things before faces and flags last", () => {
+    expect(groups.map(({ group }) => group)).toEqual(["food", "travel", "activities", "objects", "nature", "smileys", "people", "symbols", "flags"]);
+    expect(groups.flatMap(({ emojis }) => emojis).length).toBe(all.length);
+    expect(new Set(groups.flatMap(({ emojis }) => emojis)).size).toBe(all.length);
+  });
+
+  it("puts each where the emoji chart has it", () => {
+    const of = (emoji: string) => groups.find(({ emojis }) => emojis.includes(emoji))?.group;
+    expect([of("🍕"), of("✈️"), of("⚽"), of("💡"), of("🐶"), of("😀"), of("👶"), of("❤️"), of("🏁")])
+      .toEqual(["food", "travel", "activities", "objects", "nature", "smileys", "people", "smileys", "flags"]);
+    expect(groups.every(({ emojis }) => emojis.length > 50)).toBe(true);
   });
 });

@@ -212,7 +212,7 @@ await run({
     // Alex has a username in Telegram: the server keeps it from his visits and tells it to the friend who owes him. With the market's
     // rate for Gram the debt is 24.25 × 1.36141 of it.
     const row = dan.locator(".settle-wallet");
-    await becomes(text(row), "Pay with Telegram wallet 33.01 GRAM at the market rate", "the way to pay, and what it would send");
+    await becomes(text(row), "Pay with Telegram wallet GRAM 33.01 at the market rate", "the way to pay, and what it would send");
     const links = async () => (await calls(dan)).filter(([name]) => name === "openTelegramLink").map(([, link]) => link);
     same(await links(), [], "nothing is opened before it is asked for");
     await row.click();
@@ -498,7 +498,7 @@ await run({
     await page.locator(".compose .keypad-done").click();
     await becomes(async () => Object.keys(await page.evaluate(() => window.telegramStorage("cloud"))).length >= 2, true, "an expense of her own, in the cloud");
     // One list for both. Made in the same minute, either may come first.
-    await becomes(() => page.locator(".feed .row .row-title").allInnerTexts().then((titles) => titles.sort()), ["Lunch", "Other"], "her own expense and the split, in one list");
+    await becomes(() => page.locator(".feed .row .row-title").allInnerTexts().then((titles) => titles.sort()), ["Lunch", "My expense"], "her own expense, called as nobody named it, and the split, in one list");
 
     await page.getByRole("button", { name: "Settings" }).click();
     await page.locator(".settings-name").click();
@@ -786,14 +786,14 @@ await run({
     await page.evaluate(() => window.telegramBack());
     await add(BTC);
     await becomes(text(wallet.locator(".card-amount")), "$75", "the second address");
-    await becomes(() => wallet.locator(".move-row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["🙂 From bc1qar…5mdq +0.0015 BTC $75"], "what happened there");
+    await becomes(() => wallet.locator(".move-row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["🙂 From bc1qar…5mdq +BTC 0.0015 $75"], "what happened there");
     same(asked.filter(([host]) => host === "mempool.space").map((one) => one.slice(1).join(" ")), ["GET address", "GET txs"], "asked of Bitcoin's index, plainly");
     await page.evaluate(() => window.telegramBack());
     await page.evaluate(() => window.telegramBack());
     await page.evaluate(() => window.telegramBack());
     const near = page.locator(".home-page .section", { has: page.getByRole("heading", { name: "Wallets", exact: true }) });
-    await becomes(() => near.locator(".row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["Ethereum wallet 0x1111…1111 $500 0.25 ETH", "Bitcoin wallet bc1qxy…0wlh $75 0.0015 BTC"], "both on the first page");
-    await becomes(text(page.locator(".feed .row").first()), "🙂 From bc1qar…5mdq +0.0015 BTC $75", "and the transfer among the expenses");
+    await becomes(() => near.locator(".row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["Ethereum wallet 0x1111…1111 $500 ETH 0.25", "Bitcoin wallet bc1qxy…0wlh $75 BTC 0.0015"], "both on the first page");
+    await becomes(text(page.locator(".feed .row").first()), "🙂 From bc1qar…5mdq +BTC 0.0015 $75", "and the transfer among the expenses");
 
     // The addresses are the user's own notes, in their Telegram cloud; the server is told nothing of them.
     await becomes(() => page.evaluate(([a, b]) => { const kept = JSON.stringify(window.telegramStorage("cloud")); return [kept.includes(a), kept.includes(b)]; }, [ETH, BTC]), [true, true], "kept in the cloud of Telegram");
@@ -803,7 +803,7 @@ await run({
     const before = asked.length;
     await page.reload();
     await becomes(() => near.locator(".row").count(), 2, "there after a restart");
-    await becomes(text(page.locator(".feed .row").first()), "🙂 From bc1qar…5mdq +0.0015 BTC $75", "with what happened");
+    await becomes(text(page.locator(".feed .row").first()), "🙂 From bc1qar…5mdq +BTC 0.0015 $75", "with what happened");
     await page.waitForTimeout(600);
     same(asked.length, before, "from the phone's own memory");
     same(page.errors, [], "errors");

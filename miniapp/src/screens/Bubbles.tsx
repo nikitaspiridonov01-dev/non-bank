@@ -5,13 +5,14 @@ import { useApp } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { bubbleSize, byUse, fisheye, nearest, withSpare } from "../lib/bubbles.ts";
 import { bubbleHue, categoryTitle } from "../lib/categories.ts";
+import "./bubbles.css";
 import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Pic } from "../ui/Pic.tsx";
 
 /** The categories in the order of the field: what is used most first, which is the middle; "Other" is last among what was never used. */
-export function useCategoriesByUse(): Category[] {
-  const categories = useApp((s) => s.categories);
+export function useCategoriesByUse(coming?: Category): Category[] {
+  const saved = useApp((s) => s.categories);
   const expenses = useApp((s) => s.expenses);
   const splits = useApp((s) => s.splits);
   return useMemo(() => {
@@ -19,14 +20,20 @@ export function useCategoriesByUse(): Category[] {
     const count = (id: string) => used.set(id, (used.get(id) ?? 0) + 1);
     expenses.forEach(({ category }) => count(category));
     splits.forEach(({ kind, category }) => { if (kind === "expense") count(category); });
+    // One that is about to be saved stands where it will once it is: after the rest, and before the one for everything else.
+    const categories = coming ? [...saved, coming] : saved;
     const known = [...categories.filter(({ id }) => id !== GENERAL), ...categories.filter(({ id }) => id === GENERAL)];
     return byUse(known, used);
-  }, [categories, expenses, splits]);
+  }, [saved, coming, expenses, splits]);
 }
 
-/** The colour a category's bubble has in the field, wherever else that bubble or its name is shown. */
-export function useKindHue(id: string): number {
-  const ordered = useCategoriesByUse();
+/** A category nobody has saved yet, for the colour its bubble is going to have. */
+const COMING: Category = { id: "", emoji: "", title: "" };
+
+/** The colour a category's bubble has in the field, wherever else that bubble or its name is shown. With no id it is the colour a new one will have. */
+export function useKindHue(id?: string): number {
+  const ordered = useCategoriesByUse(id === undefined ? COMING : undefined);
+  if (id === undefined) return bubbleHue(ordered.indexOf(COMING), ordered.length);
   return bubbleHue(Math.max(0, ordered.findIndex((category) => category.id === id)), ordered.length);
 }
 

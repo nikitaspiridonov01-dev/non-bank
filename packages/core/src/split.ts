@@ -25,15 +25,39 @@ export const WHOLE_PERCENT = 10_000;
 export const MAX_PARTS = 99;
 
 /**
- * How the shares of a split "by amounts" were given, when it was not as
- * amounts: a percent of the bill for each person, in hundredths, or a
- * whole number of parts. The members' amounts are what counts; this is
- * kept so that the split can be changed the way it was made, and the
- * amounts follow a new total.
+ * A stretch of time shares can be counted in: rent for a month of which
+ * one of the flat was away for two weeks, a house for a week that someone
+ * joined on the fourth day. Each person has so many of them, and pays in
+ * proportion: these are parts under another name, and with more room.
  */
-export interface ShareWeights {
-  unit: "percent" | "parts";
+export type TimeUnit = "days" | "weeks" | "months";
+export const TIME_UNITS: readonly TimeUnit[] = ["days", "weeks", "months"];
+/** The longest one person can be counted for, in any of them. */
+export const MAX_TIME = 999;
+
+export function isTimeUnit(unit: unknown): unit is TimeUnit {
+  return TIME_UNITS.includes(unit as TimeUnit);
+}
+
+/** What a line of a receipt can be shared by, when that is not equally. */
+export type LineUnit = "percent" | "parts";
+export const LINE_UNITS: readonly LineUnit[] = ["percent", "parts"];
+
+/**
+ * How the shares of a split "by amounts" were given, when it was not as
+ * amounts: a percent of the bill for each person, in hundredths, a whole
+ * number of parts, or a whole number of days, weeks or months. The
+ * members' amounts are what counts; this is kept so that the split can be
+ * changed the way it was made, and the amounts follow a new total.
+ */
+export interface ShareWeights<Unit extends string = LineUnit | TimeUnit> {
+  unit: Unit;
   of: Record<string, number>;
+}
+
+/** The most one person's weight can be. */
+export function mostOf(unit: LineUnit | TimeUnit): number {
+  return unit === "percent" ? WHOLE_PERCENT : unit === "parts" ? MAX_PARTS : MAX_TIME;
 }
 
 /**
@@ -46,7 +70,7 @@ export function weightsFit(weights: ShareWeights, total: Minor, members: readonl
   const ids = Object.keys(of);
   if (ids.length === 0 || !ids.every((id) => members.some((member) => member.id === id))) return false;
   const values = Object.values(of);
-  const most = unit === "percent" ? WHOLE_PERCENT : MAX_PARTS;
+  const most = mostOf(unit);
   if (!values.every((value) => Number.isInteger(value) && value >= 0 && value <= most)) return false;
   const sum = values.reduce((a, b) => a + b, 0);
   if (unit === "percent" ? sum !== WHOLE_PERCENT : sum === 0) return false;
@@ -88,7 +112,7 @@ export interface SplitLine {
    */
   assignees: readonly string[];
   /** How it is shared when that is not equally: a weight for everyone in `assignees`. */
-  weights?: ShareWeights;
+  weights?: ShareWeights<LineUnit>;
   quantity?: number;
 }
 
@@ -311,7 +335,7 @@ export interface LinePart {
 
 export interface LineSharing {
   /** "equal": the same for each. "items": in proportion to what each had. Otherwise the unit the weights were given in. */
-  unit: "equal" | "items" | ShareWeights["unit"];
+  unit: "equal" | "items" | LineUnit;
   /** In the order of `ids`. */
   parts: LinePart[];
   whole: number;
@@ -356,9 +380,11 @@ export function sharing(line: SplitLine, ids: readonly string[], lines: readonly
 export function tidyLine(line: SplitLine): SplitLine {
   const { weights, ...rest } = line;
   if (!weights) return line;
+  // Time is how a whole bill is shared, not one line of it.
+  if (!LINE_UNITS.includes(weights.unit)) return rest;
   const people = [...new Set(line.assignees)];
   const values = unevenly(line, people);
-  const most = weights.unit === "percent" ? WHOLE_PERCENT : MAX_PARTS;
+  const most = mostOf(weights.unit);
   if (!values || values.some((value) => value > most) || values.every((value) => value === values[0])) return rest;
   return { ...rest, assignees: people, weights: { unit: weights.unit, of: Object.fromEntries(people.map((id, i) => [id, values[i]!])) } };
 }

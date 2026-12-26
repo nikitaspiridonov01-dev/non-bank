@@ -15,7 +15,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Button, Row, Section, Sheet, Switch, Tap, typedInto } from "../ui/kit.tsx";
 import { Drawn } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
-import { categoryTitle } from "./Categories.tsx";
+import { categoryTitle } from "../lib/categories.ts";
 import { door } from "../wallets/door.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { TipSheet } from "./Tip.tsx";

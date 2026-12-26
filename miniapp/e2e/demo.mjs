@@ -295,10 +295,14 @@ await run({
     await becomes(lanes(app), ["by the friend"], "the coin lies by Mila, who owes it");
     same(await standing(app)(), ["Mila", "You"], "Mila on the left: money goes from left to right");
     same([await app.locator(".hero.friend > .hero-ground").count(), await app.locator(".friend-scene .friend-cat").count()], [1, 2], "the ground under the two cats");
-    // It lies still, with nothing running from it to the other cat: that looked like something to pull, and it is not.
+    // Nothing runs from it to the other cat: that looked like something to pull, and it is not. Lying dead still it said nothing either, so now and then
+    // it is tossed where it lies, straight up and back: a coin that wants to be given, and no way drawn for a finger.
     await page.waitForTimeout(900);
-    same([await app.locator(".friend-scene .way-step").count(), await app.locator(".friend-coin, .friend-coin *").evaluateAll((all) => all.flatMap((one) => one.getAnimations()).filter((one) => one.playState === "running").length)],
-      [0, 0], "no arrows, and nothing of it moves");
+    const tossed = await app.locator(".friend-coin, .friend-coin *").evaluateAll((all) => all.flatMap((one) => one.getAnimations()).filter((one) => one.playState === "running").map((one) => {
+      const sideways = one.effect.getKeyframes().some(({ transform = "none" }) => /translateX|translate\(/.test(transform));
+      return [one.animationName, one.effect.getComputedTiming().iterations, sideways];
+    }));
+    same([await app.locator(".friend-scene .way-step").count(), tossed], [0, [["coin-toss", Infinity, false]]], "no arrows: the coin is tossed where it lies, time after time, and goes nowhere");
     // The way to settle up is a key like the ones amounts are typed with, and on it the coin that will be handed over. A cat that is tapped jumps.
     same([await app.locator(".friend-actions .pixel-key").allInnerTexts(), await app.locator(".settle-key .settle-key-coin svg").count()], [["Settle up", "Remind"], 1], "two keys, the first with a coin on it");
     await page.waitForTimeout(700);
@@ -440,13 +444,13 @@ await run({
     // Boris has a username in Telegram, and the user owes him: Telegram's wallet can send it. It has one coin, Gram, so the row says
     // how much of it the debt comes to; the amount of the sheet stays the debt's, which is what gets counted.
     await settle("Boris");
-    await becomes(text(row), "Pay with Telegram wallet 23.52 GRAM at the market rate", "the way to pay, and what it would send");
+    await becomes(text(row), "Pay with Telegram wallet GRAM 23.52 at the market rate", "the way to pay, and what it would send");
     await becomes(() => row.locator(".tile svg").count(), 1, "the coin of Gram, drawn");
     same([await note(), await text(app.locator(".coin-hint"))()], ["It counts at once. The other side gets a message and can cancel it.", "Slide to pay Boris"], "the sheet as it was, around it");
     same(await row.evaluate((button) => button.tagName), "BUTTON", "a button of the app: the link is Telegram's to open");
     // The other debt of the same friend, and a part of the first.
     await app.locator(".chip", { hasText: "RSD" }).click();
-    await becomes(text(row), "Pay with Telegram wallet 14.83 GRAM at the market rate", "the dinars in Gram");
+    await becomes(text(row), "Pay with Telegram wallet GRAM 14.83 at the market rate", "the dinars in Gram");
     await app.locator(".chip", { hasText: "€" }).click();
     await app.locator(".settle-edit").click();
     await app.locator(".settle .keypad").waitFor();
@@ -454,7 +458,7 @@ await run({
     for (let i = 0; i < 5; i += 1) await page.keyboard.press("Backspace");
     await page.keyboard.type("8");
     await app.locator(".settle .keypad-done").click();
-    await becomes(text(row), "Pay with Telegram wallet 11.65 GRAM at the market rate", "eight euros of it");
+    await becomes(text(row), "Pay with Telegram wallet GRAM 11.65 at the market rate", "eight euros of it");
     // A browser has no wallet to open: the app says what Telegram does here. From then on the sheet asks for the one thing left to do,
     // because nothing comes back from that form.
     await row.click();
@@ -837,6 +841,106 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "rent is shared by the days each one was there for": async () => {
+    const { page, app } = await alex();
+    const whole = () => text(step(app).locator(".share.whole .share-sum"));
+    const one = () => text(step(app).locator(".parts-one"));
+    const people = () => step(app).locator(".share:not(.whole)").evaluateAll((rows) => rows.map((row) => row.querySelector(".share-row").innerText.replace(/\s+/g, " ").trim()));
+    await add(app);
+    await page.keyboard.type("900");
+    await title(app, "Rent");
+    await way(app, "Split unevenly");
+    await person(app, "Mila");
+    await person(app, "Boris");
+    await next(app);
+    same(await step(app).locator(".segmented").getByRole("radio").allInnerTexts(), ["Amounts", "Percent", "Parts", "Time"], "the ways to give the shares");
+    await step(app).getByRole("radio", { name: "Time", exact: true }).click();
+    // How long it was about comes first: the month of the expense until someone says, and here someone does.
+    await becomes(() => step(app).locator("[data-time=whole]").getAttribute("aria-checked"), "true", "the whole time is what is typed first");
+    same(await step(app).locator(".time-units").getByRole("button", { pressed: true }).allInnerTexts(), ["Days"], "counted in days");
+    await page.keyboard.type("30");
+    await becomes(whole(), "30 days", "the first key types the number anew");
+    same(await people(), ["You €300 30 days", "Mila €300 30 days", "Boris €300 30 days"], "everyone was there all along, to begin with");
+    same(await one()(), "1 day is €10 each", "what a day costs each of them");
+    // Boris was away for most of it.
+    await share(app, "Boris");
+    await becomes(text(step(app).locator(".share.on .share-status")), "There all along. Type fewer if not.", "nothing of his own yet");
+    await page.keyboard.type("12");
+    await becomes(people, ["You €375 30 days", "Mila €375 30 days", "Boris €150 12 days"], "twelve days of thirty");
+    same(await one()(), "1 day is €12.50 each", "fewer days to pay for it: each one costs more");
+    await page.keyboard.type("9");
+    same(await text(step(app).locator(".share.on .share-sum"))(), "12 days", "nobody was there for longer than it lasted");
+    // In weeks it is another count, begun anew; the days keep what was put into them.
+    await step(app).locator(".time-units").getByRole("button", { name: "Weeks", exact: true }).click();
+    await becomes(whole(), "4 weeks", "four weeks to begin with");
+    same(await people(), ["You €300 4 weeks", "Mila €300 4 weeks", "Boris €300 4 weeks"], "all of them for everyone");
+    await step(app).locator(".time-units").getByRole("button", { name: "Days", exact: true }).click();
+    await becomes(people, ["You €375 30 days", "Mila €375 30 days", "Boris €150 12 days"], "the days are as they were");
+    // One tap takes someone back to the whole time, and a shorter month takes everyone along.
+    await step(app).locator(".share-status.left").click();
+    await becomes(people, ["You €300 30 days", "Mila €300 30 days", "Boris €300 30 days"], "Boris was there all along after all");
+    await page.keyboard.type("12");
+    await step(app).locator("[data-time=whole]").click();
+    await page.keyboard.type("28");
+    await becomes(people, ["You €370.59 28 days", "Mila €370.59 28 days", "Boris €158.82 12 days"], "a month of twenty-eight days");
+    same(await one()(), "1 day is about €13.24 each", "not to the cent, and it says so");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await becomes(one(), "Type how long it was", "no time at all is no answer");
+    await page.keyboard.press("Enter");
+    same(await text(step(app).locator(".step-title"))(), "How much is each share?", "it stays to be answered");
+    await page.keyboard.type("30");
+    await becomes(people, ["You €375 30 days", "Mila €375 30 days", "Boris €150 12 days"], "thirty days again, and Boris's twelve were kept");
+    await page.keyboard.press("Enter");
+    await person(app, "You");
+    await becomes(text(app.locator(".way-line")), "You paid, split by time between 3 people", "back on the expense");
+    await save(app);
+    const debts = debtsOf(app);
+    await becomes(debts, ["Mila You €375", "Boris You €150"], "who owes what");
+    // The card says how it was divided, and each share in the words it was given in.
+    await becomes(text(app.locator(".split-mode")), "Split by time between 3", "how it was divided");
+    await becomes(text(app.locator(".split-part-who")), "You all 30 days", "there all along");
+    await app.locator(".podium-place", { hasText: "Boris" }).click();
+    await becomes(text(app.locator(".split-part-who")), "Boris 12 days of 30", "and for a part of it");
+    await page.locator(".note-card").first().waitFor();
+    await clearNotes(page);
+
+    // It opens for changes the way it was made, and a dearer month needs no counting again.
+    await app.getByRole("button", { name: "Edit" }).last().click();
+    await becomes(text(app.locator(".way-line")), "You paid, split by time between 3 people", "the expense says so too");
+    await app.locator(".way-line").click();
+    same(await step(app).getByRole("radio", { name: "Time", exact: true }).getAttribute("aria-checked"), "true", "time is what was saved");
+    same([await whole()(), await people()], ["30 days", ["You €375 30 days", "Mila €375 30 days", "Boris €150 12 days"]], "the days as they were");
+    await page.keyboard.press("Enter");
+    await person(app, "You");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.type("960");
+    await becomes(text(app.locator(".way-line")), "You paid, split by time between 3 people", "still by time");
+    await save(app);
+    await becomes(debts, ["Mila You €400", "Boris You €160"], "the same days of the new total");
+    await clearNotes(page);
+
+    // A friend sees his own days, and the history tells when the way of sharing changes.
+    await as(page, app, "Boris");
+    await app.locator(".home-page .row", { hasText: "Rent" }).first().click();
+    await becomes(text(app.locator(".split-mode")), "Split by time between 3", "for Boris too");
+    await becomes(text(app.locator(".split-part-who")), "You 12 days of 30", "his own share");
+    await app.getByRole("button", { name: "Edit" }).last().click();
+    await app.locator(".way-line").click();
+    await step(app).getByRole("radio", { name: "Parts", exact: true }).click();
+    await becomes(one(), "1 part is €320", "one part each");
+    await next(app);
+    await person(app, "Alex");
+    await becomes(text(app.locator(".way-line")), "Alex paid, split by parts between 3 people", "by parts now");
+    await save(app);
+    await becomes(text(app.locator(".split-mode")), "Split by parts between 3", "the card follows");
+    await becomes(async () => (await text(app.locator(".history li").first())()).includes("Shares: by parts now"), true, "the history tells of it");
+    same(page.errors, [], "errors");
+  },
+
   "leaving a half-typed expense asks first": async () => {
     const { page, app } = await alex();
     await split(app);
@@ -885,7 +989,7 @@ await run({
     await becomes(text(app.locator(".review .row").first()), "You 2 items · 13% €11.28", "the user's share");
     await becomes(text(app.locator(".review .row").last()), "Boris 8 items · 87% €72.87", "Boris's share");
     await app.locator(".review .row").first().click();
-    await becomes(text(app.locator(".breakdown")), "Margherita 1 of 2 €4.50 Diavola 1 of 2 €5.75 Service 10% €1.03 Total €11.28", "what it is made of");
+    await becomes(text(app.locator(".breakdown")), "Margherita shared by 2 €4.50 Diavola shared by 2 €5.75 Service 10% €1.03 Total €11.28", "what it is made of");
     await page.keyboard.press("Escape");
     await next(app);
     await person(app, "You");
@@ -988,17 +1092,22 @@ await run({
     const read = app.locator(".sheet", { hasText: "The whole receipt, 9 lines" });
     await read.waitFor();
     const said = (name) => read.locator(".paper-line", { hasText: name });
-    same([await text(said("Aperol"))(), await said("Aperol").locator(".avatar").count()], ["Aperol spritz 2 × €7.50 2 : 1 €15", 2], "the spritz with the two who had it, and in what proportion");
-    same([await text(said("Tiramisu"))(), await said("Tiramisu").locator(".avatar").count()], ["Tiramisu 2 × €6 50% : 30% : 20% €12", 3], "the cake of all three, by percent");
-    same([await said("Service").locator(".avatar").count(), await said("Margherita").locator(".avatar").count(), await said("Margherita").getByRole("button").count()], [2, 1, 0],
+    same([await text(said("Aperol"))(), await said("Aperol").locator(".avatar").count()], ["Aperol spritz 2 × €7.50 by parts €15", 2], "the spritz with the two who had it, and one word for how");
+    same([await text(said("Tiramisu"))(), await said("Tiramisu").locator(".avatar").count()], ["Tiramisu 2 × €6 by percent €12", 3], "the cake of all three, by percent");
+    same([await said("Service").locator(".avatar").count(), await said("Margherita").locator(".avatar").count(), await read.locator("button.paper-line", { hasText: "Margherita" }).count()], [2, 1, 0],
       "the service of the two who left it, and a pizza that was one person's");
-    await said("Tiramisu").getByRole("button").click();
-    await becomes(text(said("Tiramisu").locator(".paper-parts")), "You 50% €6 Mila 30% €3.60 Boris 20% €2.40", "a line of several people opens to say what each part comes to");
+    // A line of several people leads to a sheet of its own, over the receipt: the way it was shared, and what each part comes to.
+    await said("Tiramisu").click();
+    const cake = app.locator(".sheet", { has: page.locator(".shared-line") });
+    await becomes(text(cake), "Tiramisu €12 2 × €6 Split by percent You 50% €6 Mila 30% €3.60 Boris 20% €2.40", "how the cake was shared, and what each part comes to");
     same(await text(read.locator(".paper-total"))(), "Total €84.15", "and what the receipt comes to");
+    await page.keyboard.press("Escape");
+    await cake.waitFor({ state: "detached" });
+    same(await read.count(), 1, "the receipt stays under it");
     await page.keyboard.press("Escape");
     await read.waitFor({ state: "detached" });
     await app.locator(".review .row").first().click();
-    await becomes(text(app.locator(".breakdown")), "Margherita €9 Aperol spritz 2 of 3 €10 Tiramisu 50% €6 Service 10% 1 of 2 €3.83 Total €28.83", "what the user's share is made of");
+    await becomes(text(app.locator(".breakdown")), "Margherita €9 Aperol spritz 2 of 3 parts €10 Tiramisu 50% €6 Service 10% shared by 2 €3.83 Total €28.83", "what the user's share is made of");
     await page.keyboard.press("Escape");
     await app.locator(".sheet").waitFor({ state: "detached" });
     await next(app);
@@ -1011,27 +1120,36 @@ await run({
     const slip = text(app.locator(".split-part"));
     await becomes(async () => {
       const said = await slip();
-      return ["Aperol spritz ×2 2 of 3 €10", "Tiramisu ×2 50% €6", "Service 10% 1 of 2 €3.83"].filter((line) => !said.includes(line));
+      return ["Aperol spritz ×2 2 of 3 parts €10", "Tiramisu ×2 50% €6", "Service 10% shared by 2 €3.83"].filter((line) => !said.includes(line));
     }, [], "the user's parts");
-    // And a line of the receipt opens to say who had it, how much of it, and what that came to.
-    await app.locator(".split-page .link", { hasText: "Show all" }).first().click();
+    // The receipt on the card is its first lines, and says under them how many more there are: that is the way to all of it.
+    same(await text(app.locator(".split-page .paper-more"))(), "6 more lines", "how much of the receipt is not on the card");
+    same(await app.locator(".split-page .section", { hasText: "Receipt" }).locator(".link").count(), 0, "and no second way to it over the receipt");
+    await app.locator(".split-page .paper-more").click();
     const sheet = app.locator(".sheet", { hasText: "The whole receipt, 9 lines" });
     await sheet.waitFor();
     const line = (name) => sheet.locator(".paper-line", { hasText: name });
-    same(await text(line("Aperol"))(), "Aperol spritz 2 × €7.50 2 : 1 €15", "closed, a line shared unevenly shows in what proportion");
-    same(await text(line("Tiramisu"))(), "Tiramisu 2 × €6 50% : 30% : 20% €12", "or in what percents");
-    same(await sheet.locator(".paper-parts").count(), 0, "nothing is open");
-    for (const name of ["Aperol", "Tiramisu", "Service"]) await line(name).getByRole("button").click();
-    await becomes(text(line("Aperol").locator(".paper-parts")), "You 2 of 3 €10 Mila 1 of 3 €5", "who had the spritz");
-    same(await text(line("Tiramisu").locator(".paper-parts"))(), "You 50% €6 Mila 30% €3.60 Boris 20% €2.40", "who had the cake");
-    same(await text(line("Service").locator(".paper-parts"))(), "You 1 of 2 €3.83 Mila 1 of 2 €3.82", "who left the service");
-    // A line of one person has nothing to open: its cat says whose it is, and its amount stands in the column of the others.
-    same([await line("Margherita").getByRole("button").count(), await line("Margherita").locator(".avatar").count()], [0, 1], "the pizza was one person's: a cat, and no arrow");
-    same(await sheet.locator(".paper-line > .money, .paper-head > .money").evaluateAll((sums) => new Set(sums.map((sum) => Math.round(sum.getBoundingClientRect().right))).size), 1, "every amount ends at the same place");
-    // Each line opens by itself: nothing closes because another was opened.
-    same(await sheet.locator(".paper-parts").count(), 3, "all three stay open");
-    await line("Aperol").getByRole("button").click();
-    await becomes(() => sheet.locator(".paper-parts").count(), 2, "and closes by itself");
+    same(await text(line("Aperol"))(), "Aperol spritz 2 × €7.50 by parts €15", "a line shared unevenly says so in one word");
+    same(await text(line("Tiramisu"))(), "Tiramisu 2 × €6 by percent €12", "parts or percent");
+    same(await text(line("Service"))(), "Service 10% €7.65", "and nothing where it was shared equally");
+    same(await sheet.locator(".paper-more").count(), 0, "all of it is here: nothing more to open");
+    // A line of several people leads to a sheet of its own, which says how it was shared and what that came to for each of them.
+    const shared = app.locator(".sheet", { has: page.locator(".shared-line") });
+    const how = async (name) => {
+      await line(name).click();
+      await shared.waitFor();
+      const said = await text(shared)();
+      same(await sheet.count(), 1, `the receipt stays under how ${name} was shared`);
+      await page.keyboard.press("Escape");
+      await shared.waitFor({ state: "detached" });
+      return said;
+    };
+    same(await how("Aperol"), "Aperol spritz €15 2 × €7.50 Split by parts You 2 parts €10 Mila 1 part €5", "who had the spritz");
+    same(await how("Tiramisu"), "Tiramisu €12 2 × €6 Split by percent You 50% €6 Mila 30% €3.60 Boris 20% €2.40", "who had the cake");
+    same(await how("Service"), "Service 10% €7.65 Split equally between 2 You €3.83 Mila €3.82", "who left the service: nothing next to a name where the parts are equal");
+    // A line of one person leads nowhere: its cat says whose it is, and its amount stands in the column of the others.
+    same([await sheet.locator("button.paper-line", { hasText: "Margherita" }).count(), await line("Margherita").locator(".avatar").count()], [0, 1], "the pizza was one person's: a cat, and no arrow");
+    same(await sheet.locator(".paper-line > .money").evaluateAll((sums) => new Set(sums.map((sum) => Math.round(sum.getBoundingClientRect().right))).size), 1, "every amount ends at the same place");
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
 
@@ -1065,7 +1183,7 @@ await run({
     await next(app);
     await person(app, "You");
     await save(app);
-    await becomes(async () => (await text(app.locator(".split-part").last())()).includes("Aperol spritz ×2 1 of 2 €7.50"), true, "half of it again");
+    await becomes(async () => (await text(app.locator(".split-part").last())()).includes("Aperol spritz ×2 shared by 2 €7.50"), true, "half of it again");
     same(page.errors, [], "errors");
   },
 
@@ -1090,9 +1208,14 @@ await run({
     same(await kinds(), "Item Service Tip* Discount Markup", "it is a tip first");
     same(await sheet.locator("#line-name").getAttribute("placeholder"), "Tip", "called what it is unless it is given a name");
     same(await tools(), ["line-unit", "line-worth", "erase"], "over the keys: percent or amount, what it comes to, and the key that takes a digit back");
-    await becomes(typedIn(page, ".line-sheet"), "0%", "it is asked as a percent");
-    same(await worth(), "€0 of €84.15", "of what the receipt comes to");
+    // It is asked as an amount, like any price: a percent is what the user turns to, never what they are turned to.
+    await becomes(typedIn(page, ".line-sheet"), "€0", "it is asked as an amount");
+    same([await sheet.locator(".line-unit [role=radio]").evaluateAll((all) => all.map((one) => `${one.textContent}${one.getAttribute("aria-checked") === "true" ? "*" : ""}`).join(" ")), await worth()], ["€* %", "0% of €84.15"],
+      "the amount comes first and is the one that is on, and next to it what part of the receipt that is");
     same(await sheet.locator(".keypad-done").evaluate((key) => key.classList.contains("ready")), false, "nothing to save yet");
+    await unit("%");
+    await becomes(typedIn(page, ".line-sheet"), "0%", "as a percent once that is asked for");
+    same(await worth(), "€0 of €84.15", "of what the receipt comes to");
     await page.keyboard.type("10");
     await becomes(typedIn(page, ".line-sheet"), "10%", "ten percent");
     await becomes(worth, "€8.42 of €84.15", "and what that comes to");
@@ -1120,6 +1243,12 @@ await run({
     await sheet.locator(".keypad").waitFor();
     same(await kinds(), "Item Service Tip Discount Markup*", "a markup now");
     same(await sheet.locator("#line-name").getAttribute("placeholder"), "Markup: card fee, bank rate", "what a markup is for");
+    await becomes(typedIn(page, ".line-sheet"), "€0", "an amount again: the percent of the tip is not carried over");
+    // Another kind of line doesn't make it a percent either, while nothing is typed.
+    await sheet.locator(".line-kinds").getByRole("radio", { name: "Tip" }).click();
+    await sheet.locator(".line-kinds").getByRole("radio", { name: "Markup" }).click();
+    same([await typedIn(page, ".line-sheet")(), await kinds()], ["€0", "Item Service Tip Discount Markup*"], "what the line is changes nothing about how its price is given");
+    await unit("%");
     await page.keyboard.type("2");
     await becomes(worth, "€1.85 of €92.57", "two percent of the receipt with its tip");
     // What a thing is decides what its percent is of: a discount is taken off what was bought, before anything is added.
@@ -1163,7 +1292,7 @@ await run({
     await next(app);
     await becomes(text(app.locator(".review .row").last()), "Boris 1 item · 6.3% €5.59", "Boris's share");
     await app.locator(".review .row").last().click();
-    await becomes(text(app.locator(".breakdown")), "Margherita 1 of 2 €4.50 Service 10% €0.48 Tip 10% €0.50 Card fee 2% €0.11 Total €5.59", "with his part of the tip and of the fee");
+    await becomes(text(app.locator(".breakdown")), "Margherita shared by 2 €4.50 Service 10% €0.48 Tip 10% €0.50 Card fee 2% €0.11 Total €5.59", "with his part of the tip and of the fee");
     await page.keyboard.press("Escape");
     await next(app);
     await person(app, "You");
@@ -1393,7 +1522,8 @@ await run({
     // Its card shows the receipt it was read from: the first lines, and all of them one tap away.
     await row.click();
     await becomes(() => app.locator(".expense .paper .paper-line").count(), 3, "the first lines of the receipt, on the card");
-    await app.locator(".expense .link", { hasText: "Show all" }).click();
+    same(await text(app.locator(".expense .paper-more"))(), "6 more lines", "and how many more it has");
+    await app.locator(".expense .paper-more").click();
     await becomes(() => app.locator(".sheet .paper-line").count(), 9, "every line, to read");
     await page.keyboard.press("Escape");
     await app.locator(".sheet").waitFor({ state: "detached" });
@@ -1428,7 +1558,7 @@ await run({
     same(await text(app.locator(".split-mode"))(), "Split 50/50", "how it was divided");
     await becomes(() => app.locator(".split-page .paper .paper-line").count(), 3, "the first lines of the receipt, on the card");
     const whole = async () => {
-      await app.locator(".split-page .link", { hasText: "Show all" }).first().click();
+      await app.locator(".split-page .paper-more").click();
       const sheet = app.locator(".sheet", { hasText: "The whole receipt, 8 lines" });
       await sheet.waitFor();
       same(await sheet.locator(".paper-line", { hasText: "Tiramisu" }).count(), 1, "what was bought");
@@ -1562,7 +1692,7 @@ await run({
 
     // A line of a receipt says how many, and what one costs.
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
-    await app.locator(".split .link", { hasText: "Show all" }).first().click();
+    await app.locator(".split .paper-more").click();
     const spritz = app.locator(".sheet .paper-line", { hasText: "Aperol spritz" });
     await becomes(async () => (await text(spritz)()).startsWith("Aperol spritz 2 × €7.50"), true, "two, at so much each");
     await page.keyboard.press("Escape");
@@ -2075,7 +2205,7 @@ await run({
     same(await app.getByRole("button", { name: "Back", exact: true }).count(), 0, "the app draws no way back of its own");
     // A tall sheet hangs right under the buttons: the whole receipt, on a phone too low for it.
     await page.setViewportSize({ width: 390, height: 620 });
-    await app.locator(".split .link", { hasText: "Show all" }).first().click();
+    await app.locator(".split .paper-more").click();
     await app.locator(".sheet .paper-total").waitFor();
     await page.waitForTimeout(700);
     same(await page.evaluate(() => {
@@ -2327,19 +2457,28 @@ await run({
     same([await app.locator(".payer").count(), await app.locator(".debt").count()], [0, 0], "no lists that repeat the blocks");
     // The receipt: a few lines on the card, all of them one tap away, each with the cats of those who had it.
     await becomes(() => app.locator(".split-page .paper .paper-line").count(), 3, "the first lines of the receipt");
-    await app.locator(".split-page .link", { hasText: "Show all" }).first().click();
+    same(await text(app.locator(".split-page .paper-more"))(), "6 more lines", "and under them, how many more it has");
+    await app.locator(".split-page .paper-more").click();
     const sheet = app.locator(".sheet", { hasText: "The whole receipt, 9 lines" });
     await sheet.waitFor();
     same(await sheet.locator(".paper-line").count(), 9, "every line");
     same(await sheet.locator(".paper-line", { hasText: "Sparkling water" }).locator(".avatar").count(), 4, "water was shared by four");
     same(await text(sheet.locator(".paper-line.charge"))(), "Service 10% Shared by everyone in proportion €7.65", "how the service is shared");
-    // A line opens to say who had it, how much of it each of them had, and what that came to. The reader comes first.
-    await sheet.locator(".paper-line", { hasText: "Aperol spritz" }).getByRole("button").click();
-    await becomes(text(sheet.locator(".paper-line", { hasText: "Aperol spritz" }).locator(".paper-parts")), "Mila 1 of 2 €7.50 Boris 1 of 2 €7.50", "the two who shared the spritz");
-    await sheet.locator(".paper-line", { hasText: "Sparkling water" }).getByRole("button").click();
-    await becomes(async () => (await text(sheet.locator(".paper-line", { hasText: "Sparkling water" }).locator(".paper-parts"))()).startsWith("You 1 of 4 €0.8"), true, "the user first of the four");
-    await sheet.locator(".paper-line.charge").getByRole("button").click();
-    await becomes(() => sheet.locator(".paper-line.charge .paper-parts li").count(), 4, "everyone's cut of the service");
+    // A line that several people had leads to a sheet over the receipt: the way it was shared, who had it, and what that came to. The reader comes first.
+    const shared = app.locator(".sheet", { has: page.locator(".shared-line") });
+    const how = async (line) => {
+      await sheet.locator(".paper-line", { hasText: line }).click();
+      await shared.waitFor();
+      const said = [await text(shared)(), await shared.locator(".shared-parts li").count(), await shared.locator(".shared-bar i").count()];
+      await page.keyboard.press("Escape");
+      await shared.waitFor({ state: "detached" });
+      return said;
+    };
+    same(await how("Aperol spritz"), ["Aperol spritz €15 2 × €7.50 Split equally between 2 Mila €7.50 Boris €7.50", 2, 2], "the two who shared the spritz, with no count of parts that says nothing");
+    const water = await how("Sparkling water");
+    same([water[0].startsWith("Sparkling water €3.50 Split equally between 4 You €0.8"), water[1], water[2]], [true, 4, 4], "the user first of the four");
+    const service = await how("Service");
+    same([service[0].startsWith("Service 10% €7.65 Split in proportion to everyone’s items You "), service[1], /\d%/.test(service[0])], [true, 4, true], "everyone's cut of the service, with the percent it is of it");
     same(await text(sheet.locator(".paper-total"))(), "Total €84.15", "and what it comes to");
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "detached" });
@@ -2374,30 +2513,36 @@ await run({
 
   "a category of one's own: made on the way, renamed, removed and brought back": async () => {
     const { page, app } = await alex();
-    const form = app.locator(".category-form");
+    const screen = app.locator(".category-screen");
+    const saveIt = () => screen.getByRole("button", { name: "Save" });
+    const picture = text(app.locator(".category-preview .sr"));
+    const button = (emoji) => screen.locator(".pictures-row button", { hasText: emoji }).first();
     const first = text(app.locator(".feed .swipe .row", { hasText: "€42" }));
     await add(app);
     await page.keyboard.type("42");
     await app.locator(".compose-kind").click();
     await app.locator(".category.new").click();
-    // A name that is taken can't be saved. Going back closes the sheet, and only that: the kinds stay where they are.
+    // It is made on a screen of its own, and not on a sheet. A name that is taken can't be saved.
+    // Going back leaves that screen, and only that: the kinds stay where they are.
+    await screen.waitFor();
+    same(await app.locator(".sheet").count(), 0, "a screen, and no sheet");
     await app.locator("#category-title").fill("food");
-    await form.getByText("There is a category with this name already").waitFor();
-    same(await form.getByRole("button", { name: "Save" }).isDisabled(), true, "a taken name can't be saved");
+    await screen.getByText("There is a category with this name already").waitFor();
+    same(await saveIt().isDisabled(), true, "a taken name can't be saved");
     await page.keyboard.press("Escape");
-    await form.waitFor({ state: "detached" });
-    same([await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 1], "the field of categories is still open");
+    await screen.waitFor({ state: "detached" });
+    same(await app.locator(".bubbles").count(), 1, "the field of categories is still open");
 
     await app.locator(".category.new").click();
     await app.locator("#category-title").fill("Fishing trips");
-    await app.locator(".category-picture").click();
-    same(await app.locator(".pictures button", { hasText: "🛒" }).isDisabled(), true, "a picture another category has can't be taken");
+    // The name says what the picture is, for as long as nobody has picked one.
+    await becomes(picture, "🎣", "a new category gets the picture its name says");
+    same(await button("🛒").isDisabled(), true, "a picture another category has can't be taken");
     // A word finds the emoji that is called so: not only the pictures offered, any the phone can draw. Letters alone are no picture.
-    const before = await text(app.locator(".category-picture .sr"))();
-    const listed = () => app.locator(".pictures button .sr").allInnerTexts();
+    const listed = () => screen.locator(".pictures-row button .sr").allInnerTexts();
     await app.locator("#category-emoji").fill("fish");
     await becomes(async () => (await listed()).slice(0, 3), ["🐟", "🍣", "🎣"], "the fish, and what else is known by that word");
-    same([await text(app.locator(".category-picture .sr"))(), (await listed()).includes("🛒")], [before, false], "letters change nothing, and what isn't called so is not listed");
+    same([await picture(), (await listed()).includes("🛒")], ["🎣", false], "letters change nothing, and what isn't called so is not listed");
     await app.locator("#category-emoji").fill("RENT");
     await becomes(async () => (await listed())[0], "🏠", "a word of money finds what an expense called so would get");
     await app.locator("#category-emoji").fill("no such thing");
@@ -2405,25 +2550,27 @@ await run({
     await app.locator(".pictures-find .search-clear").click();
     await becomes(async () => (await listed()).slice(0, 2), ["🛒", "🍽️"], "cleared, the field leaves the pictures as they were");
     // The key that ends the typing takes the first one found. It doesn't save the category: that is another button.
-    await app.locator("#category-emoji").fill("fishing");
-    await becomes(async () => (await listed())[0], "🎣", "found");
+    await app.locator("#category-emoji").fill("pizza");
+    await becomes(async () => (await listed())[0], "🍕", "found");
     await app.locator("#category-emoji").press("Enter");
-    await becomes(text(app.locator(".category-picture .sr")), "🎣", "Enter takes the first one found");
-    same([await app.locator(".pictures").count(), await form.count()], [0, 1], "the choice closes once made, and the sheet stays");
-    await app.locator(".category-picture").click();
-    same(await app.locator("#category-emoji").inputValue(), "", "the word is gone with the choice");
+    await becomes(picture, "🍕", "Enter takes the first one found");
+    same([await app.locator("#category-emoji").inputValue(), await screen.count()], ["", 1], "the word is gone with the choice, and the screen stays");
+    // A picture picked by hand is kept, whatever the name goes on to say.
+    await app.locator("#category-title").fill("Fishing");
+    await page.waitForTimeout(300);
+    same(await picture(), "🍕", "the name no longer says what the picture is");
+    await app.locator("#category-title").fill("Fishing trips");
     // Any emoji of the keyboard can be the picture as it is.
     await app.locator("#category-emoji").fill("🧑‍🍳");
-    await becomes(text(app.locator(".category-picture .sr")), "🧑‍🍳", "an emoji typed by hand");
-    same(await app.locator(".pictures").count(), 0, "the choice closes once made");
-    await app.locator(".category-picture").click();
-    same(await text(app.locator(".pictures button").first())(), "🧑‍🍳", "it is first among the pictures now");
-    await app.locator(".pictures button", { hasText: "🎣" }).click();
-    await form.getByRole("button", { name: "Save" }).click();
-    await becomes(async () => [await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 0], "the sheet closes, and the field with it");
+    await becomes(picture, "🧑‍🍳", "an emoji typed by hand");
+    same(await app.locator("#category-emoji").inputValue(), "", "and the field is empty for a word again");
+    await button("🎣").click();
+    same([await picture(), await button("🎣").getAttribute("aria-pressed")], ["🎣", "true"], "one tap takes a picture, and it is marked among the rest");
+    await saveIt().click();
+    await becomes(async () => [await screen.count(), await app.locator(".bubbles").count()], [0, 0], "the screen closes, and the field with it");
     await becomes(text(app.locator(".compose-kind")), "🎣 Fishing trips", "the new category is chosen at once");
     await save(app);
-    await becomes(first, "🎣 Fishing trips €42", "the expense has it");
+    await becomes(first, "🎣 My Fishing trips €42", "the expense has it, and is called after it while it has no name of its own");
 
     // Renamed in the settings: the expense follows.
     await app.getByRole("button", { name: "Settings" }).click();
@@ -2432,36 +2579,45 @@ await run({
     const rows = app.locator(".categories-page .row");
     same([await text(rows.nth(-2))(), await text(rows.last())()], ["🎣 Fishing trips", "🙂 Other"], "one's own come after the built-in ones, and Other closes the list");
     await line("Fishing trips").click();
+    await screen.waitFor();
+    await page.waitForTimeout(400);
+    same([await page.evaluate(() => document.activeElement?.id ?? ""), await picture()], ["", "🎣"], "one that is there already is shown as it is, and not typed into until asked");
     await app.locator("#category-title").fill("Fishing");
-    await form.getByRole("button", { name: "Save" }).click();
-    await line("Fishing").waitFor();
-    same(await line("Fishing trips").count(), 0, "under the new name only");
+    await page.waitForTimeout(300);
+    same(await picture(), "🎣", "the picture it has is its own, whatever the new name says");
+    await saveIt().click();
+    await screen.waitFor({ state: "detached" });
+    await becomes(async () => [await line("Fishing").count(), await line("Fishing trips").count()], [1, 0], "under the new name only");
 
     // Removed: the expense stays and counts as "Other". Undo brings the category back.
     await line("Fishing").click();
-    await form.getByRole("button", { name: "Delete" }).click();
+    await screen.getByRole("button", { name: "Delete" }).click();
     await app.locator(".toast", { hasText: "“Fishing” is removed" }).waitFor();
+    await screen.waitFor({ state: "detached" });
     same(await line("Fishing").count(), 0, "gone from the list");
     // The screen on top is the one that goes back; the one under it has a button of its own.
     const back = async () => { await app.getByRole("button", { name: "Back", exact: true }).last().click(); await page.waitForTimeout(450); };
     await app.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await line("Fishing").waitFor();
     await line("Fishing").click();
-    await form.getByRole("button", { name: "Delete" }).click();
+    await screen.getByRole("button", { name: "Delete" }).click();
     await app.locator(".toast", { hasText: "“Fishing” is removed" }).waitFor();
+    await screen.waitFor({ state: "detached" });
     await back();
     await back();
-    await becomes(first, "🙂 Other €42", "the expense of a removed category");
+    await becomes(first, "🙂 My expense €42", "the expense of a removed category is filed under nothing in particular");
 
     // A built-in one can be renamed and removed as well; "Other" can only be renamed.
     await app.getByRole("button", { name: "Settings" }).click();
     await setting(app, "Categories").click();
     await line("Pets").click();
-    same(await form.getByRole("button", { name: "Delete" }).count(), 1, "Pets can be removed");
+    await screen.waitFor();
+    same(await screen.getByRole("button", { name: "Delete" }).count(), 1, "Pets can be removed");
     await page.keyboard.press("Escape");
-    await form.waitFor({ state: "detached" });
+    await screen.waitFor({ state: "detached" });
     await line("Other").click();
-    same(await form.getByRole("button", { name: "Delete" }).count(), 0, "Other can't");
+    await screen.waitFor();
+    same(await screen.getByRole("button", { name: "Delete" }).count(), 0, "Other can't");
     same(page.errors, [], "errors");
   },
 
@@ -2556,10 +2712,24 @@ await run({
     const at = async () => Math.round((await add.boundingBox()).y);
     const stood = await at();
     same([await add.isDisabled(), await text(form.locator(".wallet-samples"))()], [true, "Try one TON Bitcoin Ethereum"], "nothing to add yet, and three addresses to try it on");
+    // They stand in the middle of the room that is kept under the field for what an address will say: as much air over them as under, and no more than between any two things on a sheet.
+    const air = await form.evaluate((node) => {
+      const box = (css) => node.querySelector(css).getBoundingClientRect();
+      const [field, row, name] = [box("#wallet-address"), box(".wallet-samples"), box("#wallet-name")];
+      return [Math.round(row.top - field.bottom), Math.round(name.top - row.bottom)];
+    });
+    same([air[0] === air[1], air[0] <= 24], [true, true], `no gap is left open under them (${air})`);
     await form.locator("#wallet-address").fill("not an address");
     await becomes(text(form.locator(".wallet-found")), "This doesn't look like an address of a network we can read yet.", "what isn't an address is said not to be one");
     same([await add.isDisabled(), await at()], [true, stood], "and can't be added");
     await form.locator("#wallet-address").fill("");
+    // What is said about an address is two lines at most, the longest of them too: the room holds it, and the button stays.
+    for (const [chip, says] of [["Bitcoin", "Bitcoin Only this address. A wallet app may use a new one for every payment."], ["Ethereum", "Ethereum Ethereum, BNB Chain and 5 more. Transfers on Ethereum and Avalanche."]]) {
+      await form.locator(".wallet-samples .chip", { hasText: chip }).click();
+      await becomes(text(form.locator(".wallet-found")), says, `an address of ${chip} is known for one`);
+      same(await at(), stood, `and nothing has moved for ${chip}`);
+      await form.locator("#wallet-address").fill("");
+    }
     await form.locator(".wallet-samples .chip", { hasText: "TON" }).click();
     await becomes(text(form.locator(".wallet-found")), "TON Gram and the tokens we know: USDT, NOT, MAJOR.", "an address of TON is known for one");
     same([await add.isDisabled(), await form.locator("#wallet-name").getAttribute("placeholder"), await at()], [false, "TON wallet", stood],
@@ -2572,12 +2742,12 @@ await run({
     await becomes(text(wallet.locator(".card-amount")), "€150.44", "all it holds, in the user's own money");
     same(await text(wallet.locator(".wallet-worth"))(), "at the market rate", "at what rate");
     const lines = (rows) => rows.evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
-    same(await lines(wallet.locator(".holding")), ["Gram (TON) GRAM 48.25 GRAM €33.13", "Tether USDT 125.50 USDT €117.31"], "each coin it holds");
+    same(await lines(wallet.locator(".holding")), ["Gram (TON) GRAM GRAM 48.25 €33.13", "Tether USDT USDT 125.50 €117.31"], "each coin it holds");
     const moves = () => wallet.locator(".move-row").evaluateAll((all) => all.map((row) => [row.classList.contains("off") ? "off" : "", row.innerText.replace(/\s+/g, " ").trim()]));
     // Named by what the sender wrote along, or by who it was with. The two halves of a trade count as nothing, and what the index calls a scam isn't there.
     same(await moves(), [
-      ["", "🙂 pizza night −12 GRAM €8.24"], ["", "🙂 tickets From mila.ton +40 USDT €37.39"], ["off", "Exchange Dex −20.06 GRAM €13.77"], ["off", "Exchange Dex +13.75 USDT €12.85"],
-      ["", "🙂 Coffee beans −3.50 GRAM €2.40"], ["", "🙂 From UQDnxK…gZl2 +80 GRAM €54.93"],
+      ["", "🙂 pizza night −GRAM 12 €8.24"], ["", "🙂 tickets From mila.ton +USDT 40 €37.39"], ["off", "Exchange Dex −GRAM 20.06 €13.77"], ["off", "Exchange Dex +USDT 13.75 €12.85"],
+      ["", "🙂 Coffee beans −GRAM 3.50 €2.40"], ["", "🙂 From UQDnxK…gZl2 +GRAM 80 €54.93"],
     ], "what happened at the address, newest first");
 
     // Who a transfer went to is asked once: every transfer with that address knows from then on.
@@ -2585,7 +2755,7 @@ await run({
     const move = app.locator(".layer.move");
     await becomes(text(move.locator(".split-head h1")), "pizza night", "the transfer on a page of its own");
     same([await text(move.locator(".card-amount"))(), await text(move.locator(".wallet-worth"))(), await move.locator(".handover").getAttribute("aria-label")],
-      ["−12 GRAM", "€8.24 at today's rate", "You → UQDUoL…oHYU"], "what left, what it is worth today, and from whom to whom");
+      ["−GRAM 12", "€8.24 at today's rate", "You → UQDUoL…oHYU"], "what left, what it is worth today, and from whom to whom");
     same(await lines(move.locator(".move-facts .row")), ["Who is this? UQDUoL…oHYU", "Count as an expense", "🙂 Category Other", "Title and note"], "what can be said about it");
     await move.locator(".move-who").click();
     await sheet.locator(".who-form .chip", { hasText: "Dan" }).click();
@@ -2608,26 +2778,26 @@ await run({
     await sheet.waitFor({ state: "detached" });
     await becomes(text(move.locator(".split-note")), "the place by the river", "the note is on the page");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
-    await becomes(async () => (await moves())[0], ["", "🍽️ pizza night To Dan · the place by the river −12 GRAM €8.24"], "the line of the transfer says all of it");
+    await becomes(async () => (await moves())[0], ["", "🍽️ pizza night To Dan · the place by the river −GRAM 12 €8.24"], "the line of the transfer says all of it");
 
     // All the wallets together, and the same on the first page.
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await becomes(text(app.locator(".wallets-total")), "€150.44 in 1 wallet, at the market rate", "what all the wallets hold");
-    same(await lines(app.locator(".wallets .wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 48.25 GRAM +1"], "the wallet, by its name and its address written short");
+    same(await lines(app.locator(".wallets .wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 GRAM 48.25 +1"], "the wallet, by its name and its address written short");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await becomes(async () => (await pile(page)).length, 1, "back on the first page");
-    await becomes(() => lines(near.locator(".wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 48.25 GRAM +1"], "the wallet is on the first page now");
+    await becomes(() => lines(near.locator(".wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 GRAM 48.25 +1"], "the wallet is on the first page now");
     same(await text(near.locator("header .link"))(), "Manage", "with the way to all of them");
 
     // What counts is among everything else that was spent and earned.
     const fed = (name) => app.locator(".feed .move-row", { hasText: name });
-    same(await text(fed("pizza night"))(), "🍽️ pizza night To Dan · the place by the river 12 GRAM €8.24", "what was sent is an expense like any other");
-    same(await text(fed("tickets"))(), "🙂 tickets From mila.ton +40 USDT €37.39", "what came is income");
+    same(await text(fed("pizza night"))(), "🍽️ pizza night To Dan · the place by the river GRAM 12 €8.24", "what was sent is an expense like any other");
+    same(await text(fed("tickets"))(), "🙂 tickets From mila.ton +USDT 40 €37.39", "what came is income");
     same(await fed("Exchange").count(), 0, "a trade is neither");
     await app.getByRole("button", { name: "Search" }).click();
     await app.locator("#expense-search").fill("mila.ton");
-    await becomes(() => lines(app.locator(".feed .row")), ["🙂 tickets From mila.ton +40 USDT €37.39"], "a transfer is found by who it was with");
+    await becomes(() => lines(app.locator(".feed .row")), ["🙂 tickets From mila.ton +USDT 40 €37.39"], "a transfer is found by who it was with");
     await app.getByRole("button", { name: "Close" }).click();
 
     // The user's word is the last one: what they say doesn't count isn't an expense.
@@ -2655,25 +2825,25 @@ await run({
     await becomes(text(wallet.locator(".card-amount")), "€62.92", "what it holds");
     const first = text(wallet.locator(".move-row").first());
     // All that left the address, as far as anyone can tell: to a shop, and to an address nobody has a name for.
-    await becomes(first, "🙂 To bc1q9v…kx0l −0.00235 BTC €109.52", "the payment, as the network shows it");
+    await becomes(first, "🙂 To bc1q9v…kx0l −BTC 0.00235 €109.52", "the payment, as the network shows it");
 
     await wallet.locator(".move-row").first().click();
     const move = app.locator(".layer.move");
-    await becomes(text(move.locator(".card-amount")), "−0.00235 BTC", "the payment on a page of its own");
+    await becomes(text(move.locator(".card-amount")), "−BTC 0.00235", "the payment on a page of its own");
     same(await text(move.locator(".move-who"))(), "Who is this? bc1q9v…kx0l and 1 more address", "two got something of it");
     const sides = () => move.locator(".move-side").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
-    same(await sides(), ["bc1qa5…9hz6 0.0004 BTC", "bc1q9v…kx0l 0.001938 BTC"], "each of them, with what it got");
+    same(await sides(), ["bc1qa5…9hz6 BTC 0.0004", "bc1q9v…kx0l BTC 0.001938"], "each of them, with what it got");
     same(await move.locator(".wallet-says", { hasText: "for the change" }).count(), 1, "and a word on what the second one may be");
     await move.locator(".move-side").nth(1).click();
     await sheet.locator(".who-mine .switch").click();
     await sheet.getByRole("button", { name: "Save" }).click();
     await sheet.waitFor({ state: "detached" });
-    await becomes(text(move.locator(".card-amount")), "−0.000412 BTC", "what went to the shop, and to the network");
+    await becomes(text(move.locator(".card-amount")), "−BTC 0.000412", "what went to the shop, and to the network");
     same([await sides(), await text(move.locator(".split-head h1"))(), await text(move.locator(".move-who"))(), await text(move.locator(".wallet-worth"))()],
-      [["bc1qa5…9hz6 0.0004 BTC", "bc1q9v…kx0l yours 0.001938 BTC"], "To bc1qa5…9hz6", "Who is this? bc1qa5…9hz6", "€19.20 at today's rate"],
+      [["bc1qa5…9hz6 BTC 0.0004", "bc1q9v…kx0l yours BTC 0.001938"], "To bc1qa5…9hz6", "Who is this? bc1qa5…9hz6", "€19.20 at today's rate"],
       "the change is the user's own, and the shop is who was paid");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
-    await becomes(first, "🙂 To bc1qa5…9hz6 −0.000412 BTC €19.20", "the wallet's page says the same");
+    await becomes(first, "🙂 To bc1qa5…9hz6 −BTC 0.000412 €19.20", "the wallet's page says the same");
 
     // No longer watched, with a way back for a moment.
     await wallet.getByRole("button", { name: "Stop watching" }).click();
@@ -2682,9 +2852,9 @@ await run({
     await becomes(text(app.locator(".wallets .empty h2")), "Watch a wallet", "no wallet is left");
     await app.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await becomes(() => app.locator(".wallets .wallet-row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())),
-      ["Savings bc1qw5…f3t4 €62.92 0.00135 BTC"], "it is back, with its name and what it holds");
+      ["Savings bc1qw5…f3t4 €62.92 BTC 0.00135"], "it is back, with its name and what it holds");
     await app.locator(".wallets .wallet-row").click();
-    await becomes(first, "🙂 To bc1qa5…9hz6 −0.000412 BTC €19.20", "and what was said about the change still holds");
+    await becomes(first, "🙂 To bc1qa5…9hz6 −BTC 0.000412 €19.20", "and what was said about the change still holds");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
 
     // An address that is good on several networks is asked about on each, and says which coin is where.
@@ -2694,14 +2864,14 @@ await run({
     const other = app.locator(".layer.wallet").last();
     await becomes(text(other.locator(".card-amount")), "€443.68", "on every network together");
     same(await other.locator(".wallet-place").evaluateAll((all) => all.map((place) => place.innerText.replace(/\s+/g, " ").trim())),
-      ["Ethereum Ethereum ETH 0.085 ETH €126.02 USD Coin USDC 250 USDC €233.69", "Base Ethereum ETH 0.0062 ETH €9.19 USD Coin USDC 80 USDC €74.78"], "what it holds on each network");
+      ["Ethereum Ethereum ETH ETH 0.085 €126.02 USD Coin USDC USDC 250 €233.69", "Base Ethereum ETH ETH 0.0062 €9.19 USD Coin USDC USDC 80 €74.78"], "what it holds on each network");
     // Nobody tells, without a key, what happened on Base: that is said once, in place of a list that would never come.
     same(await text(other.locator(".wallet-says").first())(), "Base: only the balance is read for now, transfers aren't.", "a network of which only what is held is read");
-    same(await text(other.locator(".move-row").first())(), "🙂 To 0xcafe…cafe Ethereum −20 USDC €18.70", "a transfer says which network it was on");
+    same(await text(other.locator(".move-row").first())(), "🙂 To 0xcafe…cafe Ethereum −USDC 20 €18.70", "a transfer says which network it was on");
     await other.locator(".move-row").first().click();
-    await becomes(text(move.locator(".card-amount")), "−20 USDC", "a token sent");
+    await becomes(text(move.locator(".card-amount")), "−USDC 20", "a token sent");
     same(await move.locator(".move-details .row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())).then((rows) => rows.slice(0, 2)),
-      ["Network Ethereum", "Network fee 0.000468 ETH"], "what the network took is in its own coin, and isn't part of what was spent");
+      ["Network Ethereum", "Network fee ETH 0.000468"], "what the network took is in its own coin, and isn't part of what was spent");
     same(page.errors, [], "errors");
   },
 
@@ -2970,7 +3140,7 @@ await run({
     await becomes(text(app.locator(".compose-kind")), "🎁 Gifts", "chosen with a key");
     await field.waitFor({ state: "detached" });
     await save(app);
-    await becomes(text(app.locator(".feed .swipe .row").first()), "🎁 Gifts €9", "saved with it");
+    await becomes(text(app.locator(".feed .swipe .row").first()), "🎁 My Gifts €9", "saved with it");
     same(page.errors, [], "errors");
   },
 
@@ -2983,25 +3153,30 @@ await run({
     const paper = async () => [await head.inputValue(), await body.inputValue()];
     const focused = () => page.evaluate(() => document.activeElement?.id);
     await becomes(focused, "expense-title", "the first line is where one begins");
-    // Typed like a note: a new line ends the title, and what follows is the note.
-    await page.keyboard.type("Dinner");
+    same(await head.getAttribute("enterkeyhint"), "done", "the key that ends a line says what it does here");
+    // In the name that key ends the typing, as the button that says so does: the paper is put away, and nothing else is done by it.
+    await page.keyboard.type("Taxi");
     await page.keyboard.press("Enter");
-    await becomes(focused, "expense-note", "on to the note");
-    await page.keyboard.type("with Mila, after the cinema");
-    same(await paper(), ["Dinner", "with Mila, after the cinema"], "the first line, and the rest");
-    // Erasing at the start of the note joins it to the title, as in any text.
+    await app.locator(".compose-paper").waitFor({ state: "detached" });
+    same([await text(app.locator(".compose-title"))(), await typedIn(page, ".compose")(), await app.locator(".compose .keypad").count()], ["Taxi", "€48", 1], "the name is done, and the expense is still being written");
+    await becomes(text(app.locator(".compose-kind")), "🚗 Transport", "and filed by its name, as after the button");
+    // In the note the same key begins a new line, as in any text, and the paper stays.
+    await app.locator(".compose-title").click();
+    await body.click();
+    await becomes(focused, "expense-note", "the note is typed into where it is tapped");
+    await page.keyboard.type("with Mila,");
+    await page.keyboard.press("Enter");
+    await page.keyboard.type("after the cinema");
+    same([await paper(), await focused(), await app.locator(".compose-paper").count()], [["Taxi", "with Mila,\nafter the cinema"], "expense-note", 1], "a new line of the note");
+    // Erasing at the start of the note joins its first line to the title, as in any text.
     await page.keyboard.press("Control+Home");
     await page.keyboard.press("Backspace");
-    await becomes(paper, ["Dinnerwith Mila, after the cinema", ""], "one line again");
-    same([await focused(), await head.evaluate((field) => field.selectionStart)], ["expense-title", 6], "the caret is where the two met");
-    // Broken apart again, in the middle of the line.
-    await page.keyboard.press("Enter");
-    await becomes(paper, ["Dinner", "with Mila, after the cinema"], "the rest of the line went down");
-    same([await focused(), await body.evaluate((field) => field.selectionStart)], ["expense-note", 0], "and the caret with it");
-    // A pasted text is taken apart the same way.
+    await becomes(paper, ["Taxiwith Mila,", "after the cinema"], "one line again");
+    same([await focused(), await head.evaluate((field) => field.selectionStart)], ["expense-title", 4], "the caret is where the two met");
+    // A text pasted with line breaks in it is taken apart: there the breaks are where the note begins.
     await head.fill("Groceries for the week\nmilk\neggs");
-    await becomes(paper, ["Groceries for the week", "milk\neggs\nwith Mila, after the cinema"], "its first line is the title, the others go over the note");
-    same(await text(app.locator(".compose-kind"))(), "🙂 Other", "what it is filed under waits for the paper to be put away");
+    await becomes(paper, ["Groceries for the week", "milk\neggs\nafter the cinema"], "its first line is the title, the others go over the note");
+    same(await text(app.locator(".compose-kind"))(), "🚗 Transport", "what it is filed under waits for the paper to be put away");
     // A long title stays one line where the heading stands: it runs on under its own end, and the paper under it stays where it hangs.
     const stood = async () => (await Promise.all([head.boundingBox(), app.locator(".compose-paper").boundingBox()])).map(({ y, height }) => [Math.round(y), Math.round(height)]);
     const before = await stood();
@@ -3015,7 +3190,7 @@ await run({
     // On the expense the title is the heading in the sky, and the first line of the note is a slip under it, after the word of the day.
     same([await text(app.locator(".compose-title"))(), await text(app.locator(".compose-note"))()], ["Dinner", "milk"], "the title, and the note's first line");
     await save(app);
-    await becomes(text(app.locator(".feed .swipe .row").first()), "🍽️ Dinner milk eggs with Mila, after the cinema €48", "saved with both");
+    await becomes(text(app.locator(".feed .swipe .row").first()), "🍽️ Dinner milk eggs after the cinema €48", "saved with both");
     same(page.errors, [], "errors");
   },
 
@@ -3532,22 +3707,22 @@ await run({
     await page.evaluate(() => { window.opened = []; window.open = (url) => { window.opened.push(url); return null; }; });
     await app.locator(".rates-by button").click();
     same([await text(app.locator(".rates-by"))(), await page.evaluate(() => window.opened)],
-      ["Market rates by CC · ccvia.app Approximate: a bank’s rate may differ", ["https://ccvia.app"]], "whose rates they are, and that they are not a bank's");
+      ["Rates are approximate ccvia.app", ["https://ccvia.app"]], "that they are no bank's rates, and whose they are");
     await app.locator(".currencies .row", { hasText: "USDT" }).click();
     await app.locator(".currencies").waitFor({ state: "detached" });
-    // The letters of a coin stand after its number, and it is typed to the cent, as dollars are.
+    // The letters of a coin stand before its number, where those of a currency without a sign do, and it is typed to the cent, as dollars are.
     const amount = typedIn(page, ".compose");
-    await becomes(amount, "0 USDT", "an expense in tether");
+    await becomes(amount, "USDT 0", "an expense in tether");
     await page.keyboard.type("12.555");
-    await becomes(amount, "12.55 USDT", "two places, and no third");
+    await becomes(amount, "USDT 12.55", "two places, and no third");
     await page.keyboard.press("Backspace");
-    await becomes(amount, "12.50 USDT", "with the zero to come");
+    await becomes(amount, "USDT 12.50", "with the zero to come");
     await title(app, "VPN for a year");
     await save(app);
-    await becomes(async () => (await text(app.locator(".feed .swipe .row", { hasText: "VPN for a year" }))()).endsWith("VPN for a year 12.50 USDT"), true, "saved in tether");
+    await becomes(async () => (await text(app.locator(".feed .swipe .row", { hasText: "VPN for a year" }))()).endsWith("VPN for a year USDT 12.50"), true, "saved in tether");
     // The month counts it at the market rate, in the main currency.
     const euros = (sum) => Math.round(Number(sum.replace(/[^\d.]/g, "")) * 100);
-    await becomes(async () => euros(await spent()) - euros(before), 1168, "12.50 USDT is €11.68 of the month");
+    await becomes(async () => euros(await spent()) - euros(before), 1168, "USDT 12.50 is €11.68 of the month");
 
     // A coin that was used is the first of its list from then on.
     await add(app);
@@ -3560,10 +3735,10 @@ await run({
     await app.locator(".currencies").waitFor({ state: "detached" });
     // Bitcoin is kept to its eighth place, and typed that far.
     await page.keyboard.type("0.123456789");
-    await becomes(amount, "0.12345678 BTC", "eight places, and no ninth");
+    await becomes(amount, "BTC 0.12345678", "eight places, and no ninth");
     for (let i = 0; i < 8; i += 1) await page.keyboard.press("Backspace");
     await page.keyboard.type("0042");
-    await becomes(amount, "0.0042 BTC", "as long as it is typed, with no zeros asked for");
+    await becomes(amount, "BTC 0.0042", "as long as it is typed, with no zeros asked for");
     // For an expense in a coin, the list opens on coins, with that one ticked.
     await app.locator(".compose .typed-currency").click();
     await becomes(kinds, ["Currencies", "Crypto ✓"], "the list the chosen one is in");
@@ -3576,26 +3751,26 @@ await run({
     await next(app);
     await person(app, "You");
     await save(app);
-    await becomes(debtsOf(app), ["Mila You 0.0021 BTC"], "half of it is Mila's");
+    await becomes(debtsOf(app), ["Mila You BTC 0.0021"], "half of it is Mila's");
     const card = app.locator(".layer.split").last();
-    same([await text(card.locator(".card-amount"))(), await text(card.locator(".split-mode"))()], ["0.0042 BTC", "Split 50/50"], "the card of a split in a coin");
+    same([await text(card.locator(".card-amount"))(), await text(card.locator(".split-mode"))()], ["BTC 0.0042", "Split 50/50"], "the card of a split in a coin");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await app.locator(".layer.split").waitFor({ state: "detached" });
     // The debt stands in the coin, next to the one in euros, and is paid in it or in any other money at the market rate.
-    await becomes(debt(app, "Mila"), "Mila owes you 0.0021 BTC €75.77", "a debt in bitcoin of its own, before the one in euros: it is worth more");
+    await becomes(debt(app, "Mila"), "Mila owes you BTC 0.0021 €75.77", "a debt in bitcoin of its own, before the one in euros: it is worth more");
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Mila" }).click();
-    await becomes(text(app.locator(".friend-head")), "Mila owes you 0.0021 BTC and €75.77", "both debts, in words");
+    await becomes(text(app.locator(".friend-head")), "Mila owes you BTC 0.0021 and €75.77", "both debts, in words");
     await app.getByRole("button", { name: "Settle up" }).click();
     await app.locator(".coin").waitFor();
     await app.locator(".chip", { hasText: "BTC" }).click();
-    await becomes(typedIn(page, ".settle"), "0.0021 BTC", "the debt in bitcoin, as the amount");
+    await becomes(typedIn(page, ".settle"), "BTC 0.0021", "the debt in bitcoin, as the amount");
     await app.locator(".settle .typed-currency").click();
     await becomes(kinds, ["Currencies", "Crypto ✓"], "the list of coins: the debt is in one");
     await app.locator("#currency-search").fill("teth");
     await app.locator(".currencies .row", { hasText: "USDT" }).click();
     await app.locator(".currencies").waitFor({ state: "detached" });
-    await becomes(typedIn(page, ".settle"), "104.70 USDT", "what it comes to in tether");
-    same(await text(app.locator(".settle-worth"))(), "Counts as 0.0021 BTC Market rate: 1 BTC ≈ 49,856.91 USDT", "what the debt takes it for, and the rate behind it");
+    await becomes(typedIn(page, ".settle"), "USDT 104.70", "what it comes to in tether");
+    same(await text(app.locator(".settle-worth"))(), "Counts as BTC 0.0021 Market rate: 1 BTC ≈ 49,856.91 USDT", "what the debt takes it for, and the rate behind it");
     same(page.errors, [], "errors");
   },
 
@@ -3698,8 +3873,8 @@ await run({
     same([await app.locator(".compose-tools .compose-date").count(), await app.locator(".compose-tools .compose-title").count(), await app.locator(".compose-about .compose-title").count()], [1, 1, 0], "both are among what lies over the sky");
     const today = await page.evaluate(() => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date()).toLowerCase());
     same([await text(app.locator(".compose-kind"))(), await text(app.locator(".compose-title"))(), (await text(app.locator(".compose-date .leaf"))()).toLowerCase(), await text(app.locator(".compose-day"))(), await dayOf(app)()],
-      ["🙂 Other", "What was it?", today, "Today", "Today"], "what each of them says before anything is known");
-    same(await app.locator(".compose-title svg").count(), 1, "a pencil after the words that ask for a name");
+      ["🙂 Other", "My expense", today, "Today", "Today"], "what each of them says before anything is known");
+    same(await app.locator(".compose-title svg").count(), 1, "a pencil after the name it has until it is given one");
     // A long name is one line, cut at its end before what lies in the other corner; nothing under it moves.
     await page.keyboard.type("84.15");
     await title(app, "Dinner at the new place by the river with everyone");
@@ -3720,7 +3895,9 @@ await run({
     const wrote = await written();
     await app.locator(".compose-title").click();
     await app.locator(".compose-paper").waitFor();
-    same([await page.evaluate(() => document.querySelector(".compose-title").tagName), await written()], ["TEXTAREA", wrote], "the field stands where the heading stood, in the same writing");
+    // By day the sky is dimmed behind the paper, and its own ink would be dark on dark there: what is typed is written in white while the paper is out.
+    same([await page.evaluate(() => document.querySelector(".compose-title").tagName), await written()], ["TEXTAREA", { ...wrote, writing: [...wrote.writing.slice(0, 5), "rgb(255, 255, 255)"] }],
+      "the field stands where the heading stood, in the same writing, light on the sky dimmed behind it");
     // Once the paper has come down and the plank has cleared.
     const typing = () => page.evaluate(() => {
       const box = (selector) => document.querySelector(selector).getBoundingClientRect();
@@ -3800,7 +3977,7 @@ await run({
     const amount = typedIn(page, ".compose");
     const key = (name) => app.locator(".compose .keypad").getByRole("button", { name, exact: true }).click();
     const done = () => app.locator(".compose .keypad-done").getAttribute("class");
-    const percent = app.locator(".compose .typed-percent");
+    const percent = app.locator(".compose .percent-offer button");
 
     // The digits stand where they do on every screen; what works a sum out is a column of its own under the key that takes a digit back.
     const columns = await page.evaluate(() => {
@@ -3828,22 +4005,39 @@ await run({
     same(await done(), "keypad-done ready equals", "the last key says what it comes to");
     same(await percent.count(), 0, "no percent of nothing");
     await page.keyboard.type("15");
-    await becomes(amount, "€80 − 15%", "the second number, and a percent it could be");
-    same(await percent.getAttribute("aria-pressed"), "false", "it is not one yet");
+    await becomes(amount, "€80 − 15", "the second number");
+    // Something is taken off: the second number may be meant as a percent of the first. That is asked under the sum, as the whole sum, and moves nothing.
+    await becomes(text(percent), "80 − 15%?", "the sum with a percent, as a question under it");
+    const placed = await page.evaluate(() => {
+      const box = (css) => document.querySelector(css).getBoundingClientRect();
+      const [line, bubble, row, screen] = [box(".compose .typed-line"), box(".compose .percent-offer button"), box(".compose-about"), box(".app")];
+      return {
+        under: bubble.top >= line.bottom - 12 && bubble.bottom <= row.top,
+        centred: Math.abs((bubble.left + bubble.right) / 2 - (screen.left + screen.right) / 2) <= 1,
+        line: Math.round(line.top),
+      };
+    });
+    same([placed.under, placed.centred], [true, true], "under the sum, in the middle, over the row of the kind");
+    await page.keyboard.type("0");
+    await becomes(async () => [await amount(), await percent.count()], ["€80 − 150", 0], "more than all of it is not offered");
+    await app.locator(".compose-about > .erase").click();
+    await becomes(text(percent), "80 − 15%?", "and is again once it is something");
+    same(await page.evaluate(() => Math.round(document.querySelector(".compose .typed-line").getBoundingClientRect().top)), placed.line, "the sum stands where it stood without it");
+    // A tap is the answer: the amount is what that comes to, at once, and the sum is over.
     await percent.click();
-    same(await percent.getAttribute("aria-pressed"), "true", "now it is one");
-    await app.locator(".compose .keypad-done").click();
     await becomes(amount, "€68", "fifteen percent off eighty");
-    same(await done(), "keypad-done ready", "and the last key saves again");
+    await becomes(async () => [await done(), await percent.count()], ["keypad-done ready", 0], "the last key saves again, and nothing is asked any more");
     same(await app.locator(".compose").count(), 1, "nothing was saved by saying what it comes to");
 
     // One operation at a time, like a pocket calculator: the next one goes on from what the last came to.
     await key("Plus");
     await page.keyboard.type("12.5");
-    await becomes(amount, "€68 + 12.50%", "the places still to come are there");
+    await becomes(amount, "€68 + 12.50", "the places still to come are there");
+    same(await text(percent)(), "68 + 12.5%?", "and the percent as it was typed");
     await key("Times");
     await becomes(amount, "€80.50 × ", "what stood there is worked out");
     await page.keyboard.type("2");
+    await becomes(async () => [await amount(), await percent.count()], ["€80.50 × 2", 0], "no percent of a product");
     await key("Divided by");
     await becomes(amount, "€161 ÷ ", "and so on");
     // A sign can be changed while nothing follows it.
@@ -3854,7 +4048,7 @@ await run({
     await page.keyboard.type("61");
     const erase = app.locator(".compose-about > .erase");
     await erase.click();
-    await becomes(amount, "€161 − 6%", "a digit back");
+    await becomes(amount, "€161 − 6", "a digit back");
     await erase.click();
     await erase.click();
     await becomes(amount, "€161", "the sign back");
@@ -3866,7 +4060,7 @@ await run({
     same(await done(), "keypad-done equals", "less than nothing");
     await app.locator(".compose .keypad-done").click();
     await page.waitForTimeout(300);
-    same(await amount(), "€161 − 200%", "it stays to be mended");
+    same(await amount(), "€161 − 200", "it stays to be mended");
     await erase.click();
     await erase.click();
     await erase.click();
@@ -4062,6 +4256,59 @@ await run({
     await app.locator(".keys-back").click();
     await app.locator(".bubbles").waitFor({ state: "detached" });
     await becomes(() => app.locator(".compose-keys").evaluate((keys) => [keys.inert, Number(getComputedStyle(keys).opacity)]), [false, 1], "the receipt and the button are back");
+    same(page.errors, [], "errors");
+  },
+
+  "an expense is called after its kind until it is given a name of its own": async () => {
+    const page = await open(url);
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    await page.waitForTimeout(900);
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    const heading = text(app.locator(".compose-title"));
+    // Filed under nothing in particular, it is simply the user's expense; what comes in is a salary until said otherwise.
+    same([await heading(), await app.locator(".compose-title.unnamed svg").count()], ["My expense", 1], "what it is called before anything is known, with the pencil of what can be written over");
+    await turn(app, "Income");
+    await becomes(heading, "My Salary", "money that came in is called after what it most often is");
+    await app.locator(".compose-kind").click();
+    // "Other" is at the far end of the field from where a salary is, out of sight: it is taken the way a key takes a bubble, with no finger on the glass.
+    await app.locator('.bubbles .category[aria-label="Other"]').dispatchEvent("click");
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    await becomes(heading, "My income", "and after nothing in particular where it is none of the kinds");
+    await turn(app, "Your own expense");
+    // The name follows the kind while nothing is typed.
+    await app.locator(".compose-kind").click();
+    await app.locator('.bubbles .category[aria-label="Transport"]').click();
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    await becomes(heading, "My Transport", "called after the kind it was filed under");
+    // In the field the name is typed into, it is what stands there until something is typed: nothing has to be taken away first.
+    await app.locator(".compose-title").click();
+    const field = app.locator("#expense-title");
+    await field.waitFor();
+    same([await field.inputValue(), await field.getAttribute("placeholder"), await field.getAttribute("aria-label")], ["", "My Transport", "What was it?"], "the field is empty, and says what the expense is called without a name");
+    await field.fill("Night bus");
+    await app.locator(".compose-tools").getByRole("button", { name: "Done", exact: true }).click();
+    await becomes(heading, "Night bus", "a name of its own");
+    // A name that was typed stays when the kind changes: only the one that was never given follows it.
+    await app.locator(".compose-kind").click();
+    await app.locator('.bubbles .category[aria-label="Fun"]').click();
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    same([await heading(), await app.locator(".compose-title.unnamed").count()], ["Night bus", 0], "what was typed is not written over");
+    // Taken away again, the name is the kind's once more.
+    await app.locator(".compose-title").click();
+    await field.waitFor();
+    await field.fill("");
+    await app.locator(".compose-tools").getByRole("button", { name: "Done", exact: true }).click();
+    await becomes(heading, "My Fun", "without a name it is called after its kind again");
+    // Saved without a name, that is what it is called in the list and on its card.
+    await page.keyboard.type("7.5");
+    await app.locator(".compose .keypad-done").click();
+    await app.locator(".compose").waitFor({ state: "detached" });
+    const row = app.locator(".feed .row", { hasText: "My Fun" });
+    await becomes(async () => (await text(row.first())()).includes("My Fun €7.50"), true, "in the list, under the name it was shown with");
+    await row.first().click();
+    await becomes(text(app.locator(".expense .split-head h1")), "My Fun", "and on its card");
     same(page.errors, [], "errors");
   },
 
@@ -4328,14 +4575,16 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "a new category is named at once, and its pictures take the place of the keyboard and give it back, the name where it was": async () => {
+  "a new category is named on a screen laid out for the keys from the start: nothing on it moves for them, for a word or for a pick, and every emoji is there": async () => {
     const { page, app } = await alex({ keys: 300 });
-    const form = app.locator(".category-form");
+    const screen = app.locator(".category-screen");
     const typedInto = () => page.evaluate(() => document.activeElement?.id ?? "");
+    const picture = text(app.locator(".category-preview .sr"));
+    /** Where what is typed into and tapped stands, and how much of the screen the keys are said to cover. */
     const look = () => page.evaluate(() => {
-      const name = document.querySelector("#category-title");
-      const box = document.querySelector(".pictures-box");
-      return { name: Math.round(name.getBoundingClientRect().top), lift: name.closest(".sheet").style.getPropertyValue("--lift"), pictures: box ? Math.round(box.getBoundingClientRect().height) : null };
+      const screen = document.querySelector(".category-screen");
+      const top = (css) => Math.round(screen.querySelector(css).getBoundingClientRect().top);
+      return { name: top("#category-title"), find: top("#category-emoji"), save: top(".header .button"), list: top(".pictures-all"), keys: screen.style.getPropertyValue("--keyboard") };
     });
     /** The keyboard of the phone, as the window tells of it: there, and gone. */
     const keys = async (up) => { await page.setViewportSize({ width: 390, height: up ? 480 : 780 }); await page.waitForTimeout(350); };
@@ -4343,99 +4592,76 @@ await run({
     await app.locator(".compose-kind").click();
     await app.locator(".category.new").click();
     await becomes(typedInto, "category-title", "the name is typed at once");
-    await keys(true);
-    const typing = await look();
-    same([typing.lift, typing.pictures], ["298px", null], "the sheet stands on the keys");
-    await app.locator("#category-title").fill("Fishing trips");
-    // From here on every frame is watched: wherever the name is drawn, it is one place.
+    await page.waitForTimeout(500);
+    const stood = await look();
+    same([stood.keys, await app.locator(".sheet").count()], ["300px", 0], "a screen that makes room for the keys before they are there, and no sheet");
+    same(await page.evaluate(() => {
+      const bottom = (css) => document.querySelector(`.category-screen ${css}`).getBoundingClientRect().bottom;
+      return [bottom("#category-title"), bottom("#category-emoji"), bottom(".header .button"), bottom(".pictures-row")].map((at) => at <= innerHeight - 300);
+    }), [true, true, true, true], "the name, the search, the button that saves and the first pictures are above where the keys come");
+    // Every frame from here on is watched: wherever the name, the search and the list are drawn, it is one place.
     await page.evaluate(() => {
       window.seen = new Set();
       const watch = () => {
-        const name = document.querySelector("#category-title");
-        if (name) window.seen.add(Math.round(name.getBoundingClientRect().top));
-        if (name) requestAnimationFrame(watch);
+        const screen = document.querySelector(".category-screen");
+        if (!screen || screen.closest("[inert]")) return;
+        window.seen.add(["#category-title", "#category-emoji", ".pictures-all"].map((css) => Math.round(screen.querySelector(css).getBoundingClientRect().top)).join(" "));
+        requestAnimationFrame(watch);
       };
       watch();
     });
-    // The pictures: the keyboard goes, and they are where it was, as tall as what it held up.
-    await app.locator(".category-picture").click();
-    same(await typedInto(), "", "the keyboard is put away");
-    same(await look(), { name: typing.name, lift: "", pictures: 298 - 12 }, "the pictures are in the place of the keys, in the same moment");
-    await keys(false);
-    same((await look()).name, typing.name, "the window is whole again, and nothing has moved");
-    same(await app.locator(".category-picture").getAttribute("aria-expanded"), "true", "the button of the picture says what it does now");
-    // One is picked: back to the name, and its keyboard.
-    await app.locator(".pictures button", { hasText: "🎣" }).click();
-    await becomes(typedInto, "category-title", "the name is typed into again");
-    same(await look(), { name: typing.name, lift: "298px", pictures: null }, "the sheet is on the keys again before they are there");
     await keys(true);
-    same(await text(app.locator(".category-picture .sr"))(), "🎣", "the picture is the one picked");
-    // An emoji of one's own is typed over the keys, where the button to save was.
-    await app.locator(".category-picture").click();
-    await keys(false);
+    same(await look(), stood, "the keys are there, and nothing has moved for them");
+    // The name says what the picture is, and the bubble in the sky says the name as it will in the field.
+    await app.locator("#category-title").pressSequentially("Coffee");
+    await becomes(picture, "☕", "the name says what the picture is");
+    same(await text(app.locator(".category-preview .bubble-name"))(), "Coffee", "the bubble has the name");
+    // What stands in the way of saving is said in the sky: nothing under it moves for the words.
+    await app.locator("#category-title").fill("food");
+    await screen.locator(".category-warn").waitFor();
+    same(await screen.getByRole("button", { name: "Save" }).isDisabled(), true, "a taken name is not saved");
+    await app.locator("#category-title").fill("Fishing trips");
+    await becomes(async () => [await screen.locator(".category-warn").count(), await picture()], [0, "🎣"], "the words go with the reason, and the picture follows the name");
+    // A word is typed where the search stands: what it finds is listed under it, over the keys, and a tap takes one without the keys going.
     await app.locator("#category-emoji").click();
-    await keys(true);
-    same([await typedInto(), (await look()).name], ["category-emoji", typing.name], "the field for an emoji is typed into where it stands");
-    same(await page.evaluate(() => document.querySelector("#category-emoji").getBoundingClientRect().bottom <= innerHeight), true, "and it is above the keys");
-    // A word typed there finds the emoji called so. Under the field the keys leave no room: the likeliest stand in its own row, and nothing moves for them.
-    same(await app.locator(".pictures-near").count(), 0, "nothing in the row before a word is typed");
+    await becomes(typedInto, "category-emoji", "the search is typed into where it stands");
     await app.locator("#category-emoji").pressSequentially("piz");
-    await becomes(async () => (await app.locator(".pictures-near .sr").allInnerTexts())[0], "🍕", "found as it is typed");
-    const found = await page.evaluate(() => {
-      const [field, row] = [document.querySelector("#category-emoji").getBoundingClientRect(), document.querySelector(".pictures-near").getBoundingClientRect()];
-      return { over: row.bottom <= innerHeight, beside: row.left >= field.right, room: Math.round(field.width) >= 56, more: document.querySelector(".pictures-more")?.textContent ?? "" };
-    });
-    same([found.over, found.beside, found.room], [true, true, true], "over the keys, after the word, which still has room");
-    same([found.more, await app.locator(".pictures-near button").count()], ["", 1], "the one picture called so, and no word of more");
-    same((await look()).name, typing.name, "the name is where it was");
-    await app.locator(".pictures-near button").first().click();
-    await becomes(typedInto, "category-title", "one tap, and the name is typed into again");
-    same([await text(app.locator(".category-picture .sr"))(), await look()], ["🍕", { name: typing.name, lift: "298px", pictures: null }], "with the picture found, over the same keys");
-    // The rest of what a word finds is under the keys: the button that counts them puts the keys away.
-    await app.locator(".category-picture").click();
-    await keys(false);
-    await app.locator("#category-emoji").click();
-    await keys(true);
-    await app.locator("#category-emoji").pressSequentially("food");
-    await becomes(async () => [await app.locator(".pictures-near button").count(), /^\+\d+$/.test(await text(app.locator(".pictures-more"))())], [5, true],
-      "four of what a wide word finds, and how many more there are");
-    same(await page.evaluate(() => {
-      const [field, row] = [document.querySelector("#category-emoji").getBoundingClientRect(), document.querySelector(".pictures-near").getBoundingClientRect()];
-      return [row.left >= field.right, Math.round(field.width) >= 56, row.right <= document.querySelector(".pictures-find").getBoundingClientRect().right];
-    }), [true, true, true], "the word still has room beside them, and they stay within the field");
-    await app.locator(".pictures-more").click();
-    await becomes(typedInto, "", "the keys are put away");
-    await keys(false);
-    same([await app.locator(".pictures-near").count(), (await app.locator(".pictures button").count()) > 5, (await look()).name], [0, true, typing.name],
-      "all of them are listed where the keys were, and the name has not moved");
+    const found = () => screen.locator(".pictures-row button .sr").allInnerTexts();
+    await becomes(async () => (await found())[0], "🍕", "found as it is typed");
+    same(await page.evaluate(() => document.querySelector(".pictures-row").getBoundingClientRect().bottom <= innerHeight), true, "what is found is over the keys");
+    await screen.locator(".pictures-row button").first().click();
+    same([await picture(), await typedInto(), await app.locator("#category-emoji").inputValue()], ["🍕", "category-emoji", "piz"], "a tap takes it, and the word and its keys stay for another look");
     // An emoji of the phone's own keyboard is the picture as it is.
-    await app.locator("#category-emoji").click();
-    await keys(true);
     await app.locator("#category-emoji").fill("🧑‍🍳");
-    await becomes(typedInto, "category-title", "an emoji typed by hand is the picture, and the name is typed into again");
-    same(await look(), { name: typing.name, lift: "298px", pictures: null }, "over the same keys");
-    // The name itself closes the pictures as well, and so does their button.
-    await app.locator(".category-picture").click();
+    await becomes(async () => [await picture(), await app.locator("#category-emoji").inputValue()], ["🧑‍🍳", ""], "an emoji typed by hand is the picture, and the field is empty again");
+    // Under the pictures offered first there is every emoji the phone can draw, group by group, down to the flags.
+    // They are found out while nothing else is going on, a few at a time: with other pages busy beside this one that takes a while.
+    await becomes(async () => page.evaluate(() => document.querySelector(".pictures-all").scrollHeight > 150 * 46), true, "well over a thousand of them, in rows", 60000);
+    same(await text(screen.locator(".pictures-caption").first())(), "Food & drink", "the first group is what one eats");
+    // They come group by group, and the last of them are the flags.
+    await becomes(async () => page.evaluate(() => {
+      const list = document.querySelector(".pictures-all");
+      list.scrollTop = list.scrollHeight;
+      return /^(?:\p{Regional_Indicator}{2}|🏴)/u.test([...document.querySelectorAll(".pictures-row .sr")].at(-1)?.textContent ?? "");
+    }), true, "and the last one is a flag", 60000);
+    await page.waitForTimeout(200);
+    same(await page.evaluate(() => {
+      const [list, last] = [document.querySelector(".pictures-all"), [...document.querySelectorAll(".pictures-row")].at(-1)];
+      return Math.round(last.getBoundingClientRect().bottom) <= innerHeight && list.scrollTop > 0;
+    }), true, "the last row comes out from under the keys");
+    await page.evaluate(() => { document.querySelector(".pictures-all").scrollTop = 0; });
     await keys(false);
-    await app.locator("#category-title").click();
-    same([await typedInto(), await look()], ["category-title", { name: typing.name, lift: "298px", pictures: null }], "a tap on the name brings its keyboard back");
-    await keys(true);
-    await app.locator(".category-picture").click();
-    await keys(false);
-    await app.locator(".category-picture").click();
-    same([await typedInto(), await look()], ["category-title", { name: typing.name, lift: "298px", pictures: null }], "and so does the button of the picture");
-    await keys(true);
-    same(await page.evaluate(() => [...window.seen]), [typing.name], "in all of this the name was drawn in one place");
+    same([await look(), await page.evaluate(() => [...window.seen])], [{ ...stood, keys: "0px" }, [`${stood.name} ${stood.find} ${stood.list}`]],
+      "the keys are gone, and in all of this the name, the search and the list were drawn in one place");
     // Saved from over the keys: the category is chosen.
-    await form.getByRole("button", { name: "Save" }).click();
-    await becomes(async () => [await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 0], "the sheet closes, and the field with it");
-    await keys(false);
+    await screen.getByRole("button", { name: "Save" }).click();
+    await becomes(async () => [await screen.count(), await app.locator(".bubbles").count()], [0, 0], "the screen closes, and the field of categories with it");
     await becomes(text(app.locator(".compose-kind")), "🧑‍🍳 Fishing trips", "the new category is chosen at once");
     same(page.errors, [], "errors");
   },
 
-  "the tap of a finger that opens a sheet leaves the field of that sheet typed into": async () => {
-    const { page, app, tap } = await touched();
+  "the tap of a finger that opens a sheet or a screen leaves the field of it typed into": async () => {
+    const { page, app, tap, pull } = await touched();
     const typedInto = () => page.evaluate(() => document.activeElement?.id ?? "");
     /** Typed into at once, and still so when everything the tap sends has arrived. */
     const kept = async (id, what) => {
@@ -4452,32 +4678,47 @@ await run({
     await tap(app.getByRole("button", { name: "Done" }));
     await becomes(() => app.locator(".compose-paper").count(), 0, "the paper under the name is put away");
     // A new category, from a field of bubbles that takes the finger by itself: the finger going up is not what opens
-    // the sheet there. The press that follows would fall on the shade of that sheet, and take the name out of the hands.
+    // its screen there. Whatever follows that tap, the name stays typed into.
     await tap(app.locator(".compose-kind"));
     await app.locator(".category.new").waitFor();
     await page.waitForTimeout(700);
     await tap(app.locator(".category.new"));
     await kept("category-title", "the name of the category");
-    same([await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [1, 1], "and the sheet is there, over the bubbles");
-    // The same for any sheet, however it was opened: while it is new, a press on its shade takes nothing from it.
-    // Later it does, as a press beside a field does anywhere.
+    same([await app.locator(".category-screen").count(), await app.locator(".sheet").count()], [1, 0], "and its screen is there, and no sheet");
+    // The pictures go on under the keys: a finger that moves them puts the keys away, of the name as of a word.
+    const list = await app.locator(".pictures-all").boundingBox();
+    await pull(195, list.y + 180, 0, -150);
+    await becomes(typedInto, "", "the pictures moved by a finger put the keyboard away");
+    same(await page.evaluate(() => document.querySelector(".pictures-all").scrollTop > 0), true, "and they have moved");
+    await page.keyboard.press("Escape");
+    await app.locator(".category-screen").waitFor({ state: "detached" });
+    same(await app.locator(".bubbles").count(), 1, "going back leaves the bubbles as they were");
+    for (let i = 0; i < 3 && (await app.locator(".compose").count()) > 0; i += 1) { await page.keyboard.press("Escape"); await page.waitForTimeout(600); }
+    same(await app.locator(".compose").count(), 0, "and from there, back to the list");
+    // The same for any sheet that is typed into, however it was opened: while it is new, a press on its shade takes
+    // nothing from it. Later it does, as a press beside a field does anywhere.
     const press = () => {
       const pressed = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
       [...document.querySelectorAll(".sheet-frame:not(.leaving) > .sheet-shade")].at(-1).dispatchEvent(pressed);
       return pressed.defaultPrevented;
     };
+    await tap(app.getByRole("button", { name: "Settings" }));
+    await app.locator(".settings-name").waitFor();
+    await page.waitForTimeout(600);
+    await tap(app.locator(".settings-name"));
+    await kept("my-name", "one's own name");
     same(await page.evaluate(press), false, "a sheet that has been there for a while gives its field up to a press beside it");
     await page.keyboard.press("Escape");
-    await becomes(async () => [await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 1], "the bubbles are left");
+    await becomes(() => app.locator(".sheet").count(), 0, "the sheet is closed");
     await page.waitForTimeout(300);
     const fresh = await page.evaluate(async (press) => {
       // Opened by a key this time: no finger, and nothing of a tap on its way.
-      document.querySelector(".category.new").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+      document.querySelector(".settings-name").dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
       await new Promise((done) => setTimeout(done, 0));
       const kept = new Function(`return (${press})()`)();
       return { sheets: document.querySelectorAll(".sheet-frame:not(.leaving) > .sheet").length, kept, typing: document.activeElement?.id };
     }, press.toString());
-    same(fresh, { sheets: 1, kept: true, typing: "category-title" }, "a new sheet keeps its field through a press on its shade");
+    same(fresh, { sheets: 1, kept: true, typing: "my-name" }, "a new sheet keeps its field through a press on its shade");
     same(page.errors, [], "errors");
   },
 

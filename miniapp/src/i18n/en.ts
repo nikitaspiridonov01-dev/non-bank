@@ -28,7 +28,8 @@ export const en = {
   /** The keys that work a sum out while an amount is typed. */
   calc: {
     operators: { "+": "Plus", "-": "Minus", "*": "Times", "/": "Divided by" },
-    percent: "Percent",
+    /** Under a sum that adds or takes off, the same sum with its second number as a percent of the first, as a question: "80 − 15%?". A tap is the answer yes. */
+    asPercent: (sum: string) => `${sum}?`,
     equals: "Equals",
   },
   tryAgain: "Try again",
@@ -56,6 +57,15 @@ export const en = {
     sent: "Sent",
   },
   notCounted: (codes: string) => `${codes} not counted: no market rate`,
+  /** Days, weeks and months, where the shares of a split are counted in time. */
+  time: {
+    units: { days: "Days", weeks: "Weeks", months: "Months" },
+    count: {
+      days: (n: number) => many(n, { one: "# day", other: "# days" }),
+      weeks: (n: number) => many(n, { one: "# week", other: "# weeks" }),
+      months: (n: number) => many(n, { one: "# month", other: "# months" }),
+    },
+  },
   people: (n: number) => many(n, { one: "# person", other: "# people" }),
 
   create: { title: "Add" },
@@ -149,12 +159,16 @@ export const en = {
       items: (n: number) => `Split by items between ${n}`,
       percent: (n: number) => `Split by percent between ${n}`,
       parts: (n: number) => `Split by parts between ${n}`,
+      time: (n: number) => `Split by time between ${n}`,
       one: (who: string) => `All of it is for ${who}`,
       mine: "All of it is yours",
     },
     partOf: (percent: string) => `${percent} of the bill`,
     /** A share given in parts: "2 parts of 5". */
     partsOf: (parts: number, all: number) => many(parts, { one: `# part of ${all}`, other: `# parts of ${all}` }),
+    /** A share given in time: "12 days of 31", and "all 31 days" for whoever was there all along. */
+    timeOf: (count: string, whole: number) => `${count} of ${whole}`,
+    allTime: (count: string) => `all ${count}`,
     /** Over the amount in the head of someone's part: what of the bill is theirs. */
     share: "Share",
     /** The upshot of a split for one of its people, at the foot of their part. */
@@ -173,12 +187,24 @@ export const en = {
     },
     receipt: "Receipt",
     wholeReceipt: (n: number) => many(n, { one: "The whole receipt, # line", other: "The whole receipt, # lines" }),
+    /** Under the first lines of a receipt, when there are more: the way to all of it. */
+    moreLines: (n: number) => many(n, { one: "# more line", other: "# more lines" }),
     history: "History",
     service: { fee: "Service", tip: "Tip", discount: "Discount", markup: "Markup" },
     /** How a line of the receipt is shared. */
     line: {
-      /** One person's part: one of three who share it equally, two of three parts. */
-      part: (mine: number, whole: number) => `${mine} of ${whole}`,
+      /** One person's part of it in their own list of what they had: with how many it was shared, or how much of it was theirs. */
+      sharedBy: (people: number) => `shared by ${people}`,
+      part: (mine: number, whole: number) => `${mine} of ${whole} parts`,
+      /** The way it was shared, said once over the people who shared it. */
+      way: {
+        equal: (people: number) => `Split equally between ${people}`,
+        parts: "Split by parts",
+        percent: "Split by percent",
+        items: "Split in proportion to everyone’s items",
+      },
+      /** What opens how a line was shared, for whoever can't see it: "How Aperol spritz was shared". */
+      open: (line: string) => `How ${line} was shared`,
       byItems: "In proportion to items",
       equally: (who: string) => `${who}, equally`,
       everyone: "Everyone, equally",
@@ -218,7 +244,7 @@ export const en = {
       left: (who: string) => `${who} is out`,
       lines: "Who had what",
       /** The same split, its shares typed another way from now on. */
-      weights: { percent: "Shares: by percent now", parts: "Shares: by parts now", amounts: "Shares: by amounts now" },
+      weights: { percent: "Shares: by percent now", parts: "Shares: by parts now", time: "Shares: by time now", amounts: "Shares: by amounts now" },
       web: "On the web page, without Telegram",
       other: "Details",
     },
@@ -267,6 +293,7 @@ export const en = {
       amounts: (paid: string, people: string) => `${paid}, split by amount between ${people}`,
       percent: (paid: string, people: string) => `${paid}, split by percent between ${people}`,
       parts: (paid: string, people: string) => `${paid}, split by parts between ${people}`,
+      time: (paid: string, people: string) => `${paid}, split by time between ${people}`,
       items: (paid: string, people: string) => `${paid}, split between ${people}`,
     },
     /** What is still missing, in place of the sentence above. */
@@ -306,8 +333,23 @@ export const en = {
       selected: (n: number) => many(n, { one: "# selected", other: "# selected" }),
     },
     shares: { title: "How much is each share?" },
-    /** The three ways to give the shares. */
-    units: { label: "Shares as", amounts: "Amounts", percent: "Percent", parts: "Parts" },
+    /** The ways to give the shares. */
+    units: { label: "Shares as", amounts: "Amounts", percent: "Percent", parts: "Parts", time: "Time" },
+    /** Shares by time: the bill is for so many days, weeks or months, and whoever was there for less of it pays less. */
+    time: {
+      whole: "The whole time",
+      in: "Counted in",
+      /** Under the name of whoever has no number of their own. */
+      same: "There all along. Type fewer if not.",
+      back: "Back to the whole time",
+      /** What one day costs one person: the number that makes time easy to read. */
+      one: {
+        days: (amount: string, exact: boolean) => (exact ? `1 day is ${amount} each` : `1 day is about ${amount} each`),
+        weeks: (amount: string, exact: boolean) => (exact ? `1 week is ${amount} each` : `1 week is about ${amount} each`),
+        months: (amount: string, exact: boolean) => (exact ? `1 month is ${amount} each` : `1 month is about ${amount} each`),
+      },
+      none: "Type how long it was",
+    },
     parts: {
       count: (n: number) => many(n, { one: "# part", other: "# parts" }),
       /** What a single part costs: the number that makes parts easy to read. */
@@ -488,7 +530,7 @@ export const en = {
     /** Paying with the wallet that is part of Telegram: its form opens with the friend and the sum in it. */
     wallet: {
       pay: "Pay with Telegram wallet",
-      /** What it would send: that wallet has one coin, and the sum is turned into it at the market rate. "23.52 GRAM at the market rate". */
+      /** What it would send: that wallet has one coin, and the sum is turned into it at the market rate. "GRAM 23.52 at the market rate". */
       atRate: (sum: string) => `${sum} at the market rate`,
       /** Under the coin once that form was opened: the app cannot see whether the money went. */
       sent: "Sent it? Slide the coin to count it: the transfer can’t be seen from here.",
@@ -521,6 +563,8 @@ export const en = {
     planned: (day: string) => `Planned for ${day}`,
     /** The facts of an expense, each on a line of its own. */
     kind: "Category",
+    /** What an expense of one's own is called until it is given a name: after what it is filed under, or simply this where that is nothing in particular. */
+    mine: { of: (category: string) => `My ${category}`, expense: "My expense", income: "My income" },
     plain: "Yours alone: nobody else sees it.",
     plainIncome: "Came in to you: nobody else sees it.",
     gone: "This expense is gone",
@@ -577,9 +621,11 @@ export const en = {
     name: "Name",
     picture: "Picture",
     ownPicture: "Search, or type any emoji",
-    /** What reads the screen aloud says these of the pictures a word has found, and of the button that shows the rest of them. */
-    found: "Found",
-    moreFound: (n: number) => `${n} more`,
+    /** The groups every emoji there is stands in, under the pictures that are offered first. */
+    groups: {
+      food: "Food & drink", travel: "Travel & places", activities: "Activities", objects: "Objects", nature: "Animals & nature",
+      smileys: "Smileys", people: "People", symbols: "Symbols", flags: "Flags",
+    },
     taken: "There is a category with this name already",
     pictureTaken: "Another category has this picture. Pick a different one.",
     deleted: (title: string) => `“${title}” is removed`,
@@ -656,10 +702,10 @@ export const en = {
     searchCurrency: "Search currencies",
     /** The two lists of the sheet: the money of countries, and coins. While something is looked for, each says how much of it it has: "Crypto · 6". */
     kinds: { label: "Kind of money", money: "Currencies", coins: "Crypto", found: (kind: string, n: number) => `${kind} · ${n}` },
-    /** Under the list. CC gives the rates and asks to be named next to them. */
-    ratesBy: "Market rates by CC · ccvia.app",
-    /** With it, for reference: what kind of rates these are, so nobody takes a total for what a bank will charge. */
-    ratesNote: "Approximate: a bank’s rate may differ",
+    /** Under the list, one small line. What kind of rates these are, so nobody takes a total for what a bank will charge. */
+    ratesNote: "Rates are approximate",
+    /** And whose: CC gives the rates and asks to be named next to them. Its address is the name, and the way there. */
+    ratesBy: "ccvia.app",
     /** What one currency is worth in another, at the market rate: "1 EUR ≈ 117.81 RSD". */
     oneIs: (one: string, other: string) => `${one} ≈ ${other}`,
     noRate: (codes: string) => `No market rate for ${codes}`,

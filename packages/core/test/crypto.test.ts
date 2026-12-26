@@ -81,30 +81,41 @@ describe("coins as money", () => {
     expect(String(toMajor(1, "BTC"))).toBe("1e-8");
   });
 
-  it("is said with its code after the number, and only the decimals it has", () => {
-    expect(text(210_000, "BTC")).toBe("0.0021 BTC");
-    expect(text(100_000_000, "BTC")).toBe("1 BTC");
-    expect(text(150_000_000, "BTC")).toBe("1.50 BTC");
-    expect(text(1, "BTC")).toBe("0.00000001 BTC");
-    expect(text(123_456_789_012, "BTC")).toBe("1,234.56789012 BTC");
-    expect(text(1250, "USDT")).toBe("12.50 USDT");
-    expect(text(120_000, "USDT")).toBe("1,200 USDT");
-    expect(text(15_000, "ETH")).toBe("0.015 ETH");
-    expect(text(5, "1INCH")).toBe("0.05 1INCH");
-    expect(text(1250, "USDe")).toBe("12.50 USDe");
-    expect(text(-210_000, "BTC")).toBe("−0.0021 BTC");
-    expect(formatMoney(210_000, "BTC", { sign: "always" }).replace("\u00a0", " ")).toBe("+0.0021 BTC");
-    // As the language writes numbers.
-    expect(text(123_450_000_000, "BTC", "de")).toBe("1.234,50 BTC");
+  it("is said with its code where a currency's code stands, and only the decimals it has", () => {
+    expect(text(210_000, "BTC")).toBe("BTC 0.0021");
+    expect(text(100_000_000, "BTC")).toBe("BTC 1");
+    expect(text(150_000_000, "BTC")).toBe("BTC 1.50");
+    expect(text(1, "BTC")).toBe("BTC 0.00000001");
+    expect(text(123_456_789_012, "BTC")).toBe("BTC 1,234.56789012");
+    expect(text(1250, "USDT")).toBe("USDT 12.50");
+    expect(text(120_000, "USDT")).toBe("USDT 1,200");
+    expect(text(15_000, "ETH")).toBe("ETH 0.015");
+    expect(text(5, "1INCH")).toBe("1INCH 0.05");
+    expect(text(1250, "USDe")).toBe("USDe 12.50");
+    expect(text(-210_000, "BTC")).toBe("−BTC 0.0021");
+    expect(formatMoney(210_000, "BTC", { sign: "always" }).replace("\u00a0", " ")).toBe("+BTC 0.0021");
     // Whatever the screen's font has signs for: a coin is its code.
-    expect(formatMoney(1250, "USDT", { drawn: () => false }).replace("\u00a0", " ")).toBe("12.50 USDT");
+    expect(formatMoney(1250, "USDT", { drawn: () => false }).replace("\u00a0", " ")).toBe("USDT 12.50");
+  });
+
+  it("stands on the side of the number a currency's code stands on in that language", () => {
+    /** A currency the screen's font has no sign for: it is written by its code. */
+    const coded = (amount: number, code: string, locale: string) => formatMoney(amount, code, { locale, drawn: () => false }).replaceAll("\u00a0", " ");
+    // Here a code is before the number, and so is a coin's: one place to look for the currency, whatever kind of money it is.
+    expect([coded(589_000, "RSD", "en"), text(1250, "USDT", "en")]).toEqual(["RSD 5,890", "USDT 12.50"]);
+    // In German and in Russian it follows the number, written as the language writes numbers.
+    expect([coded(589_000, "RSD", "de"), text(123_450_000_000, "BTC", "de")]).toEqual(["5.890 RSD", "1.234,50 BTC"]);
+    expect(text(1250, "USDT", "ru")).toBe("12,50 USDT");
+    // No coin is ever said as the currency that isn't one.
+    for (const locale of ["en", "de", "ru", "ja", "tr"]) expect(text(1250, "USDT", locale)).not.toContain("XXX");
   });
 
   it("comes in the same pieces as money does", () => {
     expect(moneyParts(123_456_000_000, "BTC")).toEqual([
-      { type: "whole", value: "1,234" }, { type: "fraction", value: ".56" }, { type: "literal", value: "\u00a0" }, { type: "currency", value: "BTC" },
+      { type: "currency", value: "BTC" }, { type: "literal", value: "\u00a0" }, { type: "whole", value: "1,234" }, { type: "fraction", value: ".56" },
     ]);
-    expect(moneyParts(-500, "USDT").map((part) => part.type)).toEqual(["sign", "whole", "literal", "currency"]);
+    expect(moneyParts(-500, "USDT").map((part) => part.type)).toEqual(["sign", "currency", "literal", "whole"]);
+    expect(moneyParts(-500, "USDT", { locale: "de" }).map((part) => part.type)).toEqual(["sign", "whole", "literal", "currency"]);
   });
 
   it("is read from what was typed or pasted", () => {

@@ -91,6 +91,16 @@
 :root[data-shade="dark"] .stepper > button { background: var(--press); }
 :root[data-shade="dark"] .stepper > button:disabled { background: none; }
 .parts-one { padding-right: 8px; font-size: 14px; color: var(--ink-2); }
+/* By time: the row of the whole time leads, a card like the ones of parts, with a leaf of the calendar where a cat would stand. Under it, while it is the one typed into, the units to count in. */
+.share.whole { margin-bottom: 6px; background: var(--card); box-shadow: var(--lift); }
+.share.whole .share-name { color: var(--ink); font-weight: 600; }
+.share.whole .share-sum { color: var(--ink); font-weight: 650; }
+.whole-tile { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; background: var(--fill); color: var(--ink-2); }
+.time-units { justify-content: flex-end; padding: 0 14px 12px; }
+.time-units .chip { min-height: 32px; padding: 0 12px; font-size: 14px; }
+/* Whoever was there all along has the number of the whole time, said quietly: the ones that stand out are the ones that differ. */
+.share:not(.on) .all-along { opacity: 0.7; }
+.shares-tools > .parts-one { flex: 1; padding: 0 8px; text-align: center; }
 .parts-one.none { color: var(--danger); }
 .sheet-buttons { display: grid; gap: 10px; }
 

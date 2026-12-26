@@ -6,7 +6,7 @@ import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { useBack } from "../../lib/back.ts";
 import { type Draft, type Way, draftPayers, draftTotal, paidEvenly, payingFor, withLines, withPeople } from "../../lib/draft.ts";
-import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isLow, payerSteps, stepKey } from "../../lib/flow.ts";
+import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isLow, payerSteps, standing, stepKey } from "../../lib/flow.ts";
 import { list } from "../../lib/format.ts";
 import { type Guess, filedBefore, guess, remembered } from "../../lib/guess.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
@@ -255,7 +255,7 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
         );
       case "shares":
         return (
-          <AmountsStep title={t.flow.shares.title} people={work.people} total={total} currency={currency} first={work.owed} weights={work.weights ?? null}
+          <AmountsStep title={t.flow.shares.title} people={work.people} total={total} currency={currency} date={work.date} first={work.owed} weights={work.weights ?? null}
             listening={here && live}
             onConfirm={(typed, _, weights) => {
               // Everyone gets a number, zero included: a share left open would be filled in for them.
@@ -298,7 +298,7 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
         );
       case "payers":
         return (
-          <People title={t.flow.payers.title} note={t.flow.payers.note} first={draftPayers(work)} onTicked={live ? setTicked : undefined}
+          <People title={t.flow.payers.title} note={t.flow.payers.note} first={draftPayers(work)} listed onTicked={live ? setTicked : undefined}
             onNext={(ids) => {
               if (ids.length === 1) return done({ ...work, paid: ids[0]! });
               const before = typeof work.paid === "string" ? {} : work.paid;
@@ -387,8 +387,10 @@ function Front({ pulling, low, level = false, children }: {
  * Several people to tick: who is in, or who paid. With `recent`, the
  * companies of the last weeks are one tap each.
  */
-function People({ title, note, hint, first, recent = false, onTicked, onNext }: {
+function People({ title, note, hint, first, recent = false, listed = false, onTicked, onNext }: {
   title: string; note: string; hint?: string; first: readonly string[]; recent?: boolean;
+  /** They stand as the list has them, whoever was ticked first: those who paid take no turns, and are asked what they paid in the order they are always seen in. */
+  listed?: boolean;
   /** Who is ticked, told with every tick: the expense shows them at once. */
   onTicked?: ((people: readonly string[]) => void) | undefined;
   onNext: (people: string[]) => void;
@@ -403,8 +405,8 @@ function People({ title, note, hint, first, recent = false, onTicked, onNext }: 
   const all = ranked.every((id) => picked.includes(id));
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((other) => other !== id) : [...picked, id]);
   const join = (id: string) => { setAdded((now) => [id, ...now]); setPicked((now) => [...now, id]); };
-  // In the order of the list, so the same people always share the odd cent the same way.
-  const chosen = ranked.filter((id) => picked.includes(id));
+  // Whoever was in it already stands where they stood, and whoever is ticked now follows them: see `standing`.
+  const chosen = listed ? ranked.filter((id) => picked.includes(id)) : standing(first, picked, ranked);
   const key = chosen.join();
   useEffect(() => { onTicked?.(chosen); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   // The companies the user has split with lately, whatever the way was: the way is the one in the middle of the expense now.

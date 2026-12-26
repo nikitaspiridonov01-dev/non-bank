@@ -251,8 +251,8 @@ describe("messages", () => {
     // Bitcoin is kept to its eighth decimal, and written as long as the amount is.
     await boris.split("split005", [["u2", 420000, 210000], ["u1", 0, 210000]], { currency: "BTC" });
     expect(await lines()).toEqual([
-      "2: 🍕 <b>Anna</b> added you to “Dinner”, 25\u00a0USDT in total.\nYou owe 12.50\u00a0USDT.",
-      "1: 🍕 <b>Boris</b> added you to “Dinner”, 0.0042\u00a0BTC in total.\nYou owe 0.0021\u00a0BTC.",
+      "2: 🍕 <b>Anna</b> added you to “Dinner”, USDT\u00a025 in total.\nYou owe USDT\u00a012.50.",
+      "1: 🍕 <b>Boris</b> added you to “Dinner”, BTC\u00a00.0042 in total.\nYou owe BTC\u00a00.0021.",
     ]);
     // What is no money at all is still refused.
     expect(await code(anna.call("split_save", { id: "split006", base: 0, split: splitOf(world, [["u1", 100, 50], ["u2", 0, 50]], { currency: "NOPE" }) }))).toBe("bad_request: currency");

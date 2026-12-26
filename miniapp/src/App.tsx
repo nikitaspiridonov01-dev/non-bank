@@ -6,7 +6,6 @@ import { t } from "./i18n/index.ts";
 import { walletsPart } from "./lib/chain.ts";
 import { type Later, bringTheRest, later, usePart } from "./lib/later.ts";
 import { Header, Navigation, type Route, useNav } from "./nav.tsx";
-import { CategoriesScreen } from "./screens/Categories.tsx";
 import { Compose } from "./screens/Compose.tsx";
 import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
 import { FriendScreen } from "./screens/FriendScreen.tsx";
@@ -30,6 +29,8 @@ const REST_AFTER_MS = 600;
 
 /** Opened once in a while, and not small: it comes in a file of its own (lib/later.ts). */
 const settings = later(() => import("./screens/Settings.tsx"), true);
+/** The list of categories, and the screen one is named and given a picture on: here by the time someone taps the plus among the bubbles. */
+const categories = later(() => import("./screens/Categories.tsx"), true);
 
 /**
  * A screen from a file of its own. Should that not be here yet, its place is
@@ -162,7 +163,8 @@ function screen(route: Route) {
     case "compose": return <Compose split={route.split} expense={route.expense} card={route.card} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} scan={route.scan} />;
     case "invite": return <InviteScreen token={route.token} />;
     case "settings": return <LaterScreen part={settings}>{({ Settings }) => <Settings />}</LaterScreen>;
-    case "categories": return <CategoriesScreen />;
+    case "categories": return <LaterScreen part={categories}>{({ CategoriesScreen }) => <CategoriesScreen />}</LaterScreen>;
+    case "category": return <LaterScreen part={categories}>{({ CategoryScreen }) => <CategoryScreen id={route.id} onSaved={route.onSaved} />}</LaterScreen>;
     case "wallets": return <LaterScreen part={walletsPart}>{({ Screen }) => <Screen wallet={route.wallet} move={route.move} />}</LaterScreen>;
   }
 }

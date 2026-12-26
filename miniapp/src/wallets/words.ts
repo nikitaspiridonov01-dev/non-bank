@@ -36,13 +36,16 @@ export const w = {
   open: "Open",
   samples: "Try one",
   family: FAMILY,
-  /** What to expect of an address of each kind, said before it is added. */
+  /**
+   * What to expect of an address of each kind, said before it is added: in two lines at most on a phone of the usual width.
+   * The room under the address is kept for that much, and what is longer would move the sheet as the address is pasted.
+   */
   about: {
     ton: "Gram and the tokens we know: USDT, NOT, MAJOR.",
-    btc: "This one address. A wallet app that gives a new address for every payment has more than it.",
-    ltc: "This one address. A wallet app that gives a new address for every payment has more than it.",
+    btc: "Only this address. A wallet app may use a new one for every payment.",
+    ltc: "Only this address. A wallet app may use a new one for every payment.",
     tron: "TRX and USDT.",
-    evm: `${EVM.map(({ name }) => name).join(", ")}: coins and the best-known tokens. Transfers on ${both(EVM.filter(({ holdsOnly }) => !holdsOnly).map(({ name }) => name))} for now.`,
+    evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} and ${EVM.length - 2} more. Transfers on ${both(EVM.filter(({ holdsOnly }) => !holdsOnly).map(({ name }) => name))}.`,
     sol: "Only the SOL balance for now: no tokens and no transfers.",
   } satisfies Record<Family, string>,
   unnamed: (family: Family) => `${FAMILY[family]} wallet`,

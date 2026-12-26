@@ -1,7 +1,7 @@
 import type { SplitLine } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
 import { type Draft, draftPaid, draftProblem, draftTotal, draftWay, involved, isOwn, paidEvenly, payingFor, withLines, withPeople } from "../src/lib/draft.ts";
-import { type Start, afterPeople, endsEarly, firstSteps, isLow, payerSteps, stepKey } from "../src/lib/flow.ts";
+import { type Start, afterPeople, endsEarly, firstSteps, isLow, payerSteps, standing, stepKey } from "../src/lib/flow.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
   title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", date: 1000, mode: "equal", total: "10",
@@ -12,6 +12,35 @@ const line = (id: string, amount: number, assignees: string[], more: Partial<Spl
 const own = draft({ people: ["me"] });
 /** The steps a run opens with. The way is the one the draft has, unless the expense stands at another one that isn't set up yet. */
 const path = (d: Draft, start: Start, way = draftWay(d, "me")) => firstSteps(d, way, draftTotal(d), start).map(stepKey).join(" › ");
+
+describe("the order people stand in", () => {
+  // The list ranks friends by how often they are split with: it is not the order of a split that exists.
+  const list = ["me", "zed", "ana", "bo", "cy", "di", "eve"];
+
+  it("is the order of the list for a split made anew", () => {
+    expect(standing(["me"], ["cy", "me", "ana"], list)).toEqual(["me", "ana", "cy"]);
+    // Whatever order they were ticked in: the same people always share the odd cent the same way.
+    expect(standing(["me"], ["ana", "cy", "me"], list)).toEqual(["me", "ana", "cy"]);
+    // The user can leave, and come back to where they stood.
+    expect(standing(["me"], ["cy", "ana"], list)).toEqual(["ana", "cy"]);
+    expect(standing(["me"], [], list)).toEqual([]);
+  });
+
+  it("puts whoever is added to a split after the ones who were in it", () => {
+    const before = ["me", "ana", "bo", "cy", "di"];
+    // The sixth is ranked second in the list, and is still the sixth to be asked what they had.
+    expect(standing(before, [...before, "zed"], list)).toEqual(["me", "ana", "bo", "cy", "di", "zed"]);
+    expect(standing(before, ["zed", "eve", ...before], list)).toEqual(["me", "ana", "bo", "cy", "di", "zed", "eve"]);
+    // Someone who left is gone, and the rest keep their places.
+    expect(standing(before, ["me", "bo", "di", "zed"], list)).toEqual(["me", "bo", "di", "zed"]);
+  });
+
+  it("keeps an order the list would not have given", () => {
+    expect(standing(["cy", "me", "ana"], ["me", "ana", "cy", "bo"], list)).toEqual(["cy", "me", "ana", "bo"]);
+    // Nobody the list doesn't have, and nobody twice.
+    expect(standing(["me", "gone"], ["me", "gone", "ana", "ana"], list)).toEqual(["me", "ana"]);
+  });
+});
 
 describe("what an expense is", () => {
   it("is the user's own while nobody else is in it", () => {

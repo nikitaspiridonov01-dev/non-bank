@@ -1,16 +1,16 @@
-import { type MemberBreakdown, type Minor, type SplitLine, breakdown, linesTotal, position, sharing, transfers } from "@nonbank/core";
+import { type LineSharing, type MemberBreakdown, type Minor, type SplitLine, breakdown, isTimeUnit, linesTotal, pixelCat, position, sharing, transfers } from "@nonbank/core";
 import { formatQuantity } from "@nonbank/core/receipt/quantity";
 import type { Change, HistoryEntry } from "@nonbank/server";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { day, dayAndTime, each, list, money, percent } from "../lib/format.ts";
-import { partOf as partOfLine, partText, percentNote } from "../lib/lines.ts";
+import { lineWay, partOf as partOfLine, partText, percentNote } from "../lib/lines.ts";
 import { shareSize } from "../lib/podium.ts";
 import { upshot } from "../lib/upshot.ts";
-import { keptShare } from "../lib/weights.ts";
+import { keptShare, shareWay } from "../lib/weights.ts";
 import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Avatar, Avatars, Cat, isGrey } from "../ui/Cat.tsx";
@@ -30,8 +30,6 @@ import "./split.css";
 const HISTORY_FIRST = 4;
 /** Lines of a receipt on the card itself; the rest is one tap away. */
 const RECEIPT_FIRST = 3;
-/** Up to so many people the proportions of a line shared unevenly are written next to them: "2 : 1 : 1". */
-const RATIO_MOST = 4;
 
 export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean }) {
   const store = useStore();
@@ -108,14 +106,15 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   // One paid all of it for the other: a split of two with nothing to divide. It is told as it happened, who paid and for whom, not as shares on blocks.
   const told = !payback && split.members.length === 2 && payers.length === 1 && sharers.length === 1 && payers[0]!.id !== sharers[0]!.id
     ? { from: payers[0]!.id, to: sharers[0]!.id } : null;
-  // Shares typed as percent or as parts are named as they were typed.
+  // Shares typed as percent, as parts or as time are named as they were typed.
   const weights = split.mode === "amounts" ? details?.weights ?? null : null;
   const divided = sharers.length === 1
     ? (sharers[0]!.id === state.me.id ? t.split.mode.mine : t.split.mode.one(name(sharers[0]!.id)))
-    : t.split.mode[weights?.unit ?? split.mode](sharers.length);
+    : t.split.mode[shareWay(weights?.unit ?? split.mode)](sharers.length);
   const partOf = (person: string, owed: number) => {
     const typed = weights && keptShare(weights, person);
     if (typed?.unit === "parts") return t.split.partsOf(typed.parts, typed.of);
+    if (typed?.unit === "time") return typed.count === typed.whole ? t.split.allTime(t.time.count[typed.in](typed.whole)) : t.split.timeOf(t.time.count[typed.in](typed.count), typed.whole);
     return t.split.partOf(typed ? percent(typed.percent / 100, true) : percent(owed / split.total));
   };
   const friends = new Set(state.people.map(({ id: person }) => person));
@@ -274,8 +273,10 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           )}
 
           {lines.length > 0 && (
-            <Section title={t.split.receipt} action={lines.length > RECEIPT_FIRST ? <Tap className="link" onClick={() => setWhole(true)}>{t.split.showAll}</Tap> : null}>
-              <Paper lines={lines.slice(0, RECEIPT_FIRST)} all={lines} currency={currency} short={lines.length > RECEIPT_FIRST} people={byItems ? readers : undefined} name={name} />
+            // A receipt longer than its place here says so itself, under its first lines: how many more there are, and that is the way to them.
+            <Section title={t.split.receipt}>
+              <Paper lines={lines.slice(0, RECEIPT_FIRST)} all={lines} currency={currency} people={byItems ? readers : undefined} name={name}
+                more={lines.length > RECEIPT_FIRST ? { count: lines.length - RECEIPT_FIRST, onOpen: () => setWhole(true) } : undefined} />
             </Section>
           )}
 
@@ -441,45 +442,47 @@ function Upshots({ outcome, onFriend }: { outcome: Upshot; onFriend: (id: string
 /**
  * A receipt to read: what was bought and for how much. Where it was shared
  * by items, a line shows whose it was by their cats. A line that several
- * people had opens to say how much of it each of them had and what that
- * came to; a line of one person has nothing more to say than its cat does,
- * and does not open.
+ * people had leads to a sheet of its own, which says how it was shared and
+ * what that came to for each of them; a line of one person has nothing more
+ * to say than its cat does, and leads nowhere.
  */
-export function Paper({ lines, all = lines, currency, total = false, short = false, people, name }: {
+export function Paper({ lines, all = lines, currency, total = false, more, people, name }: {
   lines: readonly SplitLine[];
   /** The whole receipt, when `lines` is its beginning: what follows the items is handed out by all of it. */
   all?: readonly SplitLine[];
-  currency: string; total?: boolean; short?: boolean;
+  currency: string; total?: boolean;
+  /** The lines are only the first of the receipt: how many more it has, and the way to all of it. */
+  more?: { count: number; onOpen: () => void } | undefined;
   /** Who the split is between, when its lines belong to somebody: it was shared by items. */
   people?: readonly string[] | undefined;
   name?: (id: string) => string;
 }) {
-  // Each line opens by itself: one that is open stays so, and nothing above a finger moves.
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const turn = (id: string) => setOpen((now) => new Set(now.has(id) ? [...now].filter((one) => one !== id) : [...now, id]));
+  // The line whose sharing is looked at. It stays the one it was while its sheet goes away.
+  const [looked, setLooked] = useState<{ id: string; open: boolean } | null>(null);
   const shares = lines.map((line) => (people ? sharing(line, people, all) : null));
-  /** A line opens when more than one person had a part of it. */
+  /** A line leads to how it was shared when more than one person had a part of it. */
   const opens = (shared: (typeof shares)[number]) => shared !== null && shared.parts.length > 1;
-  // Where some lines open, the amounts of the ones that don't stand in the same column: the room of the arrow is left empty there.
+  // Where some lines lead on, the amounts of the ones that don't stand in the same column: the room of the arrow is left empty there.
   const column = shares.some(opens) ? " still" : "";
+  const titleOf = (line: SplitLine) => line.name || (line.kind === "item" ? t.receipt.line.new : t.split.service[line.kind]);
+  const seen = looked ? lines.findIndex((line) => line.id === looked.id) : -1;
   return (
-    <div className={short ? "paper short" : "paper"}>
+    <div className={more ? "paper short" : "paper"}>
       {lines.map((line, at) => {
-        const title = line.name || (line.kind === "item" ? t.receipt.line.new : t.split.service[line.kind]);
         const shared = shares[at]!;
         const kind = line.kind === "item" ? "paper-line" : "paper-line charge";
+        const way = shared && shared.parts.length > 0 ? lineWay(shared) : null;
         const head = (
           <>
             <span className="paper-name">
-              {title}
+              {titleOf(line)}
               {each(line, currency) && <small> {each(line, currency)}</small>}
               {percentNote(line) && <small className="line-percent"> {percentNote(line)}</small>}
               {shared && (shared.unit === "items" ? <small>{t.receipt.charges}</small> : shared.parts.length > 0 && (
                 <span className="paper-who">
                   <Avatars ids={shared.parts.map((part) => part.id)} max={6} size={22} />
-                  {/* Not equally: the proportions stand next to the people, in their order. Of many people they are a row of numbers nobody reads: the line opens for them. */}
-                  {shared.unit !== "equal" && shared.parts.length <= RATIO_MOST
-                    && <small>{shared.parts.map((part) => (shared.unit === "percent" ? partText(shared, part.weight) : part.weight)).join(" : ")}</small>}
+                  {/* Not equally: one word says how, as on the step that hands the lines out. Who had how much is one tap away. */}
+                  {(way === "parts" || way === "percent") && <small>{way === "parts" ? t.flow.items.byParts : t.flow.items.byPercent}</small>}
                 </span>
               ))}
             </span>
@@ -487,31 +490,61 @@ export function Paper({ lines, all = lines, currency, total = false, short = fal
           </>
         );
         if (!shared || !opens(shared)) return <div key={line.id} className={`${kind}${column}`}>{head}</div>;
-        const on = open.has(line.id);
         return (
-          <div key={line.id} className={`${kind} shared${on ? " open" : ""}`}>
-            <Tap className="paper-head" aria-expanded={on} feel="select" onClick={() => turn(line.id)}>
-              {head}<Icon name="down" size={16} />
-            </Tap>
-            <AnimatePresence initial={false}>
-              {on && (
-                <motion.ul className="paper-parts" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
-                  {shared.parts.map((part) => (
-                    <li key={part.id}>
-                      <Avatar id={part.id} size={22} /><span>{name?.(part.id)}</span>
-                      <small>{partText(shared, part.weight)}</small>
-                      <Money amount={part.amount} currency={currency} sign="auto" />
-                    </li>
-                  ))}
-                </motion.ul>
-              )}
-            </AnimatePresence>
-          </div>
+          <Tap key={line.id} className={`${kind} shared`} aria-haspopup="dialog" feel="select" whileTap={{ scale: 0.985 }} onClick={() => setLooked({ id: line.id, open: true })}>
+            {head}<Icon name="next" size={16} />
+          </Tap>
         );
       })}
+      {more && (
+        <Tap className="paper-more" feel="select" whileTap={{ scale: 0.985 }} onClick={more.onOpen}>
+          {t.split.moreLines(more.count)}<Icon name="next" size={15} />
+        </Tap>
+      )}
       {total && <p className="paper-total"><span>{t.receipt.total}</span><Money amount={linesTotal(lines)} currency={currency} /></p>}
+      {seen >= 0 && shares[seen] && (
+        <SharedLine line={lines[seen]!} title={titleOf(lines[seen]!)} shared={shares[seen]} currency={currency} name={name}
+          open={looked!.open} onClose={() => setLooked((now) => now && { ...now, open: false })} />
+      )}
     </div>
+  );
+}
+
+/**
+ * How one line of a receipt was shared, on a sheet of its own: what the line
+ * came to, the way it was shared, said once, with a bar cut the way the line
+ * was, and each of the people with what their part came to. Next to a name
+ * stands how much of it was theirs only where the parts differ.
+ */
+function SharedLine({ line, title, shared, currency, name, open, onClose }: {
+  line: SplitLine; title: string; shared: LineSharing; currency: string; name?: ((id: string) => string) | undefined; open: boolean; onClose: () => void;
+}) {
+  const way = lineWay(shared);
+  const note = each(line, currency);
+  return (
+    <Sheet open={open} onClose={onClose} title={[title, percentNote(line)].filter(Boolean).join(" ")}>
+      <div className="shared-line">
+        <p className="shared-sum"><Money amount={line.amount} currency={currency} sign="auto" />{note && <span>{note}</span>}</p>
+        <div className="shared-way">
+          <span className="shared-bar" aria-hidden="true">
+            {shared.parts.map((part) => <i key={part.id} style={{ flexGrow: Math.max(1, Math.abs(part.amount)), background: pixelCat(part.id, isGrey(part.id)).fur }} />)}
+          </span>
+          <b>{way === "equal" ? t.split.line.way.equal(shared.parts.length) : t.split.line.way[way]}</b>
+        </div>
+        <ul className="shared-parts">
+          {shared.parts.map((part) => (
+            <li key={part.id}>
+              <Avatar id={part.id} size={36} />
+              <span className="shared-who">
+                <span className="shared-name">{name?.(part.id)}</span>
+                {partText(shared, part.weight) && <small>{partText(shared, part.weight)}</small>}
+              </span>
+              <Money amount={part.amount} currency={currency} sign="auto" />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Sheet>
   );
 }
 
@@ -599,7 +632,7 @@ function Changes({ changes, currency, name, payback }: { changes: readonly Chang
       case "owed": return [t.split.change.owed(name(pair(after)[0]), sum(pair(before)[1]), sum(pair(after)[1]))];
       case "paid": return [t.split.change.paid(name(pair(after)[0]), sum(pair(before)[1]), sum(pair(after)[1]))];
       case "lines": return [t.split.change.lines];
-      case "weights": return [t.split.change.weights[after === "percent" || after === "parts" ? after : "amounts"]];
+      case "weights": return [t.split.change.weights[after === "percent" || after === "parts" ? after : isTimeUnit(after) ? "time" : "amounts"]];
       case "web": return [t.split.change.web];
       default: return [];
     }

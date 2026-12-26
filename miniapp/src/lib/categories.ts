@@ -1,12 +1,24 @@
 // Names of categories, and what is kept when the user names one.
 
-import { type Category, DEFAULT_CATEGORIES, ownCategoryId } from "@nonbank/core";
+import { type Category, DEFAULT_CATEGORIES, GENERAL, ownCategoryId } from "@nonbank/core";
 import { t } from "../i18n/index.ts";
 
 /** Category titles in the user's language; their own ones stay as typed. */
 export function categoryTitle(category: Category): string {
   const known = DEFAULT_CATEGORIES.find(({ id, title }) => id === category.id && title === category.title);
   return known ? (t.categories[known.id as keyof typeof t.categories] ?? known.title) : category.title;
+}
+
+/**
+ * What an expense of one's own is called while it has no name of its own:
+ * "My Groceries", after what it is filed under, and "My expense" or "My
+ * income" where that is nothing in particular. A name to show, not one
+ * that is kept: the expense stays unnamed, and is called after another
+ * kind as soon as it is filed under one.
+ */
+export function unnamedTitle(category: Category, income: boolean): string {
+  if (category.id === GENERAL) return income ? t.expense.mine.income : t.expense.mine.expense;
+  return t.expense.mine.of(categoryTitle(category));
 }
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();

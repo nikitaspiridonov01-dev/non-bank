@@ -89,6 +89,12 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
     }
   };
   const worth = paidIn === null ? null : marketRate(currency, paidIn, rates);
+  /**
+   * Paid in another currency: what the debt takes the sum for, and the rate behind that. It stands where the line under the coin
+   * is, over the keys or in place of the small print, so nothing on the sheet moves when a currency is picked: between the sum and
+   * the coin, where it used to open a gap of its own, it pushed the sum up the screen.
+   */
+  const counted = worth === null ? null : <><b>{t.settle.counts(money(amount, currency))}</b><span>{t.settle.rate(...worth)}</span></>;
   // The wallet that is part of Telegram can send it: to a friend it knows by a username, and in its one coin, at the market rate.
   const username = iPay ? state.people.find(({ id }) => id === person)?.username : undefined;
   const gram = username === undefined ? null : pays === GRAM ? typed : convert(amount, currency, GRAM, rates);
@@ -127,30 +133,20 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
         <Tap className="settle-edit" feel={null} aria-label={t.edit} aria-expanded={editing} onClick={() => setEditing((on) => !on)} />
         <TypedAmount parts={typedParts(text, pays, t.locale)} currency={pays} shaking={shaking} onCurrency={changes ? () => setChoosing(true) : undefined} />
       </div>
-      <AnimatePresence initial={false}>
-        {worth !== null && (
-          <motion.p key="worth" className="settle-worth" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.2 }}>
-            <b>{t.settle.counts(money(amount, currency))}</b>
-            <span>{t.settle.rate(...worth)}</span>
-          </motion.p>
-        )}
-      </AnimatePresence>
       <CoinTrack key={`${from}${currency}`} from={from} to={to} disabled={amount === 0} onPaid={pay} onDone={onDone}
         hint={!iPay ? t.settle.slideGot(name) : sent ? t.settle.wallet.slide : t.settle.slidePay(name)} />
       {/* The keys come when the sum is tapped, with what takes a digit back over them. Their last one puts them away again: what pays is the coin. */}
       {/* Under the coin, what a payment is: it counts at once and can be taken back. With the keys open their row says, in a few words,
           what a sum typed there leads to: who owes whom how much once it is paid. Two lines of small print did not fit there, and a sum
-          that is more than the debt, or less, went unsaid. */}
+          that is more than the debt, or less, went unsaid. It is said as what will be, in the colour of a note: green with a tick it
+          read as done, before anything was paid. */}
       <div className="settle-foot">
         <AnimatePresence initial={false}>
           {editing ? (
             <motion.div key="keys" className="settle-keys" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.25 }} style={{ overflow: "hidden" }}>
               <div className="keys-tools">
-                <p className={after === 0 && outcome !== null ? "settle-after square" : "settle-after"} role="status">
-                  {after === 0 && outcome !== null && <Icon name="check" size={14} />}{outcome}
-                </p>
+                <p className={counted ? "settle-after settle-worth" : "settle-after"} role="status">{counted ?? outcome}</p>
                 <Erase disabled={text === ""} onClick={() => key("back")} />
               </div>
               <Keypad onKey={key} decimals={minorDigits(pays) > 0} onDone={() => (typed === 0 ? shake() : setEditing(false))} ready={typed !== 0} />
@@ -176,7 +172,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
                   </motion.div>
                 )}
               </AnimatePresence>
-              <p className="settle-note">{sent ? t.settle.wallet.sent : t.settle.note}</p>
+              <p className={counted ? "settle-note settle-worth" : "settle-note"}>{counted ?? (sent ? t.settle.wallet.sent : t.settle.note)}</p>
             </motion.div>
           )}
         </AnimatePresence>

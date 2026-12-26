@@ -37,7 +37,7 @@
 
 /* What a scene is made of, each thing put where the scene says, in pixels of its own. */
 .scene { position: relative; flex: none; display: block; z-index: 1; }
-.scene-seat, .scene-coin, .scene-receipt, .scene-arrow { position: absolute; left: 0; top: 0; }
+.scene-seat, .scene-coin, .scene-receipt { position: absolute; left: 0; top: 0; }
 .scene-seat { display: block; }
 .scene-coin { z-index: 2; }
 /* A coin is whole or an outline: both are there, one of them shows. */
@@ -46,4 +46,3 @@
 .scene-coin.owed > svg:first-child, .scene-coin:not(.owed) > svg:last-child { opacity: 0; }
 .scene-paper { fill: #fff; }
 .scene-line { fill: rgb(60 40 20); opacity: 0.3; transition: fill 0.25s, opacity 0.25s; }
-.scene-arrow { fill: var(--on-field-2); }

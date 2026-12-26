@@ -137,13 +137,6 @@
 .typed-currency::after { content: ""; position: absolute; inset: -8px -12px; }
 /* What stands before the number of a sum is said, not typed: a little quieter than the digits that are. */
 .typed-lead { color: var(--ink-2); }
-/* A percent that the number could be. Until it is one, the sign stands small in a dashed box, the way a free place does on the plank:
-   something that can be put there, not something that is. Tapped, it is set like the digits it belongs to. */
-.typed-percent { position: relative; align-self: center; margin-left: 0.16em; padding: 0.1em 0.26em 0.08em; border: 2px dashed currentColor; border-radius: 0.28em; font: inherit; font-size: 0.44em; line-height: 1.1;
-  letter-spacing: 0; color: var(--accent); opacity: 0.8; }
-.typed-percent.on { align-self: baseline; margin-left: 0.03em; padding: 0; border: 0; border-radius: 0; font-size: 1em; line-height: inherit; letter-spacing: inherit; opacity: 1; }
-.typed-percent::after { content: ""; position: absolute; inset: -14px -14px -14px -6px; }
-:root[data-shade="dark"] .typed-percent { color: var(--on-field-2); }
 :root[data-shade="dark"] .typed-currency { color: var(--on-field-2); }
 
 .empty { display: grid; justify-items: center; gap: 6px; padding: 36px 32px; text-align: center; }

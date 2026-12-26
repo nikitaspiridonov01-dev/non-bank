@@ -10,9 +10,20 @@ export interface Words {
 }
 
 /**
- * What the paper holds once `text` is in the title's place. A line break,
- * typed or pasted, is where the note begins: what follows it moves to the
- * top of the note. `broke` says that it did, and the caret goes with it.
+ * Whether `text` is the title as it stood with nothing but a line break put
+ * into it: the key that ends a line was pressed, on a keyboard that says so
+ * only by what it types. In the title that key says the name is done; a
+ * text pasted with line breaks in it is another thing, and is taken apart.
+ */
+export function endedTitle(text: string, title: string): boolean {
+  return /\r?\n/.test(text) && text.replace(/\r?\n/, "") === title;
+}
+
+/**
+ * What the paper holds once `text` is in the title's place. A line break
+ * in what was pasted there is where the note begins: what follows it moves
+ * to the top of the note. `broke` says that it did, and the caret goes
+ * with it.
  */
 export function typedTitle(text: string, note: string): Words & { broke: boolean } {
   const [first = "", ...rest] = text.split(/\r?\n/);

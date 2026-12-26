@@ -405,9 +405,11 @@ const finds = (node: unknown): boolean => node instanceof HTMLElement && node.ma
 
 document.addEventListener("scroll", (event) => {
   if (event.target === document || event.target === place?.parentElement) return home();
-  // A list moved by a finger puts the keyboard of its search away, as the phone's own lists do.
+  // A list moved by a finger puts the keyboard of its search away, as the phone's own lists do. So does one that asks for it
+  // (`data-rests-keys`), whatever is typed over it: it goes on under the keys, and is looked through with all of the screen.
   const field = document.activeElement;
-  if (dragged && finds(field) && event.target !== field) restKeys();
+  if (!dragged || event.target === field || !isField(field)) return;
+  if (finds(field) || (event.target instanceof HTMLElement && event.target.closest("[data-rests-keys]"))) restKeys();
 }, true);
 
 document.addEventListener("keydown", (event) => {

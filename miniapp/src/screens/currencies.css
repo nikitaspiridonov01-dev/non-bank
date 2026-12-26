@@ -1,8 +1,22 @@
-.currencies-kind { flex: none; margin-top: 10px; }
+.currencies-kind { position: relative; z-index: 1; flex: none; margin-top: 10px; }
+/* The list begins under it as softly as it ends: a row on its way out fades over the air a row has above its picture, so one that stands there in full loses nothing. */
+.currencies-kind::after {
+  content: ""; position: absolute; left: -14px; right: -14px; top: calc(100% + 8px); height: 10px; background: var(--page); pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent);
+}
 .currencies { margin: 8px -14px 0; }
-/* Whose rates these are, and of what kind: two small lines under the list, where they are in nobody's way. The first is a key to whose they are. */
-.rates-by { flex: none; align-self: center; display: flex; flex-direction: column; align-items: center; margin: 4px 0 0; padding: 6px 14px 0; font-size: 12px; line-height: 16px; color: var(--ink-3); text-align: center; }
-.rates-by > button { color: inherit; font: inherit; }
+/* What kind of rates these are, and whose: one small line under the list, where it is in nobody's way. The address in it is a key to whose they are. */
+.rates-by { position: relative; flex: none; display: flex; justify-content: center; align-items: baseline; gap: 0.5em; margin: 0; padding: 6px 0 0; font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.rates-by > span::after { content: "·"; margin-left: 0.5em; }
+.rates-by > button { position: relative; color: var(--accent); font: inherit; font-weight: 600; }
+:root[data-shade="dark"] .rates-by > button { color: var(--on-field-2); }
+/* A finger finds it, small as it is. */
+.rates-by > button::after { content: ""; position: absolute; inset: -12px -14px; }
+/* The list ends under it softly: its last rows fade into the sheet instead of being cut by a line. */
+.rates-by::before {
+  content: ""; position: absolute; left: -14px; right: -14px; bottom: 100%; height: 28px; background: var(--page); pointer-events: none;
+  -webkit-mask-image: linear-gradient(to top, #000, transparent); mask-image: linear-gradient(to top, #000, transparent);
+}
 /* Every row is as tall as any other: only the ones that are seen are on the page, and the rest are counted by this height (ROW in Currencies.tsx). */
 .currencies .row { height: 64px; }
 .currencies > p { padding: 28px 20px; text-align: center; color: var(--ink-3); }

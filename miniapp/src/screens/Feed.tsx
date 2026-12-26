@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Plan } from "../data/store.ts";
 import { nameOf, useApp, useStore } from "../data/view.ts";
-import { categoryTitle } from "../lib/categories.ts";
+import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
 import { useWallets } from "../lib/chain.ts";
 import { type Item, feed, monthTotals, planned, timeline } from "../lib/feed.ts";
 import { finder } from "../lib/find.ts";
@@ -117,7 +117,7 @@ export function Feed() {
               return (
                 <Tap key={id} className="plan" onClick={() => (repeat ? onEdit({ repeat }) : nav.open({ name: "expense", id: expense!.id }))}>
                   <span><i><Pic emoji={kind.emoji} size={32} /></i>{repeat && <Icon name="repeat" size={16} />}</span>
-                  <b>{title || categoryTitle(kind)}</b>
+                  <b>{title || unnamedTitle(kind, income)}</b>
                   <Money amount={amount} currency={currency} sign={income ? "always" : "auto"} className={income ? "plus" : ""} />
                   <small>{when}</small>
                 </Tap>

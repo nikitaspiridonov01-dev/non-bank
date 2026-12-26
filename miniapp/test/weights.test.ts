@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { type Draft, draftLeft, draftProblem, draftShares, fromSplit, toSplit, withPeople } from "../src/lib/draft.ts";
 import { percentParts, typedPercent } from "../src/lib/typed.ts";
 import {
-  type Weights, keptShare, onePart, partsOf, percentOf, pressPercent, typingPercent, weighted, weightsLeft, weightsUnset,
+  type Weights, keptShare, onePart, partsOf, percentOf, pressPercent, shareWay, timeOf, toKeep, typingPercent, usualTime, weighted, weightsLeft, weightsUnset, wholeTime,
 } from "../src/lib/weights.ts";
 
 const people = ["me", "ana", "bo"];
@@ -97,6 +97,75 @@ describe("shares as parts", () => {
     const none = parts({ me: "0", ana: "0", bo: "0" });
     expect([weightsLeft(parts({}), people), weightsLeft(parts({ me: "0", ana: "0", bo: "7" }), people), weightsLeft(none, people) > 0]).toEqual([0, 0, true]);
     expect([weightsUnset(none, people), onePart(none, people, 12_000), amounts(none, 12_000)]).toEqual([true, null, { me: 0, ana: 0, bo: 0 }]);
+  });
+});
+
+describe("shares as time", () => {
+  const days = (of: Record<string, string>): Weights => ({ unit: "days", of });
+
+  it("are whole days, weeks or months, and the whole time is the longest anyone was there for", () => {
+    expect([timeOf(undefined), timeOf("12"), timeOf("0"), timeOf(""), timeOf("2.9"), timeOf("-3"), timeOf("5000")]).toEqual([0, 12, 0, 0, 2, 0, 999]);
+    expect([wholeTime({ me: "31", ana: "12" }), wholeTime({ me: 31, ana: 12 }), wholeTime({ me: "", ana: "0" }), wholeTime({})]).toEqual([31, 31, 0, 0]);
+  });
+
+  it("begin with the month the expense is in, four weeks, or a year", () => {
+    const noon = (year: number, month: number, day: number) => Date.UTC(year, month - 1, day, 12) / 1000;
+    expect([usualTime("days", noon(2027, 2, 10)), usualTime("days", noon(2028, 2, 10)), usualTime("days", noon(2026, 12, 26)), usualTime("days", noon(2027, 4, 15))]).toEqual([28, 29, 31, 30]);
+    expect([usualTime("weeks", noon(2027, 2, 10)), usualTime("months", noon(2027, 2, 10))]).toEqual([4, 12]);
+  });
+
+  it("divide the total so that a day costs everyone the same", () => {
+    // €900 of rent for a month of 31 days, of which one was there for 12.
+    const rent = days({ me: "31", ana: "31", bo: "12" });
+    expect(amounts(rent, 90_000)).toEqual({ me: 37_703, ana: 37_703, bo: 14_594 });
+    expect(onePart(rent, people, 90_000)).toEqual({ amount: 1216, exact: false });
+    // Whoever was never asked was there all along, like the one who was there longest.
+    expect(amounts(days({ me: "31", bo: "12" }), 90_000)).toEqual({ me: 37_703, ana: 37_703, bo: 14_594 });
+    // Nobody asked: an even split.
+    expect(amounts(days({}), 900)).toEqual({ me: 300, ana: 300, bo: 300 });
+    // Someone who wasn't there at all pays nothing.
+    expect(amounts(days({ me: "7", ana: "0", bo: "7" }), 1000)).toEqual({ me: 500, ana: 0, bo: 500 });
+    expect(onePart(days({ me: "7", ana: "0", bo: "7" }), people, 1400)).toEqual({ amount: 100, exact: true });
+    for (const total of [1, 7, 99, 101, 9999, 123_457]) {
+      const each = weighted(days({ me: "31", ana: "17", bo: "3" }), people, total);
+      expect([...each.values()].reduce((a, b) => a + b, 0)).toBe(total);
+    }
+  });
+
+  it("are missing only when nobody was there for any of it", () => {
+    const none = days({ me: "0", ana: "0", bo: "" });
+    expect([weightsLeft(days({}), people), weightsLeft(days({ me: "0", ana: "0", bo: "7" }), people), weightsLeft(none, people) > 0]).toEqual([0, 0, true]);
+    expect([weightsUnset(none, people), onePart(none, people, 12_000), amounts(none, 12_000), toKeep(none, people)]).toEqual([true, null, { me: 0, ana: 0, bo: 0 }, null]);
+  });
+
+  it("are said on a card as so many of the whole time", () => {
+    const kept = { unit: "days" as const, of: { me: 31, ana: 31, bo: 12 } };
+    expect([keptShare(kept, "bo"), keptShare(kept, "me"), keptShare(kept, "zoe")]).toEqual([
+      { unit: "time", in: "days", count: 12, whole: 31 }, { unit: "time", in: "days", count: 31, whole: 31 }, null,
+    ]);
+    expect(keptShare({ unit: "months", of: { me: 12, ana: 5 } }, "ana")).toEqual({ unit: "time", in: "months", count: 5, whole: 12 });
+    // The three of time are one way to share, by one name.
+    expect([shareWay("days"), shareWay("weeks"), shareWay("months"), shareWay("parts"), shareWay("percent"), shareWay("equal")]).toEqual(["time", "time", "time", "parts", "percent", "equal"]);
+  });
+
+  it("are saved with the split and open for changes the way they were made", () => {
+    const d = draft({ total: "900", weights: days({ me: "31", bo: "12" }) });
+    expect([draftProblem(d), Object.fromEntries(draftShares(d))]).toEqual([null, { me: 37_703, ana: 37_703, bo: 14_594 }]);
+    const { data } = toSplit(d, 2000);
+    expect(data).toMatchObject({ mode: "amounts", total: 90_000, members: [{ id: "me", paid: 90_000, owed: 37_703 }, { id: "ana", paid: 0, owed: 37_703 }, { id: "bo", paid: 0, owed: 14_594 }] });
+    // Everyone has a number in what is kept, the one who was never asked too: the server agrees it says what the amounts are.
+    expect(data.weights).toEqual({ unit: "days", of: { me: 31, ana: 31, bo: 12 } });
+    expect([checkSplit(data.kind, data.total, data.members), weightsFit(data.weights!, data.total, data.members)]).toEqual([null, true]);
+    const again = fromSplit(data, []);
+    expect(again.weights).toEqual({ unit: "days", of: { me: "31", ana: "31", bo: "12" } });
+    // The rent went up: nobody counts days again.
+    const dearer = { ...again, total: "1000" };
+    expect([draftProblem(dearer), [...draftShares(dearer).values()].reduce((a, b) => a + b, 0)]).toEqual([null, 100_000]);
+    // Someone joins: they were there all along until told otherwise. Someone leaves: the rest keep their days.
+    const more = withPeople(again, ["me", "ana", "bo", "cy"]);
+    expect(Object.fromEntries(draftShares({ ...more, total: "105" }))).toEqual({ me: 3100, ana: 3100, bo: 1200, cy: 3100 });
+    const fewer = withPeople(again, ["ana", "bo"]);
+    expect(Object.fromEntries(draftShares({ ...fewer, total: "43" }))).toEqual({ ana: 3100, bo: 1200 });
   });
 });
 

@@ -1,56 +1,44 @@
-/* The categories as a field of pixel bubbles seen through a lens. A bubble is a circle drawn on twelve by twelve squares; where it is and how large is set by the field itself, many times a second. */
-.bubbles { --d: 104px; position: relative; isolation: isolate; flex: 1; min-height: 0; margin: 0 -16px calc(var(--bottom) * -1 - 8px); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
-.bubbles:active { cursor: grabbing; }
-.category { position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); padding: 0; color: var(--ink); transform: scale(0); will-change: transform; }
-.bubble-face, .bubble-ring {
-  position: absolute; inset: 0;
-  clip-path: polygon(33.33% 0, 66.67% 0, 66.67% 8.33%, 83.33% 8.33%, 83.33% 16.67%, 91.67% 16.67%, 91.67% 33.33%, 100% 33.33%, 100% 66.67%, 91.67% 66.67%, 91.67% 83.33%, 83.33% 83.33%, 83.33% 91.67%, 66.67% 91.67%, 66.67% 100%, 33.33% 100%, 33.33% 91.67%, 16.67% 91.67%, 16.67% 83.33%, 8.33% 83.33%, 8.33% 66.67%, 0 66.67%, 0 33.33%, 8.33% 33.33%, 8.33% 16.67%, 16.67% 16.67%, 16.67% 8.33%, 33.33% 8.33%);
-}
-.bubble-face { display: grid; align-content: center; justify-items: center; gap: 2px; padding: 4% 9% 0; background: hsl(var(--hue) 78% 84%); background: oklch(0.87 0.095 var(--hue)); }
-/* The light on a bubble: two bars of its squares, up on the left. */
-.bubble-face::before, .bubble-face::after { content: ""; position: absolute; background: rgb(255 255 255 / 0.6); }
-.bubble-face::before { left: 25%; top: 16.67%; width: 16.67%; height: 8.33%; }
-.bubble-face::after { left: 16.67%; top: 25%; width: 8.33%; height: 16.67%; }
-.bubble-name { max-width: 100%; font: 600 12.5px/1.15 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bubble-name.long { font-size: 11px; }
-/* The way to a new one is a bubble like them with no colour of its own, and a plus of squares where they have a picture. */
-.category.new .bubble-face { background: var(--fill); color: var(--ink-2); }
-.category.new .bubble-face::before, .category.new .bubble-face::after { display: none; }
-.bubble-plus { display: block; width: 48px; height: 48px; background: linear-gradient(currentColor 0 0) center / 44px 10px no-repeat, linear-gradient(currentColor 0 0) center / 10px 44px no-repeat; }
-/* The one in use is ringed, one square wide. */
-.bubble-ring { inset: -7%; background: var(--ink); opacity: 0; }
-.category.on .bubble-ring, .category.popped .bubble-ring { opacity: 1; }
-.category:focus-visible { outline: none; }
-.category:focus-visible .bubble-ring { opacity: 1; background: var(--accent); }
-:root[data-shade="dark"] .bubble-face { background: hsl(var(--hue) 40% 30%); background: oklch(0.4 0.085 var(--hue)); }
-:root[data-shade="dark"] .bubble-face::before, :root[data-shade="dark"] .bubble-face::after { background: rgb(255 255 255 / 0.2); }
-:root[data-shade="dark"] .category.new .bubble-face { background: var(--fill); }
-
 .categories-page { padding: 4px 16px 30px; }
 .categories-note { padding: 14px 6px 0; font-size: 14px; color: var(--ink-2); }
-.category-form { display: grid; gap: 12px; min-height: 0; padding-bottom: 4px; }
-.category-name { display: flex; align-items: center; gap: 10px; }
-.category-name input { flex: 1; min-width: 0; height: 56px; padding: 0 16px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font: 550 18px/1 var(--display); }
-.category-picture { position: relative; flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font-size: 28px; line-height: 1; }
-.category-picture.on { box-shadow: 0 0 0 2px var(--accent); }
-.category-picture i { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
-.category-warn { padding: 0 4px; font-size: 14px; color: var(--danger); }
-.pictures-box { display: grid; gap: 2px; padding: 6px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); }
-/* The field a picture is looked up in. What is found over the phone's keys stands at the end of its row: under it the keys leave no room. */
-.pictures-find { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 12px; border-radius: 12px; background: var(--fill); color: var(--ink-3); }
-.pictures-find input { flex: 1; min-width: 56px; height: 100%; font: 16px/1 var(--text); color: var(--ink); }
-.pictures-find .search-clear { margin-right: 0; }
-.pictures-near { flex: none; display: flex; gap: 2px; }
-.pictures-near button { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; }
-.pictures-near button:disabled { opacity: 0.22; }
-.pictures-near .pictures-more { font: 600 13px/1 var(--display); color: var(--ink-2); background: var(--card); }
-.pictures-none { flex: none; padding-right: 8px; font: 14px/1 var(--text); }
+
+/* A category on a screen of its own: its bubble in the sky as it will be in the field, and under it its name and every picture there is to give it. */
+.category-hero { flex: none; }
+.category-hero .moon { display: none; }
+/* What saves is up here, out of the way of any keyboard. */
+.category-hero .header-actions { align-items: center; }
+.category-hero .header .button { width: auto; min-height: 0; height: 36px; margin: 0 8px 0 4px; padding: 0 16px; border-radius: 12px; font-size: 15px; }
+.category-place { position: relative; display: grid; justify-items: center; padding: 0 16px 34px; }
+.category-preview { position: relative; display: block; width: 112px; height: 112px; color: var(--ink); }
+.category-preview .bubble-name { font-size: 13.5px; }
+.category-preview .bubble-name.long { font-size: 11.5px; }
+/* Said on a tag of its own: red letters would be lost on the night sky. */
+.category-warn {
+  position: absolute; left: 16px; right: 16px; bottom: 7px; width: fit-content; max-width: calc(100% - 32px); margin: 0 auto; padding: 0 10px; border-radius: 8px;
+  background: var(--danger); color: #fff; font-size: 13px; line-height: 20px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.category-form { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 0; }
+.category-form > input { flex: none; height: 56px; padding: 0 16px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font: 550 18px/1 var(--display); }
+.pictures-find input { min-width: 0; height: 46px; font: 16px/1 var(--text); }
+.pictures-hold { position: relative; flex: 1; min-height: 0; display: flex; margin: 0 -8px; }
+/* The pictures go on under the keys, and all of them can be brought out from there. */
+.pictures-all { flex: 1; padding-bottom: calc(var(--keyboard, 0px) + var(--bottom) + 12px); }
+/* They begin under the field softly, as every list under something that stays does. */
+.pictures-hold::before {
+  content: ""; position: absolute; inset: 0 0 auto; z-index: 1; height: 10px; background: var(--page); pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent);
+}
+/* Every line is as tall as any other: only the ones that are seen are on the page, and the rest are counted by this height (ROW in Categories.tsx). */
+.pictures-row { display: grid; grid-template-columns: repeat(var(--columns, 8), 1fr); height: 46px; padding: 0 2px; }
+.pictures-row button { display: grid; place-items: center; height: 44px; border-radius: 12px; }
+.pictures-row button.on { background: var(--fill); box-shadow: inset 0 0 0 2px var(--accent); }
+.pictures-row button:disabled { opacity: 0.22; }
+.pictures-caption { display: flex; align-items: flex-end; height: 46px; margin: 0; padding: 0 10px 9px; font: 600 13px/1 var(--display); letter-spacing: 0.02em; color: var(--ink-3); }
 .pictures-empty { display: grid; place-items: center; min-height: 84px; margin: 0; font: 15px/1.3 var(--text); color: var(--ink-3); }
-.pictures { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; max-height: 188px; padding-top: 4px; overflow-y: auto; overscroll-behavior: contain; }
-.pictures button { display: grid; place-items: center; aspect-ratio: 1; border-radius: 12px; font-size: 24px; line-height: 1; }
-.pictures button.on { background: var(--field); }
-.pictures button:disabled { opacity: 0.22; }
-/* Where the pictures stand in for the keyboard they are as tall as it was, and the grid fills what the field for an emoji leaves. */
-.pictures-box.filling { grid-template-rows: auto minmax(0, 1fr); }
-.pictures-box.filling .pictures { max-height: none; align-content: start; }
-.category-buttons { display: grid; }
+
+/* A short phone keeps a row of pictures clear of the keys: the bubble gives way. */
+:where(:root[data-short]) .category-preview { width: 84px; height: 84px; }
+:where(:root[data-short]) .category-preview .pic { width: 32px !important; height: 32px !important; }
+:where(:root[data-short]) .category-preview .pic svg { width: 32px; height: 32px; }
+:where(:root[data-short]) .category-place { padding-bottom: 30px; }
+:where(:root[data-short]) .category-form { padding-top: 10px; gap: 8px; }
+:where(:root[data-short]) .category-form > input { height: 50px; }

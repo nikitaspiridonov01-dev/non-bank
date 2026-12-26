@@ -53,13 +53,14 @@ function fit(word: string, { name, parts, words, ours }: Named): number | null {
   return null;
 }
 
-function search(all: readonly Named[], asked: readonly string[], likely: ReadonlySet<string>): string[] {
+/** `worst` is how loosely a word may fit: under 3, only whole words of the emoji count, and none that merely begin like the typed one. */
+function search(all: readonly Named[], asked: readonly string[], likely: ReadonlySet<string>, worst = Infinity): string[] {
   const found: { emoji: string; fit: number; at: number }[] = [];
   all.forEach((one, at) => {
     let sum = 0;
     for (const word of asked) {
       const fits = fit(word, one);
-      if (fits === null) return;
+      if (fits === null || fits > worst) return;
       sum += fits;
     }
     // Between two that fit about as well, the one that suits what money goes to comes first.
@@ -80,10 +81,55 @@ export function lookUp(all: readonly Named[], typed: string, likely: readonly st
   let found = search(all, asked, near);
   // The list has no plurals: "cars" is "car" to it.
   if (found.length === 0) {
-    const single = asked.map((word) => (word.length > 3 ? word.replace(/(ies|es|s)$/, (end) => (end === "ies" ? "y" : "")) : word));
-    if (single.some((word, i) => word !== asked[i])) found = search(all, single, near);
+    const one = asked.map(single);
+    if (one.some((word, i) => word !== asked[i])) found = search(all, one, near);
   }
   return found;
+}
+
+/** A word as the list has it: without the plural the list doesn't know. */
+const single = (word: string): string => (word.length > 3 ? word.replace(/(ies|es|s)$/, (end) => (end === "ies" ? "y" : "")) : word);
+
+/**
+ * The pictures a name asks for, the likeliest first: "Coffee" is a cup,
+ * "Fishing trips" a rod. The whole name if it says one, or else the first
+ * of its words that does. Only whole words count, so that a name being
+ * typed doesn't flicker through pictures on its way: "car" in "carpet" is
+ * no car. Empty when the name says nothing.
+ */
+export function picturesFor(all: readonly Named[], name: string, likely: readonly string[] = []): string[] {
+  const asked = plain(name).split(/[^a-z0-9]+/).filter((word) => word.length > 2);
+  if (asked.length === 0) return [];
+  const near = new Set(likely.map(bare));
+  const whole = (words: readonly string[]) => {
+    const found = search(all, words, near, 2);
+    return found.length > 0 ? found : search(all, words.map(single), near, 2);
+  };
+  const together = asked.length > 1 ? whole(asked) : [];
+  if (together.length > 0) return together;
+  for (const word of asked) {
+    const found = whole([word]);
+    if (found.length > 0) return found;
+  }
+  return [];
+}
+
+/** The groups the emoji chart has them in, by the emoji each begins with, in the order of the chart. */
+const GROUPS = [["smileys", "😀"], ["people", "👋"], ["nature", "🐵"], ["food", "🍇"], ["travel", "🌍"], ["activities", "🎃"], ["objects", "👓"], ["symbols", "🏧"], ["flags", "🏁"]] as const;
+export type EmojiGroup = (typeof GROUPS)[number][0];
+/** The order they are offered in for what money goes to: things before faces, and flags last. */
+const OFFERED: readonly EmojiGroup[] = ["food", "travel", "activities", "objects", "nature", "smileys", "people", "symbols", "flags"];
+
+/** Every emoji of the list by its group, the groups in the order they are offered in. */
+export function grouped(all: readonly Named[]): { group: EmojiGroup; emojis: string[] }[] {
+  const groups = new Map<EmojiGroup, string[]>(GROUPS.map(([group]) => [group, []]));
+  let next = 0;
+  let into: string[] | undefined;
+  for (const { emoji } of all) {
+    if (next < GROUPS.length && bare(emoji) === bare(GROUPS[next]![1])) into = groups.get(GROUPS[next++]![0]);
+    into?.push(emoji);
+  }
+  return OFFERED.map((group) => ({ group, emojis: groups.get(group) ?? [] })).filter(({ emojis }) => emojis.length > 0);
 }
 
 let list: readonly Named[] | null = null;

@@ -53,7 +53,8 @@ function Editor({ line, extra, lines, currency, onSave, onDelete }: {
   const [kind, setKind] = useState<LineKind>(line?.kind ?? first);
   /** What a percent would be a percent of. An item is no percent of anything, and neither is a line on a receipt with nothing on it. */
   const base = percentBase(others, kind);
-  const [byPercent, setByPercent] = useState(line ? line.percent !== undefined : extra && percentBase(others, first) > 0);
+  // A price is an amount until the user says it is a percent: nothing turns it into one for them. A line they gave as a percent before is still one.
+  const [byPercent, setByPercent] = useState(line?.percent !== undefined);
   // What is typed: a percent, or an amount.
   const [text, setText] = useState(line?.percent !== undefined ? typingPercent(line.percent) : typing(Math.abs(line?.amount ?? 0), currency));
   const [shaking, shake] = useShake();
@@ -68,8 +69,6 @@ function Editor({ line, extra, lines, currency, onSave, onDelete }: {
     const can = next !== "item" && percentBase(others, next) > 0;
     // No percent of nothing: what it came to stays, as an amount.
     if (byPercent && !can) { setText(typing(amount, currency)); setByPercent(false); }
-    // A tip or a markup is most often said as a percent: a new one is asked that way, while nothing is typed.
-    else if (!byPercent && can && line === null && text === "" && (next === "tip" || next === "markup")) setByPercent(true);
     setKind(next);
   };
   /** The same price said the other way: the percent nearest to it, or what the percent comes to. */
@@ -116,7 +115,7 @@ function Editor({ line, extra, lines, currency, onSave, onDelete }: {
           <>
             <div className="line-unit">
               <Segmented<"percent" | "amount"> label={t.receipt.line.unit} value={byPercent ? "percent" : "amount"} onChange={(unit) => say(unit === "percent")}
-                options={[{ value: "percent", label: "%" }, { value: "amount", label: sign }]} />
+                options={[{ value: "amount", label: sign }, { value: "percent", label: "%" }]} />
             </div>
             <span className="line-worth">{t.receipt.line.of(byPercent ? money(amount, currency) : percent(percentFor(amount, base) / WHOLE_PERCENT, true), money(base, currency))}</span>
           </>

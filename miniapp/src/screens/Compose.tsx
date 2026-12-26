@@ -8,7 +8,7 @@ import { type Plan, type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { goBack, useBack } from "../lib/back.ts";
 import { type Room, piles } from "../lib/bench.ts";
-import { OPERATOR_SIGN, type Operator, type Sum, leftAmount, operate, percentOf, pressSum, sumOf, sumTyped } from "../lib/calc.ts";
+import { OPERATOR_SIGN, type Operator, type Sum, leftAmount, operate, percentTyped, pressSum, sumOf, sumTyped } from "../lib/calc.ts";
 import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, paidEvenly, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
@@ -17,8 +17,9 @@ import { type Named, namedBefore, namesFor } from "../lib/names.ts";
 import { sceneUnit } from "../lib/scenes.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
+import { shareWay } from "../lib/weights.ts";
 import { SLIDES, type Shared, type Slide, isSet, opened, settle, turn, wayOf } from "../lib/ways.ts";
-import { MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.ts";
+import { endedTitle, MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.ts";
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.ts";
 import { restKeys } from "../ui/frame.ts";
@@ -27,7 +28,7 @@ import { Button, Confirm, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, is
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CategoryField, KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
-import { CategoryEditor, categoryTitle } from "./Categories.tsx";
+import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, DayLeaf, leafWord } from "./DateSheet.tsx";
 import { Bench } from "./Bench.tsx";
@@ -169,7 +170,6 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   /** They are going: the keys come back once they are gone. */
   const [closing, setClosing] = useState(false);
   /** A kind that isn't there yet is being made, on a sheet over the others. */
-  const [adding, setAdding] = useState(false);
   /** The kind is being worked out from what the expense is called. */
   const [thinking, setThinking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -260,6 +260,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     setPicked(true);
     toKinds(false);
   };
+  // A new kind is made on a screen of its own, and chosen when it comes back: by the expense as it is then, not as it was when that screen opened.
+  const chosenKind = useRef(chooseKind);
+  chosenKind.current = chooseKind;
 
   // The kind by what the expense is called
 
@@ -372,12 +375,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     haptic.select();
     work(next);
   };
+  /** What the sum comes to with its second number as a percent of the first, where that is on offer: something is added or taken off. */
+  const asPercent = calc ? percentTyped(calc, currency) : null;
+  // The offer is taken: the amount is what that comes to, at once, and the sum is over.
   const onPercent = () => {
     if (!calc) return;
-    const next = percentOf(calc);
-    if (next === calc) return shake();
+    if (asPercent === null) return shake();
     haptic.select();
-    work(next);
+    work(null, asPercent);
   };
 
   // Saving
@@ -518,7 +523,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     }
     if (way === "for") return pair ? t.compose.paidFor(name(pair.payer), pair.other === me ? t.toYou : name(pair.other)) : t.compose.slides.for.line;
     // Shares given as percent or as parts are named that way until the split is saved with its amounts.
-    return t.compose.ways[way === "amounts" ? (draft.weights?.unit ?? way) : way](paidBy, t.people(draft.people.length));
+    return t.compose.ways[way === "amounts" ? shareWay(draft.weights?.unit ?? way) : way](paidBy, t.people(draft.people.length));
   };
   /** What the chosen day and the way it repeats come to, under the choice itself. */
   const dateNote = (): string | null => {
@@ -588,7 +593,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   useBack(wording, () => closeWords());
   const words = useWords({
     on: wording, start: wordsAt.current, title: draft.title, note: draft.note,
-    onTitle: (text) => change({ title: text }), onNote: (text) => change({ note: text }),
+    onTitle: (text) => change({ title: text }), onNote: (text) => change({ note: text }), onDone: () => closeWords(),
   });
   /** What the user called things before: looked up once, when the typing begins. */
   const named = useMemo(
@@ -606,6 +611,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   /** The kind was chosen for the user, by the title or by what the money is: until they choose one themselves. */
   const guessed = !picked && draft.category !== GENERAL;
   const title = draft.title.trim();
+  /** What it is called until it is given a name: after its kind. It stands where the name will, in the colour of what is not there yet, and follows the kind while nothing is typed. */
+  const unnamed = unnamedTitle(kind, income);
   const note = draft.note.trim().split("\n")[0] ?? "";
   const hue = useKindHue(draft.category);
   const when = draft.date ?? now();
@@ -674,11 +681,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
                 {/* What it was: the heading of the screen, written in the sky at the leaf of its day and over the name of that day. A tap makes
                     a field of it where it stands, in the same writing: it is typed right there, and nothing moves for it. */}
                 {wording ? (
-                  <textarea id="expense-title" ref={words.head} className="compose-title" rows={1} wrap="off" value={draft.title} placeholder={t.compose.titleHint}
-                    autoComplete="off" enterKeyHint="next" onFocus={() => words.setAt("head")} onChange={(event) => words.typeTitle(event.target.value)} />
+                  <textarea id="expense-title" ref={words.head} className="compose-title" rows={1} wrap="off" value={draft.title} placeholder={unnamed} aria-label={t.compose.titleHint}
+                    autoComplete="off" enterKeyHint="done" onFocus={() => words.setAt("head")} onChange={(event) => words.typeTitle(event.target.value)} onKeyDown={words.endTitle} />
                 ) : (
                   <Tap className={title ? "compose-title" : "compose-title unnamed"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => openWords()}>
-                    <span>{title || t.compose.titleHint}</span>{!title && <Icon name="edit" size={14} />}
+                    <span>{title || unnamed}</span>{!title && <Icon name="edit" size={14} />}
                   </Tap>
                 )}
                 {/* Under the heading, at the foot of the leaf: what the day is called, which is the leaf's, and after it the note, folded
@@ -705,7 +712,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         )}
       </Scenes>
 
-      <div className="compose-top">
+      <div className={calc && asPercent !== null && !kinds ? "compose-top offering" : "compose-top"}>
         {/* Which way is in the middle, and under its name what it comes to or what it still needs. */}
         <div className="compose-way">
           <b className="way-name">{t.compose.slides[slide].name}</b>
@@ -719,9 +726,19 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         {/* What it came to stands alone in the middle of the room between the ways and the keys. With the kinds open, a tap on it brings the keys back. */}
         <div className="compose-middle" onClick={kinds ? (event) => { if (!(event.target as Element).closest("button")) closeKinds(); } : undefined}>
           <motion.div ref={sum} className="compose-amount" style={{ y: sumY }}>
-            {/* After the sign of a sum nothing stands until a digit is typed: a nought there would read as one. A percent has no places still to come. */}
-            <TypedAmount parts={calc ? { ...parts, typed: calc.right === "" ? "" : parts.typed, ghost: calc.percent ? "" : parts.ghost } : parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income}
-              lead={lead} percent={calc && Number(calc.right) > 0 ? calc.percent : undefined} onPercent={onPercent} />
+            {/* After the sign of a sum nothing stands until a digit is typed: a nought there would read as one. */}
+            <TypedAmount parts={calc ? { ...parts, typed: calc.right === "" ? "" : parts.typed } : parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income} lead={lead} />
+            {/* Something is added or taken off: the second number may be meant as a percent of the first. That is asked under the sum, in a bubble that says the
+                whole of it, "80 − 15%?"; a tap is the answer, and the amount is what that comes to. It hangs under the line: nothing moves for it. */}
+            <AnimatePresence initial={false}>
+              {calc && asPercent !== null && !kinds && (
+                <motion.span key="percent" className="percent-offer" initial={{ opacity: 0, y: -6, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.1 } }} transition={spring.quick}>
+                  <Tap feel={null} whileTap={{ scale: 0.94 }} onClick={onPercent}>
+                    {t.calc.asPercent(`${bareMoney(leftAmount(calc, currency), currency)} ${OPERATOR_SIGN[calc.op]} ${typedPercent(calc.right.replace(/\.$/, ""), t.locale)}`)}
+                  </Tap>
+                </motion.span>
+              )}
+            </AnimatePresence>
           </motion.div>
         </div>
       </div>
@@ -747,7 +764,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         {kinds && (
           <div className="compose-kinds">
             {/* A kind that isn't among them is made on the spot: the plus among the bubbles leads there. */}
-            <CategoryField value={draft.category} closing={closing} onChoose={chooseKind} onNew={() => setAdding(true)} />
+            <CategoryField value={draft.category} closing={closing} onChoose={chooseKind} onNew={() => nav.open({ name: "category", onSaved: (made) => chosenKind.current(made) })} />
           </div>
         )}
         {/* The keys stay where they are under the kinds, out of sight and out of reach: they are back at once. */}
@@ -807,7 +824,6 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         )}
       </AnimatePresence>
       {/* A kind that is missing is made on the spot, and is the one chosen. */}
-      <CategoryEditor open={adding} category={null} onClose={() => setAdding(false)} onSaved={chooseKind} />
       <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change(inCurrency(draft, code))} onClose={() => setOpen(null)} />
       <DateSheet open={open === "date"} value={draft.date} future={planning} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
         repeat={planning ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, note: dateNote() } : undefined} />
@@ -841,8 +857,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
  * from the start of the note, erasing leads back into the title. `on`:
  * they are typed now, beginning at `start`.
  */
-function useWords({ on, start, title, note, onTitle, onNote }: {
-  on: boolean; start: "head" | "body"; title: string; note: string; onTitle: (title: string) => void; onNote: (note: string) => void;
+function useWords({ on, start, title, note, onTitle, onNote, onDone }: {
+  on: boolean; start: "head" | "body"; title: string; note: string; onTitle: (title: string) => void; onNote: (note: string) => void; onDone: () => void;
 }) {
   const head = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
@@ -888,6 +904,8 @@ function useWords({ on, start, title, note, onTitle, onNote }: {
     onNote(nextNote);
   };
   const typeTitle = (text: string) => {
+    // The key that ends a line, on a keyboard that was not heard pressing it: the name is done, and is what it was.
+    if (endedTitle(text, title)) return onDone();
     const next = typedTitle(text, note);
     if (next.broke) move(next.title, next.note, "body", 0);
     else onTitle(next.title);
@@ -899,7 +917,18 @@ function useWords({ on, start, title, note, onTitle, onNote }: {
     const next = erasedIntoTitle(title, note);
     move(next.title, next.note, "head", title.length);
   };
-  return { head, body, at, setAt, typeTitle, eraseIntoTitle };
+  /**
+   * In the title the key that ends a line ends the typing: the name is done,
+   * as by the button that says so. In the note it begins a new line, as in
+   * any text. While a word is still being put together on the keyboard,
+   * the key belongs to that.
+   */
+  const endTitle = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    onDone();
+  };
+  return { head, body, at, setAt, typeTitle, eraseIntoTitle, endTitle };
 }
 
 /**

@@ -1,5 +1,6 @@
 import {
-  type LineKind, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, checkSplit, isCurrency, isLinePercent, mergeMembers, renamed, tidyLine, weightsFit, withHonestPercents,
+  type LineKind, type LineUnit, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, type TimeUnit, LINE_UNITS, TIME_UNITS, checkSplit, isCurrency, isLinePercent, mergeMembers,
+  renamed, tidyLine, weightsFit, withHonestPercents,
 } from "../../core/src/index.ts";
 import type { Context } from "./context.ts";
 import { type Statement, pick } from "./db.ts";
@@ -125,7 +126,7 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
     const lineKind = oneOf<LineKind>(line, "kind", ["item", "fee", "tip", "discount", "markup"]);
     const assignees = list(line, "assignees", MAX_MEMBERS);
     if (!assignees.every((id) => typeof id === "string" && ids.has(id))) throw bad(`lines.${i}.assignees`);
-    const shared = lineWeights(line.weights);
+    const shared = weightsOf(line.weights, LINE_UNITS);
     // Weights that don't say how these people share the line are left out, like the ones of a split: it is shared equally then,
     // which is what the app works out from such a line as well.
     return tidyLine({
@@ -160,22 +161,26 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
   };
 }
 
+/** What a line of a receipt is shared by, and what the shares of a whole split can be given in besides: so much time for each person. */
+const SPLIT_UNITS: readonly (LineUnit | TimeUnit)[] = [...LINE_UNITS, ...TIME_UNITS];
+
 /**
- * How the shares were typed, if they were typed as percent or as parts. It
- * is a note next to the amounts, so one that doesn't say what the amounts
- * are is left out rather than refused: the split is right without it.
+ * How the shares were typed, if they were typed as percent, as parts or as
+ * days, weeks or months. It is a note next to the amounts, so one that
+ * doesn't say what the amounts are is left out rather than refused: the
+ * split is right without it.
  */
 function readWeights(value: unknown, total: number, members: readonly Member[]): ShareWeights | null {
-  const weights = lineWeights(value);
+  const weights = weightsOf(value, SPLIT_UNITS);
   return weights && weightsFit(weights, total, members) ? weights : null;
 }
 
-/** Weights in their shape: a unit, and a number for each person. Whether they say anything is for whoever asked. */
-function lineWeights(value: unknown): ShareWeights | null {
+/** Weights in their shape: one of the units asked for, and a number for each person. Whether they say anything is for whoever asked. */
+function weightsOf<Unit extends string>(value: unknown, units: readonly Unit[]): ShareWeights<Unit> | null {
   if (typeof value !== "object" || value === null) return null;
   const { unit, of } = value as { unit?: unknown; of?: unknown };
-  if ((unit !== "percent" && unit !== "parts") || typeof of !== "object" || of === null) return null;
-  const weights: ShareWeights = { unit, of: {} };
+  if (!units.includes(unit as Unit) || typeof of !== "object" || of === null) return null;
+  const weights: ShareWeights<Unit> = { unit: unit as Unit, of: {} };
   for (const [person, weight] of Object.entries(of)) {
     if (typeof weight !== "number") return null;
     weights.of[person] = weight;

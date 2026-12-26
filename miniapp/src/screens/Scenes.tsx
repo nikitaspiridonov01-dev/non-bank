@@ -55,7 +55,7 @@ export function Stage({ way, cats, playing, unit }: {
 
   const who = scene.cats.map((_, i) => cats[i] ?? `p-somebody-${i}`);
   const px = (squares: number) => squares * unit;
-  const place = (coin: SceneCoin) => ({ x: px(scene.piles[coin.pile]!), y: px(coinTop(coin.at)) });
+  const place = (coin: SceneCoin) => ({ x: px(coin.over ?? scene.piles[coin.pile]!), y: px(coinTop(coin.at)) });
   return (
     <span className={`scene ${way}`} style={{ width: px(WIDE), height: px(GROUND) }}>
       {scene.receipt !== undefined && (
@@ -67,11 +67,6 @@ export function Stage({ way, cats, playing, unit }: {
             // A line taken is in the colour of the cat that took it.
             return <path key={line} className="scene-line" d={line} style={taker === null ? undefined : { fill: pixelCat(who[taker]!, isGrey(who[taker]!)).fur, opacity: 1 }} />;
           })}
-        </svg>
-      )}
-      {scene.arrow !== undefined && (
-        <svg className="scene-arrow" viewBox="0 0 7 5" width={px(14)} height={px(10)} shapeRendering="crispEdges" style={{ left: px(scene.arrow), top: px(GROUND - 14) }}>
-          <path d="M0 2h4v1h-4zM4 0h1v1h1v1h1v1h-1v1h-1v1h-1z" />
         </svg>
       )}
       {who.map((id, i) => (

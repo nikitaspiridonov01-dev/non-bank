@@ -5,8 +5,12 @@
 
 import type { Way } from "./draft.ts";
 
-/** Where a coin lies: in which pile, how high in it, and whether it is paid or owed. */
-export interface SceneCoin { pile: number; at: number; whole: boolean }
+/**
+ * Where a coin lies: in which pile, how high in it, and whether it is paid
+ * or owed. One that is on its way from a pile to another is in the air:
+ * `over` is how far from the left it flies, and `at` how high.
+ */
+export interface SceneCoin { pile: number; at: number; whole: boolean; over?: number }
 
 /** One moment of a scene. */
 export interface Frame {
@@ -25,8 +29,6 @@ export interface Scene {
   piles: readonly number[];
   /** Where the receipt stands, in the scene that has one. */
   receipt?: number;
-  /** Where the arrow from one cat to the other is. */
-  arrow?: number;
   /** How long a moment lasts, in milliseconds. */
   beat: number;
   frames: readonly Frame[];
@@ -107,15 +109,28 @@ const amounts: Scene = (() => {
   };
 })();
 
-/** For someone: what one has paid goes over to the other, coin by coin, as what that one owes. */
-const forSomeone: Scene = {
-  cats: [8, 56], piles: [25, 73], arrow: 39, beat: 720, still: 4,
-  frames: [0, 1, 2, 3, 3, 3].map((gone, moment) => ({
-    // The top one goes first, and lands at the bottom of the other pile.
-    coins: [0, 1, 2].map((coin) => (coin >= 3 - gone ? owed(1, 2 - coin) : whole(0, coin))),
-    hops: moment === 0 ? [0] : moment <= 3 ? [1] : [],
-  })),
-};
+/**
+ * For someone: what one has paid goes over to the other, coin by coin, as
+ * what that one owes. Each is tossed: for a moment it is in the air between
+ * the two, and that moment is the one the scene stands still at. A coin on
+ * its way says where the money goes, and nothing has to point there.
+ */
+const forSomeone: Scene = (() => {
+  /** Where a tossed coin is at the top of its way: between the cats, at the height of their chests. */
+  const tossed: SceneCoin = { pile: 0, at: 5, whole: true, over: 41 };
+  // The top one goes first, and lands at the bottom of the other pile.
+  const coins = (landed: number, flying: boolean) => [0, 1, 2].map((coin) => {
+    const turn = 2 - coin;
+    return turn < landed ? owed(1, turn) : turn === landed && flying ? tossed : whole(0, coin);
+  });
+  /** Who paid hops as they toss one, the other as it lands. */
+  const toss = (landed: number): Frame[] => [{ coins: coins(landed, true), hops: [0] }, { coins: coins(landed + 1, false), hops: [1] }];
+  const rest = (landed: number): Frame => ({ coins: coins(landed, false), hops: [] });
+  return {
+    cats: [8, 56], piles: [25, 73], beat: 430, still: 3,
+    frames: [rest(0), ...toss(0), ...toss(1), ...toss(2), rest(3), rest(3)],
+  };
+})();
 
 export const SCENES: Readonly<Record<Way, Scene>> = { own, equal, items, amounts, for: forSomeone };
 
@@ -123,7 +138,8 @@ export const SCENES: Readonly<Record<Way, Scene>> = { own, equal, items, amounts
 export function firstPlace(scene: Scene, coin: number): SceneCoin | null {
   for (const frame of scene.frames) {
     const place = frame.coins[coin];
-    if (place) return place;
+    // In the air is no place to come down onto.
+    if (place && place.over === undefined) return place;
   }
   return null;
 }

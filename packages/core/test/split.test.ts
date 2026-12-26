@@ -5,6 +5,7 @@ import {
   stableId,
   tidyLine, unassigned, weightsFit, withHonestPercents,
 } from "../src/index.ts";
+import { MAX_TIME, TIME_UNITS, isTimeUnit, mostOf } from "../src/split.ts";
 import { seeded } from "./random.ts";
 
 let next = 0;
@@ -265,6 +266,8 @@ describe("a line that is tidied, and people who come and go", () => {
     const alone = { ...cake, assignees: ["alice"] };
     expect(tidyLine({ ...alone, weights: parts({ alice: 3 }) })).toEqual(alone);
     expect("weights" in tidyLine({ ...cake, weights: parts({ alice: 2, bob: 2 }) })).toBe(false);
+    // Time is how a whole bill is shared: a line that came with it is shared equally.
+    expect(tidyLine({ ...cake, weights: { unit: "days", of: { alice: 2, bob: 1 } } as never })).toEqual(cake);
   });
 
   it("gives one part to whoever joins a line shared by parts", () => {
@@ -458,6 +461,23 @@ describe("shares given as percent or as parts", () => {
     // Parts: two parts and two single ones of €99.99. The cents left over go to the largest remainders.
     expect(weightsFit({ unit: "parts", of: { me: 2, ana: 1, bo: 1 } }, 9999, members(4999, 2500, 2500))).toBe(true);
     expect(weightsFit({ unit: "parts", of: { me: 2, ana: 1, bo: 1 } }, 9999, members(5000, 2500, 2499))).toBe(false);
+  });
+
+  it("fit as time: so many days, weeks or months each", () => {
+    // €900 of rent for a month of 31 days; one of the three was there for 12 of them. A day costs each of them the same.
+    const rent = { unit: "days" as const, of: { me: 31, ana: 31, bo: 12 } };
+    expect(weightsFit(rent, 90_000, members(37_703, 37_703, 14_594))).toBe(true);
+    expect(weightsFit(rent, 90_000, members(30_000, 30_000, 30_000))).toBe(false);
+    // A year of a subscription, of which one came in for the last five months.
+    expect(weightsFit({ unit: "months", of: { me: 12, ana: 5 } }, 1700, members(1200, 500))).toBe(true);
+    expect(weightsFit({ unit: "weeks", of: { me: 4, ana: 0 } }, 1000, members(1000, 0))).toBe(true);
+    // Time has more room than parts do: nearly three years in days.
+    expect(weightsFit({ unit: "days", of: { me: MAX_TIME, ana: 1 } }, 1000, members(999, 1))).toBe(true);
+    expect(weightsFit({ unit: "days", of: { me: MAX_TIME + 1, ana: 1 } }, 1001, members(1000, 1))).toBe(false);
+    expect(weightsFit({ unit: "days", of: { me: 1.5, ana: 1.5 } }, 1000, members(500, 500))).toBe(false);
+    expect(weightsFit({ unit: "days", of: { me: 0, ana: 0 } }, 1000, members(0, 0))).toBe(false);
+    expect([mostOf("percent"), mostOf("parts"), ...TIME_UNITS.map(mostOf)]).toEqual([10_000, 99, 999, 999, 999]);
+    expect(["days", "weeks", "months", "parts", "percent", "years", "", 3, null, undefined].map(isTimeUnit)).toEqual([true, true, true, false, false, false, false, false, false, false]);
   });
 
   it("let someone have no part, and someone pay without having a share", () => {

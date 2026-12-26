@@ -1,7 +1,7 @@
 import type { SplitLine } from "@nonbank/core";
 import { sharing } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { howShared, partOf, partText, percentNote } from "../src/lib/lines.ts";
+import { howShared, lineWay, partOf, partText, percentNote } from "../src/lib/lines.ts";
 
 const line = (id: string, amount: number, assignees: string[], more: Partial<SplitLine> = {}): SplitLine =>
   ({ id, name: id, amount, kind: "item", assignees, ...more });
@@ -12,23 +12,41 @@ describe("a part of a line, in words", () => {
   const milk = line("milk", 300, ["me", "ana"], { weights: { unit: "parts", of: { me: 2, ana: 1 } } });
   const cake = line("cake", 1000, ["ana", "bo"], { weights: { unit: "percent", of: { ana: 1250, bo: 8750 } } });
 
-  it("is one of as many as share it equally", () => {
-    expect(partOf(line("a", 900, ["me", "ana", "bo"]), "ana", people)).toBe("1 of 3");
+  it("says with how many a line was shared equally: a number of people, not a count that reads as one of several lines", () => {
+    expect(partOf(line("a", 900, ["me", "ana", "bo"]), "ana", people)).toBe("shared by 3");
     // All of a line needs no words, and neither does none of it.
     expect([partOf(line("a", 900, ["me"]), "me", people), partOf(line("a", 900, ["me", "ana"]), "bo", people)]).toEqual([null, null]);
     // Whoever left doesn't count.
-    expect(partOf(line("a", 900, ["me", "ana", "gone"]), "me", people)).toBe("1 of 2");
+    expect(partOf(line("a", 900, ["me", "ana", "gone"]), "me", people)).toBe("shared by 2");
+    // Two of something, one each: still two who shared it.
+    expect(partOf(line("a", 1200, ["me", "bo"], { quantity: 2 }), "bo", people)).toBe("shared by 2");
   });
 
   it("is so many of all the parts, or the percent as it was typed", () => {
-    expect([partOf(milk, "me", people), partOf(milk, "ana", people)]).toEqual(["2 of 3", "1 of 3"]);
+    expect([partOf(milk, "me", people), partOf(milk, "ana", people)]).toEqual(["2 of 3 parts", "1 of 3 parts"]);
     expect([partOf(cake, "ana", people), partOf(cake, "bo", people)]).toEqual(["12.5%", "87.5%"]);
+  });
+
+  it("names the way a line was shared, and says each part under it only where the parts differ", () => {
+    const said = (one: SplitLine) => {
+      const shared = sharing(one, people);
+      return [lineWay(shared), ...shared.parts.map((part) => partText(shared, part.weight))];
+    };
+    // Equal parts: the way says it all, and nothing stands next to a name but what it comes to.
+    expect(said(line("a", 900, ["me", "ana", "bo"]))).toEqual(["equal", "", "", ""]);
+    expect(said(milk)).toEqual(["parts", "2 parts", "1 part"]);
+    expect(said(cake)).toEqual(["percent", "12.5%", "87.5%"]);
+    // Parts that come to the same are an equal share, whatever they were counted in.
+    expect(said(line("b", 900, ["me", "ana"], { weights: { unit: "parts", of: { me: 2, ana: 2 } } }))[0]).toBe("equal");
+    // Nobody has it yet: nothing to say, and nothing that fails.
+    expect(said(line("c", 900, []))).toEqual(["equal"]);
   });
 
   it("is a rounded percent of a fee that follows the items", () => {
     const fee = line("fee", 100, [], { kind: "fee" });
     const shared = sharing(fee, people, [line("a", 600, ["me"]), line("b", 300, ["ana"]), fee]);
     expect(shared.parts.map((part) => [part.id, partText(shared, part.weight), part.amount])).toEqual([["me", "67%", 67], ["ana", "33%", 33]]);
+    expect(lineWay(shared)).toBe("items");
   });
 });
 

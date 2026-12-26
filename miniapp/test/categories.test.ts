@@ -1,6 +1,6 @@
 import { type Category, DEFAULT_CATEGORIES, ownCategoryId } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { bubbleHue, categoryTitle, nameTaken, namedCategory } from "../src/lib/categories.ts";
+import { bubbleHue, categoryTitle, nameTaken, namedCategory, unnamedTitle } from "../src/lib/categories.ts";
 
 const all = [...DEFAULT_CATEGORIES];
 const builtIn = (id: string) => all.find((category) => category.id === id)!;
@@ -24,6 +24,25 @@ describe("the name of a category", () => {
     // A category doesn't stand in its own way.
     expect(nameTaken([...all, fishing], fishing, "Fishing")).toBe(false);
     expect(nameTaken(all, builtIn("food"), "Food")).toBe(false);
+  });
+});
+
+describe("an expense with no name of its own", () => {
+  it("is called after what it is filed under", () => {
+    expect(unnamedTitle(builtIn("food"), false)).toBe("My Food");
+    // By the name on the screen, not the one inside.
+    expect(unnamedTitle(builtIn("entertainment"), false)).toBe("My Fun");
+    expect(unnamedTitle({ ...builtIn("entertainment"), title: "Going out" }, false)).toBe("My Going out");
+    expect(unnamedTitle(fishing, false)).toBe("My Fishing");
+    // What comes in is filed too: it is the kind that names it, not the direction.
+    expect(unnamedTitle(builtIn("salary"), true)).toBe("My Salary");
+  });
+
+  it("is an expense or an income where it is filed under nothing in particular", () => {
+    expect(unnamedTitle(builtIn("general"), false)).toBe("My expense");
+    expect(unnamedTitle(builtIn("general"), true)).toBe("My income");
+    // Renamed, that one is still the one for whatever fits nowhere else.
+    expect(unnamedTitle({ ...builtIn("general"), title: "Misc" }, false)).toBe("My expense");
   });
 });
 

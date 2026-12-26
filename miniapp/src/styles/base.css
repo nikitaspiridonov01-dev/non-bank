@@ -212,6 +212,11 @@ input:focus { outline: none; }
 .footer { flex: none; padding: 10px 16px max(calc(var(--bottom) + 8px), calc(var(--keyboard, 0px) + 10px)); }
 /* On a card the button comes right after what the card says, not across an empty page from it. When there is more than the screen holds, it stays at the bottom and the rest scrolls under it. */
 .scroll > .footer { position: sticky; bottom: 0; z-index: 3; background: var(--page); }
+/* What scrolls under it fades into it: its own edge cut a line of text in half, as if the card ended there. */
+.scroll > .footer::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 30px; background: var(--page); pointer-events: none;
+  -webkit-mask-image: linear-gradient(to top, #000, transparent); mask-image: linear-gradient(to top, #000, transparent);
+}
 
 /* Small phones: under Telegram's header about 590 pixels are left, a little under 700 on the first ones without a button (see SHORT in lib/frame.ts). */
 :where(:root[data-short]) .header { min-height: 46px; }
@@ -224,8 +229,6 @@ input:focus { outline: none; }
 :where(:root[data-short]) .sheet-grip { padding-bottom: 6px; }
 :where(:root[data-short]) .sheet-grip i { margin-bottom: 6px; }
 :where(:root[data-short]) .settle, :where(:root[data-short]) .line-sheet { gap: 8px; }
-/* With the rows this close, what a sum in another currency counts as keeps its distance from the sum. */
-:where(:root[data-short]) .settle-worth { margin-top: -2px; }
 :where(:root[data-short]) .line-name input { min-height: 42px; }
 /* There is less sky over the plank: the leaf with the day is smaller, and clear of who stands under it, and what the expense is called is written a little smaller next to it. */
 :where(:root[data-short]) .compose-what { --leaf: 40px; }

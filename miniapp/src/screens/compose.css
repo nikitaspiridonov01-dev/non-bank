@@ -62,6 +62,26 @@ textarea.compose-title::placeholder { color: var(--on-field-2); opacity: 1; }
 .compose-middle { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 0; }
 
 .compose-amount { position: relative; flex: none; width: 100%; padding: 0 8px; }
+/* Under a sum that adds or takes off: the same sum with its second number as a percent of the first, asked in a bubble with a corner that points up at the sum. It hangs
+   under the line of the amount and takes no room there: nothing moves when it comes, changes or goes. Squares at its corners, as on everything that is set on a page here. */
+.percent-offer { position: absolute; z-index: 1; top: calc(100% + 2px); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
+.percent-offer > button { --px: 2px; --tail: calc(3 * var(--px)); position: relative; pointer-events: auto; max-width: calc(100% - 16px); padding: calc(var(--tail) + 6px) 14px 7px; background: var(--field); color: var(--on-field);
+  font: 600 16px/20px var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  clip-path: polygon(0 calc(var(--tail) + 2 * var(--px)), var(--px) calc(var(--tail) + 2 * var(--px)), var(--px) calc(var(--tail) + var(--px)), calc(2 * var(--px)) calc(var(--tail) + var(--px)), calc(2 * var(--px)) var(--tail),
+    calc(50% - 3 * var(--px)) var(--tail), calc(50% - 3 * var(--px)) calc(var(--tail) - var(--px)), calc(50% - 2 * var(--px)) calc(var(--tail) - var(--px)), calc(50% - 2 * var(--px)) calc(var(--tail) - 2 * var(--px)),
+    calc(50% - var(--px)) calc(var(--tail) - 2 * var(--px)), calc(50% - var(--px)) 0, calc(50% + var(--px)) 0, calc(50% + var(--px)) calc(var(--tail) - 2 * var(--px)), calc(50% + 2 * var(--px)) calc(var(--tail) - 2 * var(--px)),
+    calc(50% + 2 * var(--px)) calc(var(--tail) - var(--px)), calc(50% + 3 * var(--px)) calc(var(--tail) - var(--px)), calc(50% + 3 * var(--px)) var(--tail),
+    calc(100% - 2 * var(--px)) var(--tail), calc(100% - 2 * var(--px)) calc(var(--tail) + var(--px)), calc(100% - var(--px)) calc(var(--tail) + var(--px)), calc(100% - var(--px)) calc(var(--tail) + 2 * var(--px)), 100% calc(var(--tail) + 2 * var(--px)),
+    100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%,
+    calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }
+/* On a screen so short that the amount stands right over the row of the kind, the bubble has no room of its own under it: it is let out of the block it hangs in, over
+   the empty top of that row, and is a little smaller there, so that it ends before the name of the kind begins. Only while it is asked: nothing else leaves the block. */
+.compose-top.offering { overflow: visible; }
+.compose-top.offering .compose-amount { z-index: 2; }
+@media (max-height: 580px) {
+  .percent-offer { top: calc(100% + 1px); }
+  .percent-offer > button { padding: calc(var(--tail) + 3px) 12px 4px; font-size: 14px; line-height: 18px; }
+}
 
 /* Money that came in has the colour of a plus, and one before it. */
 .compose .typed.plus { color: var(--plus); }
@@ -150,6 +170,13 @@ textarea.compose-title::placeholder { color: var(--on-field-2); opacity: 1; }
 .compose-hush { position: absolute; inset: 0; z-index: 3; background: var(--shade); }
 .compose-paper.unframed { --at: 100px; }
 .compose.wording .compose-tools { z-index: 4; }
+/* By day the sky is pale and what is written on it is dark. Under the shade it is neither: dark writing is lost on it, and so are the words that ask for a name. So while
+   the heading is typed the writing is light, as it is by night, and the shade over the sky a little deeper than over the page, for the light writing to stand out on. */
+:root:not([data-shade="dark"]) .compose.wording .compose-tools { color: #fff; }
+:root:not([data-shade="dark"]) .compose.wording textarea.compose-title { color: #fff; caret-color: #fff; }
+:root:not([data-shade="dark"]) .compose.wording textarea.compose-title::placeholder { color: rgb(255 255 255 / 0.8); }
+:root:not([data-shade="dark"]) .compose.wording .compose-day { opacity: 0.92; }
+:root:not([data-shade="dark"]) .compose-hush { background: linear-gradient(rgb(41 27 60 / 0.26) 0 0) top / 100% var(--scene) no-repeat, var(--shade); }
 /* Whoever stands on the plank steps out of the way of the paper, and is back when it is gone. */
 .compose .scenes-track { transition: opacity 0.16s; }
 .compose.wording .scenes-track { opacity: 0; }

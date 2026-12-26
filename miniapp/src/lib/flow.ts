@@ -46,6 +46,21 @@ export function endsEarly(start: Start): boolean {
  * who paid are a list of people to tap, on a sheet under the plank they
  * stand on. Everything else needs the whole screen.
  */
+/**
+ * The people who are ticked, in the order they stand in the split. Whoever
+ * was in it already keeps their place, and whoever is ticked now follows
+ * them, in the order of the list. So a sixth person added to a receipt that
+ * was handed out already is the sixth to be asked what they had, and not the
+ * second because the list happens to rank them there; and a split made anew
+ * stands in the order of the list, so the same people always share the odd
+ * cent the same way.
+ */
+export function standing(before: readonly string[], ticked: readonly string[], list: readonly string[]): string[] {
+  const known = new Set(list);
+  const stayed = before.filter((id) => ticked.includes(id) && known.has(id));
+  return [...stayed, ...list.filter((id) => ticked.includes(id) && !stayed.includes(id))];
+}
+
 export function isLow(step: Step): boolean {
   return step.name === "people" || step.name === "payer" || step.name === "payers" || step.name === "forPayer" || step.name === "forOther";
 }

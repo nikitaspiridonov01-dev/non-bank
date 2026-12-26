@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { CAT, COIN, GROUND, SCENES, WIDE, firstPlace, sceneUnit } from "../src/lib/scenes.ts";
 
 const ways = Object.entries(SCENES);
-/** How many coins lie in each pile at a moment, and how many of them are paid. */
+/** How many coins lie in each pile at a moment, and how many of them are paid. One in the air lies in none. */
 const piles = (scene: (typeof SCENES)["own"], moment: number) => scene.piles.map((_, pile) => {
-  const coins = scene.frames[moment]!.coins.filter((coin) => coin?.pile === pile);
+  const coins = scene.frames[moment]!.coins.filter((coin) => coin?.pile === pile && coin.over === undefined);
   return { coins: coins.length, whole: coins.filter((coin) => coin!.whole).length };
 });
 
@@ -32,11 +32,11 @@ describe("the scenes of the ways to share", () => {
       for (const coin of frame.coins) {
         if (!coin) continue;
         expect(scene.piles[coin.pile]).toBeDefined();
-        seen.add(`${coin.pile}:${coin.at}`);
+        seen.add(coin.over === undefined ? `${coin.pile}:${coin.at}` : `air:${coin.over}:${coin.at}`);
       }
       expect(seen.size).toBe(frame.coins.filter(Boolean).length);
       for (const [pile] of scene.piles.entries()) {
-        const heights = frame.coins.filter((coin) => coin?.pile === pile).map((coin) => coin!.at).sort((a, b) => a - b);
+        const heights = frame.coins.filter((coin) => coin?.pile === pile && coin.over === undefined).map((coin) => coin!.at).sort((a, b) => a - b);
         expect(heights).toEqual(heights.map((_, i) => i));
       }
       for (const cat of frame.hops) expect(scene.cats[cat]).toBeDefined();
@@ -102,8 +102,31 @@ describe("the scenes of the ways to share", () => {
   it("for someone: what one paid ends up as what the other owes, all of it", () => {
     const scene = SCENES.for;
     expect(piles(scene, 0)).toEqual([{ coins: 3, whole: 3 }, { coins: 0, whole: 0 }]);
-    expect(piles(scene, scene.still)).toEqual([{ coins: 0, whole: 0 }, { coins: 3, whole: 0 }]);
-    expect(scene.arrow).toBeDefined();
+    expect(piles(scene, scene.frames.length - 1)).toEqual([{ coins: 0, whole: 0 }, { coins: 3, whole: 0 }]);
+  });
+
+  it("for someone: a coin on its way is what says where the money goes", () => {
+    const scene = SCENES.for;
+    const flying = (moment: number) => scene.frames[moment]!.coins.filter((coin) => coin?.over !== undefined);
+    // Standing still, one is paid, one is in the air and one is owed: all of the story at a glance.
+    expect(piles(scene, scene.still)).toEqual([{ coins: 1, whole: 1 }, { coins: 1, whole: 0 }]);
+    expect(flying(scene.still).length).toBe(1);
+    // One at a time, and each of the three once.
+    expect(scene.frames.map((_, moment) => flying(moment).length)).toEqual([0, 1, 0, 1, 0, 1, 0, 0, 0]);
+    for (const frame of scene.frames) {
+      for (const coin of frame.coins) {
+        if (coin?.over === undefined) continue;
+        // Paid money, between the two cats and over every pile.
+        expect(coin.whole).toBe(true);
+        expect(coin.over).toBeGreaterThanOrEqual(scene.cats[0]! + CAT);
+        expect(coin.over + COIN).toBeLessThanOrEqual(scene.cats[1]!);
+        expect(coin.at).toBeGreaterThan(3);
+      }
+    }
+    // Who paid hops as they toss it, the other one as it lands.
+    expect(scene.frames.map(({ hops }) => hops.join())).toEqual(["", "0", "1", "0", "1", "0", "1", "", ""]);
+    // The others have no coin in the air: theirs are handed out, not tossed.
+    for (const [way, other] of ways) if (way !== "for") expect(other.frames.every(({ coins }) => coins.every((coin) => coin?.over === undefined))).toBe(true);
   });
 
   it("a coin yet to come is found by where it first lies", () => {

@@ -500,15 +500,12 @@ const SMALLEST = 15;
  * currency is said once. The line stands in the middle of its place and
  * gets smaller only as far as it has to, to fit: nothing in it moves apart.
  */
-export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = false, lead, percent, onPercent }: {
+export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = false, lead }: {
   parts: { before: string; typed: string; ghost: string; after: string }; currency: string; onCurrency?: () => void; shaking?: number;
   /** Money that came in: it has a plus before it, as in the list. */
   plus?: boolean;
   /** A sum is being worked out: what stands before the number that is typed, "80 − ". */
   lead?: string | undefined;
-  /** Whether the number typed after it is a percent. Not said (undefined) where it can't be one yet. */
-  percent?: boolean | undefined;
-  onPercent?: (() => void) | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLSpanElement>(null);
@@ -565,10 +562,6 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = f
           ))}
         </AnimatePresence>
         <span className="typed-ghost">{parts.ghost}</span>
-        {/* The number can be a percent: the sign stands there small, in a dashed box, in the colour of what can be tapped, and a tap makes it one. */}
-        {percent !== undefined && (
-          <Tap className={percent ? "typed-percent on" : "typed-percent"} aria-label={t.calc.percent} aria-pressed={percent} onClick={() => onPercent?.()}>%</Tap>
-        )}
         {sign(parts.after)}
       </span>
     </div>

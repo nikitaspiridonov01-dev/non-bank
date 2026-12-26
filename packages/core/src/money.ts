@@ -184,19 +184,29 @@ function formatOf(locale: string, currency: string, digits: number, drawn?: (sig
   return coded.format;
 }
 
-/** A coin's number: grouped as the language groups, with as many decimals as it has, two at least when it has any. */
+/** The code of no currency: an amount of it is set as the language sets one whose currency is written by its code. */
+const NO_CURRENCY = "XXX";
+
+/**
+ * A coin's amount: grouped as the language groups, with as many decimals as
+ * it has, two at least when it has any. A coin has no sign, so it is set as
+ * the language sets a currency written by its code, the letters where they
+ * stand for such a one: "USDT 12.50" like "RSD 5,890" here, "12,50 USDT"
+ * like "5.890 RSD" in German. Whoever reads amounts finds the currency in
+ * one place, whatever kind of money it is.
+ */
 const coinFormats = new Map<string, Intl.NumberFormat>();
 function coinFormat(locale: string, least: number, most: number): Intl.NumberFormat {
   const key = `${locale} ${least} ${most}`;
   let format = coinFormats.get(key);
   if (!format) {
-    format = new Intl.NumberFormat(locale, { minimumFractionDigits: least, maximumFractionDigits: most });
+    format = new Intl.NumberFormat(locale, { style: "currency", currency: NO_CURRENCY, currencyDisplay: "code", minimumFractionDigits: least, maximumFractionDigits: most });
     coinFormats.set(key, format);
   }
   return format;
 }
 
-/** "€1,290", "€12.50", "RSD 5,890", "0.0021 BTC": decimals only when there are any. */
+/** "€1,290", "€12.50", "RSD 5,890", "BTC 0.0021": decimals only when there are any. */
 export function formatMoney(minor: Minor, currency: string, options: FormatOptions = {}): string {
   return moneyParts(minor, currency, options).map((p) => p.value).join("");
 }
@@ -212,9 +222,9 @@ export function moneyParts(
   const amount = Math.abs(toMajor(minor, currency));
   let parts: Intl.NumberFormatPart[];
   try {
-    // A coin has no sign, and no place of its own in a language: its code stands after the number, as it is written everywhere.
+    // A coin has no sign: its code stands where the language puts the code of a currency.
     parts = isCoin(currency)
-      ? [...coinFormat(locale, hasFraction ? shownDigits(currency) : 0, digits).formatToParts(amount), { type: "literal", value: "\u00a0" }, { type: "currency", value: currency }]
+      ? coinFormat(locale, hasFraction ? shownDigits(currency) : 0, digits).formatToParts(amount).map((part) => (part.type === "currency" ? { ...part, value: currency } : part))
       : formatOf(locale, currency, hasFraction ? digits : 0, drawn).formatToParts(amount);
   } catch {
     // A code Intl doesn't know: plain number after the code.

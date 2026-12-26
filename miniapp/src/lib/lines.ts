@@ -15,17 +15,41 @@ export function percentNote(line: { name?: string | null; percent?: number | und
   return (line.name ?? "").includes(text) ? null : text;
 }
 
-/** One part of a line as it is said: "1 of 3", "2 of 3", "30%". What follows the items is a percent too, rounded for the eye. */
-export function partText(shared: LineSharing, weight: number): string {
-  if (shared.unit === "percent" || shared.unit === "items") return percent(shared.whole > 0 ? weight / shared.whole : 0, shared.unit === "percent");
-  return t.split.line.part(weight, shared.whole);
+/**
+ * The way a line was shared, as one of the ways there are words for. Shares
+ * of the same size are equal ones whatever they were counted in; two of
+ * three cakes for one and the third for another are parts.
+ */
+export function lineWay(shared: LineSharing): "equal" | "parts" | "percent" | "items" {
+  if (shared.unit === "items") return "items";
+  if (shared.parts.every((part) => part.weight === shared.parts[0]!.weight)) return "equal";
+  return shared.unit === "percent" ? "percent" : "parts";
 }
 
-/** One person's part of a line. Null when the line is all theirs, or not theirs at all. */
+/**
+ * One part of a line as it is said next to its person, under the way the
+ * line was shared: "2 parts", "30%". Nothing where the parts are equal:
+ * the way has said it all. What follows the items is a percent too, rounded
+ * for the eye.
+ */
+export function partText(shared: LineSharing, weight: number): string {
+  const way = lineWay(shared);
+  if (way === "equal") return "";
+  if (way === "parts") return t.flow.parts.count(weight);
+  return percent(shared.whole > 0 ? weight / shared.whole : 0, way === "percent");
+}
+
+/**
+ * One person's part of a line, for their own list of what they had: why the
+ * line is there for less than it cost. "shared by 4", "2 of 3 parts",
+ * "30%". Null when the line is all theirs, or not theirs at all.
+ */
 export function partOf(line: SplitLine, id: string, ids: readonly string[]): string | null {
   const shared = sharing(line, ids);
   const mine = shared.parts.find((part) => part.id === id);
-  return mine && shared.parts.length > 1 ? partText(shared, mine.weight) : null;
+  if (!mine || shared.parts.length < 2) return null;
+  const way = lineWay(shared);
+  return way === "equal" ? t.split.line.sharedBy(shared.parts.length) : way === "parts" ? t.split.line.part(mine.weight, shared.whole) : partText(shared, mine.weight);
 }
 
 /** How a line is shared, in one line: "Mila and Boris, equally", "You 2, Mila 1", "You 30%, Mila 70%". */

@@ -26,9 +26,9 @@ describe("a market rate in words", () => {
 });
 
 describe("an amount of a coin", () => {
-  it("is its number and then its code, as long as the amount is and no longer", () => {
-    expect([money(210000, "BTC"), money(1250, "USDT"), money(2500, "USDT"), money(-1250, "USDT")]).toEqual(["0.0021\u00a0BTC", "12.50\u00a0USDT", "25\u00a0USDT", "−12.50\u00a0USDT"]);
-    expect(money(123456789012, "PEPE")).toBe("1,234,567,890.12\u00a0PEPE");
+  it("is its code and then its number, like money written by its code, as long as the amount is and no longer", () => {
+    expect([money(210000, "BTC"), money(1250, "USDT"), money(2500, "USDT"), money(-1250, "USDT")]).toEqual(["BTC\u00a00.0021", "USDT\u00a012.50", "USDT\u00a025", "−USDT\u00a012.50"]);
+    expect(money(123456789012, "PEPE")).toBe("PEPE\u00a01,234,567,890.12");
   });
   it("is the number alone where its code stands next to it, and a number a wallet takes for the clipboard", () => {
     expect([briefMoney(210000, "BTC"), bareMoney(125050, "USDT")]).toEqual(["0.0021", "1,250.50"]);

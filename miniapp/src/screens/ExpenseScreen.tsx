@@ -3,7 +3,7 @@ import { useState } from "react";
 import { t } from "../i18n/index.ts";
 import { useApp, useStore } from "../data/view.ts";
 import { piles } from "../lib/bench.ts";
-import { categoryTitle } from "../lib/categories.ts";
+import { unnamedTitle } from "../lib/categories.ts";
 import { addedByRepeat } from "../lib/feed.ts";
 import { day, dayAndTime, money } from "../lib/format.ts";
 import { typing } from "../lib/typed.ts";
@@ -11,7 +11,7 @@ import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Confirm, Empty, IconButton, Money, Row, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
+import { Button, Confirm, Empty, IconButton, Money, Row, Section, Sheet, fit } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Bench } from "./Bench.tsx";
@@ -48,7 +48,7 @@ export function ExpenseScreen({ id }: { id: string }) {
   const me = state.me.id;
   const { amount, currency, income, note } = expense;
   const kind = categoryOf(state.categories, expense.category);
-  const title = expense.title || categoryTitle(kind);
+  const title = expense.title || unnamedTitle(kind, income);
   const now = Math.floor(Date.now() / 1000);
   const lines: SplitLine[] = (expense.lines ?? []).map((line: ExpenseLine, i) => ({ ...line, id: `l${i}`, assignees: [] }));
   // What a repeat has added says so, and leads to the rule while there still is one.
@@ -92,8 +92,9 @@ export function ExpenseScreen({ id }: { id: string }) {
             </div>
           )}
           {lines.length > 0 && (
-            <Section title={t.split.receipt} action={lines.length > RECEIPT_FIRST ? <Tap className="link" onClick={() => setWhole(true)}>{t.split.showAll}</Tap> : null}>
-              <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency} short={lines.length > RECEIPT_FIRST} />
+            <Section title={t.split.receipt}>
+              <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency}
+                more={lines.length > RECEIPT_FIRST ? { count: lines.length - RECEIPT_FIRST, onOpen: () => setWhole(true) } : undefined} />
             </Section>
           )}
           {note && <Section><p className="split-note">{note}</p></Section>}

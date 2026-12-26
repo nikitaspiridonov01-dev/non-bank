@@ -83,6 +83,8 @@ export async function deleteMe(ctx: Context, input: Input): Promise<Record<strin
     { sql: "DELETE FROM invites WHERE owner = :user", params: user },
     { sql: "DELETE FROM reminders WHERE user_id = :user", params: user },
     { sql: "DELETE FROM photos WHERE user_id = :user", params: user },
+    // Telegram keeps its own record of every payment; ours was for giving Stars back by a word to the bot.
+    { sql: "DELETE FROM tips WHERE user_id = :user", params: user },
     { sql: "DELETE FROM outbox WHERE user_id = :user OR actor = :user", params: user },
     // After the line above: what the owners of those plans are told is not from the one who leaves.
     ...forget(values.user, values.me, values.name, values.now),

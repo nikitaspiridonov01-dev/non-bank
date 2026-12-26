@@ -1037,3 +1037,34 @@ describe("moving from the iPhone app", () => {
     expect(alex.state.people.map(({ id, telegram }) => [id, telegram])).toEqual([["u1003", true]]);
   });
 });
+
+describe("a thank-you in Telegram Stars", () => {
+  const thanks = () => messages.filter(({ html }) => html.includes("Stars")).map(({ to, html }) => [to, html]);
+
+  it("goes through Telegram's payment form to the bot, which says its thanks", async () => {
+    const alex = await open("alex");
+    expect(await alex.tip(150)).toBe("paid");
+    expect(thanks()).toEqual([["alex", "⭐ Thank you! 150 Stars received: it helps keep Non Bank free for everyone.\n\nSent by mistake? /paysupport"]]);
+  });
+
+  it("is nothing when the form is closed without a yes, and nothing where there is no Telegram to show a form", async () => {
+    const links: string[] = [];
+    const closing = world.store("alex", { pay: async (link) => { links.push(link); return "cancelled"; } });
+    await closing.start();
+    expect(await closing.tip(50)).toBe("cancelled");
+    // The form was the bot's own, for the Stars that were asked for.
+    expect(links.map((link) => [link.startsWith("https://t.me/"), world.invoice(link)])).toEqual([[true, 50]]);
+    const outside = new Store({ api: world.api(CAST.alex), user: CAST.alex, ...world.storage("alex"), fetch: savedCc, scan: async () => { throw new Error("no scanner"); } });
+    await outside.start();
+    expect(await outside.tip(50)).toBe("failed");
+    expect(thanks()).toEqual([]);
+  });
+
+  it("is refused by the server when it is no number of Stars to send", async () => {
+    const alex = await open("alex");
+    await expect(alex.tip(0)).rejects.toMatchObject({ code: "bad_request" });
+    await expect(alex.tip(2501)).rejects.toMatchObject({ code: "bad_request" });
+    await expect(alex.tip(1.5)).rejects.toMatchObject({ code: "bad_request" });
+    expect(thanks()).toEqual([]);
+  });
+});

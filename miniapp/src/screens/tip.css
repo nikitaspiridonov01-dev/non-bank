@@ -1,0 +1,28 @@
+.tip { display: grid; justify-items: center; padding: 0 4px 8px; text-align: center; }
+.tip-cat { display: grid; place-items: end center; height: 92px; margin-bottom: 6px; }
+.tip-states { display: grid; width: 100%; }
+.tip-state { grid-area: 1 / 1; display: grid; justify-items: center; align-content: start; gap: 6px; }
+.tip-state.away { visibility: hidden; }
+.tip-state.came { grid-template-rows: auto auto 1fr auto; }
+.tip h2 { font: 600 22px/1.2 var(--display); }
+.tip-text { max-width: 330px; color: var(--ink-2); text-wrap: balance; }
+.tip-sizes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; margin-top: 14px; }
+.tip-size { display: grid; justify-items: center; align-content: end; gap: 8px; min-height: 112px; padding: 12px 6px 14px; border-radius: 20px; background: var(--fill); }
+.tip-size b { font: 600 20px/1 var(--display); }
+.tip-size:disabled { opacity: 0.45; }
+.tip-size[aria-busy="true"] { opacity: 1; }
+/* Two stars side by side, the third on top of them. */
+.tip-pile { display: flex; flex-wrap: wrap-reverse; justify-content: center; width: 60px; }
+.tip-pile svg { margin: 0 -4px -10px; }
+.tip-pile:not(.big) { padding-bottom: 10px; }
+.tip-size[aria-busy="true"] .tip-pile { animation: tip-wait 0.5s ease-in-out infinite alternate; }
+.tip-pile.big { align-self: center; flex-wrap: nowrap; width: auto; }
+.tip-pile.big svg { margin: 0 -3px; animation: tip-pop 0.45s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.tip-pile.big svg:nth-child(2) { animation-delay: 0.12s; }
+.tip-pile.big svg:nth-child(3) { animation-delay: 0.24s; }
+.tip-note { margin-top: 12px; font-size: 13px; line-height: 1.4; color: var(--ink-3); text-wrap: balance; }
+@keyframes tip-wait { to { transform: translateY(-6px); } }
+@keyframes tip-pop { from { transform: scale(0) rotate(-40deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .tip-size[aria-busy="true"] .tip-pile, .tip-pile.big svg { animation: none; }
+}

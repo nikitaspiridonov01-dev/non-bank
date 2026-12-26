@@ -586,6 +586,18 @@ export const en = {
     note: (general: string) => `Expenses of a removed category stay, and count as “${general}”.`,
   },
 
+  tip: {
+    row: "Say thanks",
+    rowNote: "With Telegram Stars, if you like Non Bank",
+    title: "Like Non Bank?",
+    text: "It’s free and has no ads. If it saves you some arguing over bills, you can thank its makers with Telegram Stars.",
+    send: (stars: number) => `Send ${stars} Stars`,
+    note: "Stars unlock nothing here. Changed your mind? Send /paysupport to the bot.",
+    thanks: "Thank you!",
+    came: (stars: number) => `${stars} Stars help keep Non Bank free for everyone.`,
+    failed: "Telegram didn’t take the payment. Nothing was sent.",
+  },
+
   account: {
     name: "Your name",
     nameHint: "As in Telegram",

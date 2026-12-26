@@ -32,6 +32,8 @@ export function standIn({ initData, user, start, phone }) {
   const note = (name) => (...args) => {
     calls.push([name, ...args.filter((arg) => typeof arg !== "function")]);
     if (name === "requestWriteAccess") args[0](true);
+    // Telegram's payment form: closed with what the test says came of it, paid unless it says otherwise.
+    if (name === "openInvoice") setTimeout(() => args[1]?.(window.telegramPays ?? "paid"), 30);
   };
   const storage = (name) => {
     const all = () => JSON.parse(localStorage.getItem(name) ?? "{}");
@@ -68,7 +70,7 @@ export function standIn({ initData, user, start, phone }) {
       ready: note("ready"), expand: note("expand"), disableVerticalSwipes: note("disableVerticalSwipes"),
       setHeaderColor: note("setHeaderColor"), setBackgroundColor: note("setBackgroundColor"), setBottomBarColor: note("setBottomBarColor"),
       enableClosingConfirmation: note("enableClosingConfirmation"), disableClosingConfirmation: note("disableClosingConfirmation"),
-      openTelegramLink: note("openTelegramLink"), requestWriteAccess: note("requestWriteAccess"),
+      openTelegramLink: note("openTelegramLink"), requestWriteAccess: note("requestWriteAccess"), openInvoice: note("openInvoice"),
       openLink: note("openLink"), close: note("close"),
       onEvent: (name, handler) => { (heard[name] ??= []).push(handler); }, offEvent: silent,
       BackButton: { show: note("back.show"), hide: note("back.hide"), onClick: (handler) => { window.telegramBack = handler; } },

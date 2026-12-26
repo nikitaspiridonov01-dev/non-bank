@@ -74,7 +74,12 @@ export interface Services {
   onShare?: (token: string) => void;
   /** What the device tells about where it is: a newcomer's amounts start in the money of that country. */
   device?: Device;
+  /** Shows Telegram's payment form for a link of the bot's, and says what came of it. Left out where there is no Telegram to show it. */
+  pay?: (link: string) => Promise<Paid>;
 }
+
+/** What came of a payment form of Telegram's. "pending": the payment is taken, and Telegram is still at it. */
+export type Paid = "paid" | "cancelled" | "failed" | "pending";
 
 /** What was read from photos of a receipt. */
 export interface Scanned {
@@ -676,6 +681,16 @@ export class Store {
 
   async nudge(person: string): Promise<void> {
     await this.#api("nudge", { person });
+  }
+
+  /**
+   * A thank-you in Telegram Stars. The server asks the bot for a payment
+   * form, Telegram shows it, and the Stars go from Telegram to the bot: the
+   * app only hears what came of it.
+   */
+  async tip(stars: number): Promise<Paid> {
+    const { link } = await this.#api("tip_link", { stars });
+    return (await this.#services.pay?.(link)) ?? "failed";
   }
 
   /**

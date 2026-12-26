@@ -1,12 +1,13 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { App } from "../App.tsx";
-import type { Store } from "../data/store.ts";
+import type { Paid, Store } from "../data/store.ts";
+import { STAR } from "../lib/star.ts";
 import { thisDevice } from "../lib/where.ts";
 import { scanner } from "../receipt/scanner.ts";
 import { backButton, framed } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
-import { Pic } from "../ui/Pic.tsx";
+import { Drawn, Pic } from "../ui/Pic.tsx";
 import { fill } from "./story.ts";
 import { type BotMessage, CAST, type Who, World } from "./world.ts";
 import "./stage.css";
@@ -33,11 +34,14 @@ const TRY = [
   "Отправьте сплит (Send to friends) и откройте ссылку как Dan: он ещё не в приложении.",
   "Новая трата → категория → New: своя категория с картинкой. Переименовать или удалить её можно в Settings → Categories.",
   "Settings → Export: бот пришлёт файл со всеми данными или таблицу для Excel. Файл можно открыть прямо из сообщения.",
+  "Settings → Say thanks: «спасибо» звёздами Telegram. В Telegram откроется его форма оплаты; здесь её заменяет карточка с «Оплатить» и «Отмена».",
   "Settings → нажмите на имя и назовитесь иначе: Boris увидит новое имя. Внизу настроек можно удалить аккаунт и зайти заново.",
   "Начните с чистого листа, потом Settings → Import: откройте свой экспорт из iOS и сверьте балансы. Файл остаётся в браузере.",
 ];
 
 type Note = BotMessage | { id: number; token: string };
+/** Telegram's payment form, which the draft stands in for: whose it is, what it asks for, and where the answer goes. */
+interface PayForm { who: Who; link: string; stars: number; answer: (came: Paid) => void }
 
 /** The app as each of its people sees it, all of them on one database. */
 export function Stage() {
@@ -46,6 +50,7 @@ export function Stage() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [help, setHelp] = useState(false);
   const [empty, setEmpty] = useState(false);
+  const [form, setForm] = useState<PayForm | null>(null);
   const stores = useRef(new Map<Who, Store>());
 
   useEffect(() => {
@@ -67,9 +72,16 @@ export function Stage() {
     return () => clearTimeout(timer);
   }, [notes]);
 
+  /** The form is closed with that answer: paid, when the bot was told so and has the Stars. */
+  const closeForm = async (yes: boolean) => {
+    if (!form) return;
+    setForm(null);
+    form.answer(yes && world ? await world.pay(form.who, form.link) : "cancelled");
+  };
   const look = (who: Who, start: string | null = null) => {
     // Someone whose account was deleted comes back as on a first visit.
     if (stores.current.get(who)?.state.gone) stores.current.delete(who);
+    void closeForm(false);
     setNotes([]);
     setHelp(false);
     setView((now) => ({ who, start, visit: now.visit + 1 }));
@@ -78,7 +90,12 @@ export function Stage() {
     if (!world) return null;
     let store = stores.current.get(who);
     if (!store) {
-      store = world.store(who, { onShare: (token) => add({ id: Date.now(), token }), device: thisDevice(), ...(readForReal ? { scan: readForReal } : {}) });
+      store = world.store(who, {
+        onShare: (token) => add({ id: Date.now(), token }), device: thisDevice(),
+        // Telegram's form asks for a yes before anything is paid: here a card of the draft does.
+        pay: (link) => new Promise((answer) => setForm({ who, link, stars: world.invoice(link) ?? 0, answer })),
+        ...(readForReal ? { scan: readForReal } : {}),
+      });
       stores.current.set(who, store);
     }
     return store;
@@ -149,6 +166,18 @@ export function Stage() {
             ))}
           </AnimatePresence>
         </div>
+        {form && (
+          <div className="stage-pay">
+            <div className="note-card" role="dialog" aria-label="Форма оплаты Telegram">
+              <small>Здесь Telegram покажет свою форму оплаты</small>
+              <p><b>Support Non Bank</b><span><Drawn art={STAR} size={18} />{form.stars}</span></p>
+              <div>
+                <button type="button" onClick={() => void closeForm(false)}>Отмена</button>
+                <button type="button" onClick={() => void closeForm(true)}>Оплатить</button>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

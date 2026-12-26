@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, Upload, call, deliver, handleUpdate, type Update } from "../src/index.ts";
 
-const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans", "0014_miniapp_photos", "0015_miniapp_sync_index", "0016_miniapp_sync_stamps", "0017_miniapp_weights", "0018_miniapp_debt_links", "0019_miniapp_usernames"]
+const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans", "0014_miniapp_photos", "0015_miniapp_sync_index", "0016_miniapp_sync_stamps", "0017_miniapp_weights", "0018_miniapp_debt_links", "0019_miniapp_usernames", "0020_miniapp_tips"]
   .map((name) => readFileSync(new URL(`../../../backend/migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
 
 /** A sync in full: nothing in it is left out as unchanged. */
@@ -21,6 +21,12 @@ export class World {
   files: SentFile[] = [];
   /** Every call to the bot, by method. */
   calls: string[] = [];
+  /** Payment forms the bot asked Telegram for. */
+  invoices: { title: string; payload: string; currency: string; token: unknown; stars: number }[] = [];
+  /** What the bot said when Telegram asked before taking the Stars. */
+  checkouts: { id: string; ok: boolean; error?: string }[] = [];
+  /** Payments the bot asked Telegram to give back. */
+  refunds: { user: number; charge: string }[] = [];
   /** Makes the bot fail the next time: an error to throw. */
   refuse: BotError | null = null;
   /** Without transactions, like Telegram Serverless; stops after this many statements. */
@@ -81,6 +87,19 @@ export class World {
           const text = typeof body === "string" ? body : new TextDecoder().decode(body);
           this.files.push({ to: params.chat_id as number, name, type, text, caption: params.caption as string });
           return { message_id: this.files.length };
+        }
+        if (method === "createInvoiceLink") {
+          const [price] = params.prices as { amount: number }[];
+          this.invoices.push({ title: params.title as string, payload: params.payload as string, currency: params.currency as string, token: params.provider_token, stars: price!.amount });
+          return `https://t.me/$form${this.invoices.length}`;
+        }
+        if (method === "answerPreCheckoutQuery") {
+          this.checkouts.push({ id: params.pre_checkout_query_id as string, ok: params.ok as boolean, ...(typeof params.error_message === "string" && { error: params.error_message }) });
+          return true;
+        }
+        if (method === "refundStarPayment") {
+          this.refunds.push({ user: params.user_id as number, charge: params.telegram_payment_charge_id as string });
+          return true;
         }
         if (method !== "sendMessage") return true;
         const markup = params.reply_markup as { inline_keyboard: Sent["buttons"][] } | undefined;

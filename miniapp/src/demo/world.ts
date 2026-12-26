@@ -4,7 +4,7 @@
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
 import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, deliver, handleUpdate } from "@nonbank/server";
 import { type Api, ApiFailure } from "../data/api.ts";
-import { type Scanned, type Services, Store } from "../data/store.ts";
+import { type Paid, type Scanned, type Services, Store } from "../data/store.ts";
 import { Emitter } from "../lib/emitter.ts";
 import { savedCc } from "./cc.ts";
 import { memoryDatabase } from "./database.ts";
@@ -90,6 +90,10 @@ export class World {
   latency = 0;
   #sent = 0;
   readonly #storage = new Map<Who, { cloud: CloudStore; local: LocalStore }>();
+  /** The payment forms the bot has made, by their links. */
+  readonly #invoices = new Map<string, { stars: number; payload: string }>();
+  /** What the bot said when it was asked once more before the Stars were taken. */
+  #agreed = false;
 
   private constructor(db: Platform["db"]) {
     this.#platform = {
@@ -100,6 +104,13 @@ export class World {
       owners: [],
       call: async (method, params) => {
         if ((method === "sendMessage" || method === "sendDocument") && !this.#quiet) this.#show(params);
+        if (method === "createInvoiceLink") {
+          const link = `https://t.me/$demo${this.#invoices.size + 1}`;
+          const [price] = params.prices as { amount: number }[];
+          this.#invoices.set(link, { stars: price?.amount ?? 0, payload: String(params.payload) });
+          return link;
+        }
+        if (method === "answerPreCheckoutQuery") this.#agreed = params.ok === true;
         return true;
       },
     };
@@ -137,10 +148,33 @@ export class World {
     };
   }
 
-  /** The app of one person. `scan` replaces the scanner that always reads the sample. */
-  store(who: Who, { scan = sampleScan, onShare, device }: Pick<Services, "onShare" | "device"> & Partial<Pick<Services, "scan">> = {}): Store {
+  /** The app of one person. `scan` replaces the scanner that always reads the sample, `pay` the payment form that is paid as soon as it is shown. */
+  store(who: Who, { scan = sampleScan, onShare, device, pay = (link) => this.pay(who, link) }: Pick<Services, "onShare" | "device" | "pay"> & Partial<Pick<Services, "scan">> = {}): Store {
     const { cloud, local } = this.storage(who);
-    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: savedCc, scan, sample, onShare, device });
+    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: savedCc, scan, sample, onShare, device, pay });
+  }
+
+  /** How many Stars a payment form of the bot's asks for. Null for a link that isn't one of its forms. */
+  invoice(link: string): number | null {
+    return this.#invoices.get(link)?.stars ?? null;
+  }
+
+  /**
+   * What Telegram does once someone says yes in its payment form: it asks
+   * the bot once more, and tells it when the Stars are taken.
+   */
+  async pay(who: Who, link: string): Promise<Paid> {
+    const invoice = this.#invoices.get(link);
+    if (!invoice) return "failed";
+    const from = CAST[who];
+    const about = { currency: "XTR", total_amount: invoice.stars, invoice_payload: invoice.payload };
+    this.#agreed = false;
+    await handleUpdate(this.#platform, this.#bot, { pre_checkout_query: { id: this.newId(), from, ...about } });
+    if (!this.#agreed) return "failed";
+    await handleUpdate(this.#platform, this.#bot, {
+      message: { message_id: Date.now() % 1_000_000, from, chat: { id: from.id, type: "private" }, successful_payment: { ...about, telegram_payment_charge_id: `demo-${this.newId()}` } },
+    });
+    return "paid";
   }
 
   storage(who: Who): { cloud: CloudStore; local: LocalStore } {

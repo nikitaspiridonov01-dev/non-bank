@@ -2502,6 +2502,42 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a thank-you in Stars goes through Telegram's payment form, and the app says its thanks once the Stars are taken": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Say thanks").click();
+    const sheet = app.locator(".sheet");
+    await becomes(text(sheet.locator(".tip-state:not(.away) h2")), "Like Non Bank?", "the sheet asks");
+    const sizes = () => sheet.locator(".tip-size").evaluateAll((all) => all.map((size) => [size.getAttribute("aria-label"), size.querySelectorAll("svg").length, size.disabled, size.getAttribute("aria-busy")]));
+    same(await sizes(), [["Send 50 Stars", 1, false, "false"], ["Send 150 Stars", 2, false, "false"], ["Send 500 Stars", 3, false, "false"]], "three sizes, each with its pile of stars");
+    await sheet.locator(".tip-note").waitFor();
+    await becomes(async () => (await sheet.evaluate((node) => node.getAnimations().length)), 0, "the sheet has come up");
+    const tall = Math.round((await sheet.boundingBox()).height);
+
+    // Telegram's form asks for a yes. Closed without one, nothing is sent and nothing is said.
+    await sheet.getByRole("button", { name: "Send 150 Stars" }).click();
+    const form = page.locator(".stage-pay");
+    await becomes(async () => [await text(form.locator("p b"))(), await text(form.locator("p span"))()], ["Support Non Bank", "150"], "the form says what it is for, and how much");
+    same((await sizes()).map(([, , waits, picked]) => [waits, picked]), [[true, "false"], [true, "true"], [true, "false"]], "while it is open the sizes wait, and the one that was picked says so");
+    await form.getByRole("button", { name: "Отмена" }).click();
+    await form.waitFor({ state: "detached" });
+    await becomes(() => sheet.locator(".tip-size:disabled").count(), 0, "the sizes can be picked again");
+    same([await sheet.locator(".tip-state.came").count(), await page.locator(".note-card").count(), await app.locator(".toast").count()], [0, 0, 0], "no thanks, no message from the bot, no complaint");
+
+    // With a yes the bot is told, and both it and the app say their thanks.
+    await sheet.getByRole("button", { name: "Send 500 Stars" }).click();
+    await form.getByRole("button", { name: "Оплатить" }).click();
+    await becomes(text(sheet.locator(".tip-state.came h2")), "Thank you!", "the app's thanks");
+    same(await text(sheet.locator(".tip-state.came .tip-text"))(), "500 Stars help keep Non Bank free for everyone.", "for what was sent");
+    same(await sheet.locator(".tip-state.came .tip-pile svg").count(), 3, "with the pile of its size");
+    same([await sheet.locator(".tip-size").first().isVisible(), Math.round((await sheet.boundingBox()).height)], [false, tall], "the sizes are out of sight, and the sheet is as tall as it was");
+    await becomes(text(page.locator(".note-card", { hasText: "Stars" }).locator("p")),
+      "⭐ Thank you! 500 Stars received: it helps keep Non Bank free for everyone. Sent by mistake? /paysupport", "the bot's thanks, in the chat");
+    await sheet.getByRole("button", { name: "Done" }).click();
+    await sheet.waitFor({ state: "detached" });
+    same(page.errors, [], "errors");
+  },
+
   "the bot sends everything as a file, and a table for a spreadsheet": async () => {
     const { page, app } = await alex();
     await app.getByRole("button", { name: "Settings" }).click();

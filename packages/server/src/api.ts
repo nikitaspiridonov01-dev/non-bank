@@ -14,6 +14,7 @@ import { deletePlan, extendPlan, savePlan } from "./plans.ts";
 import { saveReminders } from "./reminders.ts";
 import { getSplit, saveSplit, setDeleted } from "./splits.ts";
 import { sync, visit } from "./sync.ts";
+import { tipLink } from "./tips.ts";
 import { createDebtLink } from "./webdebts.ts";
 
 const METHODS = {
@@ -40,6 +41,7 @@ const METHODS = {
   file_send: sendFile,
   photo_file: photoFile,
   category_guess: guessCategory,
+  tip_link: tipLink,
 } as const;
 
 export type Method = keyof typeof METHODS;

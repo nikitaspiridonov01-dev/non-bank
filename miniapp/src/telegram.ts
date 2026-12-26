@@ -35,6 +35,7 @@ interface WebApp {
   close(): void;
   shareMessage(id: string, done: (sent: boolean) => void): void;
   requestWriteAccess(done: (granted: boolean) => void): void;
+  openInvoice(url: string, done?: (status: string) => void): void;
   onEvent(event: string, handler: () => void): void;
   offEvent(event: string, handler: () => void): void;
   BackButton: { show(): void; hide(): void; onClick(handler: () => void): void };
@@ -210,6 +211,18 @@ export function openInTelegram(url: string): boolean {
   if (!inTelegram) return false;
   app!.openTelegramLink(url);
   return true;
+}
+
+/**
+ * Shows Telegram's own payment form for an invoice of the bot's, and says
+ * what came of it once the form is closed. "pending": Telegram has taken the
+ * payment and is still at it.
+ */
+export function openInvoice(link: string): Promise<"paid" | "cancelled" | "failed" | "pending"> {
+  return new Promise((resolve) => {
+    if (!inTelegram || !app!.isVersionAtLeast("6.1")) return resolve("failed");
+    app!.openInvoice(link, (status) => resolve(status === "paid" || status === "cancelled" || status === "pending" ? status : "failed"));
+  });
 }
 
 /**

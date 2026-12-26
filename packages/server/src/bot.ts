@@ -7,6 +7,7 @@ import { queueReminders } from "./reminders.ts";
 import { setDeleted } from "./splits.ts";
 import { unlinkPerson } from "./invites.ts";
 import { visit } from "./sync.ts";
+import { type Checkout, type Payment, PAY_SUPPORT, answerCheckout, keepTip, refund } from "./tips.ts";
 
 /** A Bot API method call. Throws `BotError` when Telegram refuses. */
 export type CallBot = (method: string, params: Record<string, unknown>) => Promise<unknown>;
@@ -133,13 +134,20 @@ function keyboard({ bot }: Platform, buttons: readonly Button[]): unknown {
 
 /** The parts of a Telegram update the bot answers to. */
 export interface Update {
-  message?: Pictured & { message_id?: number; from?: TelegramUser; chat: { id: number; type: string }; text?: string; write_access_allowed?: unknown };
+  message?: Pictured & {
+    message_id?: number; from?: TelegramUser; chat: { id: number; type: string }; text?: string; write_access_allowed?: unknown;
+    /** Stars have been paid: see tips.ts. */
+    successful_payment?: Payment;
+  };
   callback_query?: { id: string; from: TelegramUser; data?: string; message?: { chat: { id: number }; message_id: number } };
   my_chat_member?: { from: TelegramUser; chat: { type: string }; new_chat_member: { status: string } };
+  pre_checkout_query?: Checkout & { from: TelegramUser };
 }
 
 export async function handleUpdate(platform: Platform, bot: Bot, update: Update): Promise<void> {
-  const { message, callback_query: query, my_chat_member: membership } = update;
+  const { message, callback_query: query, my_chat_member: membership, pre_checkout_query: checkout } = update;
+  // Telegram waits ten seconds for this answer and no longer: it goes before anything that asks the database.
+  if (checkout) return answerCheckout(bot, checkout);
   if (membership?.chat.type === "private") {
     // Blocked or unblocked the bot.
     await platform.db.run("UPDATE users SET can_write = :can WHERE id = :id", {
@@ -153,6 +161,7 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
   // Writing to the bot also lets it write back.
   const ctx = new Context(platform, { ...message.from, allows_write_to_pm: true });
   await visit(ctx);
+  if (message.successful_payment) return keepTip(platform, bot, message.from.id, message.successful_payment);
   const picture = pictureIn(message);
   if (picture !== null) {
     // A photo of a receipt, sent or forwarded: one tap from here it is on the screen, read.
@@ -186,6 +195,10 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
       "and see their share. I write here when someone adds you to a split, changes it or pays you back.\n\n" +
       "A photo of a receipt sent to this chat opens the app with its lines read: one tap, and you say who had what.",
     );
+  } else if (command === "/paysupport") {
+    await say(PAY_SUPPORT, []);
+  } else if (command === "/refund") {
+    await say(await refund(platform, bot, message.from.id), []);
   } else if (command === "/stats" && bot.owners.includes(message.from.id)) {
     await say(await stats(platform), []);
   }

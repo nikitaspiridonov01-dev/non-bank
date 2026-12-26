@@ -408,6 +408,32 @@ describe("the bot", () => {
     expect(telegram).toEqual([]);
   });
 
+  it("takes a thank-you in Stars: a form for the app, a yes to Telegram's question, the Stars kept and given back", async () => {
+    const app = setup();
+    answer = (method) => Response.json({ ok: true, result: method === "createInvoiceLink" ? "https://t.me/$abc" : { message_id: 1 } });
+    // The app asks for Telegram's payment form: Stars, with no payment provider in between.
+    expect((await app.call(initData(7, "Vera"), "tip_link", { stars: 150 })).body).toEqual({ result: { link: "https://t.me/$abc" } });
+    expect(telegram.at(-1)).toMatchObject({
+      method: "createInvoiceLink", params: { title: "Support Non Bank", currency: "XTR", provider_token: "", payload: "tip", prices: [{ label: "Thank you", amount: 150 }] },
+    });
+    // Telegram asks once more before it takes them, then says it has.
+    const from = { id: 7, first_name: "Vera" };
+    const chat = { id: 7, type: "private" };
+    const about = { currency: "XTR", total_amount: 150, invoice_payload: "tip" };
+    expect((await app.webhook({ pre_checkout_query: { id: "q", from, ...about } })).status).toBe(200);
+    expect(telegram.at(-1)).toEqual({ method: "answerPreCheckoutQuery", params: { pre_checkout_query_id: "q", ok: true } });
+    await app.webhook({ message: { message_id: 5, from, chat, successful_payment: { ...about, telegram_payment_charge_id: "c-1" } } });
+    expect(telegram.at(-1)!.params.text).toContain("150 Stars received");
+    expect(app.raw.prepare("SELECT charge, user_id, stars, refunded_at FROM tips").all()).toEqual([{ charge: "c-1", user_id: 7, stars: 150, refunded_at: null }]);
+    // And gives them back for the asking.
+    await app.webhook({ message: { from, chat, text: "/paysupport" } });
+    expect(telegram.at(-1)!.params.text).toContain("Send /refund");
+    await app.webhook({ message: { from, chat, text: "/refund" } });
+    expect(telegram.slice(-2).map(({ method, params }) => [method, params.telegram_payment_charge_id ?? params.text]))
+      .toEqual([["refundStarPayment", "c-1"], ["sendMessage", "Done: 150 Stars are on the way back to you."]]);
+    expect(app.raw.prepare("SELECT refunded_at FROM tips").all()).toEqual([{ refunded_at: NOW }]);
+  });
+
   it("ignores updates without the secret", async () => {
     const app = setup();
     expect((await app.webhook(start, "wrong")).status).toBe(401);

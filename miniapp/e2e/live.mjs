@@ -48,7 +48,10 @@ const botApi = createServer(async (req, res) => {
   const ok = token === TOKEN && Boolean(method);
   if (ok) botCalls.push({ method, params });
   res.writeHead(ok ? 200 : 404, { "content-type": "application/json" });
-  const result = method === "getFile" ? { file_id: params.file_id, file_size: PICTURE.length, file_path: "photos/receipt.png" } : { message_id: botCalls.length };
+  const result = method === "getFile" ? { file_id: params.file_id, file_size: PICTURE.length, file_path: "photos/receipt.png" }
+    // A payment form is a link of Telegram's own.
+    : method === "createInvoiceLink" ? `https://t.me/$form${botCalls.filter((call) => call.method === method).length}`
+    : { message_id: botCalls.length };
   res.end(JSON.stringify(ok ? { ok: true, result } : { ok: false, description: "Not Found" }));
 });
 await new Promise((resolve) => botApi.listen(BOT_API_PORT, "127.0.0.1", resolve));
@@ -524,6 +527,65 @@ await run({
     await page.evaluate(() => window.telegramBack());
     same(await page.locator(".feed").count(), 0, "no expenses, and no list to show them in");
     same(page.errors, [], "errors");
+  },
+
+  "a thank-you in Stars: the bot makes Telegram's payment form, the app opens it, and the Stars can be had back": async () => {
+    const zoe = await enter(5801, "Zoe");
+    await zoe.getByRole("button", { name: "Settings" }).click();
+    await setting(zoe, "Say thanks").click();
+    const sheet = zoe.locator(".sheet");
+    await sheet.locator(".tip-size").first().waitFor();
+    const opened = async () => (await calls(zoe)).filter(([name]) => name === "openInvoice").map(([, link]) => link);
+    const forms = () => botCalls.filter(({ method }) => method === "createInvoiceLink").map(({ params }) => params);
+
+    // The form is closed without a yes: it was the bot's own, and nothing else happened.
+    await zoe.evaluate(() => { window.telegramPays = "cancelled"; });
+    await sheet.getByRole("button", { name: "Send 50 Stars" }).click();
+    await becomes(opened, ["https://t.me/$form1"], "Telegram's form is opened on the link the bot was given");
+    same(forms().map(({ title, currency, provider_token, payload, prices }) => [title, currency, provider_token, payload, prices]),
+      [["Support Non Bank", "XTR", "", "tip", [{ label: "Thank you", amount: 50 }]]], "what the bot asked Telegram for: Stars, with no payment provider in between");
+    await becomes(() => sheet.locator(".tip-size:disabled").count(), 0, "the sizes can be picked again");
+    same([await sheet.locator(".tip-state.came").count(), await zoe.locator(".toast").count()], [0, 0], "no thanks, and no complaint");
+
+    // Telegram couldn't take the payment: said, and no thanks.
+    await zoe.evaluate(() => { window.telegramPays = "failed"; });
+    await sheet.getByRole("button", { name: "Send 150 Stars" }).click();
+    await zoe.locator(".toast", { hasText: "Telegram didn’t take the payment. Nothing was sent." }).waitFor();
+    same(await sheet.locator(".tip-state.came").count(), 0, "no thanks for what didn't come");
+
+    // Paid: the app says its thanks at once.
+    await zoe.evaluate(() => { window.telegramPays = "paid"; });
+    await becomes(() => sheet.locator(".tip-size:disabled").count(), 0, "the sizes can be picked once more");
+    await sheet.getByRole("button", { name: "Send 500 Stars" }).click();
+    await becomes(text(sheet.locator(".tip-state.came h2")), "Thank you!", "the app's thanks");
+    same(await text(sheet.locator(".tip-state.came .tip-text"))(), "500 Stars help keep Non Bank free for everyone.", "for what was sent");
+    same([await opened(), forms().map(({ prices }) => prices[0].amount)], [["https://t.me/$form1", "https://t.me/$form2", "https://t.me/$form3"], [50, 150, 500]], "a form of its own for every try");
+
+    // The bot hears of the payment from Telegram, not from the app: first a question, then the Stars.
+    const tell = async (update) => (await fetch(`${site}/tg/webhook`, {
+      method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "a-secret-only-for-this-local-test-00" }, body: JSON.stringify(update),
+    })).status;
+    const from = { id: 5801, first_name: "Zoe" };
+    const chat = { id: 5801, type: "private" };
+    const about = { currency: "XTR", total_amount: 500, invoice_payload: "tip" };
+    const said = () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === 5801).map(({ params }) => params.text);
+    const asked = (method) => botCalls.filter((call) => call.method === method).map(({ params }) => params);
+    const before = said().length;
+    same(await tell({ pre_checkout_query: { id: "q-1", from, ...about } }), 200, "Telegram asks before it takes the Stars");
+    same(await tell({ pre_checkout_query: { id: "q-2", from, ...about, invoice_payload: "something else" } }), 200, "and about a form that isn't ours");
+    same(asked("answerPreCheckoutQuery").map(({ pre_checkout_query_id, ok }) => [pre_checkout_query_id, ok]), [["q-1", true], ["q-2", false]], "yes to a thank-you, no to anything else");
+    const paid = { message: { message_id: 90, from, chat, successful_payment: { ...about, telegram_payment_charge_id: "charge-1" } } };
+    same([await tell(paid), await tell(paid)], [200, 200], "Telegram says the Stars are taken, and says it again");
+    same(said().slice(before), ["⭐ Thank you! 500 Stars received: it helps keep Non Bank free for everyone.\n\nSent by mistake? /paysupport"], "the bot's thanks, once");
+
+    // They can be had back for the asking, once.
+    await tell({ message: { message_id: 91, from, chat, text: "/paysupport" } });
+    same(said().at(-1).startsWith("Stars sent to Non Bank are a thank-you: they unlock nothing, and you can have them back. Send /refund"), true, `how to have them back: ${said().at(-1)}`);
+    await tell({ message: { message_id: 92, from, chat, text: "/refund" } });
+    same([asked("refundStarPayment"), said().at(-1)], [[{ user_id: 5801, telegram_payment_charge_id: "charge-1" }], "Done: 500 Stars are on the way back to you."], "Telegram is asked to return them");
+    await tell({ message: { message_id: 93, from, chat, text: "/refund" } });
+    same([asked("refundStarPayment").length, said().at(-1)], [1, "Nothing to return: no Stars from you in the last 21 days."], "never twice");
+    same(zoe.errors, [], "errors");
   },
 
   "a photo sent to the bot's chat is on the screen of the app one tap later, and only for its sender": async () => {

@@ -10,7 +10,7 @@ import { later } from "./lib/later.ts";
 import { thisDevice } from "./lib/where.ts";
 import { within } from "./lib/within.ts";
 import { Outside } from "./screens/Outside.tsx";
-import { cloudStore, deviceStore, inTelegram, initData, language, startParam } from "./telegram.ts";
+import { cloudStore, deviceStore, inTelegram, initData, language, openInvoice, startParam } from "./telegram.ts";
 import "./styles/base.css";
 
 const root = createRoot(document.getElementById("root")!);
@@ -40,6 +40,7 @@ void (async () => {
     local: deviceStore(),
     fetch: (url) => fetch(url, { signal: within(10_000) }),
     photo: httpPhoto(initData),
+    pay: openInvoice,
     // Without a connection the reader can't be fetched, and couldn't read anything either.
     scan: async (photos, hints) => (await reader.load().catch((cause: unknown) => { throw new ReceiptReadError("network", { cause }); }))(photos, hints),
   });

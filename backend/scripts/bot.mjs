@@ -32,6 +32,8 @@ const SHORT_DESCRIPTION = "Split bills with friends and see who owes whom, in an
 const COMMANDS = [
   { command: "start", description: "Open Non Bank" },
   { command: "help", description: "How it works" },
+  // Telegram's terms want a bot that is paid in Stars to answer this one.
+  { command: "paysupport", description: "Get your Stars back" },
 ];
 
 async function call(method, params = {}) {
@@ -69,7 +71,7 @@ if (action === "setup") {
     throw new Error("Usage: bot.mjs setup https://<site>, with TELEGRAM_WEBHOOK_SECRET of 32 or more characters");
   }
   await call("setWebhook", {
-    url: `${site}/tg/webhook`, secret_token: secret, allowed_updates: ["message", "callback_query", "my_chat_member"],
+    url: `${site}/tg/webhook`, secret_token: secret, allowed_updates: ["message", "callback_query", "my_chat_member", "pre_checkout_query"],
   });
   await call("setMyCommands", { commands: COMMANDS });
   await call("setMyDescription", { description: DESCRIPTION });

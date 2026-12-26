@@ -23,6 +23,10 @@
 .note-file i { margin-left: auto; padding-left: 8px; font: 400 13px/1 var(--text); color: var(--ink-3); white-space: nowrap; }
 .note-card div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .note-card div:empty { display: none; }
+.stage-pay { position: absolute; inset: 0; z-index: 60; display: grid; align-items: end; padding: 10px 10px calc(24px + var(--tg-safe-area-inset-bottom, 0px)); background: rgb(0 0 0 / 0.42); }
+.stage-pay p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; font: 550 17px/1.2 var(--display); }
+.stage-pay p span { display: flex; align-items: center; gap: 5px; }
+.stage-pay button:last-child { background: var(--accent); color: var(--on-accent); }
 .note-card button { flex: 1; min-height: 38px; padding: 0 12px; border-radius: 13px; background: var(--accent-soft); font: 550 14px/1 var(--display); text-align: center; color: var(--ink); }
 .stage-help { color: var(--on-field); position: absolute; inset: 0; z-index: 40; padding: 24px 20px; background: var(--field-3); overflow-y: auto; }
 .stage-help h2 { margin-top: 0; }

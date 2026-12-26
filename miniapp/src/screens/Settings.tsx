@@ -7,14 +7,17 @@ import type { Store } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { feed, table } from "../lib/feed.ts";
 import { fullDate, percent } from "../lib/format.ts";
+import { STAR } from "../lib/star.ts";
 import { Header, useNav } from "../nav.tsx";
 import { closeApp, haptic, openPage, requestWriteAccess } from "../telegram.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Row, Section, Sheet, Switch, Tap, typedInto } from "../ui/kit.tsx";
+import { Drawn } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { categoryTitle } from "./Categories.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
+import { TipSheet } from "./Tip.tsx";
 import "./settings.css";
 
 /** Asks Telegram to let the bot write to the user, and remembers a yes. */
@@ -32,6 +35,7 @@ export function Settings() {
   const [exporting, setExporting] = useState(false);
   const [naming, setNaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [thanking, setThanking] = useState(false);
   /** Runs a change of a switch; what went wrong is said, not thrown. */
   const change = (work: () => Promise<unknown>) => void work().catch((error) => toast(explain(error)));
   // Two things have to agree before the bot writes: Telegram, and the user's own switch here.
@@ -75,6 +79,8 @@ export function Settings() {
         </Section>
         <Section>
           <div className="list">
+            <Row left={<span className="tile"><Drawn art={STAR} size={24} /></span>} title={t.tip.row} note={t.tip.rowNote}
+              right={<Icon name="next" size={18} />} onClick={() => setThanking(true)} />
             <Row left={<span className="tile"><Icon name="help" /></span>} title={t.account.support} note={t.account.supportNote}
               right={<Icon name="next" size={18} />} onClick={() => openPage(SUPPORT)} />
             <Row className="danger" left={<span className="tile"><Icon name="trash" /></span>} title={t.account.delete} onClick={() => setDeleting(true)} />
@@ -87,6 +93,7 @@ export function Settings() {
         <NameForm onClose={() => setNaming(false)} />
       </Sheet>
       <DeleteSheet open={deleting} onClose={() => setDeleting(false)} />
+      <TipSheet open={thanking} onClose={() => setThanking(false)} />
     </div>
   );
 }

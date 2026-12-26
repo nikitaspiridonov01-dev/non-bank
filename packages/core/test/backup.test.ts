@@ -117,6 +117,31 @@ describe("a copy of the user's data", () => {
     expect(broken.expenses.find(({ id }) => id === "shop")).not.toHaveProperty("lines");
   });
 
+  it("takes along the addresses the user watches and what they said about them, as the lines of the log they are", async () => {
+    const before = await filled();
+    expect(makeBackup(before, me, [], NOW)).not.toHaveProperty("wallets");
+    const lines: [string, unknown][] = [
+      ["w:wAbc123", ["ton", "0:83dfd552e63729b472fcbcc8c45ebcc6691702558b68ec7527e1ba403a0f31a8", "Main", 1_700_000_000]],
+      ["a:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4", ["Corner café", 0, "", "coffee"]],
+      ["a:-1:3333333333333333333333333333333333333333333333333333333333333333", ["", 1, "", ""]],
+      ["x:mQwe456", [0, "", null, "a loan back"]],
+    ];
+    await before.log.put(lines);
+    const copy = makeBackup(before, me, [], NOW);
+    expect(new Map(copy.wallets)).toEqual(new Map(lines));
+    const file = writeBackup(copy);
+    // Each on a line of its own, like everything else in the file.
+    expect(file).toContain('\n["x:mQwe456",[0,"",null,"a loan back"]]');
+    const after = await open();
+    await restoreBackup(after, readBackup(JSON.parse(file)));
+    for (const [id, value] of lines) expect(after.log.get(id)).toEqual(value);
+
+    // A file changed by hand can't write under any other key of the log, nor anything that isn't such a line.
+    const edited = readBackup({ ...JSON.parse(file), wallets: [["e:abc", [1]], ["w:ok", ["btc", "1abc", "", 0]], ["w:bad key", []], ["x:", []], ["a:x", "text"], "w:y", null] });
+    expect(edited.wallets).toEqual([["w:ok", ["btc", "1abc", "", 0]]]);
+    expect(readBackup({ ...JSON.parse(file), wallets: "all of them" })).not.toHaveProperty("wallets");
+  });
+
   it("replaces what it knows and leaves alone what it doesn't", async () => {
     const copy = makeBackup(await filled(), me, [], NOW);
     const book = await open();

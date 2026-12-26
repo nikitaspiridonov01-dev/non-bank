@@ -38,7 +38,7 @@ void (async () => {
     device: thisDevice([user.language_code]),
     cloud: cloudStore(),
     local: deviceStore(),
-    fetch: (url) => fetch(url, { signal: within(10_000) }),
+    fetch: (url, body) => fetch(url, { signal: within(10_000), ...(body === undefined ? {} : { method: "POST", body, headers: { "content-type": "application/json" } }) }),
     photo: httpPhoto(initData),
     pay: openInvoice,
     // Without a connection the reader can't be fetched, and couldn't read anything either.

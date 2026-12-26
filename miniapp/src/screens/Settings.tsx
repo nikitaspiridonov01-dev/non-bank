@@ -16,6 +16,7 @@ import { Button, Row, Section, Sheet, Switch, Tap, typedInto } from "../ui/kit.t
 import { Drawn } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { categoryTitle } from "./Categories.tsx";
+import { door } from "../wallets/door.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { TipSheet } from "./Tip.tsx";
 import "./settings.css";
@@ -58,6 +59,8 @@ export function Settings() {
               right={<b className="settings-value">{settings.currency}</b>} onClick={() => setChoosing(true)} />
             <Row left={<span className="tile"><Icon name="tag" /></span>} title={t.category.title} note={t.category.settingsNote}
               right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "categories" })} />
+            <Row left={<span className="tile"><Icon name="wallet" /></span>} title={door.title} note={door.note}
+              right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "wallets" })} />
             <Row left={<span className="tile"><Icon name="send" /></span>} title={t.settings.messages} note={t.settings.messagesNote}
               right={<Switch on={messages} label={t.settings.messages} onChange={(on) => change(() => setMessages(on))} />} />
             <Row left={<span className="tile"><Icon name="bell" /></span>} title={t.settings.remind}

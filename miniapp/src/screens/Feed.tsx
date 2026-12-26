@@ -5,6 +5,7 @@ import { t } from "../i18n/index.ts";
 import type { Plan } from "../data/store.ts";
 import { nameOf, useApp, useStore } from "../data/view.ts";
 import { categoryTitle } from "../lib/categories.ts";
+import { useWallets } from "../lib/chain.ts";
 import { type Item, feed, monthTotals, planned, timeline } from "../lib/feed.ts";
 import { finder } from "../lib/find.ts";
 import { day, daysFromToday, money, month as monthName } from "../lib/format.ts";
@@ -38,6 +39,8 @@ export function Feed() {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const [pages, setPages] = useState(1);
+  // What happened at the addresses the user watches is among the rest, and counts with it.
+  const { part, feed: chain } = useWallets();
 
   const now = Math.floor(Date.now() / 1000);
   const today = new Date();
@@ -46,12 +49,12 @@ export function Feed() {
   const length = Math.round((after.getTime() - first.getTime()) / 86_400_000);
   const inMonth = ({ date }: { date: number }) => date * 1000 >= first.getTime() && date * 1000 < after.getTime();
   // What the month cost: the user's own expenses and their shares of the splits.
-  const entries = useMemo(() => feed(expenses, splits, me.id, categories, now), [expenses, splits, me.id, categories, now]);
+  const entries = useMemo(() => [...feed(expenses, splits, me.id, categories, now), ...chain.entries], [expenses, splits, me.id, categories, now, chain]);
   const totals = monthTotals(entries.filter(inMonth), length, settings.currency, rates);
   const spent = money(totals.spent, settings.currency);
   const next = planned(expenses, repeats, plans, now);
 
-  const items = useMemo(() => timeline(expenses, splits, now), [expenses, splits, now]);
+  const items = useMemo(() => timeline(expenses, splits, now, chain.items), [expenses, splits, now, chain]);
   const found = finder(search);
   /** A split is also found by who is in it, an expense by what its receipt lists. */
   const words = (item: Item) => [
@@ -153,7 +156,8 @@ export function Feed() {
                       <motion.div key={item.id} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
                         {item.expense
                           ? <Swipe label={t.delete} icon="trash" danger onSwipe={() => remove(item.expense!)}><ExpenseRow expense={item.expense} onClick={() => nav.open({ name: "expense", id: item.id })} /></Swipe>
-                          : <SplitRow split={item.split!} onClick={() => nav.open({ name: "split", id: item.id })} />}
+                          : item.split ? <SplitRow split={item.split} onClick={() => nav.open({ name: "split", id: item.id })} />
+                          : part && <part.Row id={item.id} />}
                       </motion.div>
                     ))}
                   </AnimatePresence>

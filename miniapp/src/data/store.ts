@@ -48,6 +48,10 @@ export interface State {
   repeats: readonly Repeat[];
   /** Part of the Telegram cloud in use, 0…1. */
   cloudUsed: number;
+  /** How many addresses on public networks the user watches. With any, the part of the app that shows them is fetched (wallets/). */
+  wallets: number;
+  /** Counts up whenever what the user's log holds may have changed. */
+  personal: number;
   /** The example a newcomer can play with has been played, or put away, on this device. */
   welcomed: boolean;
 }
@@ -60,8 +64,10 @@ export interface Services {
   user: { id: number; first_name: string };
   cloud: CloudStore;
   local: LocalStore;
-  /** For CC. */
-  fetch: Fetch;
+  /** For CC, and for the public indexes of the networks a wallet is on: those are also asked with a `body`, which is JSON. */
+  fetch: (url: string, body?: string) => ReturnType<Fetch>;
+  /** Addresses to try the wallets on, in the demo. */
+  wallets?: readonly string[];
   scan: Scan;
   /**
    * One of the photos the user sent to the bot's chat, and how many came
@@ -76,6 +82,14 @@ export interface Services {
   device?: Device;
   /** Shows Telegram's payment form for a link of the bot's, and says what came of it. Left out where there is no Telegram to show it. */
   pay?: (link: string) => Promise<Paid>;
+}
+
+/** What the part about wallets works with: the user's log, what this device remembers, and the network. */
+export interface Desk {
+  log: CloudLog;
+  local: LocalStore;
+  fetch: Services["fetch"];
+  samples: readonly string[];
 }
 
 /** What came of a payment form of Telegram's. "pending": the payment is taken, and Telegram is still at it. */
@@ -207,7 +221,7 @@ export class Store {
       ready: false, synced: false, trouble: null, gone: false,
       me: { id: `u${services.user.id}`, name: services.user.first_name, named: false, canWrite: false, muted: false },
       people: [], splits: [], plans: [], debts: new Map(), unsent: new Map(), rates: null,
-      settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0, welcomed: false,
+      settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0, wallets: 0, personal: 0, welcomed: false,
     };
   }
 
@@ -761,6 +775,8 @@ export class Store {
    */
   async deleteAccount(): Promise<void> {
     await this.#api("me_delete", { confirm: true });
+    // What this device kept of the addresses that were watched, while the log still says which they were.
+    for (const [key] of this.#book.log.list("w:")) await this.#services.local.set(`${this.state.me.id}.wallet.${key.slice(2)}`, "");
     await this.#book.erase();
     // What this device kept of the splits for a fast start, and that the user has been here before.
     await this.#services.local.set(`${this.state.me.id}.splits`, "");
@@ -775,7 +791,7 @@ export class Store {
     this.#sentReminders = "";
     this.#set({
       gone: true, people: [], splits: [], plans: [], debts: new Map(), unsent: new Map(), settings: DEFAULT_SETTINGS, categories: this.#book.categories(),
-      expenses: [], repeats: [], cloudUsed: 0, welcomed: false,
+      expenses: [], repeats: [], cloudUsed: 0, wallets: 0, welcomed: false,
     });
   }
 
@@ -812,9 +828,20 @@ export class Store {
     const expenses = book.expenses();
     this.#set({
       settings: this.#settings(expenses), categories: book.categories(), expenses, repeats: book.repeats(),
-      cloudUsed: book.log.usage,
+      cloudUsed: book.log.usage, wallets: [...book.log.list("w:")].length, personal: this.state.personal + 1,
     });
     void this.#sendReminders();
+  }
+
+  /** For the part about wallets, which comes in a file of its own (wallets/). There once the app has started. */
+  get desk(): Desk {
+    const { local, fetch, wallets = [] } = this.#services;
+    return { log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, samples: wallets };
+  }
+
+  /** Writes lines of the user's log that a part of the app keeps there on its own, and takes others away. */
+  note(lines: Iterable<readonly [id: string, value: unknown]>, gone: Iterable<string> = []): Promise<void> {
+    return this.#personal(async ({ log }) => { await Promise.all([log.put(lines), log.remove(gone)]); });
   }
 
   /**

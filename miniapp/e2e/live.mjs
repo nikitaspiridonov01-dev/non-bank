@@ -720,6 +720,95 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "an address is watched by the phone itself: it asks the public indexes, a busy one costs only the list of transfers, and the server hears of none of it": async () => {
+    const rates = (route) => route.fulfill({
+      contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ base: "USD", updated_at: new Date().toISOString(), rates: { USD: 1, EUR: 0.9, ETH: 0.0005, BTC: 0.00002 } }),
+    });
+    const page = await enter(7301, "Wanda", undefined, undefined, rates);
+    /** Everything the app told the server. */
+    const sent = [];
+    page.on("request", (request) => { if (request.url().includes("/v2/")) sent.push(request.postData() ?? ""); });
+    const ETH = "0x1111111111111111111111111111111111111111";
+    const BTC = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
+    /** What the indexes were asked, and how: they stand in for the public ones, which this test leaves in peace. */
+    const asked = [];
+    const answer = (route, body, status = 200) => route.fulfill({ status, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    // The nodes of Ethereum and its kin: a quarter of a coin on the first of them, and nothing anywhere else.
+    await page.route(/^https:\/\/[a-z0-9-]+\.publicnode\.com\//, (route) => {
+      const request = route.request();
+      const host = new URL(request.url()).host;
+      const parts = JSON.parse(request.postData());
+      asked.push([host, request.method(), request.headers()["content-type"], parts.slice(0, 3).map(({ method }) => method).join(" ")]);
+      const used = host === "ethereum-rpc.publicnode.com";
+      return answer(route, parts.map(({ id }) => ({ jsonrpc: "2.0", id, result: used && id === 0 ? "0x3782dace9d90000" : used && id === 1 ? "0x5" : "0x0" })));
+    });
+    // The index that lists what happened there says it is asked too often, as it does to many at once.
+    await page.route(/^https:\/\/api\.routescan\.io\//, (route) => {
+      const url = new URL(route.request().url());
+      asked.push([url.host, route.request().method(), url.searchParams.get("action")]);
+      return answer(route, { message: "Too many requests" }, 429);
+    });
+    await page.route(/^https:\/\/mempool\.space\//, (route) => {
+      const url = new URL(route.request().url());
+      const list = url.pathname.endsWith("/txs");
+      asked.push([url.host, route.request().method(), list ? "txs" : "address"]);
+      return answer(route, list ? [{
+        txid: "5f".repeat(32), fee: 500, status: { confirmed: true, block_time: Math.floor(Date.now() / 1000) - 3600 },
+        vin: [{ prevout: { scriptpubkey_address: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", value: 200_000 } }],
+        vout: [{ scriptpubkey_address: BTC, value: 150_000 }, { scriptpubkey_address: "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq", value: 49_500 }],
+      }] : { address: BTC, chain_stats: { funded_txo_sum: 150_000, spent_txo_sum: 0 }, mempool_stats: { funded_txo_sum: 0, spent_txo_sum: 0 } });
+    });
+
+    // The wallets are a part of the app that comes in a file of its own, from Settings.
+    await page.getByRole("button", { name: "Settings" }).click();
+    await setting(page, "Crypto wallets").click();
+    await becomes(text(page.locator(".wallets .empty h2")), "Watch a wallet", "the page of wallets, with none yet");
+    same(asked, [], "nobody is asked anything before there is an address");
+    const add = async (address) => {
+      await page.getByRole("button", { name: "Add an address" }).click();
+      const form = page.locator(".sheet .wallet-form");
+      await form.locator("#wallet-address").fill(address);
+      await form.getByRole("button", { name: "Add", exact: true }).click();
+    };
+    await add(ETH);
+    const wallet = page.locator(".layer.wallet");
+    await becomes(text(wallet.locator(".card-amount")), "$500", "what it holds, as the nodes told the phone");
+    const nodes = asked.filter(([host]) => host.endsWith(".publicnode.com"));
+    same([nodes.length, [...new Set(nodes.map((one) => one.slice(1).join(" | ")))]], [7, ["POST | application/json | eth_getBalance eth_getTransactionCount eth_call"]],
+      "each of the seven networks was asked once, the way a node is asked");
+    // Twice refused, the index is left alone: the balance is there, and the page says what isn't.
+    await becomes(text(wallet.locator(".wallet-says").first()), "Ethereum: the latest transfers couldn't be fetched just now.", "what the busy index costs");
+    same([asked.filter(([host]) => host === "api.routescan.io").map(([, , action]) => action), await wallet.getByRole("heading", { name: "Transfers", exact: true }).count()], [["txlist", "txlist"], 0],
+      "it was asked once and once more, and no list of transfers is made up");
+
+    // Another network, another index: what came to the address is an income among the expenses.
+    await page.evaluate(() => window.telegramBack());
+    await add(BTC);
+    await becomes(text(wallet.locator(".card-amount")), "$75", "the second address");
+    await becomes(() => wallet.locator(".move-row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["🙂 From bc1qar…5mdq +0.0015 BTC $75"], "what happened there");
+    same(asked.filter(([host]) => host === "mempool.space").map((one) => one.slice(1).join(" ")), ["GET address", "GET txs"], "asked of Bitcoin's index, plainly");
+    await page.evaluate(() => window.telegramBack());
+    await page.evaluate(() => window.telegramBack());
+    await page.evaluate(() => window.telegramBack());
+    const near = page.locator(".home-page .section", { has: page.getByRole("heading", { name: "Wallets", exact: true }) });
+    await becomes(() => near.locator(".row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["Ethereum wallet 0x1111…1111 $500 0.25 ETH", "Bitcoin wallet bc1qxy…0wlh $75 0.0015 BTC"], "both on the first page");
+    await becomes(text(page.locator(".feed .row").first()), "🙂 From bc1qar…5mdq +0.0015 BTC $75", "and the transfer among the expenses");
+
+    // The addresses are the user's own notes, in their Telegram cloud; the server is told nothing of them.
+    await becomes(() => page.evaluate(([a, b]) => { const kept = JSON.stringify(window.telegramStorage("cloud")); return [kept.includes(a), kept.includes(b)]; }, [ETH, BTC]), [true, true], "kept in the cloud of Telegram");
+    same(sent.some((body) => body.includes(ETH) || body.includes(BTC) || body.includes("wallet")), false, "the server never heard of them");
+
+    // Opened again, the app shows what it saw last, and asks nobody again so soon.
+    const before = asked.length;
+    await page.reload();
+    await becomes(() => near.locator(".row").count(), 2, "there after a restart");
+    await becomes(text(page.locator(".feed .row").first()), "🙂 From bc1qar…5mdq +0.0015 BTC $75", "with what happened");
+    await page.waitForTimeout(600);
+    same(asked.length, before, "from the phone's own memory");
+    same(page.errors, [], "errors");
+  },
+
   "a first start without a connection offers to try again": async () => {
     let cut = true;
     const page = await enter(7001, "Goran", undefined, (route) => (cut ? route.abort() : route.continue()));

@@ -40,7 +40,17 @@ export interface Backup {
   repeats: Repeat[];
   /** To read. Splits live on the server and are not brought back from a file. */
   splits: BackupSplit[];
+  /**
+   * The addresses the user watches on public networks, and what they said
+   * about them and about what happened there: lines of their log as they
+   * are (chains/moves.ts). Not in a copy of someone who watches none.
+   */
+  wallets?: [id: string, value: unknown][];
 }
+
+/** The keys of those lines begin with one of these. */
+export const WALLET_LINES: readonly string[] = ["w:", "a:", "x:"];
+const WALLET_LINE = /^[wax]:[\w:-]{1,90}$/;
 
 /** The file isn't a copy made by this app. */
 export class NotABackup extends Error {
@@ -56,6 +66,7 @@ export const COPY_DAYS = 30;
 /** Everything personal, and the splits as they are known on this device. */
 export function makeBackup(book: Book, me: Backup["me"], splits: readonly BackupSplit[], now: number): Backup {
   const { currency, remind, copies } = book.log.get<Partial<Settings>>("s:settings") ?? {};
+  const wallets = WALLET_LINES.flatMap((start) => [...book.log.list<unknown>(start)]);
   return {
     app: BACKUP_APP, version: 1, madeAt: now, me,
     // Only what was chosen: a default may get better later.
@@ -63,6 +74,7 @@ export function makeBackup(book: Book, me: Backup["me"], splits: readonly Backup
       ...(currency === undefined ? {} : { currency }), ...(remind === undefined ? {} : { remind }), ...(copies === undefined ? {} : { copies }),
     },
     categories: book.categories(), expenses: book.expenses(), repeats: book.repeats(), splits: [...splits],
+    ...(wallets.length > 0 ? { wallets } : {}),
   };
 }
 
@@ -72,8 +84,8 @@ export function makeBackup(book: Book, me: Backup["me"], splits: readonly Backup
  * compared in any editor without being three times as long.
  */
 export function writeBackup(backup: Backup): string {
-  const { categories, expenses, repeats, splits, ...head } = backup;
-  const lists = Object.entries({ categories, expenses, repeats, splits }).map(([name, items]) =>
+  const { categories, expenses, repeats, splits, wallets, ...head } = backup;
+  const lists = Object.entries({ categories, expenses, repeats, splits, ...(wallets ? { wallets } : {}) }).map(([name, items]) =>
     `"${name}":[${items.map((item) => `\n${JSON.stringify(item)}`).join(",")}${items.length > 0 ? "\n" : ""}]`);
   return `{${JSON.stringify(head).slice(1, -1)},\n${lists.join(",\n")}}\n`;
 }
@@ -115,6 +127,10 @@ export function readBackup(value: unknown): Backup {
   const categories = list(value.categories).flatMap((item): Category[] =>
     (typeof item.id === "string" && ID.test(item.id) && typeof item.emoji === "string" && typeof item.title === "string" && item.title.trim()
       ? [{ id: item.id, emoji: item.emoji.slice(0, 16), title: item.title.trim().slice(0, 32) }] : []));
+  const wallets = (Array.isArray(value.wallets) ? value.wallets : []).flatMap((line: unknown): [string, unknown][] => {
+    const [id, kept] = Array.isArray(line) ? line as unknown[] : [];
+    return typeof id === "string" && WALLET_LINE.test(id) && Array.isArray(kept) ? [[id, kept]] : [];
+  });
   return {
     app: BACKUP_APP, version: 1, madeAt: whole(value.madeAt) ? value.madeAt : 0,
     me: { id: text(me.id, 40), name: text(me.name, 64) },
@@ -126,6 +142,7 @@ export function readBackup(value: unknown): Backup {
     categories, expenses, repeats,
     // Nothing is done with them here: they are in the file for its owner to read.
     splits: [],
+    ...(wallets.length > 0 ? { wallets } : {}),
   };
 }
 
@@ -149,6 +166,7 @@ export async function restoreBackup(book: Book, backup: Backup): Promise<void> {
     book.save(...backup.expenses),
     book.saveRepeat(...repeats),
     ...(Object.keys(backup.settings).length > 0 ? [book.saveSettings(backup.settings)] : []),
+    ...(backup.wallets?.length ? [book.log.put(backup.wallets)] : []),
   ]);
 }
 

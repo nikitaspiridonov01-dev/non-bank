@@ -21,7 +21,9 @@ export type Route =
   | ({ name: "compose" } & Composing)
   | { name: "invite"; token: string }
   | { name: "settings" }
-  | { name: "categories" };
+  | { name: "categories" }
+  /** The addresses the user watches: all of them, one, or one transfer. */
+  | { name: "wallets"; wallet?: string; move?: string };
 
 interface Nav {
   open: (route: Route) => void;

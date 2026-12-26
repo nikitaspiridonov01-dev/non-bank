@@ -2,6 +2,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { nameOf, overview, sentence, useApp, useStore } from "../data/view.ts";
+import { useWallets } from "../lib/chain.ts";
 import { money, plainAmount } from "../lib/format.ts";
 import { atHand } from "../lib/friends.ts";
 import { exampleAmount } from "../lib/where.ts";
@@ -36,6 +37,8 @@ export function Home() {
   const [fresh, setFresh] = useState<string[]>([]);
   /** Where the list of friends begins: the seesaw sends there when it has no seat for some of them. */
   const friends = useRef<HTMLElement>(null);
+  /** The addresses the user watches have their rows on this page: nothing for someone who watches none. */
+  const { part: wallets, count: watched } = useWallets();
 
   const { currency, open, net, missing } = useMemo(() => overview(state), [state]);
   const newcomer = synced && splits.length === 0 && people.length === 0;
@@ -136,6 +139,10 @@ export function Home() {
                 {/* Someone to split with later: a friend needs no split to be one. */}
                 <div className="home-add"><AddFriend onAdded={(id) => setFresh((ids) => [...ids, id])} /></div>
               </Section>
+            )}
+            {/* The wallets come in a file of their own: their place is kept meanwhile, so that nothing below moves when they are here. */}
+            {wallets ? <wallets.Section /> : watched > 0 && (
+              <section className="section"><header /><div className="list" style={{ height: Math.min(watched, 3) * 64 }} /></section>
             )}
             <Feed />
           </>

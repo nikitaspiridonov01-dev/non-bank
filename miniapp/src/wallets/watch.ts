@@ -1,0 +1,336 @@
+// The addresses the user watches, kept up to date: what their log says
+// about them, what this device remembers of each, and what the networks'
+// indexes tell when they are asked. Screens read one picture of it all, and
+// are told when it changes.
+//
+// Nothing of what happened at an address is written to the user's log: it
+// can be asked for again at any time, and would fill the log. What is
+// written is only what the user said: which addresses to watch, who is
+// behind another address, and what a transfer was.
+
+import { GENERAL, categoryOf } from "@nonbank/core";
+import {
+  type Ask, AskError, type Family, type Holding, KNOWN_KEY, type Known, MARK_KEY, type Mark, type Move, type Network, type Shown, WALLET_KEY, type Wallet,
+  decodeKnown, decodeMark, decodeWallet, encodeKnown, encodeMark, encodeWallet, inBooks, look, mergeMoves, saysAnything, touches, walletId,
+} from "@nonbank/core/chains";
+import type { Desk, Store } from "../data/store.ts";
+import { Emitter } from "../lib/emitter.ts";
+import type { Entry, Item } from "../lib/feed.ts";
+import { titleOf } from "./words.ts";
+
+/** A wallet as it is known now. */
+export interface Seen {
+  wallet: Wallet;
+  /** When an index last answered about it, in milliseconds. 0: never, and then there is nothing to show of it yet. */
+  at: number;
+  /** It is being asked about. */
+  busy: boolean;
+  /** The last time it was asked about, no index answered. */
+  failed: boolean;
+  holdings: Holding[];
+  /** Networks that told what is held and not what happened. */
+  silent: Network[];
+}
+
+export interface Picture {
+  /** In the order they were added in. */
+  wallets: Seen[];
+  /** Everything that happened at any of them, as it stands in the user's books: newest first. */
+  moves: Shown[];
+  byId: ReadonlyMap<string, Shown>;
+  /** Every address of the user's own: the watched ones, and those they said are theirs. */
+  own: ReadonlySet<string>;
+  known: ReadonlyMap<string, Known>;
+  marks: ReadonlyMap<string, Mark>;
+}
+
+/** What goes into the list of everything that happened, and into what a month cost. */
+export interface Feed {
+  entries: Entry[];
+  items: Item[];
+}
+
+interface Kept {
+  at: number;
+  holdings: Holding[];
+  moves: Move[];
+  silent: Network[];
+}
+
+/** As many of the latest moves of a wallet as a device keeps. */
+const MOST = 300;
+/** What was learnt this long ago is asked for again when the app comes to the front, and when a wallet is looked at. */
+export const OLD_MS = 10 * 60_000;
+export const SEEN_MS = 60_000;
+/** The indexes are free to ask, and ask in return not to be asked too often: this long is left between two questions to one of them. */
+const GAPS: Readonly<Record<string, number>> = { "tonapi.io": 1100, "api.routescan.io": 600, "api.trongrid.io": 1200 };
+const GAP_MS = 120;
+/** An index that says it is asked too often is asked once more, after this long. */
+const BUSY_MS = 1600;
+/** One that says so again is left alone for this long: whatever else was to be asked of it is told the same at once. */
+const REST_MS = 20_000;
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Asks the indexes one at a time each, with a moment in between. */
+function asker(fetch: Desk["fetch"], wait: (ms: number) => Promise<void>): Ask {
+  const turns = new Map<string, Promise<unknown>>();
+  /** Until when each index is left alone. */
+  const rests = new Map<string, number>();
+  const once = async (url: string, body?: unknown): Promise<unknown> => {
+    // No connection, or no answer in time.
+    const answer = await fetch(url, body === undefined ? undefined : JSON.stringify(body)).catch(() => { throw new AskError(0); });
+    if (!answer.ok) throw new AskError(answer.status);
+    return answer.json();
+  };
+  return (url, body) => {
+    const host = new URL(url).host;
+    let went = true;
+    const asked = (turns.get(host) ?? Promise.resolve()).then(async () => {
+      // An address on seven networks has fourteen things to ask of one index: told that it is busy, they don't each wait to hear it again.
+      if (Date.now() < (rests.get(host) ?? 0)) {
+        went = false;
+        throw new AskError(429);
+      }
+      try {
+        return await once(url, body);
+      } catch (error) {
+        if (!(error instanceof AskError) || error.status !== 429) throw error;
+        await wait(BUSY_MS);
+        return await once(url, body).catch((again: unknown) => {
+          if (again instanceof AskError && again.status === 429) rests.set(host, Date.now() + REST_MS);
+          throw again;
+        });
+      }
+    });
+    // What wasn't asked needs no moment after it.
+    const gap = () => (went ? wait(GAPS[host] ?? GAP_MS) : undefined);
+    turns.set(host, asked.then(gap, gap));
+    return asked;
+  };
+}
+
+export class Watcher {
+  readonly #store: Store;
+  readonly #desk: Desk;
+  readonly #ask: Ask;
+  readonly #changed = new Emitter();
+  readonly #kept = new Map<string, Kept>();
+  readonly #busy = new Set<string>();
+  readonly #failed = new Set<string>();
+  #wallets: Wallet[] = [];
+  /** What this device remembers has been read. */
+  #loaded = new Set<string>();
+  #personal = -1;
+  #people: unknown = null;
+  #picture: Picture | null = null;
+  #feed: { of: Picture; categories: unknown; feed: Feed } | null = null;
+
+  constructor(store: Store, { wait = pause }: { wait?: (ms: number) => Promise<void> } = {}) {
+    this.#store = store;
+    this.#desk = store.desk;
+    this.#ask = asker(this.#desk.fetch, wait);
+    this.#read();
+    store.subscribe(() => {
+      const { personal, people } = store.state;
+      if (personal !== this.#personal) this.#read();
+      // Friends give the moves with their addresses a name.
+      else if (people !== this.#people) {
+        this.#people = people;
+        this.#tell();
+      }
+    });
+    // Back from another app, the wallet's own perhaps: what happened there is worth a look.
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") void this.refresh(OLD_MS); });
+    }
+  }
+
+  subscribe = this.#changed.on;
+
+  /** Every wallet has been asked about at least once, or is being. For tests. */
+  settled(): Promise<void> {
+    return this.#ready;
+  }
+
+  #ready: Promise<void> = Promise.resolve();
+
+  /** The user's log may have changed: on this device, or on another one. */
+  #read(): void {
+    this.#personal = this.#store.state.personal;
+    this.#people = this.#store.state.people;
+    const { log } = this.#desk;
+    this.#wallets = [...log.list<unknown>(WALLET_KEY)].flatMap(([key, value]) => decodeWallet(key.slice(WALLET_KEY.length), value) ?? [])
+      .sort((a, b) => a.added - b.added || (a.id < b.id ? -1 : 1));
+    const fresh = this.#wallets.filter(({ id }) => !this.#loaded.has(id));
+    for (const { id } of fresh) this.#loaded.add(id);
+    if (fresh.length > 0) {
+      this.#ready = Promise.all([this.#ready, ...fresh.map((wallet) => this.#recall(wallet))]).then(() => {});
+    }
+    this.#tell();
+  }
+
+  /** What this device remembers of a wallet comes first; the networks are asked when that is old, or when there is nothing. */
+  async #recall(wallet: Wallet): Promise<void> {
+    try {
+      const text = await this.#desk.local.get(`wallet.${wallet.id}`);
+      const kept = text ? JSON.parse(text) as Partial<Kept> : null;
+      if (kept && typeof kept.at === "number" && Array.isArray(kept.holdings) && Array.isArray(kept.moves) && !this.#kept.has(wallet.id)) {
+        this.#kept.set(wallet.id, { at: kept.at, holdings: kept.holdings, moves: kept.moves, silent: Array.isArray(kept.silent) ? kept.silent : [] });
+        this.#tell();
+      }
+    } catch {
+      // Nothing that can be read: it is asked for anew.
+    }
+    await this.refresh(OLD_MS, wallet.id);
+  }
+
+  #tell(): void {
+    this.#picture = null;
+    this.#changed.emit();
+  }
+
+  /** Asks the networks about every wallet, or one, that was last asked about `older` milliseconds ago or more. */
+  async refresh(older = 0, only?: string): Promise<void> {
+    const now = Date.now();
+    const due = this.#wallets.filter(({ id }) => (only === undefined || id === only) && !this.#busy.has(id) && now - (this.#kept.get(id)?.at ?? 0) >= older);
+    if (due.length === 0) return;
+    for (const { id } of due) this.#busy.add(id);
+    this.#tell();
+    await Promise.all(due.map(async (wallet) => {
+      try {
+        const seen = await look(this.#ask, wallet.family, wallet.address, Math.floor(Date.now() / 1000));
+        // No longer watched by the time the answer came: nothing of it is kept.
+        if (!this.#wallets.some(({ id }) => id === wallet.id)) return void this.#busy.delete(wallet.id);
+        const before = this.#kept.get(wallet.id);
+        // A network that didn't tell what happened this time keeps what it told before.
+        const still = (before?.moves ?? []).filter((move) => seen.silent.includes(move.network));
+        const kept: Kept = { at: Date.now(), holdings: seen.holdings, silent: seen.silent, moves: mergeMoves(before?.moves ?? [], [...seen.moves, ...still], MOST) };
+        this.#kept.set(wallet.id, kept);
+        this.#failed.delete(wallet.id);
+        void this.#desk.local.set(`wallet.${wallet.id}`, JSON.stringify(kept)).catch(() => {});
+      } catch {
+        this.#failed.add(wallet.id);
+      }
+      this.#busy.delete(wallet.id);
+      this.#tell();
+    }));
+  }
+
+  picture = (): Picture => {
+    if (this.#picture) return this.#picture;
+    const { log } = this.#desk;
+    const known = new Map([...log.list<unknown>(KNOWN_KEY)].flatMap(([key, value]): [string, Known][] => {
+      const said = decodeKnown(value);
+      return said ? [[key.slice(KNOWN_KEY.length), said]] : [];
+    }));
+    const marks = new Map([...log.list<unknown>(MARK_KEY)].flatMap(([key, value]): [string, Mark][] => {
+      const said = decodeMark(value);
+      return said ? [[key.slice(MARK_KEY.length), said]] : [];
+    }));
+    const own = new Set([...this.#wallets.map(({ address }) => address), ...[...known].filter(([, said]) => said.mine).map(([address]) => address)]);
+    // What went from one watched wallet to another is told by both: it is one move.
+    const all = new Map<string, Move>();
+    for (const { id } of this.#wallets) for (const move of this.#kept.get(id)?.moves ?? []) all.set(move.id, move);
+    const { people } = this.#store.state;
+    const moves = inBooks([...all.values()], {
+      own, marks, known,
+      nameOf: (address) => people.find(({ id }) => id === known.get(address)?.friend)?.name,
+    });
+    return (this.#picture = {
+      wallets: this.#wallets.map((wallet): Seen => {
+        const kept = this.#kept.get(wallet.id);
+        return {
+          wallet, at: kept?.at ?? 0, busy: this.#busy.has(wallet.id), failed: this.#failed.has(wallet.id),
+          holdings: kept?.holdings ?? [], silent: kept?.silent ?? [],
+        };
+      }),
+      moves, byId: new Map(moves.map((shown) => [shown.move.id, shown])), own, known, marks,
+    });
+  };
+
+  /** What counts of it all, for the list of everything and for what a month cost. The same object while nothing changed. */
+  feed = (): Feed => {
+    const of = this.picture();
+    const { categories } = this.#store.state;
+    if (this.#feed?.of === of && this.#feed.categories === categories) return this.#feed.feed;
+    const feed: Feed = { entries: [], items: [] };
+    for (const shown of of.moves) {
+      if (shown.kind === "skip") continue;
+      const { move, category, note } = shown;
+      const title = titleOf(shown);
+      // Who it was with is looked for along with the note.
+      feed.items.push({ id: move.id, date: move.time, expense: null, split: null, title, category, note: [note, shown.name].filter(Boolean).join(" ") });
+      feed.entries.push({
+        id: move.id, expense: null, date: move.time, emoji: categoryOf(categories, category).emoji, title, category, income: shown.kind === "income",
+        amount: Math.abs(shown.net), currency: move.currency, note, of: null, repeated: false,
+      });
+    }
+    this.#feed = { of, categories, feed };
+    return feed;
+  };
+
+  /** Starts watching an address. Adding one that is watched already changes nothing. Returns the wallet's id. */
+  async add(family: Family, address: string, name: string): Promise<string> {
+    const id = walletId(family, address);
+    if (this.#wallets.some((wallet) => wallet.id === id)) return id;
+    const wallet: Wallet = { id, family, address, name: name.trim(), added: Math.floor(Date.now() / 1000) };
+    // Whatever was said about this address when it was someone else's: it is one of the user's own now.
+    const said = this.picture().known.get(address);
+    await this.#store.note([[WALLET_KEY + id, encodeWallet(wallet)]], said ? [KNOWN_KEY + address] : []);
+    return id;
+  }
+
+  async rename(id: string, name: string): Promise<void> {
+    const wallet = this.#wallets.find((one) => one.id === id);
+    if (wallet) await this.#store.note([[WALLET_KEY + id, encodeWallet({ ...wallet, name: name.trim() })]]);
+  }
+
+  /**
+   * Stops watching. What was said about its moves goes with it, unless another watched wallet has the same move.
+   * Returns the way to take that back: the wallet and what was said are written again, and the networks are asked anew.
+   */
+  async remove(id: string): Promise<() => Promise<void>> {
+    const wallet = this.#wallets.find((one) => one.id === id);
+    if (!wallet) return async () => {};
+    const others = this.#wallets.filter((one) => one.id !== id).map(({ address }) => address);
+    const { marks } = this.picture();
+    const said = (this.#kept.get(id)?.moves ?? []).flatMap((move): [string, unknown][] => {
+      const mark = marks.get(move.id);
+      return mark && !others.some((address) => touches(move, address)) ? [[MARK_KEY + move.id, encodeMark(mark)]] : [];
+    });
+    this.#kept.delete(id);
+    this.#loaded.delete(id);
+    this.#failed.delete(id);
+    void this.#desk.local.set(`wallet.${id}`, "").catch(() => {});
+    await this.#store.note([], [WALLET_KEY + id, ...said.map(([key]) => key)]);
+    return () => this.#store.note([[WALLET_KEY + id, encodeWallet(wallet)], ...said]);
+  }
+
+  /** What the user says about an address: it holds for every move with it. Saying nothing takes the line away. */
+  async know(address: string, said: Known): Promise<void> {
+    if (saysAnything(said)) await this.#store.note([[KNOWN_KEY + address, encodeKnown(said)]]);
+    else await this.#store.note([], [KNOWN_KEY + address]);
+  }
+
+  /** What the user says about one move, over what was said before. */
+  async mark(id: string, changes: Mark): Promise<void> {
+    const mark = { ...this.picture().marks.get(id), ...changes };
+    // A category chosen for a move is what its address is paid for from now on, where nothing else is said.
+    const who = this.picture().byId.get(id)?.who;
+    const lines: [string, unknown][] = [[MARK_KEY + id, encodeMark(mark)]];
+    if (changes.category && changes.category !== GENERAL && who) {
+      lines.push([KNOWN_KEY + who, encodeKnown({ ...this.picture().known.get(who), category: changes.category })]);
+    }
+    await this.#store.note(lines);
+  }
+}
+
+const watchers = new WeakMap<Store, Watcher>();
+
+/** One for each store: whoever asks gets the same. */
+export function watcherOf(store: Store): Watcher {
+  let watcher = watchers.get(store);
+  if (!watcher) watchers.set(store, (watcher = new Watcher(store)));
+  return watcher;
+}

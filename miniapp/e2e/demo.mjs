@@ -2538,6 +2538,171 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "an address is watched from Settings: what it holds is shown, and what happened there joins the expenses, named and counted as the user says": async () => {
+    const { page, app } = await alex();
+    const near = app.locator(".home-page .section", { has: page.getByRole("heading", { name: "Wallets", exact: true }) });
+    same(await near.count(), 0, "whoever watches no address is told nothing about wallets on the first page");
+    await app.getByRole("button", { name: "Settings" }).click();
+    same(await text(setting(app, "Crypto wallets"))(), "Crypto wallets Balances and transfers by address", "the way to the wallets");
+    await setting(app, "Crypto wallets").click();
+    await becomes(text(app.locator(".wallets .empty h2")), "Watch a wallet", "the page of wallets, with none yet");
+
+    // What is typed is told to be an address or not as it is typed, and nothing under it moves.
+    await app.getByRole("button", { name: "Add an address" }).click();
+    const sheet = app.locator(".sheet");
+    const form = sheet.locator(".wallet-form");
+    const add = form.getByRole("button", { name: "Add", exact: true });
+    await becomes(() => sheet.evaluate((node) => node.getAnimations().length), 0, "the sheet has come up");
+    const at = async () => Math.round((await add.boundingBox()).y);
+    const stood = await at();
+    same([await add.isDisabled(), await text(form.locator(".wallet-samples"))()], [true, "Try one TON Bitcoin Ethereum"], "nothing to add yet, and three addresses to try it on");
+    await form.locator("#wallet-address").fill("not an address");
+    await becomes(text(form.locator(".wallet-found")), "This doesn't look like an address of a network we can read yet.", "what isn't an address is said not to be one");
+    same([await add.isDisabled(), await at()], [true, stood], "and can't be added");
+    await form.locator("#wallet-address").fill("");
+    await form.locator(".wallet-samples .chip", { hasText: "TON" }).click();
+    await becomes(text(form.locator(".wallet-found")), "TON Gram and the tokens we know: USDT, NOT, MAJOR.", "an address of TON is known for one");
+    same([await add.isDisabled(), await form.locator("#wallet-name").getAttribute("placeholder"), await at()], [false, "TON wallet", stood],
+      "it can be added, under a name or without one, and the button has stayed where it was");
+    await add.click();
+
+    // Its page: what it holds, at the market rate, and what happened there.
+    const wallet = app.locator(".layer.wallet");
+    await becomes(text(wallet.locator(".split-head h1")), "TON wallet", "the page of the wallet");
+    await becomes(text(wallet.locator(".card-amount")), "€150.44", "all it holds, in the user's own money");
+    same(await text(wallet.locator(".wallet-worth"))(), "at the market rate", "at what rate");
+    const lines = (rows) => rows.evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
+    same(await lines(wallet.locator(".holding")), ["Gram (TON) GRAM 48.25 GRAM €33.13", "Tether USDT 125.50 USDT €117.31"], "each coin it holds");
+    const moves = () => wallet.locator(".move-row").evaluateAll((all) => all.map((row) => [row.classList.contains("off") ? "off" : "", row.innerText.replace(/\s+/g, " ").trim()]));
+    // Named by what the sender wrote along, or by who it was with. The two halves of a trade count as nothing, and what the index calls a scam isn't there.
+    same(await moves(), [
+      ["", "🙂 pizza night −12 GRAM €8.24"], ["", "🙂 tickets From mila.ton +40 USDT €37.39"], ["off", "Exchange Dex −20.06 GRAM €13.77"], ["off", "Exchange Dex +13.75 USDT €12.85"],
+      ["", "🙂 Coffee beans −3.50 GRAM €2.40"], ["", "🙂 From UQDnxK…gZl2 +80 GRAM €54.93"],
+    ], "what happened at the address, newest first");
+
+    // Who a transfer went to is asked once: every transfer with that address knows from then on.
+    await wallet.locator(".move-row", { hasText: "pizza night" }).click();
+    const move = app.locator(".layer.move");
+    await becomes(text(move.locator(".split-head h1")), "pizza night", "the transfer on a page of its own");
+    same([await text(move.locator(".card-amount"))(), await text(move.locator(".wallet-worth"))(), await move.locator(".handover").getAttribute("aria-label")],
+      ["−12 GRAM", "€8.24 at today's rate", "You → UQDUoL…oHYU"], "what left, what it is worth today, and from whom to whom");
+    same(await lines(move.locator(".move-facts .row")), ["Who is this? UQDUoL…oHYU", "Count as an expense", "🙂 Category Other", "Title and note"], "what can be said about it");
+    await move.locator(".move-who").click();
+    await sheet.locator(".who-form .chip", { hasText: "Dan" }).click();
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await sheet.waitFor({ state: "detached" });
+    await becomes(text(move.locator(".move-who")), "Dan UQDUoL…oHYU", "it was Dan");
+    same([await move.locator(".handover").getAttribute("aria-label"), await text(move.locator(".split-head h1"))()], ["You → Dan", "pizza night"],
+      "his name is over his cat, and the transfer is still called by what it was for");
+
+    // Its category is picked in the same field as anywhere, and a note is the user's own.
+    await move.locator(".move-kind").click();
+    await app.locator(".bubbles .category").first().waitFor();
+    await app.locator('.bubbles .category[aria-label="Food"]').click();
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    await becomes(text(move.locator(".move-kind")), "🍽️ Category Food", "it was food");
+    await move.locator(".move-words").click();
+    same(await sheet.locator("#move-title").getAttribute("placeholder"), "pizza night", "what it is called by itself is there to be written over");
+    await sheet.locator("#move-note").fill("the place by the river");
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await sheet.waitFor({ state: "detached" });
+    await becomes(text(move.locator(".split-note")), "the place by the river", "the note is on the page");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(async () => (await moves())[0], ["", "🍽️ pizza night To Dan · the place by the river −12 GRAM €8.24"], "the line of the transfer says all of it");
+
+    // All the wallets together, and the same on the first page.
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(text(app.locator(".wallets-total")), "€150.44 in 1 wallet, at the market rate", "what all the wallets hold");
+    same(await lines(app.locator(".wallets .wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 48.25 GRAM +1"], "the wallet, by its name and its address written short");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(async () => (await pile(page)).length, 1, "back on the first page");
+    await becomes(() => lines(near.locator(".wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 48.25 GRAM +1"], "the wallet is on the first page now");
+    same(await text(near.locator("header .link"))(), "Manage", "with the way to all of them");
+
+    // What counts is among everything else that was spent and earned.
+    const fed = (name) => app.locator(".feed .move-row", { hasText: name });
+    same(await text(fed("pizza night"))(), "🍽️ pizza night To Dan · the place by the river 12 GRAM €8.24", "what was sent is an expense like any other");
+    same(await text(fed("tickets"))(), "🙂 tickets From mila.ton +40 USDT €37.39", "what came is income");
+    same(await fed("Exchange").count(), 0, "a trade is neither");
+    await app.getByRole("button", { name: "Search" }).click();
+    await app.locator("#expense-search").fill("mila.ton");
+    await becomes(() => lines(app.locator(".feed .row")), ["🙂 tickets From mila.ton +40 USDT €37.39"], "a transfer is found by who it was with");
+    await app.getByRole("button", { name: "Close" }).click();
+
+    // The user's word is the last one: what they say doesn't count isn't an expense.
+    await fed("pizza night").click();
+    await becomes(text(move.locator(".split-head h1")), "pizza night", "the transfer opens from the list of everything too");
+    await move.locator(".move-counts .switch").click();
+    await becomes(() => move.locator(".move-kind").count(), 0, "what doesn't count has no category");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(async () => (await pile(page)).length, 1, "back on the first page");
+    await becomes(() => fed("pizza night").count(), 0, "and it isn't among the expenses");
+    same(page.errors, [], "errors");
+  },
+
+  "a payment in Bitcoin costs what went to others once its change is said to be the user's own; a wallet no longer watched can be brought back": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Crypto wallets").click();
+    await app.getByRole("button", { name: "Add an address" }).click();
+    const sheet = app.locator(".sheet");
+    await sheet.locator(".wallet-samples .chip", { hasText: "Bitcoin" }).click();
+    await sheet.locator("#wallet-name").fill("Savings");
+    await sheet.getByRole("button", { name: "Add", exact: true }).click();
+    const wallet = app.locator(".layer.wallet");
+    await becomes(text(wallet.locator(".split-head h1")), "Savings", "the wallet, under the name it was given");
+    await becomes(text(wallet.locator(".card-amount")), "€62.92", "what it holds");
+    const first = text(wallet.locator(".move-row").first());
+    // All that left the address, as far as anyone can tell: to a shop, and to an address nobody has a name for.
+    await becomes(first, "🙂 To bc1q9v…kx0l −0.00235 BTC €109.52", "the payment, as the network shows it");
+
+    await wallet.locator(".move-row").first().click();
+    const move = app.locator(".layer.move");
+    await becomes(text(move.locator(".card-amount")), "−0.00235 BTC", "the payment on a page of its own");
+    same(await text(move.locator(".move-who"))(), "Who is this? bc1q9v…kx0l and 1 more address", "two got something of it");
+    const sides = () => move.locator(".move-side").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
+    same(await sides(), ["bc1qa5…9hz6 0.0004 BTC", "bc1q9v…kx0l 0.001938 BTC"], "each of them, with what it got");
+    same(await move.locator(".wallet-says", { hasText: "for the change" }).count(), 1, "and a word on what the second one may be");
+    await move.locator(".move-side").nth(1).click();
+    await sheet.locator(".who-mine .switch").click();
+    await sheet.getByRole("button", { name: "Save" }).click();
+    await sheet.waitFor({ state: "detached" });
+    await becomes(text(move.locator(".card-amount")), "−0.000412 BTC", "what went to the shop, and to the network");
+    same([await sides(), await text(move.locator(".split-head h1"))(), await text(move.locator(".move-who"))(), await text(move.locator(".wallet-worth"))()],
+      [["bc1qa5…9hz6 0.0004 BTC", "bc1q9v…kx0l yours 0.001938 BTC"], "To bc1qa5…9hz6", "Who is this? bc1qa5…9hz6", "€19.20 at today's rate"],
+      "the change is the user's own, and the shop is who was paid");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(first, "🙂 To bc1qa5…9hz6 −0.000412 BTC €19.20", "the wallet's page says the same");
+
+    // No longer watched, with a way back for a moment.
+    await wallet.getByRole("button", { name: "Stop watching" }).click();
+    same(await text(sheet.locator("h2"))(), "Stop watching this address?", "it is asked first");
+    await sheet.getByRole("button", { name: "Stop watching" }).click();
+    await becomes(text(app.locator(".wallets .empty h2")), "Watch a wallet", "no wallet is left");
+    await app.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await becomes(() => app.locator(".wallets .wallet-row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())),
+      ["Savings bc1qw5…f3t4 €62.92 0.00135 BTC"], "it is back, with its name and what it holds");
+    await app.locator(".wallets .wallet-row").click();
+    await becomes(first, "🙂 To bc1qa5…9hz6 −0.000412 BTC €19.20", "and what was said about the change still holds");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+
+    // An address that is good on several networks is asked about on each, and says which coin is where.
+    await app.getByRole("button", { name: "Add an address" }).click();
+    await sheet.locator(".wallet-samples .chip", { hasText: "Ethereum" }).click();
+    await sheet.getByRole("button", { name: "Add", exact: true }).click();
+    const other = app.locator(".layer.wallet").last();
+    await becomes(text(other.locator(".card-amount")), "€443.68", "on every network together");
+    same(await other.locator(".wallet-place").evaluateAll((all) => all.map((place) => place.innerText.replace(/\s+/g, " ").trim())),
+      ["Ethereum Ethereum ETH 0.085 ETH €126.02 USD Coin USDC 250 USDC €233.69", "Base Ethereum ETH 0.0062 ETH €9.19 USD Coin USDC 80 USDC €74.78"], "what it holds on each network");
+    same(await text(other.locator(".move-row").first())(), "🙂 To 0xcafe…cafe Base −20 USDC €18.70", "a transfer says which network it was on");
+    await other.locator(".move-row").first().click();
+    await becomes(text(move.locator(".card-amount")), "−20 USDC", "a token sent");
+    same(await move.locator(".move-details .row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())).then((rows) => rows.slice(0, 2)),
+      ["Network Base", "Network fee 0.000003 ETH"], "what the network took is in its own coin, and isn't part of what was spent");
+    same(page.errors, [], "errors");
+  },
+
   "the bot sends everything as a file, and a table for a spreadsheet": async () => {
     const { page, app } = await alex();
     await app.getByRole("button", { name: "Settings" }).click();

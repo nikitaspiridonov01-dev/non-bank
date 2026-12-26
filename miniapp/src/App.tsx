@@ -3,6 +3,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { t } from "./i18n/index.ts";
+import { walletsPart } from "./lib/chain.ts";
 import { type Later, bringTheRest, later, usePart } from "./lib/later.ts";
 import { Header, Navigation, type Route, useNav } from "./nav.tsx";
 import { CategoriesScreen } from "./screens/Categories.tsx";
@@ -162,6 +163,7 @@ function screen(route: Route) {
     case "invite": return <InviteScreen token={route.token} />;
     case "settings": return <LaterScreen part={settings}>{({ Settings }) => <Settings />}</LaterScreen>;
     case "categories": return <CategoriesScreen />;
+    case "wallets": return <LaterScreen part={walletsPart}>{({ Screen }) => <Screen wallet={route.wallet} move={route.move} />}</LaterScreen>;
   }
 }
 

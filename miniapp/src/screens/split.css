@@ -140,6 +140,17 @@
 .handover-sparks i:nth-child(6) { --fly: 26px, -8px; background: #f18a4d; }
 @keyframes handover-spark { 0% { transform: translate(0, 0); opacity: 1; } 70% { opacity: 1; } 100% { transform: translate(var(--fly)); opacity: 0; } }
 .hero > .handover + .hero-ground { margin-top: 0; }
+/* One paid all of it for the other. The same two cats on the same ground, and between them the words for it, on the line of their names, over steps that lead from who paid to whom it was for. Nothing flies and nobody jumps: it is read, not played. */
+.handover.told { --wait: 0.3s; height: 112px; }
+.handover.told .handover-cat > i > span { animation: none; }
+.handover.told .handover-way { bottom: 25px; }
+.handover.told .way-step { opacity: 0.6; animation-name: handover-led; }
+@keyframes handover-led { from { opacity: 0; } }
+.handover-word { position: absolute; left: 50%; bottom: 63px; transform: translateX(-50%); font: 600 12.5px/19px var(--display); letter-spacing: 0.01em; white-space: nowrap; color: var(--on-field); opacity: 0.82; animation: handover-said 0.3s var(--wait) both; }
+@keyframes handover-said { from { opacity: 0; } }
+/* What it comes to hangs under them by itself: there is no part of anyone to head it. */
+.split-part.told .split-part-slip { padding-bottom: 12px; border-top: 0; }
+.split-part.told .split-part-sum { padding-top: 8px; background: none; }
 
 /* The title takes the place where the moon hangs. */
 .split .moon { display: none; }

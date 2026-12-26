@@ -19,10 +19,10 @@
 /* The first is money that came in: it has the colour of a plus. */
 .scenes-dots button:first-child.on { background: var(--plus); }
 
-/* Money that came in: coins come down from the sky, one after another, in the steps of a picture made of squares. */
-.rain { position: absolute; inset: var(--top) 0 var(--ground); overflow: hidden; pointer-events: none; }
+/* Money that came in: coins come down from the sky, one after another, in the steps of a picture made of squares. They come from under the line where the expense is called by its name. */
+.rain { --over: 32px; position: absolute; inset: calc(var(--top) + var(--over)) 0 var(--ground); overflow: hidden; pointer-events: none; }
 .rain i { position: absolute; top: 0; opacity: 0; }
-/* They keep to the right of the corner where the day of the expense hangs. */
+/* They keep to the right of the corner where the day of the expense hangs, and of what that day is called. */
 .rain i:nth-child(1) { left: calc(50% - 40px); --wait: 0s; }
 .rain i:nth-child(2) { left: calc(50% + 84px); --wait: -0.7s; }
 .rain i:nth-child(3) { left: calc(50% + 22px); --wait: -1.5s; }
@@ -32,7 +32,7 @@
   0% { translate: 0 -12px; opacity: 0; }
   12% { opacity: 1; }
   78% { opacity: 1; }
-  100% { translate: 0 calc(var(--scene) - var(--top) - var(--ground) - 4px); opacity: 0; }
+  100% { translate: 0 calc(var(--scene) - var(--top) - var(--over) - var(--ground) - 4px); opacity: 0; }
 }
 
 /* What a scene is made of, each thing put where the scene says, in pixels of its own. */

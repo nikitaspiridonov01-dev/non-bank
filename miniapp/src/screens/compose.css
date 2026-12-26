@@ -1,14 +1,33 @@
-/* An expense being put together: at its top the ways to share it, with its day pinned up in a corner of their sky; under them the amount, large and alone; over the keys a row with what it was and of what kind, and at its end what takes a digit back. Everything else is one tap away. */
+/* An expense being put together: at its top the ways to share it, and in a corner of their sky its day with what it is called, the heading of the screen; under them the amount, large and alone; over the keys a row with the kind it is of, and at its end what takes a digit back. Everything else is one tap away. */
 /* How tall the strip of sky is: what Telegram draws at the top, and under it as much as the keys and the amount leave. It grows first, to where the cats are at their full size; then the amount gets its air; on the tallest phones the sky takes some more, two cats tall at most. */
 .compose { --ground: 10px; --room: calc(var(--tall, 100vh) - var(--top)); --scene: calc(var(--top) + clamp(76px, calc(var(--room) - 550px), 150px) + clamp(0px, calc((var(--room) - 770px) * 0.5), 30px)); }
 :where(:root[data-short]) .compose { --ground: 8px; --scene: calc(var(--top) + clamp(76px, calc(var(--tall, 100vh) - var(--top) - 392px), 124px)); }
 /* What a header would hold lies in the corners of the sky, under what Telegram draws there. */
 .compose-tools { position: absolute; inset: var(--top) 0 auto; z-index: 2; display: flex; justify-content: space-between; padding: 0 8px; color: var(--on-field); pointer-events: none; }
 .compose-tools > span { display: flex; pointer-events: auto; }
-/* The day is a leaf of a calendar at the left of the sky, where nothing of a scene reaches, and what it is called stands next to it. */
-.compose-tools > span > .day-leaf { display: flex; align-items: center; gap: 8px; width: auto; margin: 4px 0 0 8px; }
+/* What is written on the sky has the sky to itself. By night the stars are over it, among what Telegram draws up there, or under it, among the cats. The moon, and by day the cloud that would hang where the heading is, are up there as well, and out of sight where the screen begins with the heading. The other clouds pass under it. */
+.compose .sky i { top: calc(var(--top) * var(--y) / 40 - 3px); }
+.compose .sky i:nth-of-type(5), .compose .sky i:nth-of-type(6), .compose .sky i:nth-of-type(8) { top: calc(var(--top) + 24px + var(--y) * 1px); }
+.compose .moon { top: calc(var(--top) * 0.72 - 40px); }
+.compose .cloud.one { top: calc(var(--top) * 0.56 - 21px); }
+.compose .cloud.two { top: calc(var(--top) + 62px); }
+.compose .cloud.three { top: calc(var(--top) + 72px); }
+/* The day is a leaf of a calendar at the left of the sky, where nothing of a scene reaches. What the expense is called is written next to the leaf, as the heading of the screen, and what the day is called stands under that, at the foot of the leaf. */
+.compose-tools > .compose-head { flex: 1; min-width: 0; pointer-events: none; }
+.compose-head > * { pointer-events: auto; }
+.compose-what { --leaf: 44px; position: relative; flex: 1; min-width: 0; display: block; pointer-events: none; }
+.compose-what > * { pointer-events: auto; }
+/* The leaf is a key as large as itself. What the day is called hangs out of it at its foot, under the heading: it is the leaf's, so a tap on it is a tap on the leaf, and the heading lies over no part of the key. */
+.compose-what > .day-leaf { position: relative; width: var(--leaf); margin: 4px 0 0 8px; }
 .compose-tools .leaf { box-shadow: 0 2px 0 rgb(0 0 0 / 0.18); }
-.compose-tools .leaf-name { max-width: 120px; font-size: 13px; color: inherit; opacity: 0.86; }
+.compose-tools .leaf-name { position: absolute; left: calc(100% + 8px); bottom: 0; max-width: 120px; padding-bottom: 3px; font-size: 13px; color: inherit; opacity: 0.86; }
+/* How it repeats is marked on the corner of the leaf that is away from what is written next to it. */
+.compose-tools .leaf-mark { left: -5px; right: auto; }
+/* It is written, not set on a plate: a line of the sky's own writing, as long as what it says and no longer than the sky has room for, with a pencil after the words that ask for it. A finger finds it a little over the line as well. */
+.compose-title { position: absolute; left: calc(var(--leaf) + 16px); top: -4px; display: flex; align-items: center; gap: 6px; max-width: calc(100% - var(--leaf) - 20px); min-height: 36px; padding: 6px 4px 2px 0; font: 600 17px/22px var(--display); letter-spacing: -0.005em; text-align: left; color: var(--on-field); }
+.compose-title > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compose-title > svg { flex: none; }
+.compose-title.unnamed { color: var(--on-field-2); }
 
 .compose-top { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0 16px; overflow: hidden; }
 
@@ -37,12 +56,12 @@
 .compose .typed.plus .typed-currency { color: var(--plus-2); }
 
 .compose-bottom { flex: none; display: grid; gap: 10px; padding: 8px 16px calc(var(--bottom) + 8px); }
-/* What it was and of what kind: one row over the keys, out of the way of the amount, two lines tall, which is what the bubble is. On the first what it is called; on the second the name of its kind, on a tag of the bubble's colour, and after it the note. At its end, over the last of the keys, what takes a digit back. */
-.compose-about { --kind: 48px; --line: 25px; --gap: 8px; --pad: 13px; position: relative; z-index: 1; display: grid; grid-template-columns: var(--kind) minmax(0, 1fr) auto; grid-template-rows: var(--line) calc(var(--kind) - var(--line)); column-gap: var(--gap); align-items: center; min-width: 0; }
-/* Its kind: the bubble it is in the field of kinds, and the tag with its name, which hangs out of the key to where the second line begins. As large as this on every phone: twelve squares of four pixels, and in the bubble a picture of sixteen squares of two. */
-.compose-kind { grid-area: 1 / 1 / 3 / 2; position: relative; z-index: 1; display: block; width: var(--kind); height: var(--kind); padding: 0; }
-.kind-tag { position: absolute; left: calc(var(--kind) + var(--gap) + var(--pad) - 8px); top: calc(var(--line) + (var(--kind) - var(--line) - 20px) / 2 - 5px); display: block; padding: 5px 10px 5px 8px; }
-.kind-bubble { position: relative; display: block; width: var(--kind); height: var(--kind); }
+/* Of what kind it was: one row over the keys, out of the way of the amount, as tall as the bubble. The bubble, next to it the name of its kind on a tag of the bubble's colour, after that the first line of the note when there is one, and at the end, over the last of the keys, what takes a digit back. */
+.compose-about { --kind: 48px; --gap: 6px; position: relative; z-index: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--gap); align-items: center; min-width: 0; height: var(--kind); }
+/* Its kind: the bubble it is in the field of kinds, and the tag with its name, tied to it. The bubble is as large as this on every phone: twelve squares of four pixels, and in the bubble a picture of sixteen squares of two. */
+.compose-kind { position: relative; z-index: 1; display: flex; align-items: center; height: var(--kind); padding: 0; }
+.kind-tag { display: block; padding: 5px 4px 5px 6px; }
+.kind-bubble { position: relative; flex: none; display: block; width: var(--kind); height: var(--kind); }
 .kind-pop { position: absolute; inset: 0; display: block; }
 .kind-bubble .bubble-face { place-content: center; padding: 0; }
 /* The light on it lies along its rim, clear of the picture, which fills the bubble here. */
@@ -88,19 +107,11 @@
   33% { box-shadow: 6px 0 var(--ink-3), 12px 0 var(--ink), 18px 0 var(--ink-3); }
   66% { box-shadow: 6px 0 var(--ink-3), 12px 0 var(--ink-3), 18px 0 var(--ink); }
 }
-/* What it was called: a line to type on, not a heading, and under it the first line of the note. At the start of its second line it keeps the room of the tag, which lies over it there. */
-/* What it is called is typed, so it stands in a field: a plate of the keys' own material, with their corners, in the row over them. The bubble of its kind
-   stands before the field, and the tag of the kind hangs into it. */
-.compose-title { --px: 3px; grid-area: 1 / 2 / 3 / 3; display: grid; grid-template-rows: var(--line) calc(var(--kind) - var(--line)); align-items: center; justify-items: start; min-width: 0; height: var(--kind); padding: 0 12px 0 var(--pad); text-align: left; background: var(--fill);
-  clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }
-.compose-title > span { max-width: 100%; font: 600 16px/var(--line) var(--display); letter-spacing: -0.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.compose-title > span > svg { display: inline-block; margin-left: 6px; vertical-align: -1px; }
-.compose-title.unnamed > span { color: var(--ink-3); }
-.compose-title > small { display: flex; align-items: center; gap: 8px; max-width: 100%; min-width: 0; font-size: 13.5px; line-height: 20px; color: var(--ink-3); }
-.compose-title > small > .kind-name { flex: none; visibility: hidden; }
-.compose-title > small > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The first line of the note, only written: it is the rest of the paper the name is on. */
+.compose-note { display: flex; align-items: center; min-width: 0; height: var(--kind); padding: 0 4px; font-size: 13.5px; line-height: 20px; color: var(--ink-3); text-align: left; }
+.compose-note > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* What takes a digit back ends where the keys do, and is as tall as the row. */
-.compose-about > .erase { grid-area: 1 / 3 / 3 / 4; height: var(--kind); margin-left: -2px; }
+.compose-about > .erase { height: var(--kind); margin-left: -2px; }
 /* In its place, while the kinds stand where the keys were: the way back to the numbers, as a small key. */
 .keys-back > span { --px: 2px; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 32px; padding: 0 8px 1px; background: var(--fill); color: var(--ink-2);
   clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }

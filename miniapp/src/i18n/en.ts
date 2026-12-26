@@ -126,6 +126,9 @@ export const en = {
     even: "nothing owed",
     notYours: "not in it",
     paidBack: (from: string, to: string) => `${from} paid ${to} back`,
+    /** A split of two where one paid all of it for the other: read out in full, and the words between their two cats. */
+    paidFor: (from: string, to: string) => `${from} paid for ${to}`,
+    paidForWord: "paid for",
     payback: "Paid back",
     shares: "Who owes what",
     stand: {
@@ -154,6 +157,9 @@ export const en = {
       owes: (whom: string, sum: string) => `Owes ${whom} ${sum}`,
       owesYou: (sum: string) => `Owes you ${sum}`,
       youOwe: (whom: string, sum: string) => `You owe ${whom} ${sum}`,
+      /** The same of someone who is named in the line itself, where no part of theirs stands over it. */
+      theyOweYou: (who: string, sum: string) => `${who} owes you ${sum}`,
+      theyOwe: (who: string, whom: string, sum: string) => `${who} owes ${whom} ${sum}`,
       back: (sum: string) => `Gets ${sum} back`,
       youBack: (sum: string) => `You get ${sum} back`,
       even: "Owes nothing here",

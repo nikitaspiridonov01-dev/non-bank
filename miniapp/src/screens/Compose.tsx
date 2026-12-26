@@ -522,8 +522,10 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const parts = typedParts(locked ? typing(total, currency) : calc ? calc.right : draft.total, currency, t.locale);
   const lead = calc ? `${bareMoney(leftAmount(calc, currency), currency)} ${OPERATOR_SIGN[calc.op]} ` : undefined;
   const emoji = mine ? (kind?.emoji ?? draft.emoji) : draft.emoji;
-  /** The title is opened to be typed. What it makes of the kind is looked at when it is closed. */
-  const openWords = () => {
+  /** The paper with the title and the note is opened to be typed on, at the one that was tapped. What the title makes of the kind is looked at when it is closed. */
+  const wordsAt = useRef<"head" | "body">("head");
+  const openWords = (at: "head" | "body" = "head") => {
+    wordsAt.current = at;
     asked.current = { category: draft.category, emoji };
     setOpen("words");
   };
@@ -596,10 +598,16 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         {/* What a header would hold lies in the corners of the sky. While the steps are open they have their own way back. */}
         {flow === null && (
           <div className="compose-tools">
-            <span>
+            <span className="compose-head">
               {!framed && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}
-              {/* The day it was: a leaf of a calendar pinned up in the sky, out of the way of everything that is typed. */}
-              <DayLeaf className="compose-date" date={when} rule={planning ? rule : null} onClick={() => setOpen("date")} />
+              <span className="compose-what">
+                {/* The day it was: a leaf of a calendar pinned up in the sky, out of the way of everything that is typed. */}
+                <DayLeaf className="compose-date" date={when} rule={planning ? rule : null} onClick={() => setOpen("date")} />
+                {/* What it was: the heading of the screen, written in the sky at the leaf of its day and over the name of that day. A tap opens the paper it is written on. */}
+                <Tap className={title ? "compose-title" : "compose-title unnamed"} feel={null} whileTap={{ scale: 0.98 }} onClick={() => openWords()}>
+                  <span>{title || t.compose.titleHint}</span>{!title && <Icon name="edit" size={14} />}
+                </Tap>
+              </span>
             </span>
             <span>
               {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={() => setOpen("delete")} />}
@@ -632,27 +640,20 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       </div>
 
       <div className="compose-bottom">
-        {/* What it was and of what kind, and at the end what takes a digit back: one row over the keys, out of the way of the amount. Each is tapped for itself. */}
+        {/* Of what kind it was, and at the end what takes a digit back: one row over the keys, out of the way of the amount. What it is called is the heading in the sky. */}
         <motion.div ref={about} className="compose-about" style={{ y: aboutY }}>
-          {/* Its kind: the bubble it is in the field of kinds, and its name on a tag of the bubble's colour under what the expense is called. A tap on
+          {/* Its kind: the bubble it is in the field of kinds, and its name on a tag of the bubble's colour next to it. A tap on
               either opens the field right here, where the keys are, and puts it away again. */}
           <Tap className="compose-kind" aria-label={`${t.expense.kind}: ${thinking ? t.compose.guessing : categoryTitle(kind)}${guessed && !thinking ? `, ${t.compose.guessed}` : ""}`}
             aria-expanded={kinds} aria-busy={thinking || undefined} onClick={() => (kinds ? closeKinds() : toKinds(true))}>
             <KindBubble emoji={emoji} category={draft.category} on={kinds} thinking={thinking && !kinds} guessed={guessed} />
-            {/* Its name, on a tag that hangs out of the key to where the second line of the row begins. Around the tag the key reaches a little further than it is drawn: a finger is not that fine. */}
+            {/* Its name, on a tag tied to the bubble. Around the tag the key reaches a little further than it is drawn: a finger is not that fine. */}
             <span className="kind-tag">
               <span key={draft.category} className={thinking && !kinds ? "kind-name thinking" : "kind-name"} style={{ "--hue": hue } as React.CSSProperties}>{categoryTitle(kind)}</span>
             </span>
           </Tap>
-          <Tap className={title ? "compose-title" : "compose-title unnamed"} feel={null} whileTap={{ scale: 0.98 }} onClick={openWords}>
-            <span>{title || t.compose.titleHint}{!title && <Icon name="edit" size={15} />}</span>
-            <small>
-              {/* The tag stands at the start of this line and belongs to the other key: this keeps its room. */}
-              <i className="kind-name" aria-hidden="true">{categoryTitle(kind)}</i>
-              {/* The note is the rest of the same paper: its first line shows after the tag. */}
-              {note && <span>{note}</span>}
-            </small>
-          </Tap>
+          {/* The note is written on the same paper as the name: its first line shows after the tag, and a tap opens that paper. Without a note the room stays empty. */}
+          {note ? <Tap className="compose-note" feel={null} whileTap={{ scale: 0.98 }} onClick={() => openWords("body")}><span>{note}</span></Tap> : <span className="compose-note" />}
           {/* Where the key that takes a digit back is, the way back to the keys is while the kinds stand in their place. */}
           {kinds ? (
             <Tap className="erase keys-back" aria-label={t.compose.keys} onClick={closeKinds}><span>{locked ? <Icon name="down" size={20} /> : <Pad />}</span></Tap>
@@ -711,7 +712,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
       <Sheet open={open === "words"} onClose={closeWords} label={t.compose.titleEdit} tall typed>
         {open === "words" && (
-          <Words title={draft.title} note={draft.note} onDone={closeWords}
+          <Words title={draft.title} note={draft.note} start={wordsAt.current} onDone={closeWords}
             onTitle={(text) => change({ title: text, ...(picked ? {} : guess(text)) })} onNote={(note) => change({ note })} />
         )}
       </Sheet>
@@ -748,13 +749,17 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
  * A new line in the title is where the note begins; from the start of the
  * note, erasing leads back into the title.
  */
-function Words({ title, note, onTitle, onNote, onDone }: {
-  title: string; note: string; onTitle: (title: string) => void; onNote: (note: string) => void; onDone: () => void;
+function Words({ title, note, start, onTitle, onNote, onDone }: {
+  title: string; note: string; start: "head" | "body"; onTitle: (title: string) => void; onNote: (note: string) => void; onDone: () => void;
 }) {
   const head = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLTextAreaElement>(null);
-  // The title is typed into at once, where it stands: the page isn't moved to it.
-  useLayoutEffect(() => head.current?.focus({ preventScroll: true }), []);
+  // The title is typed into at once, where it stands: the page isn't moved to it. Opened by the note, it is the note that goes on, from its end.
+  useLayoutEffect(() => {
+    const field = (start === "body" ? body : head).current;
+    field?.focus({ preventScroll: true });
+    if (start === "body") field?.setSelectionRange(field.value.length, field.value.length);
+  }, [start]);
   /** Where the caret goes once the text that moved has been drawn. */
   const caret = useRef<{ field: "head" | "body"; at: number } | null>(null);
   useLayoutEffect(() => {

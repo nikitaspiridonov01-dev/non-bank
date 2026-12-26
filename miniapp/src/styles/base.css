@@ -227,9 +227,10 @@ input:focus { outline: none; }
 /* With the rows this close, what a sum in another currency counts as keeps its distance from the sum. */
 :where(:root[data-short]) .settle-worth { margin-top: -2px; }
 :where(:root[data-short]) .line-name input { min-height: 42px; }
-/* The bubble of the kind is as large as on any phone: only the letters next to it are a little smaller. */
-:where(:root[data-short]) .compose-title > span { font-size: 16px; }
-/* There is less sky over the plank: the leaf with the day is smaller, and clear of who stands under it. */
+/* There is less sky over the plank: the leaf with the day is smaller, and clear of who stands under it, and what the expense is called is written a little smaller next to it. */
+:where(:root[data-short]) .compose-what { --leaf: 40px; }
+:where(:root[data-short]) .compose-title { top: -5px; font-size: 16px; }
+:where(:root[data-short]) .compose-tools .leaf-name { padding-bottom: 2px; }
 :where(:root[data-short]) .compose-tools .leaf-box { width: 40px; height: 44px; }
 :where(:root[data-short]) .compose-tools .leaf { grid-template-rows: 14px minmax(0, 1fr); }
 :where(:root[data-short]) .compose-tools .leaf > b { font-size: 9px; }

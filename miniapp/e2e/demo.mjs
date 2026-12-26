@@ -1048,6 +1048,40 @@ await run({
     await becomes(text(app.locator(".way-line")), "You paid for Mila", "who owes it");
     await save(app);
     await becomes(debtsOf(app), ["Mila You €30"], "Mila owes all of it");
+    // Its card has nothing to divide, so there are no blocks of shares on it: the two of them, who paid on the left, and the words for it between them.
+    const card = app.locator(".layer.split").last();
+    const scene = card.locator(".handover.told");
+    same([await card.locator(".podium").count(), await card.locator(".split-stand").count(), await card.locator(".split-mode").count(), await card.locator(".split-part-head").count()], [0, 0, 0, 0],
+      "no blocks, and nothing that would say the same amount again");
+    same([await scene.getAttribute("aria-label"), await scene.locator(".handover-cat b").allInnerTexts(), await text(scene.locator(".handover-word"))(), await scene.locator(".way-step").count()],
+      ["You paid for Mila", ["You", "Mila"], "paid for", 3], "who paid, the words for it, and for whom");
+    same(await scene.evaluate((box) => {
+      const [from, word, to] = [".handover-cat.from", ".handover-word", ".handover-cat.to"].map((part) => box.querySelector(part).getBoundingClientRect());
+      const [named, steps] = [box.querySelector(".handover-cat.from b").getBoundingClientRect(), box.querySelector(".handover-way").getBoundingClientRect()];
+      // Read from left to right as one line, with the steps under the words and between the cats.
+      return [from.right <= word.left, word.right <= to.left, Math.abs((word.top + word.bottom) / 2 - (named.top + named.bottom) / 2) <= 2, steps.left >= from.right - 12 && steps.right <= to.left + 12 && steps.top >= word.bottom];
+    }), [true, true, true, true], "the three stand in one line, and the steps lead from the one to the other");
+    // What it comes to is one line under them, with the name in it, and it leads to that friend.
+    same([await card.locator(".split-part-upshot").allInnerTexts(), await card.locator(".split-part-upshot.plus").count()], [["Mila owes you €30"], 1], "one debt, said in full, in the colour of money that comes");
+    await card.locator(".split-part-upshot").click();
+    await becomes(text(app.locator(".friend-head")), "Mila owes you €105.77", "it opens the page of the friend it is with, where this is part of what she owes");
+    await page.keyboard.press("Escape");
+    await app.locator(".hero.friend").waitFor({ state: "detached" });
+    // The other way round it is the user who owes, and the line says so.
+    await page.keyboard.press("Escape");
+    await app.locator(".layer.split").waitFor({ state: "detached" });
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await page.keyboard.type("12.5");
+    await way(app, "Pay for someone");
+    await person(app, "Mila");
+    await person(app, "You");
+    await becomes(text(app.locator(".way-line")), "Mila paid for you", "who owes it now");
+    await save(app);
+    await becomes(debtsOf(app), ["You Mila €12.50"], "the user owes all of it");
+    const other = app.locator(".layer.split").last();
+    same([await other.locator(".handover.told").getAttribute("aria-label"), await other.locator(".handover-cat b").allInnerTexts(), await other.locator(".split-part-upshot").allInnerTexts(), await other.locator(".split-part-upshot.minus").count(), await other.locator(".podium").count()],
+      ["Mila paid for You", ["Mila", "You"], ["You owe Mila €12.50"], 1, 0], "who paid stands on the left again, and the debt is the user's");
     same(page.errors, [], "errors");
   },
 
@@ -2545,8 +2579,8 @@ await run({
     await head.fill("Dinner");
     await app.getByRole("button", { name: "Done" }).click();
     await app.locator(".sheet").waitFor({ state: "detached" });
-    // On the expense the first line of the note shows under the title.
-    same(await text(app.locator(".compose-title"))(), "Dinner milk", "the title, and the note's first line under it");
+    // On the expense the title is the heading in the sky, and the first line of the note shows over the keys, after the kind.
+    same([await text(app.locator(".compose-title"))(), await text(app.locator(".compose-note"))()], ["Dinner", "milk"], "the title, and the note's first line");
     await save(app);
     await becomes(text(app.locator(".feed .swipe .row").first()), "🍽️ Dinner milk eggs with Mila, after the cinema €48", "saved with both");
     same(page.errors, [], "errors");
@@ -3061,8 +3095,8 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "what an expense came to stands alone in the middle: what it was and of what kind are a row over the keys, and its day hangs in a corner of the sky": async () => {
-    // A narrow phone, where the row has the least room.
+  "what an expense came to stands alone in the middle: what it is called is written in the sky at the leaf of its day, and of what kind it is stands in a row over the keys": async () => {
+    // A narrow phone, where both have the least room.
     const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", viewport: { width: 320, height: 820 } } });
     const app = page.locator(".app");
     await app.locator(".home-page .row").first().waitFor();
@@ -3075,79 +3109,89 @@ await run({
         const at = document.querySelector(selector).getBoundingClientRect();
         return { left: Math.round(at.left), right: Math.round(at.right), top: Math.round(at.top), bottom: Math.round(at.bottom) };
       };
-      const [middle, amount, row, kind, bubble, tag, room, title, erase, keys, way, sky, date, leaf, cat] = [".compose-middle", ".compose .typed", ".compose-about", ".compose-kind", ".kind-bubble", ".compose-kind .kind-name",
-        ".compose-title > small > .kind-name", ".compose-title", ".compose-about > .erase", ".compose .keypad", ".compose-way", ".compose .scenes", ".compose-date", ".compose-date .leaf-box", ".compose .scenes-slide.on .cat"].map(box);
-      const [line, label, note] = [document.querySelector(".compose-title > span"), document.querySelector(".compose-date .leaf-name"), document.querySelector(".compose-title > small > span")];
+      const [middle, amount, row, kind, bubble, tag, room, erase, keys, way, sky, date, leaf, title, cat] = [".compose-middle", ".compose .typed", ".compose-about", ".compose-kind", ".kind-bubble", ".compose-kind .kind-name",
+        ".compose-note", ".compose-about > .erase", ".compose .keypad", ".compose-way", ".compose .scenes", ".compose-date", ".compose-date .leaf-box", ".compose-title", ".compose .scenes-slide.on .cat"].map(box);
+      const [line, label, note] = [document.querySelector(".compose-title > span"), document.querySelector(".compose-date .leaf-name"), document.querySelector(".compose-note > span")];
       const level = (a, b) => Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 3;
-      const same = (a, b) => ["left", "right", "top", "bottom"].every((side) => Math.abs(a[side] - b[side]) <= 1);
-      const lines = line.getBoundingClientRect();
+      const [lines, named] = [line.getBoundingClientRect(), label.getBoundingClientRect()];
+      const scan = document.querySelector('.compose-tools [aria-label="Scan a receipt"]')?.getBoundingClientRect();
+      const written = getComputedStyle(document.querySelector(".compose-title"));
       return {
         middle: [...document.querySelector(".compose-middle").children].map((child) => child.className),
         row: [...document.querySelector(".compose-about").children].map((child) => child.className.split(" ")[0]),
         down: way.bottom <= amount.top && amount.bottom <= row.top && row.bottom <= keys.top,
-        across: row.left <= bubble.left && bubble.right <= title.left && title.right <= erase.left && erase.right <= row.right && row.right <= innerWidth,
+        across: row.left <= bubble.left && bubble.right <= tag.left && tag.right <= room.left && room.right <= erase.left && erase.right <= row.right && row.right <= innerWidth,
         centred: Math.abs((amount.top + amount.bottom) / 2 - (middle.top + middle.bottom) / 2) <= 1,
-        // The bubble, the two lines next to it and the key are as tall as one another, and stand on one line.
-        level: level(bubble, erase) && level(bubble, title) && row.bottom - row.top === 48,
-        // The name of the expense is the first line. The tag with the name of its kind begins the second, under the start of the first; the note comes after it.
+        // The bubble, the tag tied to it and the key are on one line, as tall as the bubble.
+        level: level(bubble, erase) && level(bubble, tag) && tag.left - bubble.right <= 12 && row.bottom - row.top === 48,
+        // What the expense is called is one line in the sky: it begins after the leaf, over what the day is called and from the same edge, and ends before what lies in the other corner.
         lines: Math.round(lines.height / parseFloat(getComputedStyle(line).lineHeight)),
         cut: line.scrollWidth > line.clientWidth,
-        tag: tag.left === Math.round(lines.left) && tag.top >= Math.round(lines.bottom) - 1 && tag.bottom <= row.bottom && same(tag, room),
-        // What is typed stands in a field: a plate of what the keys are made of, with their corners, and room around what is written on it.
-        field: (({ backgroundColor, clipPath, paddingLeft }, key) => backgroundColor === key.backgroundColor && clipPath.startsWith("polygon(") && key.clipPath.startsWith("polygon(") && parseFloat(paddingLeft) >= 10
-          && Math.round(lines.left) - title.left >= 10)(getComputedStyle(document.querySelector(".compose-title")), getComputedStyle(document.querySelector(".compose .keypad .key-face"))),
-        // It is a thing of the colour of the bubble, and the note is only written.
+        heading: lines.left >= leaf.right + 6 && Math.abs(lines.left - named.left) <= 1 && lines.bottom <= named.top + 1 && lines.top >= leaf.top - 1 && title.left >= sky.left && title.top >= sky.top - 6 && title.right <= innerWidth - 8 && (!scan || title.right <= scan.left),
+        // The key of the day is the leaf and no wider: the heading lies over no part of it, and what the day is called is not under the heading either.
+        apart: date.right <= title.left && date.right === leaf.right && named.top >= title.bottom - 1,
+        // It is written on the sky in the sky's own ink, not set on a plate, and over everyone's head.
+        written: [written.backgroundColor, written.clipPath],
+        ink: written.color === getComputedStyle(document.querySelector(".compose-tools")).color,
+        over: title.bottom <= cat.top,
+        // The name of the kind is a thing of the bubble's colour, and the note is only written.
         coloured: [getComputedStyle(document.querySelector(".compose-kind .kind-name")).backgroundColor !== "rgba(0, 0, 0, 0)", note ? getComputedStyle(note).backgroundColor : "rgba(0, 0, 0, 0)"],
-        note: note ? (({ left, right }) => left >= tag.right + 6 && right <= title.right)(note.getBoundingClientRect()) : null,
-        // The day is in the sky, at its left, over nobody's head.
+        note: note ? (({ left, right }) => left >= tag.right + 4 && right <= erase.left)(note.getBoundingClientRect()) : null,
+        // The day is in the sky, at its left, over nobody's head, and what it is called stands at the foot of its leaf.
         sky: date.top >= sky.top && date.bottom <= sky.bottom && date.left >= 0 && date.right <= innerWidth && (date.bottom <= cat.top || date.right <= cat.left) && (date.left + date.right) / 2 < innerWidth / 2,
-        whole: label.scrollWidth <= label.clientWidth && Math.abs((label.getBoundingClientRect().top + label.getBoundingClientRect().bottom) / 2 - (leaf.top + leaf.bottom) / 2) <= 2 && label.getBoundingClientRect().left >= leaf.right,
+        whole: label.scrollWidth <= label.clientWidth && named.left >= leaf.right && named.bottom <= leaf.bottom && named.top >= (leaf.top + leaf.bottom) / 2 - 2,
         bubble: [bubble.right - bubble.left, bubble.bottom - bubble.top],
-        kind: [kind.right - kind.left, kind.bottom - kind.top],
+        kind: kind.bottom - kind.top,
         keys: keys.top,
       };
     });
     const empty = await drawn();
     same(empty.middle, ["compose-amount"], "only the amount is in the middle");
-    same(empty.row, ["compose-kind", "compose-title", "erase"], "the kind, the name and the key that takes a digit back stand in one row");
+    same(empty.row, ["compose-kind", "compose-note", "erase"], "the kind, the room of a note and the key that takes a digit back stand in one row");
     same([empty.down, empty.across, empty.centred, empty.level], [true, true, true, true], "under the amount and over the keys, side by side, within the screen");
-    same([empty.bubble, empty.kind], [[48, 48], [48, 48]], "the bubble of the kind is as large on a narrow phone as on any other");
-    same([empty.tag, empty.coloured, empty.note], [true, [true, "rgba(0, 0, 0, 0)"], null], "the name of the kind is a tag of the bubble's colour at the start of the second line");
-    same(empty.field, true, "what it is called is typed into a field of the keys' own material, not written on the bare page");
-    same([empty.sky, empty.whole], [true, true], "the day is a leaf of a calendar in the corner of the sky, with its name next to it");
-    same(await app.locator(".compose-tools .compose-date").count(), 1, "among what lies over the sky");
+    same([empty.bubble, empty.kind], [[48, 48], 48], "the bubble of the kind is as large on a narrow phone as on any other");
+    same([empty.coloured, empty.note], [[true, "rgba(0, 0, 0, 0)"], null], "the name of the kind is a tag of the bubble's colour, and where there is no note nothing is written");
+    same([empty.lines, empty.cut, empty.heading, empty.apart, empty.over], [1, false, true, true, true], "what it is called is a line in the sky, at the leaf of its day and over what that day is called");
+    same([empty.written, empty.ink], [["rgba(0, 0, 0, 0)", "none"], false], "written on the sky, not set on a plate, and pale while it only asks");
+    same([empty.sky, empty.whole], [true, true], "the day is a leaf of a calendar in the corner of the sky, with its name at its foot");
+    same([await app.locator(".compose-tools .compose-date").count(), await app.locator(".compose-tools .compose-title").count(), await app.locator(".compose-about .compose-title").count()], [1, 1, 0], "both are among what lies over the sky");
     const today = await page.evaluate(() => new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date()).toLowerCase());
     same([await text(app.locator(".compose-kind"))(), await text(app.locator(".compose-title"))(), (await text(app.locator(".compose-date .leaf"))()).toLowerCase(), await text(app.locator(".compose-date .leaf-name"))(), await dayOf(app)()],
       ["🙂 Other", "What was it?", today, "Today", "Today"], "what each of them says before anything is known");
-    // A long name is one line, cut at its end; nothing under it moves.
+    same(await app.locator(".compose-title svg").count(), 1, "a pencil after the words that ask for a name");
+    // A long name is one line, cut at its end before what lies in the other corner; nothing under it moves.
     await page.keyboard.type("84.15");
     await title(app, "Dinner at the new place by the river with everyone");
     await app.locator(".sheet").waitFor({ state: "detached" });
     const long = await drawn();
-    same([long.lines, long.cut, long.keys, long.across, long.down, long.tag], [1, true, empty.keys, true, true, true], "one line of it, and the keys where they were");
-    // With a note, its first line follows the tag: three things said three ways.
+    same([long.lines, long.cut, long.heading, long.apart, long.over, long.keys, long.across, long.down], [1, true, true, true, true, empty.keys, true, true], "one line of it, and the keys where they were");
+    same([await text(app.locator(".compose-title"))(), await app.locator(".compose-title svg").count(), long.written, long.ink], ["Dinner at the new place by the river with everyone", 0, ["rgba(0, 0, 0, 0)", "none"], true], "it says what it is called in the sky's own ink, and no longer asks");
+    // With a note, its first line follows the tag: the name in the sky, the kind on its tag, the note only written.
     await app.locator(".compose-title").click();
     await app.locator("#expense-note").fill("after the release\nwith the team");
     await app.getByRole("button", { name: "Done" }).click();
     await app.locator(".sheet").waitFor({ state: "detached" });
     const noted = await drawn();
-    same([await text(app.locator(".compose-title > small"))(), await text(app.locator(".compose-title"))()], ["after the release", "Dinner at the new place by the river with everyone after the release"], "the first line of the note, and the name of the kind is not said twice");
-    same([noted.lines, noted.note, noted.tag, noted.keys, noted.down], [1, true, true, empty.keys, true], "after the tag, within the row, and the keys where they were");
-    // How it repeats is a word next to the leaf and a mark on it, and is read out in full. Nothing moves for it.
+    same([await text(app.locator(".compose-note"))(), await text(app.locator(".compose-title"))()], ["after the release", "Dinner at the new place by the river with everyone"], "the first line of the note, and the name says nothing of it");
+    same([noted.lines, noted.note, noted.coloured, noted.keys, noted.down, noted.across], [1, true, [true, "rgba(0, 0, 0, 0)"], empty.keys, true, true], "after the tag, within the row, and the keys where they were");
+    // How it repeats is a word at the foot of the leaf and a mark on it, and is read out in full. Nothing moves for it.
     await app.locator(".compose-date").click();
     await app.locator(".repeat .chip", { hasText: "Monthly" }).click();
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
     await app.locator(".sheet").waitFor({ state: "detached" });
     const repeating = await drawn();
     same([(await dayOf(app)()).startsWith("Monthly on the "), await text(app.locator(".compose-date .leaf-name"))(), await app.locator(".compose-date .leaf-mark").count()], [true, "Monthly", 1], "the day says how often");
-    same([repeating.whole, repeating.sky, repeating.across, repeating.down, repeating.keys, repeating.level], [true, true, true, true, empty.keys, true], "all of it is read, and nothing has moved");
-    // A finger that begins on the leaf and goes sideways turns the ways, as anywhere on the sky; it opens nothing.
+    same([repeating.whole, repeating.sky, repeating.heading, repeating.apart, repeating.across, repeating.down, repeating.keys, repeating.level], [true, true, true, true, true, true, empty.keys, true], "all of it is read, and nothing has moved");
+    // A finger that begins on the leaf or on the name and goes sideways turns the ways, as anywhere on the sky; it opens nothing.
     await drag(page, app.locator(".compose-date"), -200);
     await becomes(middle(app), "Split evenly", "turned from the leaf");
     await page.waitForTimeout(400);
     same(await app.locator(".sheet").count(), 0, "and the day was not asked for");
-    await turn(app, "Your own expense");
-    // Each of them is tapped for itself: the tag is the bubble's, and the rest of the row is the name's.
+    await drag(page, app.locator(".compose-title"), 200);
+    await becomes(middle(app), "Your own expense", "turned back from the name");
+    await page.waitForTimeout(400);
+    same(await app.locator(".sheet").count(), 0, "and the name was not asked for");
+    // Each of them is tapped for itself: the tag is the bubble's, the name opens its paper at the name, and the note at the note.
     await app.locator(".compose-kind .kind-name").click();
     await app.locator(".bubbles .category").first().waitFor();
     await app.locator('.bubbles .category[aria-label="Fun"]').click();
@@ -3155,10 +3199,15 @@ await run({
     await becomes(text(app.locator(".compose-kind")), "🍿 Fun", "the tag opens the field of kinds, and shows what was picked there");
     await app.locator(".compose-kind .kind-bubble").click();
     await app.locator(".bubbles .category").first().waitFor();
+    same(await app.locator(".compose-tools .compose-title").count(), 1, "the name stays in the sky over the field of kinds");
     await app.locator(".keys-back").click();
     await app.locator(".bubbles").waitFor({ state: "detached" });
-    await app.locator(".compose-title > small > span").click();
-    await becomes(() => page.evaluate(() => document.activeElement?.id), "expense-title", "the note opens the paper of the name");
+    await app.locator(".compose-title").click();
+    await becomes(() => page.evaluate(() => document.activeElement?.id), "expense-title", "the name opens the paper it is written on");
+    await app.getByRole("button", { name: "Done" }).click();
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await app.locator(".compose-note").click();
+    await becomes(() => page.evaluate(() => [document.activeElement?.id, document.activeElement?.selectionStart]), ["expense-note", "after the release\nwith the team".length], "the note opens the same paper at the end of the note");
     await app.getByRole("button", { name: "Done" }).click();
     await app.locator(".sheet").waitFor({ state: "detached" });
     same((await drawn()).middle, ["compose-amount"], "the amount is still alone");

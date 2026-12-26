@@ -77,11 +77,19 @@ export async function ownClipboard(page) {
  * Who owes whom on the card of a split that is open, as "From To €N" each.
  * Where several paid, the card lists it. Where one did, everyone else owes
  * that one their share: the card says who paid over that cat, and the
- * shares on the blocks.
+ * shares on the blocks. Where one paid all of it for the only other, the
+ * card has their two cats and the words for it in place of blocks.
  */
 export const debtsOf = (app) => async () => {
   const listed = await app.locator(".debt").allInnerTexts();
   if (listed.length > 0) return listed.map((row) => row.replace(/\s+/g, " ").trim());
+  // One paid all of it for the other: the card tells it with their two cats, who paid on the left, and all of it is the debt.
+  const told = app.locator(".split .handover.told");
+  if ((await told.count()) === 1) {
+    const [payer, whom] = [await told.locator(".handover-cat.from b").innerText(), await told.locator(".handover-cat.to b").innerText()];
+    const sum = (await told.locator("xpath=..").locator(".card-amount").innerText()).replace(/\s+/g, " ").trim();
+    return [`${whom} ${payer} ${sum}`];
+  }
   const podium = app.locator(".split .podium");
   if ((await podium.count()) !== 1) return [];
   return podium.evaluate((blocks) => {

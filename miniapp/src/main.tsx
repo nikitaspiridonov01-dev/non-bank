@@ -14,6 +14,8 @@ import { cloudStore, deviceStore, inTelegram, initData, language, startParam } f
 import "./styles/base.css";
 
 const root = createRoot(document.getElementById("root")!);
+/** How long a scan waits for the server, which is told so: it then has time to ask its slower models too. */
+const SCAN_WAIT_SECONDS = 75;
 
 // Not waited for at the top of the file: with that in it, the builder keeps what several files share in files of
 // their own, and the app starts from five scripts instead of one. The build stops if that happens: vite.config.ts.
@@ -28,8 +30,8 @@ void (async () => {
   const user = window.Telegram!.WebApp!.initDataUnsafe.user!;
   // Reading a receipt is a lot of code that is of no use before there is a photo of one: it comes in a file of its own.
   const reader = later(async () => (await import("./receipt/scanner.ts")).scanner((body) => fetch("/v1/parse-receipt", {
-    method: "POST", headers: { authorization: `tma ${initData}` }, body, signal: within(75_000),
-  })), true);
+    method: "POST", headers: { authorization: `tma ${initData}` }, body, signal: within(SCAN_WAIT_SECONDS * 1000),
+  }), SCAN_WAIT_SECONDS), true);
   const store = new Store({
     api: httpApi(initData),
     user,

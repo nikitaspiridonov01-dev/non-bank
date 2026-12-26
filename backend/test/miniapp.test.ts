@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import worker, { type Env } from "../src/index.ts";
 import { DB_CALLS_PER_RUN } from "../src/miniapp.ts";
+import { PROVIDERS } from "../src/router.ts";
 import { verifyInitData } from "../src/telegram.ts";
 import { testDatabase } from "./d1.ts";
 
@@ -399,6 +400,9 @@ describe("the bot", () => {
     const app = setup();
     await app.webhook({ message: { ...start.message, text: "/stats" } });
     expect(telegram[0]!.params.text).toContain("Users: 1");
+    // And how the Worker itself is doing: who reads receipts, the first asked first.
+    expect((telegram[0]!.params.text as string).split("\n").slice(-PROVIDERS.length - 1).slice(0, 3))
+      .toEqual(["<b>Receipt readers</b>", "gemini: not asked yet", "gemini_lite: not asked yet"]);
     telegram.length = 0;
     await app.webhook({ message: { from: { id: 8, first_name: "Goran" }, chat: { id: 8, type: "private" }, text: "/stats" } });
     expect(telegram).toEqual([]);

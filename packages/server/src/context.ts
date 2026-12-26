@@ -31,6 +31,11 @@ export interface Platform {
    * work out by itself (see guess.ts). Without it nothing is guessed.
    */
   think?: (system: string, question: string) => Promise<string>;
+  /**
+   * More lines for the owners' /stats, in Telegram's HTML: what only the host
+   * knows of how it is doing, like which models read receipts today.
+   */
+  health?: () => Promise<readonly string[]>;
 }
 
 /** See `Platform.room`. */

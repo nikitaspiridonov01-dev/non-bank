@@ -1,7 +1,7 @@
 import { contradictsItself, settledBy } from "./lines.ts";
 import type { Provider, ProviderEnv } from "./providers/base.ts";
 import { cloudflareProvider } from "./providers/cloudflare.ts";
-import { geminiFlashProvider, geminiLiteProvider, geminiOldProvider, geminiProvider } from "./providers/gemini.ts";
+import { geminiFlashProvider, geminiLiteProvider, geminiOldProvider, geminiProvider, gemmaProvider } from "./providers/gemini.ts";
 import { mistralProvider } from "./providers/mistral.ts";
 import { nvidiaProvider } from "./providers/nvidia.ts";
 import { openrouterProvider } from "./providers/openrouter.ts";
@@ -14,14 +14,15 @@ import { type ParsedReceipt, type ProviderId, type ProviderRequest, ProviderErro
  * those above it are out of requests for the day, overloaded, resting after
  * errors, or excluded by the caller.
  *
- * Not here: Groq, whose free tier takes 7,000 tokens a minute, less than one
- * request; and Hugging Face, which wants a card.
+ * Not here: Groq, whose free tier takes 8,000 tokens a minute, which is what
+ * the prompt alone comes to; and Hugging Face, which wants a card.
  */
 export const PROVIDERS: readonly Provider[] = [
   geminiProvider,
   geminiLiteProvider,
   mistralProvider,
   geminiOldProvider,
+  gemmaProvider,
   cloudflareProvider,
   openrouterProvider,
   nvidiaProvider,
@@ -38,6 +39,21 @@ const ANSWER_WITHIN_MS = 27_000;
 const PROVIDER_WITHIN_MS = 18_000;
 /** Less than this isn't worth asking for. */
 const SHORTEST_MS = 4_000;
+
+// A caller that waits longer says for how long (the multipart field `wait`,
+// in seconds; the Mini App gives a scan 75). Then the slow reserves get their
+// turn too. With the quick models out, a reserve that didn't answer for its
+// 18 seconds left the next one 9, and the scan failed with models still to
+// ask that answer in 12 to 15.
+const LONGEST_ANSWER_MS = 50_000;
+/** What of the caller's patience goes into sending the photo and getting the answer back. */
+const WAIT_MARGIN_MS = 10_000;
+
+/** How long an answer may take for a caller that waits `seconds`; the usual time for one that doesn't say. */
+export function answerWithin(seconds: number | undefined): number {
+  if (seconds === undefined || !Number.isFinite(seconds)) return ANSWER_WITHIN_MS;
+  return Math.min(Math.max(seconds * 1000 - WAIT_MARGIN_MS, ANSWER_WITHIN_MS), LONGEST_ANSWER_MS);
+}
 
 // A provider rests for this long after a row of errors: no hammering one that
 // is down, and no waiting for it on every scan.
@@ -74,9 +90,10 @@ export interface RouteOptions {
   // an empty item list is a valid answer once EMPTY_BAND_AGREEMENT models
   // agree on it.
   band?: boolean;
-  // Another set of providers, another deadline; tests only.
-  providers?: readonly Provider[];
+  // How long the answer may take: see `answerWithin`.
   withinMs?: number;
+  // Another set of providers; tests only.
+  providers?: readonly Provider[];
 }
 
 /**
@@ -229,6 +246,31 @@ function isAvailable({ dailyLimit }: Provider, row: ProviderQuotaRow | undefined
   return row.consecutive_errors < ERROR_STREAK_THRESHOLD
     || row.last_error_at === null
     || nowSec - row.last_error_at >= ERROR_COOLDOWN_SECONDS;
+}
+
+/**
+ * Who reads receipts and who doesn't, a line for each provider in the order
+ * they are asked: for the owners' /stats. A reserve whose key was revoked or
+ * whose free plan ended fails quietly, behind the models that answer, and is
+ * missed only on the day they don't.
+ */
+export async function readersHealth(db: D1Database, nowSec: number, all: readonly Provider[] = PROVIDERS): Promise<string[]> {
+  const rows = new Map((await loadProviderQuotas(db, nowSec)).map((row) => [row.provider, row]));
+  return all.map(({ id, dailyLimit }) => {
+    const row = rows.get(id);
+    // The first providers have had a row since the table was made.
+    if (!row || row.total_requests + row.total_errors === 0) return `${id}: not asked yet`;
+    const answered = row.last_success_at === null ? "never answered" : `answered ${ago(nowSec - row.last_success_at)}`;
+    const failing = row.consecutive_errors > 0 ? `, ${row.consecutive_errors} ${row.consecutive_errors === 1 ? "error" : "errors"} in a row` : "";
+    return `${id}: ${row.rpd_used}/${dailyLimit} today, ${answered}${failing}`;
+  });
+}
+
+function ago(seconds: number): string {
+  if (seconds < 90) return "just now";
+  if (seconds < 5400) return `${Math.round(seconds / 60)} min ago`;
+  if (seconds < 129_600) return `${Math.round(seconds / 3600)} h ago`;
+  return `${Math.round(seconds / 86_400)} days ago`;
 }
 
 function poolRemaining(all: readonly Provider[], quotas: ReadonlyMap<ProviderId, ProviderQuotaRow>, justUsed: ProviderId): number {

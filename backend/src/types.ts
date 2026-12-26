@@ -59,6 +59,7 @@ export type ProviderId =
   | "gemini_lite"
   | "gemini_flash"
   | "gemini_old"
+  | "gemma"
   | "cloudflare"
   | "openrouter"
   | "mistral"

@@ -220,7 +220,7 @@ async function handleButton(platform: Platform, bot: Bot, query: NonNullable<Upd
 }
 
 /** The last two weeks by day, for the owners. */
-async function stats({ db, now }: Platform): Promise<string> {
+async function stats({ db, now, health }: Platform): Promise<string> {
   const since = new Date(now() - 13 * 86_400_000).toISOString().slice(0, 10);
   const rows = await db.all<{ day: string; event: string; n: number }>(
     "SELECT day, event, n FROM stats WHERE day >= :since ORDER BY day DESC, event", { since },
@@ -231,5 +231,7 @@ async function stats({ db, now }: Platform): Promise<string> {
   const days = new Map<string, string[]>();
   for (const { day, event, n } of rows) days.set(day, [...(days.get(day) ?? []), `${event} ${n}`]);
   const lines = [...days].map(([day, events]) => `<b>${day}</b>  ${escape(events.join(", "))}`);
-  return [`Users: ${totals?.users ?? 0}. Splits: ${totals?.splits ?? 0}.`, ...lines].join("\n");
+  // The counts are worth having also when the host can't say how it is.
+  const host = await health?.().catch(() => []) ?? [];
+  return [`Users: ${totals?.users ?? 0}. Splits: ${totals?.splits ?? 0}.`, ...lines, ...(host.length > 0 ? ["", ...host] : [])].join("\n");
 }

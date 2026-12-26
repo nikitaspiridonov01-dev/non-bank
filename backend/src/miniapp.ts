@@ -19,6 +19,7 @@ import {
 } from "../../packages/server/src/index.ts";
 import { sameSecret } from "./admin.ts";
 import { logEvent } from "./log.ts";
+import { readersHealth } from "./router.ts";
 import { botCaller, botPicture, initDataOf, verifyInitData } from "./telegram.ts";
 import { thinker } from "./think.ts";
 
@@ -143,6 +144,7 @@ export function platformOf(env: MiniAppEnv, site = ""): Platform {
     db: d1(env.DB, () => { asked += 1; }), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes),
     bot: env.TELEGRAM_BOT_USERNAME ?? "", site,
     room: () => DB_CALLS_PER_RUN - asked,
+    health: async () => ["<b>Receipt readers</b>", ...await readersHealth(env.DB, Math.floor(Date.now() / 1000))],
     // The server takes a model that fails for one that has nothing to say; why it failed is for us to read.
     ...(think && {
       think: (system: string, question: string) => think(system, question).catch((error: unknown) => {

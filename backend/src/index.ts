@@ -2,7 +2,7 @@
 // transitive `tsyringe` dependency throws at module load without the
 // `Reflect.metadata` polyfill.
 import "reflect-metadata";
-import { PROVIDERS, route, RouterExhaustedError } from "./router.ts";
+import { PROVIDERS, answerWithin, route, RouterExhaustedError } from "./router.ts";
 import { bumpDeviceQuota, bumpIpParseQuota, bumpIpSyncQuota } from "./quota.ts";
 import { handleSharePage } from "./share.ts";
 import { handlePrivacyPage } from "./privacy.ts";
@@ -985,6 +985,9 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
   // for it explicitly (`prompt_rev=2`), so it can be compared with the
   // original prompt on the same image before it becomes the default.
   const twoLineRows = band || (form.get("prompt_rev") as string | null)?.trim() === "2";
+  // How many seconds the caller waits for the answer. The iOS app gives up
+  // after 30 and doesn't say; the Mini App waits longer, and says so.
+  const waits = Number.parseInt((form.get("wait") as string | null) ?? "", 10);
   // On staging a request may name the model, to compare models on one photo.
   // Together with `exclude_provider` that is any model of any provider.
   const model = env.ENV === "staging" ? (form.get("model") as string | null)?.trim() || undefined : undefined;
@@ -1023,7 +1026,7 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
       env,
       nowSec,
       excludeProviders,
-      { band },
+      { band, withinMs: answerWithin(Number.isNaN(waits) ? undefined : waits) },
     );
     // A slice's orphan top line, parked under the placeholder name the
     // slice note gives it, is not an item of this slice.

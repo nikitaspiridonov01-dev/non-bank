@@ -279,6 +279,18 @@ describe("the bot", () => {
     ]);
   });
 
+  it("adds what the host says of itself to the statistics, and does without when it can't say", async () => {
+    await anna.call("sync");
+    world.platform.health = async () => ["<b>Receipt readers</b>", "gemini: 3/500 today, answered just now"];
+    await write(anna, "/stats");
+    expect(world.sent[0]!.text.split("\n").slice(-3)).toEqual(["", "<b>Receipt readers</b>", "gemini: 3/500 today, answered just now"]);
+    world.sent.length = 0;
+    world.platform.health = async () => { throw new Error("no such table"); };
+    await write(anna, "/stats");
+    expect(world.sent[0]!.text.split("\n")).toEqual(["Users: 1. Splits: 0.", "<b>2026-12-22</b>  users_active 1, users_new 1"]);
+    delete world.platform.health;
+  });
+
   it("ignores groups, unknown buttons and old ones", async () => {
     await world.update({ message: { from: anna.telegram, chat: { id: -5, type: "group" }, text: "/start" } });
     await world.update({});

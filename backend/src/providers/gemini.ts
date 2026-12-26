@@ -70,6 +70,15 @@ export const geminiFlashProvider = gemini({
   generation: { thinkingConfig: { thinkingLevel: "low" }, maxOutputTokens: 2 * MAX_OUTPUT_TOKENS },
 });
 
+/**
+ * Gemma 4, on the same key as Gemini but with a free allowance of its own (AI
+ * Studio shows how large), so it still answers on a day when the Flash-Lite
+ * models have used up theirs. Some twelve seconds for a photo, and a worse
+ * reader: in a long list of two-line rows it lost its place halfway down.
+ * The app sees that in a sum that misses the total.
+ */
+export const gemmaProvider = gemini({ id: "gemma", model: "gemma-4-26b-a4b-it", dailyLimit: 500 });
+
 /** The model of the first versions. */
 export const geminiOldProvider = gemini({
   id: "gemini_old", model: "gemini-2.5-flash-lite", dailyLimit: 20, generation: { temperature: 0.1 },

@@ -175,7 +175,7 @@ const readForReal = new URLSearchParams(location.search).get("scan") === "stagin
   ? scanner((body) => {
     body.set("device_id", "miniapp-dev-browser");
     return fetch("https://staging.non-bank.app/v1/parse-receipt", { method: "POST", body, signal: AbortSignal.timeout(75_000) });
-  })
+  }, 75)
   : null;
 
 /**

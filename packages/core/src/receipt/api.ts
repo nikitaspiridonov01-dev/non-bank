@@ -44,6 +44,8 @@ export interface RequestHints {
   readonly band?: boolean;
   /** The photo is one of several that were taken of one receipt. */
   readonly part?: boolean;
+  /** For how many seconds the caller waits for the answer, when that is longer than the server takes it to be. */
+  readonly wait?: number;
   /** Provider whose model must not answer. */
   readonly exclude?: string;
   /** The user's categories, for the model to pick one. */
@@ -53,7 +55,7 @@ export interface RequestHints {
 }
 
 /** The text fields of the upload form. The photo and whatever identifies the user are up to the caller. */
-export function requestFields({ band, part, exclude, categories = [], locale }: RequestHints): Record<string, string> {
+export function requestFields({ band, part, wait, exclude, categories = [], locale }: RequestHints): Record<string, string> {
   return {
     ...(categories.length > 0 && {
       categories: JSON.stringify(categories.map(({ name, emoji }) => ({ name, emoji }))),
@@ -64,6 +66,8 @@ export function requestFields({ band, part, exclude, categories = [], locale }: 
     // A server that doesn't know parts reads one as a band: the next best thing.
     ...((band || part) && { band: "1" }),
     ...(part && { part: "1" }),
+    // Time for the slower models to answer when the quick ones are out.
+    ...(wait !== undefined && wait > 0 && { wait: String(Math.round(wait)) }),
     prompt_rev: PROMPT_REVISION,
   };
 }

@@ -13,6 +13,12 @@ describe("the fields sent with a photo", () => {
     expect(requestFields({ band: true })).not.toHaveProperty("part");
   });
 
+  it("say for how long the answer is waited for, when the caller knows", () => {
+    expect(requestFields({ wait: 75 })).toMatchObject({ wait: "75" });
+    expect(requestFields({ wait: 74.6 })).toMatchObject({ wait: "75" });
+    for (const none of [undefined, 0, -3]) expect(requestFields({ wait: none })).not.toHaveProperty("wait");
+  });
+
   it("always name the prompt this logic was tuned with", () => {
     for (const band of [false, true]) expect(requestFields({ band })).toHaveProperty("prompt_rev", "2");
   });

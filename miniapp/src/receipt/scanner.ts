@@ -8,14 +8,18 @@ import { type Picture, downscaled, jpeg, openPhoto, tallBands } from "./picture.
 /** Sends the form of `/v1/parse-receipt` and adds who is asking. */
 export type Upload = (form: FormData) => Promise<Response>;
 
-/** Reads photos of one receipt; see packages/core/src/receipt/scan.ts for how. */
-export function scanner(upload: Upload): Scan {
+/**
+ * Reads photos of one receipt; see packages/core/src/receipt/scan.ts for how.
+ * `wait`: after how many seconds `upload` gives up, for the server to know
+ * how long it may look for a model that answers.
+ */
+export function scanner(upload: Upload, wait?: number): Scan {
   return async (photos, hints) => {
     const operations: ScanOperations<Picture> = {
       read: async (picture, { band, part, exclude, maxSide }) => {
         const form = new FormData();
         const fields = requestFields({
-          band, part, exclude, locale: navigator.language,
+          band, part, exclude, wait, locale: navigator.language,
           categories: hints.categories.map(({ title, emoji }) => ({ name: title, emoji })),
         });
         for (const [name, value] of Object.entries(fields)) form.set(name, value);

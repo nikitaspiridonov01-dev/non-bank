@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PROVIDERS, route, RouterExhaustedError } from "../src/router.ts";
+import { PROVIDERS, answerWithin, readersHealth, route, RouterExhaustedError } from "../src/router.ts";
 import type { Provider } from "../src/providers/base.ts";
 import type { ParsedReceipt, ProviderId } from "../src/types.ts";
 import { ProviderError } from "../src/types.ts";
@@ -261,6 +261,28 @@ describe("route — an app that waits half a minute", () => {
     expect(asked).toEqual(["gemini", "mistral"]);
   });
 
+  it("gives a caller that waits longer the time to hear a slow reserve", async () => {
+    // Two that hang for their 18 seconds each, then one that answers: too late for an app that waits 30, in time for one that waits 75.
+    const asked: ProviderId[] = [];
+    const { providers } = stubs({ cloudflare: receipt(2) });
+    const answer = route(req, env(database()), NOW, undefined, {
+      providers: [slow("gemini", asked), slow("mistral", asked), ...providers], withinMs: answerWithin(75),
+    });
+    await vi.advanceTimersByTimeAsync(36_000);
+    expect(await answer).toMatchObject({ provider: "cloudflare" });
+    expect(asked).toEqual(["gemini", "mistral"]);
+  });
+
+  it("doesn't keep even that one waiting for ever", async () => {
+    const asked: ProviderId[] = [];
+    const all = (["gemini", "mistral", "cloudflare", "openrouter", "nvidia"] as const).map((id) => slow(id, asked));
+    const failure = expect(route(req, env(database()), NOW, undefined, { providers: all, withinMs: answerWithin(75) }))
+      .rejects.toBeInstanceOf(RouterExhaustedError);
+    await vi.advanceTimersByTimeAsync(50_000);
+    await failure;
+    expect(asked).toEqual(["gemini", "mistral", "cloudflare"]);
+  });
+
   it("doesn't wait for a second look at a line longer than for the answer", async () => {
     const { providers, calls } = stubs({ gemini: { ...receipt(0), items: [{ name: "Jagoda", quantity: 2, price: 329.99, total: 329.99 }] } });
     const answer = route(req, env(database()), NOW, undefined, { providers: [...providers, slow("mistral", calls), slow("openrouter", calls)] });
@@ -283,6 +305,52 @@ describe("the providers of the app", () => {
 
   it("each have an id of their own", () => {
     expect(new Set(PROVIDERS.map(({ id }) => id)).size).toBe(PROVIDERS.length);
+  });
+
+  it("have a reserve on Google's key that doesn't draw on the allowance of the models above it", () => {
+    const ids = PROVIDERS.map(({ id }) => id);
+    expect(ids).toContain("gemma");
+    expect(ids.indexOf("gemma")).toBeGreaterThan(ids.indexOf("gemini_old"));
+    expect(ids.indexOf("gemma")).toBeLessThan(ids.indexOf("cloudflare"));
+  });
+});
+
+describe("how long an answer may take", () => {
+  it("is what the iOS app waits for, unless the caller says it waits longer", () => {
+    expect(answerWithin(undefined)).toBe(27_000);
+    expect(answerWithin(Number.NaN)).toBe(27_000);
+    // Never less: an app that says 5 gets no worse an answer than one that says nothing.
+    expect([5, 30, 37].map(answerWithin)).toEqual([27_000, 27_000, 27_000]);
+    // Ten seconds of the wait are for the photo's way there and the answer's way back.
+    expect(answerWithin(45)).toBe(35_000);
+    expect([60, 75, 600].map(answerWithin)).toEqual([50_000, 50_000, 50_000]);
+  });
+});
+
+describe("who reads receipts, for the owner", () => {
+  it("says of each provider how much it read today, when it last answered and whether it fails", async () => {
+    const db = database();
+    const failing = new ProviderError("sambanova", "auth_error", "Incorrect API key provided");
+    const { providers } = stubs({ gemini: receipt(2), sambanova: failing, nvidia: failing, mistral: receipt(1) });
+    await route(req, env(db), NOW, undefined, { providers });
+    await route(req, env(db), NOW + 60, new Set(["gemini"]), { providers });
+    await route(req, env(db), NOW + 120, new Set(["gemini"]), { providers });
+    expect(await readersHealth(db.d1, NOW + 7200, providers)).toEqual([
+      "gemini: 1/1000 today, answered 2 h ago",
+      "sambanova: 0/1000 today, never answered, 2 errors in a row",
+      "nvidia: 0/1000 today, never answered, 2 errors in a row",
+      "mistral: 2/1000 today, answered 2 h ago",
+    ]);
+    expect(await readersHealth(db.d1, NOW + 130, [...providers, ...stubs({ cloudflare: receipt(1) }).providers])).toEqual([
+      "gemini: 1/1000 today, answered 2 min ago",
+      "sambanova: 0/1000 today, never answered, 2 errors in a row",
+      "nvidia: 0/1000 today, never answered, 2 errors in a row",
+      "mistral: 2/1000 today, answered just now",
+      "cloudflare: not asked yet",
+    ]);
+    // The next day the counts start again; that it never answered stays known.
+    expect((await readersHealth(db.d1, NOW + 3 * 86_400, providers))[1]).toBe("sambanova: 0/1000 today, never answered");
+    expect((await readersHealth(db.d1, NOW + 3 * 86_400, providers))[0]).toBe("gemini: 0/1000 today, answered 3 days ago");
   });
 });
 

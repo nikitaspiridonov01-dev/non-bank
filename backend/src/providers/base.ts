@@ -53,6 +53,10 @@ export function coerceReceipt(raw: unknown, providerId: ProviderId): ParsedRecei
     coerceItem(it, providerId),
   );
   const items = sanitizeDiscountSemantics(rawItems.filter(isUsableItem));
+  // A name without numbers at the very end: of one photo of several, the
+  // row its bottom edge cut in two (`PART_NOTE`). No item, but kept aside.
+  const last = rawItems.at(-1);
+  const cutBelow = last && last.name && !isUsableItem(last) ? last.name : undefined;
   // Diagnostic: when the model's emitted items count differs from
   // what survives `isUsableItem` filtering, surface both numbers in
   // `wrangler tail`. Used to triangulate "50-line receipt parses only
@@ -84,6 +88,7 @@ export function coerceReceipt(raw: unknown, providerId: ProviderId): ParsedRecei
     suggestedCategory: nullableString(obj.suggestedCategory),
     language: normalizeLanguage(nullableString(obj.language)),
     items,
+    ...(cutBelow !== undefined && { cutBelow }),
   };
 }
 

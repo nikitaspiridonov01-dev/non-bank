@@ -3,7 +3,7 @@ export {
   classifyKind, formatQuantity, isUsable, itemKind, itemsTotal, lineTotal, makeItem, newItemId,
 } from "./items.ts";
 export {
-  type ReadFailure, type ReceiptRead, type RequestHints,
+  type PhotoEdges, type ReadFailure, type ReceiptRead, type RequestHints,
   PROMPT_REVISION, ReceiptReadError, decodeResponse, requestFields,
 } from "./api.ts";
 export {

@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   CUT_PLACEHOLDER,
+  PART_NOTE,
   RECEIPT_JSON_SCHEMA,
   RECEIPT_SYSTEM_PROMPT,
   RECEIPT_SYSTEM_PROMPT_TWO_LINE_ROWS,
   SLICE_NOTE,
   buildUserPrompt,
+  cutEdges,
   dropCutPlaceholders,
   receiptSystemPrompt,
 } from "../src/prompt.ts";
 import { contradictsItself } from "../src/lines.ts";
+import { coerceReceipt } from "../src/providers/base.ts";
 
 describe("two-line-row prompt revision", () => {
   const v2 = RECEIPT_SYSTEM_PROMPT_TWO_LINE_ROWS;
@@ -84,6 +87,47 @@ describe("orphan top line of a slice", () => {
       { name: "Cut flowers (cut)", total: 299 },
     ];
     expect(dropCutPlaceholders(items).map((i) => i.total)).toEqual([374.99, 299]);
+  });
+});
+
+describe("one photo of several that the user took of a receipt", () => {
+  it("has a note of its own, in place of the slice note", () => {
+    const p = buildUserPrompt([], undefined, "part");
+    expect(p).toContain(PART_NOTE);
+    expect(p).not.toContain("ONE SLICE");
+    expect(p.indexOf(PART_NOTE)).toBeLessThan(p.indexOf("User's existing categories"));
+  });
+
+  it("asks for both halves of a row that an edge cut in two, and takes a photo without products", () => {
+    expect(PART_NOTE).toContain(`named exactly "${CUT_PLACEHOLDER}"`);
+    expect(PART_NOTE).toContain("Never give the orphan line to the name below it.");
+    expect(PART_NOTE).toContain("quantity 0, price 0, total 0");
+    expect(PART_NOTE).toContain("return an empty items list");
+    expect(PART_NOTE).toContain("Set totalAmount only when the grand-total line is inside this photo");
+  });
+
+  it("keeps a name that came last without numbers aside, as no item", () => {
+    const read = coerceReceipt({ items: [
+      { name: "(cut)", quantity: 6, price: 64.99, total: 389.94 },
+      { name: "Kafa Grand Gold 200g", quantity: 1, price: 399.99, total: 399.99 },
+      { name: "Jabuka Ajdared", quantity: 0, price: 0, total: 0 },
+    ] }, "gemini");
+    expect(read.items.map((item) => item.name)).toEqual(["(cut)", "Kafa Grand Gold 200g"]);
+    expect(read.cutBelow).toBe("Jabuka Ajdared");
+    expect(cutEdges(read)).toEqual({ above: { quantity: 6, price: 64.99, total: 389.94 }, below: "Jabuka Ajdared" });
+  });
+
+  it("has no halves where the photo starts and ends between rows", () => {
+    const read = coerceReceipt({ items: [
+      { name: "Kafa Grand Gold 200g", quantity: 1, price: 399.99, total: 399.99 },
+      // Not at the top: whatever it is, it isn't the row the top edge cut.
+      { name: "(cut)", quantity: 1, price: 9.99, total: 9.99 },
+      { name: "Jabuka Ajdared", quantity: 1.134, price: 119.99, total: 136.07 },
+    ] }, "gemini");
+    expect(read.cutBelow).toBeUndefined();
+    expect(cutEdges(read)).toEqual({ above: null, below: null });
+    // A model that parks the name under the placeholder too has said nothing about it.
+    expect(cutEdges({ items: [], cutBelow: "(cut)" })).toEqual({ above: null, below: null });
   });
 });
 

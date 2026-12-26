@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { type ReceiptItem, type ScanResult, mergePhotos, totalsMatch } from "../../src/receipt/index.ts";
-import { photoOrder, photoSeam, sameLineOnPhotos, stitch } from "../../src/receipt/photos.ts";
+import { photoOrder, photoSeam, readings, sameLineOnPhotos, stitch } from "../../src/receipt/photos.ts";
 import { item, names, receipt, sum } from "./helpers.ts";
 
 const photo = (items: ReceiptItem[], total: number | null = null, rest: Partial<ScanResult> = {}): ScanResult => ({
@@ -244,5 +244,133 @@ describe("the result", () => {
     expect(merged(milk, framed, tiled)).toMatchObject({ layout: "framed", passes: 3, poolRemaining: 12, poolLow: true });
     expect(merged(milk, tiled).layout).toBe("tiled");
     expect(merged(milk, photo([item("Egg", 20)])).layout).toBe("whole");
+  });
+});
+
+describe("a row that the edge of a photo cut in two", () => {
+  // Printed as a name and, under it, its numbers. The top photo ends with the name of the water,
+  // the bottom one starts with its numbers.
+  const upper = () => [item("Hleb Sava 500g", 69.99), item("Sok Next jabuka 1l", 169.99)];
+  const lower = () => [item("Cokolada Milka 80g", 279.98), item("Kafa Grand Gold 200g", 399.99)];
+  const water = { quantity: 6, price: 64.99, total: 389.94 };
+  const cut = { name: { above: null, below: "Voda Rosa 1,5l/KOM (Ђ)" }, numbers: { above: water, below: null } };
+  const total = 69.99 + 169.99 + 389.94 + 279.98 + 399.99;
+
+  it("is one line again, between the two photos", () => {
+    const result = merged(photo(upper(), null, { edges: cut.name }), photo(lower(), total, { edges: cut.numbers }));
+    expect(names(result.items)).toEqual(["Hleb Sava 500g", "Sok Next jabuka 1l", "Voda Rosa 1,5l/KOM (Ђ)", "Cokolada Milka 80g", "Kafa Grand Gold 200g"]);
+    expect(result.items[2]).toMatchObject({ ...water, assignees: [], forcedKind: null });
+    expect(sum(result.items)).toBeCloseTo(total, 2);
+    expect(result.confidence).toBe("high");
+    expect(result.edges).toBeUndefined();
+  });
+
+  it("is one line also where nothing says what the receipt comes to", () => {
+    const result = merged(photo(upper(), null, { edges: cut.name }), photo(lower(), null, { edges: cut.numbers }));
+    expect(names(result.items)).toHaveLength(5);
+    expect(sum(result.items)).toBeCloseTo(total, 2);
+  });
+
+  it("tells the order of the photos, whichever was picked first", () => {
+    const [top, bottom] = [upper(), lower()];
+    expect(photoOrder([bottom, top], [cut.numbers, cut.name])).toEqual([1, 0]);
+    expect(photoOrder([top, bottom], [cut.name, cut.numbers])).toEqual([0, 1]);
+    const result = merged(photo(bottom, total, { edges: cut.numbers }), photo(top, null, { edges: cut.name }));
+    expect(names(result.items)).toEqual(["Hleb Sava 500g", "Sok Next jabuka 1l", "Voda Rosa 1,5l/KOM (Ђ)", "Cokolada Milka 80g", "Kafa Grand Gold 200g"]);
+  });
+
+  it("needs both halves: a name alone or numbers alone are of rows that are whole on the other photo", () => {
+    expect(names(merged(photo(upper(), null, { edges: cut.name }), photo(lower(), total - 389.94)).items)).toHaveLength(4);
+    expect(names(merged(photo(upper()), photo(lower(), total - 389.94, { edges: cut.numbers })).items)).toHaveLength(4);
+  });
+
+  it("is not made of the halves of two rows where the photos overlap", () => {
+    // The bottom photo starts with the numbers of the juice, which the top one has whole; the top one ends
+    // with the name of the chocolate, which the bottom one has whole.
+    const juice = { quantity: 1, price: 169.99, total: 169.99 };
+    const result = merged(
+      photo(upper(), null, { edges: { above: null, below: "Cokolada Milka 80g" } }),
+      photo(lower(), total - 389.94, { edges: { above: juice, below: null } }),
+    );
+    expect(names(result.items)).toEqual(["Hleb Sava 500g", "Sok Next jabuka 1l", "Cokolada Milka 80g", "Kafa Grand Gold 200g"]);
+    expect(result.confidence).toBe("high");
+  });
+
+  it("is still tried the other way when the total says so", () => {
+    // Two bags at the same price, one after the other: by its numbers the second looks like the first seen twice.
+    const bag = { quantity: 1, price: 9.99, total: 9.99 };
+    const top = [item("Hleb Sava 500g", 69.99), item("Kesa tregerica", 9.99)];
+    const result = merged(
+      photo(top, null, { edges: { above: null, below: "Kesa tregerica" } }),
+      photo(lower(), 69.99 + 9.99 + 9.99 + 279.98 + 399.99, { edges: { above: bag, below: null } }),
+    );
+    expect(names(result.items)).toEqual(["Hleb Sava 500g", "Kesa tregerica", "Kesa tregerica", "Cokolada Milka 80g", "Kafa Grand Gold 200g"]);
+    expect(result.confidence).toBe("high");
+  });
+
+  it("is no line when it is the label of a total, and is one when a product has such a word in its name", () => {
+    const numbers = { quantity: 1, price: 919.95, total: 919.95 };
+    const ending = (below: string) => merged(
+      photo(upper(), null, { edges: { above: null, below } }), photo(lower(), null, { edges: { above: numbers, below: null } }),
+    ).items;
+    expect(names(ending("Укупан износ:"))).toHaveLength(4);
+    expect(names(ending("TOTAL"))).toHaveLength(4);
+    expect(names(ending("Colgate Total 75ml"))[2]).toBe("Colgate Total 75ml");
+  });
+
+  it("is added to a photo that has nothing else on it", () => {
+    const result = merged(photo(upper(), null, { edges: cut.name }), photo([], 69.99 + 169.99 + 389.94, { edges: cut.numbers }));
+    expect(names(result.items)).toEqual(["Hleb Sava 500g", "Sok Next jabuka 1l", "Voda Rosa 1,5l/KOM (Ђ)"]);
+    expect(result.total).toBeCloseTo(629.92, 2);
+    expect(result.confidence).toBe("high");
+  });
+});
+
+describe("the photo with the receipt's total on it", () => {
+  const top = () => [item("Hleb Sava 500g", 69.99), item("Sok Next jabuka 1l", 169.99)];
+  const bottom = () => [item("Cokolada Milka 80g", 279.98), item("Kafa Grand Gold 200g", 399.99)];
+  const total = 69.99 + 169.99 + 279.98 + 399.99;
+
+  it("is the bottom of the receipt, also when it was picked first and shares no line with the other", () => {
+    const result = merged(photo(bottom(), total), photo(top()));
+    expect(names(result.items)).toEqual(["Hleb Sava 500g", "Sok Next jabuka 1l", "Cokolada Milka 80g", "Kafa Grand Gold 200g"]);
+    expect(result.confidence).toBe("high");
+  });
+
+  it("stays where it was picked when every photo has a total of its own: those are different receipts", () => {
+    const result = merged(photo(bottom(), 279.98 + 399.99), photo(top(), 69.99 + 169.99));
+    expect(names(result.items)).toEqual(["Cokolada Milka 80g", "Kafa Grand Gold 200g", "Hleb Sava 500g", "Sok Next jabuka 1l"]);
+    expect(result.total).toBeCloseTo(total, 2);
+  });
+
+  it("goes last among the ways to join the photos, unless nothing says which has it", () => {
+    const [first] = readings([bottom(), top()], { last: 0 });
+    expect(names(first!.lines)[0]).toBe("Hleb Sava 500g");
+    expect(readings([bottom(), top()])[0]!.lines.map((line) => line.name)[0]).toBe("Cokolada Milka 80g");
+  });
+
+  it("stays first where the next photo goes on from it: a screen can show its total above the list", () => {
+    // A screenshot of an order with what it comes to in its header, and the next one, which repeats its last dish.
+    const first = [item("Pileća supa", 390), item("Gulaš sa pireom", 1150)];
+    const second = [item("Gulaš sa pireom", 1150), item("Palačinke sa džemom", 420)];
+    const result = merged(photo(first, 390 + 1150 + 420), photo(second));
+    expect(names(result.items)).toEqual(["Pileća supa", "Gulaš sa pireom", "Palačinke sa džemom"]);
+    expect(result.confidence).toBe("high");
+    // And where a line was misread so that nothing adds up, the list is still in the order of the screens.
+    const off = merged(photo(first, 390 + 1150 + 420), photo([item("Gulaš sa pireom", 1150), item("Palačinke sa džemom", 480)]));
+    expect(names(off.items)).toEqual(["Pileća supa", "Gulaš sa pireom", "Palačinke sa džemom"]);
+    expect(off.confidence).toBe("medium");
+  });
+
+  it("is one receipt with the other photo where a row was cut in two between them", () => {
+    // Both have a total: with nothing shared these would be two receipts, and the bill their sum.
+    const cut = { quantity: 6, price: 64.99, total: 389.94 };
+    const result = merged(
+      photo(top(), 239.98, { edges: { above: null, below: "Voda Rosa 1,5l" } }),
+      photo(bottom(), total + 389.94, { edges: { above: cut, below: null } }),
+    );
+    expect(names(result.items)).toHaveLength(5);
+    expect(result.total).toBeCloseTo(total + 389.94, 2);
+    expect(result.confidence).toBe("high");
   });
 });

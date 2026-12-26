@@ -7,6 +7,12 @@ describe("the fields sent with a photo", () => {
     expect(requestFields({ band: false, locale: "sr_RS" })).not.toHaveProperty("band");
   });
 
+  it("say when it is one photo of several, in a way an older server takes for a band", () => {
+    expect(requestFields({ part: true })).toMatchObject({ part: "1", band: "1" });
+    expect(requestFields({ part: false })).toEqual({ prompt_rev: "2" });
+    expect(requestFields({ band: true })).not.toHaveProperty("part");
+  });
+
   it("always name the prompt this logic was tuned with", () => {
     for (const band of [false, true]) expect(requestFields({ band })).toHaveProperty("prompt_rev", "2");
   });
@@ -50,6 +56,18 @@ describe("the server's answer", () => {
       provider: "gemini", attemptedProviders: 3, poolRemaining: 500, poolLow: false,
     });
     expect(decodeResponse(200, body({})).attemptedProviders).toBe(1);
+  });
+
+  it("has the halves of the rows that the edges of a photo cut in two, when there are any", () => {
+    const edges = (value: unknown) => decodeResponse(200, body({}, { edges: value })).edges;
+    expect(edges({ above: { quantity: 6, price: "64,99", total: 389.94 }, below: " Voda Rosa 1,5l " }))
+      .toEqual({ above: { quantity: 6, price: 64.99, total: 389.94 }, below: "Voda Rosa 1,5l" });
+    expect(edges({ above: null, below: "Voda Rosa 1,5l" })).toEqual({ above: null, below: "Voda Rosa 1,5l" });
+    expect(edges({ above: { total: 389.94 } })).toEqual({ above: { quantity: null, price: null, total: 389.94 }, below: null });
+    // Numbers that are no amount, a name that is no text: there is no half.
+    for (const none of [undefined, null, "above", {}, { above: null, below: null }, { above: { quantity: 2 }, below: " " }, { above: 5, below: 7 }]) {
+      expect(edges(none), JSON.stringify(none)).toBeUndefined();
+    }
   });
 
   it("may have numbers written as text", () => {

@@ -12,10 +12,10 @@ export type Upload = (form: FormData) => Promise<Response>;
 export function scanner(upload: Upload): Scan {
   return async (photos, hints) => {
     const operations: ScanOperations<Picture> = {
-      read: async (picture, { band, exclude, maxSide }) => {
+      read: async (picture, { band, part, exclude, maxSide }) => {
         const form = new FormData();
         const fields = requestFields({
-          band, exclude, locale: navigator.language,
+          band, part, exclude, locale: navigator.language,
           categories: hints.categories.map(({ title, emoji }) => ({ name: title, emoji })),
         });
         for (const [name, value] of Object.entries(fields)) form.set(name, value);

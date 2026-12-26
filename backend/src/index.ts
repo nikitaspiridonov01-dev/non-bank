@@ -59,6 +59,7 @@ import {
   MAX_CATEGORY_NAME,
   MAX_CATEGORY_EMOJI,
   MAX_LOCALE_HINT,
+  cutEdges,
   dropCutPlaceholders,
   sanitizePromptText,
 } from "./prompt.ts";
@@ -973,7 +974,12 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
   // Optional: the image is one band of a tall receipt the app split into
   // slices, where an empty item list can be the right answer (see
   // EMPTY_BAND_AGREEMENT in router.ts). Older app builds never send it.
-  const band = (form.get("band") as string | null)?.trim() === "1";
+  // `part=1`: the image is one photo of several that the user took of one
+  // receipt. All that holds for a band holds for it: no items can be the
+  // right answer, and the total may be on another photo. An app that sends
+  // it sends `band=1` too, for a server that doesn't know parts.
+  const part = (form.get("part") as string | null)?.trim() === "1";
+  const band = part || (form.get("band") as string | null)?.trim() === "1";
   // The two-line-row prompt revision (prompt.ts) goes to band requests —
   // only app builds with band tiling send them — and to requests that ask
   // for it explicitly (`prompt_rev=2`), so it can be compared with the
@@ -1013,7 +1019,7 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
 
   try {
     const result = await route(
-      { imageBytes, imageMime: mime, categories, localeHint, slice: band, twoLineRows, model },
+      { imageBytes, imageMime: mime, categories, localeHint, slice: part ? "part" : band, twoLineRows, model },
       env,
       nowSec,
       excludeProviders,
@@ -1021,9 +1027,14 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
     );
     // A slice's orphan top line, parked under the placeholder name the
     // slice note gives it, is not an item of this slice.
+    // Of a part, the halves of the rows its edges cut go to the app next
+    // to the receipt: put together with the other photos they are items.
+    const edges = part ? cutEdges(result.receipt) : undefined;
     if (band) result.receipt.items = dropCutPlaceholders(result.receipt.items);
+    delete result.receipt.cutBelow;
     const response: ParseResponse = {
       receipt: result.receipt,
+      ...(edges && (edges.above || edges.below) ? { edges } : {}),
       provider: result.provider,
       pool_remaining: result.poolRemaining,
       pool_low: result.poolLow,
@@ -1048,6 +1059,8 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
       // `coerceReceipt`'s `isUsableItem` filter dropped some rows.
       items_count: result.receipt.items.length,
       band,
+      part,
+      cut_edges: edges ? `${edges.above ? "a" : ""}${edges.below ? "b" : ""}` : undefined,
       two_line_rows: twoLineRows,
     });
     return jsonResponse(response, 200, {

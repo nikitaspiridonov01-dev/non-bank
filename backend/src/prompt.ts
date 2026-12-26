@@ -440,9 +440,28 @@ export function receiptSystemPrompt(req: { twoLineRows?: boolean }): string {
  *  it, they don't have to. Dropped before the response (`dropCutPlaceholders`). */
 export const CUT_PLACEHOLDER = "(cut)";
 
+const isCutPlaceholder = (name: string) => name.trim().toLowerCase() === CUT_PLACEHOLDER;
+
 /** A slice's items without the orphan-line placeholders. */
 export function dropCutPlaceholders<T extends { name: string }>(items: T[]): T[] {
-  return items.filter((i) => i.name.trim().toLowerCase() !== CUT_PLACEHOLDER);
+  return items.filter((i) => !isCutPlaceholder(i.name));
+}
+
+/**
+ * What the edges of one photo of several cut in two (see `PART_NOTE`), for
+ * the app to put together with the photo before and the photo after:
+ * `above` — the numbers at the very top whose name is on the photo before;
+ * `below` — the name at the very bottom whose numbers are on the photo after.
+ */
+export function cutEdges<T extends { name: string; quantity: number | null; price: number | null; total: number | null }>(
+  receipt: { items: T[]; cutBelow?: string },
+): { above: Pick<T, "quantity" | "price" | "total"> | null; below: string | null } {
+  const [first] = receipt.items;
+  const above = first && isCutPlaceholder(first.name)
+    ? { quantity: first.quantity, price: first.price, total: first.total }
+    : null;
+  const below = receipt.cutBelow && !isCutPlaceholder(receipt.cutBelow) ? receipt.cutBelow : null;
+  return { above, below };
 }
 
 /** Added to the user prompt for one slice of a tall receipt. */
@@ -451,6 +470,23 @@ export const SLICE_NOTE = `This image is ONE SLICE of a longer receipt: the app 
 - BOTTOM EDGE: a product name whose numbers line is not inside this slice is read from the NEXT slice. Skip it.
 - A row cut through by the image edge: skip it.
 Extract every other product in full. Set totalAmount only when the grand-total line is inside this slice; otherwise set it to 0.`;
+
+/**
+ * Added to the user prompt for one photo of several that the user took of
+ * one receipt (multipart `part=1`). Unlike slices, which the app cuts with
+ * an overlap, photos may just touch: a row split between two of them is
+ * whole on neither, so both halves are asked for, each in a place of its
+ * own (`cutEdges`), and the app joins them. Read as a whole receipt, such a
+ * photo had the numbers of every row pinned on the name below, with a sum
+ * that still matched the total; and a photo of the totals alone made the
+ * models that found nothing lose to the one that took tax lines for items.
+ */
+export const PART_NOTE = `This image is ONE OF SEVERAL PHOTOS of the same receipt: the user photographed a long receipt (or an order on a screen) in parts, top to bottom, and the app reads each photo separately, then joins them. The photos may overlap or not. So the list of products can start or end in the middle of this photo, and a row at its top or bottom edge can be completed on the neighbouring photo:
+- TOP EDGE: if the photo STARTS with a numbers-only line (unit price, quantity, total) that has no product name above it inside this photo, that line belongs to a product named on the PREVIOUS photo. Output it FIRST, as an item named exactly "${CUT_PLACEHOLDER}" with that line's quantity, price and total, so that the first name below it gets ITS OWN numbers line — the one printed under it. Never give the orphan line to the name below it.
+- BOTTOM EDGE: if the photo ENDS with a product name whose numbers line is not inside this photo, its numbers are on the NEXT photo. Output it LAST, as an item with that name and quantity 0, price 0, total 0. Never give it the numbers of the product above it.
+- A row cut through by the image edge so that it cannot be read: skip it.
+- This photo may show NO products at all — only the header, or only the totals, taxes and payment details. Then return an empty items list: totals, tax lines and payment lines are never items.
+Extract every other product in full. Set totalAmount only when the grand-total line is inside this photo; otherwise set it to 0.`;
 
 // Used by Gemini's responseSchema and by our local validator after parsing
 // any provider's JSON. Note: Gemini's schema dialect is OpenAPI-3.0 subset,
@@ -544,7 +580,7 @@ export function sanitizePromptText(input: string, maxLength: number): string {
 export function buildUserPrompt(
   categories: Array<{ name: string; emoji?: string }>,
   localeHint?: string,
-  slice = false,
+  slice: boolean | "part" = false,
 ): string {
   // Defense-in-depth: even if a future caller forgets to pre-sanitize at
   // the request boundary, the prompt builder enforces the rules itself.
@@ -563,7 +599,7 @@ export function buildUserPrompt(
         .join("\n")
     : "(no categories provided — set suggestedCategory to null)";
   const locale = safeLocale ? `\n\nUser locale hint: ${safeLocale}` : "";
-  const sliceNote = slice ? `\n\n${SLICE_NOTE}` : "";
+  const sliceNote = slice ? `\n\n${slice === "part" ? PART_NOTE : SLICE_NOTE}` : "";
   return `Extract the receipt from the attached image.${sliceNote}
 
 User's existing categories — pick the best match for suggestedCategory:

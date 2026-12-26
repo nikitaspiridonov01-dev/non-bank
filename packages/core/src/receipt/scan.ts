@@ -2,7 +2,7 @@
 // whole, when in bands, and when it is worth another read. Every extra request
 // is paid only by a receipt whose items don't add up to its printed total.
 
-import { type ReceiptRead, ReceiptReadError } from "./api.ts";
+import { type PhotoEdges, type ReceiptRead, ReceiptReadError } from "./api.ts";
 import { joinBands } from "./bands.ts";
 import { cleanReceipt } from "./clean.ts";
 import { BAND_ENLARGEMENT, ENLARGED_BAND_MAX_SIDE } from "./geometry.ts";
@@ -14,6 +14,13 @@ import { type Confidence, ROUNDING, closerToTotal, missesTotal, totalGap, totals
 export interface ReadOptions {
   /** One band of a tall receipt: the server then accepts that there are no items on it. */
   readonly band?: boolean;
+  /**
+   * One photo of several of one receipt. It is told so: read as a whole
+   * receipt, a photo that starts with the numbers of a row named on the photo
+   * before had every row's numbers pinned on the name below, and one with
+   * only the total on it was no receipt at all.
+   */
+  readonly part?: boolean;
   /** Provider that must not answer: a second opinion has to come from another model. */
   readonly exclude?: string;
   /** Longest side to upload, when it isn't the usual `PHOTO_MAX_SIDE`. */
@@ -59,6 +66,8 @@ export interface ScanResult {
   /** 1 when the first read was good; more when it took others to check it. */
   readonly passes: number;
   readonly layout: Layout;
+  /** Of one photo of several, before they are put together. */
+  readonly edges?: PhotoEdges;
 }
 
 /**
@@ -119,7 +128,7 @@ export async function scanPhotos<Image>(
   }
   const together = (choice: readonly (ScanResult | null)[]) => {
     const known = choice.filter((result) => result !== null);
-    return known.length === 0 ? null : checked(mergePhotos(known));
+    return known.length === 0 ? null : checked(mergePhotos(known, newId));
   };
   const first = together(reads);
   if (first === null) throw failure;
@@ -223,9 +232,11 @@ async function readWhole<Image>(
   totalIsChecksum: boolean,
   exclude?: string,
 ): Promise<ScanResult> {
-  const read = await operations.read(image, { exclude });
+  // A total that is no checksum is that of several photos, and this is one of them.
+  const read = await operations.read(image, totalIsChecksum ? { exclude } : { exclude, part: true });
   const result = resultOf([read], cleanReceipt(read.receipt, totalIsChecksum));
-  return totalIsChecksum ? checked(result) : result;
+  if (totalIsChecksum) return checked(result);
+  return read.edges ? { ...result, edges: read.edges } : result;
 }
 
 /**

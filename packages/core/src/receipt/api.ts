@@ -1,7 +1,7 @@
 // The server's receipt reader: what goes with the photo, and what the answer
 // means.
 
-import { type NewId, type ParsedReceipt, isUsable, makeItem, newItemId } from "./items.ts";
+import { type NewId, type ParsedReceipt, type ReceiptItem, isUsable, makeItem, newItemId } from "./items.ts";
 import { ReceiptReadError } from "./failure.ts";
 
 export { type ReadFailure, ReceiptReadError } from "./failure.ts";
@@ -16,6 +16,21 @@ export interface ReceiptRead {
   /** Reads left today, all providers together. */
   readonly poolRemaining: number;
   readonly poolLow: boolean;
+  /** Of one photo of several: the halves of the rows that its edges cut in two. */
+  readonly edges?: PhotoEdges;
+}
+
+/**
+ * What the top and the bottom of a photo cut off, where a receipt prints the
+ * name on one line and the numbers on the next and was shot in parts. Each
+ * half alone is no line; with the other half, from the photo before or
+ * after, it is one (`photos.ts`).
+ */
+export interface PhotoEdges {
+  /** Numbers at the very top whose name is on the photo before. */
+  readonly above: Pick<ReceiptItem, "quantity" | "price" | "total"> | null;
+  /** A name at the very bottom whose numbers are on the photo after. */
+  readonly below: string | null;
 }
 
 /**
@@ -27,6 +42,8 @@ export const PROMPT_REVISION = "2";
 export interface RequestHints {
   /** The photo is one band of a tall receipt. */
   readonly band?: boolean;
+  /** The photo is one of several that were taken of one receipt. */
+  readonly part?: boolean;
   /** Provider whose model must not answer. */
   readonly exclude?: string;
   /** The user's categories, for the model to pick one. */
@@ -36,7 +53,7 @@ export interface RequestHints {
 }
 
 /** The text fields of the upload form. The photo and whatever identifies the user are up to the caller. */
-export function requestFields({ band, exclude, categories = [], locale }: RequestHints): Record<string, string> {
+export function requestFields({ band, part, exclude, categories = [], locale }: RequestHints): Record<string, string> {
   return {
     ...(categories.length > 0 && {
       categories: JSON.stringify(categories.map(({ name, emoji }) => ({ name, emoji }))),
@@ -44,7 +61,9 @@ export function requestFields({ band, exclude, categories = [], locale }: Reques
     ...(locale && { locale }),
     ...(exclude && { exclude_provider: exclude }),
     // "No items" is a fine answer for the header or the footer of a receipt, and only for those.
-    ...(band && { band: "1" }),
+    // A server that doesn't know parts reads one as a band: the next best thing.
+    ...((band || part) && { band: "1" }),
+    ...(part && { part: "1" }),
     prompt_rev: PROMPT_REVISION,
   };
 }
@@ -61,6 +80,16 @@ function amount(value: unknown): number | null {
   if (typeof value !== "string") return null;
   const digits = value.replaceAll(" ", "").replaceAll(",", ".");
   return /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(digits) ? Number(digits) : null;
+}
+
+function decodeEdges(json: unknown): PhotoEdges | null {
+  if (!isObject(json)) return null;
+  const numbers = isObject(json.above)
+    ? { quantity: amount(json.above.quantity), price: amount(json.above.price), total: amount(json.above.total) }
+    : null;
+  const above = numbers && ((numbers.total ?? 0) !== 0 || (numbers.price ?? 0) !== 0) ? numbers : null;
+  const below = text(json.below)?.trim() || null;
+  return above || below ? { above, below } : null;
 }
 
 /** Lines without a name or an amount are left out. */
@@ -119,5 +148,6 @@ export function decodeResponse(status: number, body: string, newId: NewId = newI
   ) {
     throw new ReceiptReadError("badResponse", { status, message: `Not a receipt: ${body.slice(0, 200)}` });
   }
-  return { receipt: decodeReceipt(receipt, newId), provider, attemptedProviders, poolRemaining, poolLow };
+  const edges = decodeEdges(json.edges);
+  return { receipt: decodeReceipt(receipt, newId), provider, attemptedProviders, poolRemaining, poolLow, ...(edges && { edges }) };
 }

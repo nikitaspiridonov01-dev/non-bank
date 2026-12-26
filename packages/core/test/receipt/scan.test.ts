@@ -10,12 +10,14 @@ import { MAXI_BOTTOM, MAXI_TOP, MAXI_TOTAL, maxiLines } from "./maxiReceipt.ts";
 type Line = Pick<ReceiptItem, "name" | "quantity" | "price" | "total">;
 
 /** The server's answer to one read. */
-const reply = (provider: string, items: readonly Line[], totalAmount: number | null, poolRemaining = 500): ReceiptRead =>
+const reply = (
+  provider: string, items: readonly Line[], totalAmount: number | null, poolRemaining = 500, edges?: unknown,
+): ReceiptRead =>
   decodeResponse(200, JSON.stringify({
     receipt: {
       storeName: "Maxi", date: "2026-12-15", currency: "RSD", totalAmount, suggestedCategory: null, language: "sr", items,
     },
-    provider, pool_remaining: poolRemaining, pool_low: poolRemaining < 20, attempted_providers_count: 1,
+    provider, pool_remaining: poolRemaining, pool_low: poolRemaining < 20, attempted_providers_count: 1, edges,
   }));
 
 /** One with nothing but the amounts. */
@@ -338,7 +340,8 @@ describe("a receipt on two photos", () => {
     expect(amounts(result)).toEqual(printed);
     expect(result.receipt.totalAmount).toBeCloseTo(MAXI_TOTAL, 3);
     expect(result).toMatchObject({ passes: 1, confidence: "high" });
-    expect(requests).toEqual([{ image: "top small" }, { image: "bottom small" }]);
+    // Each is told that it is one of several: its edges may cut a row, the total may be on the other.
+    expect(requests).toEqual([{ image: "top small", part: true }, { image: "bottom small", part: true }]);
   });
 
   it("also when a line's own quantity explains the gap", async () => {
@@ -353,7 +356,7 @@ describe("a receipt on two photos", () => {
     expect(amounts(result)).toEqual(printed);
     expect(totalsMatch(result.receipt)).toBe(true);
     expect(result).toMatchObject({ passes: 2, confidence: "high" });
-    expect(requests.slice(2)).toEqual([{ image: "bottom small", exclude: "gemini" }]);
+    expect(requests.slice(2)).toEqual([{ image: "bottom small", exclude: "gemini", part: true }]);
   });
 
   it("puts the amount right when the other read is off somewhere else", async () => {
@@ -379,7 +382,9 @@ describe("a receipt on two photos", () => {
       bottom("gemini", strawberries), top("mistral"), bottom("mistral"),
     ]);
     expect(amounts(second)).toEqual(printed);
-    expect(four.slice(2)).toEqual([{ image: "top small", exclude: "gemini" }, { image: "bottom small", exclude: "gemini" }]);
+    expect(four.slice(2)).toEqual([
+      { image: "top small", exclude: "gemini", part: true }, { image: "bottom small", exclude: "gemini", part: true },
+    ]);
   });
 
   it("gets its total from the second read when only that was misread", async () => {
@@ -419,7 +424,41 @@ describe("a receipt on two photos", () => {
     ], { bands: { top: 2 } });
     expect(amounts(result)).toEqual(printed);
     expect(requests).toEqual([
-      { image: "top 1/2", band: true }, { image: "top 2/2", band: true }, { image: "bottom small" },
+      { image: "top 1/2", band: true }, { image: "top 2/2", band: true }, { image: "bottom small", part: true },
     ]);
+  });
+
+  it("puts back together a row that the edge between the photos cut in two", async () => {
+    // The receipt prints the numbers under the name. The top photo ends with a name, the bottom one starts with numbers.
+    const [name, quantity, price, amount] = MAXI_TOP.at(-1)!;
+    const upper = reply("gemini", maxiLines(MAXI_TOP.slice(0, -1)), null, 500, { above: null, below: `${name}/KOM/9004375 (Ђ)` });
+    const lower = reply("gemini", maxiLines(MAXI_BOTTOM), MAXI_TOTAL, 500, { above: { quantity, price, total: amount }, below: null });
+    const { result, requests } = await both([upper, lower]);
+    expect(names(result.receipt.items)).toEqual([...MAXI_TOP, ...MAXI_BOTTOM].map(([line]) => line));
+    expect(amounts(result)).toEqual(printed);
+    expect(result).toMatchObject({ passes: 1, confidence: "high" });
+    expect(result.edges).toBeUndefined();
+    expect(requests).toHaveLength(2);
+    expect(new Set(ids(result.receipt.items)).size).toBe(printed.length);
+
+    // Picked bottom first: the halves say which photo comes first, and the total which is last.
+    const reversed = await both([lower, upper]);
+    expect(names(reversed.result.receipt.items)).toEqual([...MAXI_TOP, ...MAXI_BOTTOM].map(([line]) => line));
+    expect(reversed.requests).toHaveLength(2);
+  });
+
+  it("takes a photo that has only the total on it", async () => {
+    const three = (answers: (ReceiptRead | null)[]) =>
+      run(answers, {}, (operations) => scanPhotos(["top", "bottom", "foot"], operations));
+    const { result, requests } = await three([top(), reply("gemini", maxiLines(MAXI_BOTTOM), null), reply("gemini", [], MAXI_TOTAL)]);
+    expect(amounts(result)).toEqual(printed);
+    expect(result.receipt.totalAmount).toBe(MAXI_TOTAL);
+    expect(result).toMatchObject({ passes: 1, confidence: "high" });
+    expect(requests).toHaveLength(3);
+  });
+
+  it("is an empty receipt when no photo has a line, for the screen to say so", async () => {
+    const { result } = await both([reply("gemini", [], null), reply("gemini", [], null)]);
+    expect(result.receipt.items).toEqual([]);
   });
 });

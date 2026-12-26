@@ -22,6 +22,10 @@ export interface ParsedReceipt {
   // `other` on the iOS side.
   language: string | null;
   items: ParsedReceiptItem[];
+  // The name the model put last without any numbers. Asked for only of one
+  // photo of several (`PART_NOTE`), whose bottom edge can cut a row in two;
+  // never sent as part of the receipt (see `edges` in `ParseResponse`).
+  cutBelow?: string;
 }
 
 // Wrapped response so the client can show which provider answered and how
@@ -40,6 +44,12 @@ export interface ParseResponse {
   // `4+` is a signal that the leading provider is silently
   // degrading. iOS surfaces this as analytics-only.
   attempted_providers_count: number;
+  // Only for one photo of several (`part=1`): the halves of rows that its
+  // top and bottom edge cut off. See `cutEdges` in prompt.ts.
+  edges?: {
+    above: Pick<ParsedReceiptItem, "quantity" | "price" | "total"> | null;
+    below: string | null;
+  };
 }
 
 // A tag that the app gets back as a string and may send in `exclude_provider`.
@@ -69,8 +79,9 @@ export interface ProviderRequest {
   localeHint?: string;
   // The image is one slice of a tall receipt the app cut into overlapping
   // bands (multipart `band=1`): the user prompt says which edge rows
-  // belong to the neighbouring slice (see `buildUserPrompt`).
-  slice?: boolean;
+  // belong to the neighbouring slice (see `buildUserPrompt`). "part": it is
+  // one photo of several that the user took of one receipt (`part=1`).
+  slice?: boolean | "part";
   // Use the system prompt with the two-line-row rules (a numbers-only line
   // belongs to the name above it; see `receiptSystemPrompt`).
   twoLineRows?: boolean;

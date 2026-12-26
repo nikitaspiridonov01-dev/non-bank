@@ -2,7 +2,7 @@ import { CHUNK, type CloudLog } from "./log.ts";
 import { type Category, DEFAULT_CATEGORIES, GENERAL } from "./categories.ts";
 import type { Minor } from "./money.ts";
 import { type RepeatRule, ahead, elapsed, isRepeatRule } from "./repeat.ts";
-import type { LineKind } from "./split.ts";
+import { type LineKind, isLinePercent, withHonestPercents } from "./split.ts";
 
 /** A line of the receipt an expense was read from. A discount is negative. */
 export interface ExpenseLine {
@@ -10,6 +10,8 @@ export interface ExpenseLine {
   amount: Minor;
   kind: LineKind;
   quantity?: number;
+  /** The percent a tip, a fee, a discount or a markup was given as, in hundredths; see `SplitLine`. */
+  percent?: number;
 }
 
 /** One personal expense or income. Times are unix seconds, whole minutes. */
@@ -31,7 +33,7 @@ export interface Expense {
 /** What comes back again and again has no receipt. */
 export type ExpenseTemplate = Omit<Expense, "id" | "date" | "lines">;
 
-const KINDS: readonly LineKind[] = ["item", "fee", "tip", "discount"];
+const KINDS: readonly LineKind[] = ["item", "fee", "tip", "discount", "markup"];
 /** The longest name of a line, as in a split. */
 const NAME = 160;
 
@@ -44,15 +46,17 @@ export function receiptOf(lines: readonly unknown[], amount: Minor): ExpenseLine
   const out: ExpenseLine[] = [];
   for (const value of lines) {
     if (typeof value !== "object" || value === null) return undefined;
-    const { name, amount: cost, kind = "item", quantity } = value as Record<string, unknown>;
+    const { name, amount: cost, kind = "item", quantity, percent } = value as Record<string, unknown>;
     if (typeof name !== "string" || typeof cost !== "number" || !Number.isSafeInteger(cost)) return undefined;
     if (!KINDS.includes(kind as LineKind)) return undefined;
     out.push({
       name: name.slice(0, NAME), amount: cost, kind: kind as LineKind,
       ...(typeof quantity === "number" && Number.isFinite(quantity) && quantity > 0 && quantity !== 1 ? { quantity } : {}),
+      ...(isLinePercent(percent, kind as LineKind) ? { percent } : {}),
     });
   }
-  return out.length > 0 && out.reduce((sum, line) => sum + line.amount, 0) === amount ? out : undefined;
+  // A percent stays with a line only where the amount is what it comes to: amounts are what was paid.
+  return out.length > 0 && out.reduce((sum, line) => sum + line.amount, 0) === amount ? withHonestPercents(out) : undefined;
 }
 
 /** An expense that adds itself again and again. */

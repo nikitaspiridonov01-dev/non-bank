@@ -408,7 +408,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         if (expense) await store.deleteExpense(expense.id);
       } else {
         // The receipt stays with it: what was bought can be looked up later, and it can still be split by items.
-        const lines = draft.lines.map(({ name, amount, kind, quantity }): ExpenseLine => ({ name, amount, kind, ...(quantity === undefined ? {} : { quantity }) }));
+        const lines = draft.lines.map(({ name, amount, kind, quantity, percent }): ExpenseLine => ({
+          name, amount, kind, ...(quantity === undefined ? {} : { quantity }), ...(percent === undefined ? {} : { percent }),
+        }));
         await store.saveExpense({ ...template, id: expense?.id ?? newId(8), date, ...(lines.length > 0 ? { lines } : {}) });
         if (repeat) await store.deleteRepeat(repeat.id);
       }

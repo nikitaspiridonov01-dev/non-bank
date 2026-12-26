@@ -60,10 +60,26 @@ export function typedParts(text: string, currency: string, locale: string): { be
   };
 }
 
-/** A percent as far as it is typed, the way the language writes one: "12.5%", "12,5 %". */
-export function typedPercent(text: string, locale: string): string {
+/**
+ * A percent as far as it is typed, in the pieces an amount is shown in: the
+ * number, and what the language puts before it or after it. "12.5" and "%"
+ * here, "12,5" and " %" in French, "%" and "12,5" in Turkish.
+ */
+export function percentParts(text: string, locale: string): { before: string; typed: string; ghost: string; after: string } {
   const [whole = "", fraction] = text.split(".");
   const point = new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
-  return new Intl.NumberFormat(locale, { style: "percent" }).formatToParts((Number(whole) || 0) / 100)
-    .map((part) => (part.type === "integer" && fraction !== undefined ? part.value + point + fraction : part.value)).join("");
+  const parts = new Intl.NumberFormat(locale, { style: "percent" }).formatToParts((Number(whole) || 0) / 100);
+  const at = parts.findIndex((part) => part.type === "integer");
+  return {
+    before: parts.slice(0, at).map((part) => part.value).join(""),
+    typed: parts[at]!.value + (fraction === undefined ? "" : point + fraction),
+    ghost: "",
+    after: parts.slice(at + 1).map((part) => part.value).join(""),
+  };
+}
+
+/** A percent as far as it is typed, the way the language writes one: "12.5%", "12,5 %". */
+export function typedPercent(text: string, locale: string): string {
+  const { before, typed, after } = percentParts(text, locale);
+  return before + typed + after;
 }

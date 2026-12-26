@@ -3,10 +3,11 @@ import { useState } from "react";
 import type { Scanned } from "../../data/store.ts";
 import { t } from "../../i18n/index.ts";
 import { each, money } from "../../lib/format.ts";
+import { percentNote } from "../../lib/lines.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Button, IconButton, Money, Tap } from "../../ui/kit.tsx";
 import { toast } from "../../ui/toast.tsx";
-import { LineSheet } from "../LineSheet.tsx";
+import { type LineAsked, LineSheet } from "../LineSheet.tsx";
 import { Scanner } from "../Scan.tsx";
 import { Step } from "./Step.tsx";
 import "../paper.css";
@@ -40,8 +41,10 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
   needed: boolean;
   onChange: (lines: SplitLine[]) => void; onNext: () => void;
 }) {
-  const [editing, setEditing] = useState<SplitLine | "new" | null>(null);
+  const [editing, setEditing] = useState<LineAsked>(null);
   const sum = linesTotal(lines);
+  // What was added on top by hand is not on the paper: a markup never is, and no receipt was read as a percent.
+  const read = linesTotal(lines.filter((line) => line.kind !== "markup" && line.percent === undefined));
   const items = lines.filter((line) => line.kind === "item");
   const charges = lines.filter((line) => line.kind !== "item");
   const remove = () => {
@@ -53,8 +56,8 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
     <Step className="receipt" title={t.receipt.title} note={lines.length > 0 ? t.receipt.items(items.length) : undefined}
       actions={lines.length > 0 && <IconButton icon="trash" label={t.receipt.remove} onClick={remove} />}
       footer={<Button disabled={needed && items.length === 0} onClick={onNext}>{next}</Button>}>
-      {printed !== null && lines.length > 0 && Math.abs(printed - sum) > 2 && (
-        <p className="receipt-mismatch">{t.receipt.mismatch(money(sum, currency), money(printed, currency))}</p>
+      {printed !== null && lines.length > 0 && Math.abs(printed - read) > 2 && (
+        <p className="receipt-mismatch">{t.receipt.mismatch(money(read, currency), money(printed, currency))}</p>
       )}
       <div className="paper">
         {items.map((line) => (
@@ -65,14 +68,21 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
         ))}
         {charges.map((line) => (
           <Tap key={line.id} className="paper-line charge" aria-label={`${line.name}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setEditing(line)}>
-            <span className="paper-name">{line.name || t.split.service[line.kind as "fee"]}{byItems && <small>{t.receipt.charges}</small>}</span>
+            <span className="paper-name">
+              {line.name || t.split.service[line.kind as "fee"]}{percentNote(line) && <small className="line-percent"> {percentNote(line)}</small>}
+              {byItems && <small>{t.receipt.charges}</small>}
+            </span>
             <Money amount={line.amount} currency={currency} />
           </Tap>
         ))}
-        <Tap className="paper-add" onClick={() => setEditing("new")}><Icon name="plus" size={18} />{t.receipt.add}</Tap>
+        {/* Two ways to add to it: a thing that was bought, and what no receipt prints, a tip left on top or what paying cost. */}
+        <div className="paper-adds">
+          <Tap className="paper-add" onClick={() => setEditing("new")}><Icon name="plus" size={18} />{t.receipt.add}</Tap>
+          <Tap className="paper-extra" onClick={() => setEditing("extra")}><span aria-hidden="true">%</span>{t.receipt.extra}</Tap>
+        </div>
         {lines.length > 0 && <p className="paper-total"><span>{t.receipt.total}</span><Money amount={sum} currency={currency} /></p>}
       </div>
-      <LineSheet line={editing} currency={currency} onClose={() => setEditing(null)}
+      <LineSheet line={editing} lines={lines} currency={currency} onClose={() => setEditing(null)}
         onSave={(line) => onChange(lines.some(({ id }) => id === line.id) ? lines.map((old) => (old.id === line.id ? line : old)) : [...lines, line])}
         onDelete={(id) => onChange(lines.filter((line) => line.id !== id))} />
     </Step>

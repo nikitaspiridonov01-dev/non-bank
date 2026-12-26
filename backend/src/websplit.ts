@@ -89,7 +89,7 @@ export const TEXT = {
   /** One person's part of a line others have too: one of three who share it equally, two of three parts. */
   sharedLine: (mine: number, whole: number) => `${mine} of ${whole}`,
   percent: (value: number) => `${value}%`,
-  charge: { fee: "Service", tip: "Tip", discount: "Discount" } satisfies Record<Exclude<LineKind, "item">, string>,
+  charge: { fee: "Service", tip: "Tip", discount: "Discount", markup: "Markup" } satisfies Record<Exclude<LineKind, "item">, string>,
   owe: (name: string, sum: string) => `You owe ${name} ${sum}`,
   iPaid: (name: string) => `I paid ${name}`,
   notYet: "Not yet",
@@ -210,7 +210,7 @@ ${view.transfers.length === 0 ? "" : `<section>
 ${view.lines.length === 0 ? "" : `<section>
   <details class="card receipt">
     <summary>${TEXT.receipt(view.lines.length)}</summary>
-    <ul class="lines">${view.lines.map((line) => `<li${line.kind === "item" ? "" : ' class="pale"'}><span>${esc(line.name || (line.kind === "item" ? "—" : TEXT.charge[line.kind]))}${quantity(line.quantity)}${
+    <ul class="lines">${view.lines.map((line) => `<li${line.kind === "item" ? "" : ' class="pale"'}><span>${esc(line.name || (line.kind === "item" ? "—" : TEXT.charge[line.kind]))}${quantity(line.quantity)}${asPercent(line)}${
       byItems ? whose(line, ids, name) : ""}</span><b>${money(line.amount)}</b></li>`).join("")}</ul>
   </details>
 </section>`}
@@ -240,7 +240,7 @@ function mine(
   const had = !part || part.items.length + part.charges.length === 0 ? "" : `
     <ul class="lines">${part.items.map(({ line, amount }) =>
       `<li><span>${esc(line.name || "—")}${quantity(line.quantity)}${of(line)}</span><b>${money(amount)}</b></li>`).join("")}${
-      part.charges.map((charge) => `<li class="pale"><span>${esc(charge.name || TEXT.charge[charge.kind])}${of(charge.line)}</span><b>${money(charge.amount)}</b></li>`).join("")}</ul>`;
+      part.charges.map((charge) => `<li class="pale"><span>${esc(charge.name || TEXT.charge[charge.kind])}${asPercent(charge)}${of(charge.line)}</span><b>${money(charge.amount)}</b></li>`).join("")}</ul>`;
 
   const pay = (debt: WebDebt) => above ? `
     <a class="button quiet above" href="${above.href}">${esc(above.pay)}</a>` : `
@@ -335,6 +335,13 @@ function whose(line: SplitLine, ids: readonly string[], name: (id: string) => st
   const each = shared.parts.map((part) => (shared.unit === "equal" ? name(part.id)
     : `${name(part.id)} ${shared.unit === "percent" ? typedPercent(part.weight) : TEXT.sharedLine(part.weight, shared.whole)}`));
   return `<small>${each.join(", ")}</small>`;
+}
+
+/** The percent of the receipt a tip or a markup was given as, after its name. Not when the name says it already. */
+function asPercent(charge: { name: string | null; percent?: number }): string {
+  if (charge.percent === undefined) return "";
+  const text = typedPercent(charge.percent);
+  return (charge.name ?? "").includes(text) ? "" : ` ${text}`;
 }
 
 function quantity(value: number | undefined): string {

@@ -174,7 +174,7 @@ export const en = {
     receipt: "Receipt",
     wholeReceipt: (n: number) => many(n, { one: "The whole receipt, # line", other: "The whole receipt, # lines" }),
     history: "History",
-    service: { fee: "Service", tip: "Tip", discount: "Discount" },
+    service: { fee: "Service", tip: "Tip", discount: "Discount", markup: "Markup" },
     /** How a line of the receipt is shared. */
     line: {
       /** One person's part: one of three who share it equally, two of three parts. */
@@ -383,12 +383,22 @@ export const en = {
     items: (n: number) => many(n, { one: "# item", other: "# items" }),
     total: "Total",
     add: "Add a line",
+    /** Next to it: a line that no receipt prints, added on top of what was bought as a percent of it or as an amount. */
+    extra: "Tip or markup",
     type: "Type the items in",
     remove: "Remove the receipt",
     removed: "Receipt removed",
     charges: "Shared by everyone in proportion",
     mismatch: (lines: string, total: string) => `The lines add up to ${lines}, the receipt says ${total}. Check the prices.`,
-    line: { name: "Name", item: "Item", new: "New line" },
+    line: {
+      name: "Name", item: "Item", new: "New line",
+      kind: "What the line is",
+      /** In the place of a name, for what paying itself cost. */
+      markupHint: "Markup: card fee, bank rate",
+      unit: "Given as",
+      /** What a percent comes to, or what percent an amount is: "€8.42 of €84.15", "10% of €84.15". */
+      of: (part: string, whole: string) => `${part} of ${whole}`,
+    },
   },
 
   scan: {

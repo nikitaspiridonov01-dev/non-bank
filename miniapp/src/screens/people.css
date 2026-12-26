@@ -6,6 +6,12 @@
 .check.on { background: var(--accent); color: var(--on-accent); }
 
 .line-sheet { display: grid; gap: 12px; }
+/* What the line is: five words in a row, each as wide as it asks. */
+.line-kinds .segmented > button { flex: 1 1 auto; padding: 0 6px; }
+/* Over the keys, before what takes a digit back: percent or amount, and what the one comes to as the other. */
+.line-sheet .keys-tools > .line-unit:first-child { flex: none; }
+.line-unit .segmented > button { min-width: 46px; }
+.line-worth { flex: 1; min-width: 0; padding: 0 4px 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 550 14px/1.2 var(--display); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .line-name { display: flex; align-items: center; border-radius: 16px; background: var(--fill); }
 /* The field is all of its box: a tap anywhere on the box is a tap into it. */
 .line-name input { flex: 1; min-height: 48px; padding: 0 14px; font-weight: 550; }

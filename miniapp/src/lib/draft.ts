@@ -2,7 +2,8 @@
 // with other people. Amounts stay as typed text until it is saved.
 
 import {
-  type Minor, type SplitLine, type SplitMode, allocate, equalShares, itemShares, keepPeople, linesTotal, minorDigits, sharedLike, splitEvenly, tidyLine,
+  type Minor, type SplitLine, type SplitMode, allocate, equalShares, itemShares, keepPeople, linesTotal, minorDigits, settled, sharedLike, splitEvenly, tidyLine,
+  withHonestPercents,
   unassigned,
 } from "@nonbank/core";
 import type { SplitData } from "@nonbank/server";
@@ -57,7 +58,8 @@ export function inCurrency(draft: Draft, currency: string): Draft {
     total: retyped(draft.total, currency),
     owed: each(draft.owed),
     paid: typeof draft.paid === "string" ? draft.paid : each(draft.paid),
-    lines: places === 0 ? draft.lines : draft.lines.map((line) => ({ ...line, amount: price(line.amount) })),
+    // What was given as a percent is that percent of the new prices.
+    lines: places === 0 ? draft.lines : settled(draft.lines.map((line) => ({ ...line, amount: price(line.amount) }))),
   };
 }
 
@@ -168,8 +170,13 @@ export function withPeople(draft: Draft, people: readonly string[]): Draft {
   };
 }
 
-/** New lines for the receipt. When the last one goes, the amount they came to stays as if it had been typed. */
-export function withLines(draft: Draft, lines: readonly SplitLine[]): Draft {
+/**
+ * New lines for the receipt. A tip or a markup that was given as a percent
+ * is worked out again: it follows what the receipt comes to now. When the
+ * last line goes, the amount they came to stays as if it had been typed.
+ */
+export function withLines(draft: Draft, changed: readonly SplitLine[]): Draft {
+  const lines = settled(changed);
   if (lines.length > 0 || draft.lines.length === 0) return { ...draft, lines };
   return { ...draft, lines, total: typing(draftTotal(draft), draft.currency) };
 }
@@ -219,6 +226,7 @@ export function fromSplit(split: SplitData, lines: readonly SplitLine[]): Draft 
     // was typed, and stays what it is.
     paid: paying.length === 1 ? paying[0]!.id
       : Object.fromEntries(paying.map((m) => [m.id, evenly ? "" : text(m.paid)])),
-    lines,
+    // A percent is kept only where the amount is what it comes to: opening a split never changes what it comes to.
+    lines: withHonestPercents(lines),
   };
 }

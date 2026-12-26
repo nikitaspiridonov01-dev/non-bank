@@ -5,7 +5,7 @@ import { useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { money } from "../../lib/format.ts";
-import { partText } from "../../lib/lines.ts";
+import { partText, percentNote } from "../../lib/lines.ts";
 import { type Key, typedPercent } from "../../lib/typed.ts";
 import { type Unit, type Weights, WHOLE, onePart, percentOf, pressPercent, typingPercent, weighted } from "../../lib/weights.ts";
 import { haptic } from "../../telegram.ts";
@@ -113,7 +113,10 @@ export function LineStep({ line, lines, people, currency, listening = true, onDo
 
   return (
     <Step className="shares line-step" top={<Money amount={line.amount} currency={currency} sign="auto" />}
-      title={<>{line.name || (charge ? t.split.service[line.kind as "fee"] : t.receipt.line.new)}{line.quantity ? <small> ×{formatQuantity(line.quantity)}</small> : null}</>}
+      title={<>
+        {line.name || (charge ? t.split.service[line.kind as "fee"] : t.receipt.line.new)}{line.quantity ? <small> ×{formatQuantity(line.quantity)}</small> : null}
+        {percentNote(line) && <small> {percentNote(line)}</small>}
+      </>}
       note={t.flow.line.note}
       footer={how === "percent" ? (
         <>

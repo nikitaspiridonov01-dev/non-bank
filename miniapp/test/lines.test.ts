@@ -1,7 +1,7 @@
 import type { SplitLine } from "@nonbank/core";
 import { sharing } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { howShared, partOf, partText } from "../src/lib/lines.ts";
+import { howShared, partOf, partText, percentNote } from "../src/lib/lines.ts";
 
 const line = (id: string, amount: number, assignees: string[], more: Partial<SplitLine> = {}): SplitLine =>
   ({ id, name: id, amount, kind: "item", assignees, ...more });
@@ -29,6 +29,21 @@ describe("a part of a line, in words", () => {
     const fee = line("fee", 100, [], { kind: "fee" });
     const shared = sharing(fee, people, [line("a", 600, ["me"]), line("b", 300, ["ana"]), fee]);
     expect(shared.parts.map((part) => [part.id, partText(shared, part.weight), part.amount])).toEqual([["me", "67%", 67], ["ana", "33%", 33]]);
+  });
+});
+
+describe("the percent a tip or a markup was given as", () => {
+  it("stands after its name, unless it was an amount or the name says it", () => {
+    expect(percentNote(line("Tip", 842, [], { kind: "tip", percent: 1000 }))).toBe("10%");
+    expect(percentNote(line("Card fee", 185, [], { kind: "markup", percent: 250 }))).toBe("2.5%");
+    expect(percentNote(line("Card", 10, [], { kind: "markup", percent: 5 }))).toBe("0.05%");
+    expect(percentNote(line("Tip", 842, [], { kind: "tip" }))).toBeNull();
+    // A name that says the percent already is not followed by it again.
+    expect(percentNote(line("Service 10%", 842, [], { kind: "fee", percent: 1000 }))).toBeNull();
+    expect(percentNote(line("Service 10%", 421, [], { kind: "fee", percent: 500 }))).toBe("5%");
+    // A person's part of charges that were added up has no line, only a name or none.
+    expect(percentNote({ name: null, percent: 1500 })).toBe("15%");
+    expect(percentNote({ name: null })).toBeNull();
   });
 });
 

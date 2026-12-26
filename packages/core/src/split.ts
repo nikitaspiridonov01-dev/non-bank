@@ -56,7 +56,14 @@ export function weightsFit(weights: ShareWeights, total: Minor, members: readonl
     && members.every((member) => member.id in of || member.owed === 0);
 }
 
-export type LineKind = "item" | "fee" | "tip" | "discount";
+/**
+ * What a line of a receipt is. An item was bought. The rest is added to the
+ * items or taken off them: a fee is what the place charges for its service,
+ * a tip what is left on top, a discount what is taken off, and a markup
+ * what paying itself cost: a card's fee, a bank's rate. No receipt prints
+ * that last one, so it is only ever added by hand.
+ */
+export type LineKind = "item" | "fee" | "tip" | "discount" | "markup";
 
 /** A receipt line inside a split. Discounts are negative. */
 export interface SplitLine {
@@ -64,6 +71,15 @@ export interface SplitLine {
   name: string;
   amount: Minor;
   kind: LineKind;
+  /**
+   * For a fee, a tip, a discount or a markup that was given as a percent of
+   * the receipt and not as an amount: hundredths of a percent, 1250 for
+   * 12.5%. The amount is that part of what stands on the bill before the
+   * line (`percentBase`) and is worked out again when the receipt changes
+   * (`settled`). The amount is still what counts: a percent it doesn't
+   * follow is forgotten (`withHonestPercents`).
+   */
+  percent?: number;
   /**
    * Who shares it: equally, unless `weights` says otherwise. An item is
    * theirs. A fee, a tip or a discount with nobody named follows the items,
@@ -83,7 +99,90 @@ export function equalShares(total: Minor, ids: readonly string[]): Map<string, M
 }
 
 /** Charges are handed out kind by kind in this order, so every screen gets the same cents. */
-export const CHARGE_ORDER: readonly Exclude<LineKind, "item">[] = ["fee", "tip", "discount"];
+export const CHARGE_ORDER: readonly Exclude<LineKind, "item">[] = ["fee", "tip", "discount", "markup"];
+
+/**
+ * The order a bill is added up in: what was had, what was taken off it,
+ * what the place adds for its service, what is left on top, and last what
+ * paying all of that cost. A percent is of everything that stands before
+ * its line in this order: a tip of ten percent counts the service in, a
+ * discount doesn't count the tip, and a card's two percent are taken of the
+ * whole of it. Lines of one kind stand side by side: neither is a percent
+ * of the other.
+ */
+const BILL_ORDER: readonly LineKind[] = ["item", "discount", "fee", "tip", "markup"];
+
+/** As much of a line as its price is made of: a line of a split, or one of a receipt kept with an expense of one's own. */
+type Priced = Pick<SplitLine, "kind" | "amount" | "percent">;
+
+/** What a line of this kind would be a percent of on this receipt. Never less than nothing. */
+export function percentBase(lines: readonly Priced[], kind: LineKind): Minor {
+  const at = BILL_ORDER.indexOf(kind);
+  return Math.max(0, lines.reduce((sum, line) => (BILL_ORDER.indexOf(line.kind) < at ? sum + line.amount : sum), 0));
+}
+
+/** What a percent, in hundredths, of `base` comes to as the amount of a line: taken off when it is a discount. */
+export function percentAmount(base: Minor, percent: number, kind: LineKind): Minor {
+  const amount = Math.round((base * percent) / WHOLE_PERCENT);
+  // Not "-0": that is another number to `Object.is`, and to a test.
+  return kind === "discount" && amount !== 0 ? -amount : amount;
+}
+
+/**
+ * The percent, in hundredths, that says an amount of `base`: the roundest
+ * one that comes to exactly that amount, and where none does, the nearest.
+ * €8.42 of €84.15 is ten percent, not 10.01: ten percent of it is €8.415,
+ * which is paid as €8.42. Never more than a hundred percent.
+ */
+export function percentFor(amount: Minor, base: Minor): number {
+  if (base <= 0 || amount <= 0) return 0;
+  const exact = (amount * WHOLE_PERCENT) / base;
+  for (const step of [100, 50, 10, 5, 1]) {
+    const percent = Math.round(exact / step) * step;
+    if (percent > 0 && percent <= WHOLE_PERCENT && Math.round((base * percent) / WHOLE_PERCENT) === amount) return percent;
+  }
+  return Math.min(WHOLE_PERCENT, Math.round(exact));
+}
+
+/** Whether this can be the percent of a line of that kind: a whole number of hundredths, above nothing and up to a hundred percent. */
+export function isLinePercent(percent: unknown, kind: LineKind): percent is number {
+  return kind !== "item" && typeof percent === "number" && Number.isInteger(percent) && percent > 0 && percent <= WHOLE_PERCENT;
+}
+
+/**
+ * The receipt with every percent worked out again, in the order of a bill,
+ * so that a percent counts in the ones that stand before it. For whenever a
+ * line is added, changed or taken away.
+ */
+export function settled<Line extends Priced>(lines: readonly Line[]): Line[] {
+  const result = [...lines];
+  for (const kind of BILL_ORDER) {
+    if (kind === "item") continue;
+    const base = percentBase(result, kind);
+    result.forEach((line, i) => {
+      if (line.kind !== kind || line.percent === undefined) return;
+      const amount = percentAmount(base, line.percent, kind);
+      if (amount !== line.amount) result[i] = { ...line, amount };
+    });
+  }
+  return result;
+}
+
+/**
+ * The lines with a percent only where the amount is what it comes to.
+ * Amounts are what a split is counted by. A percent that says something
+ * else, left by an app that doesn't know percents or made up by one that
+ * means harm, is forgotten rather than obeyed: obeying it would change what
+ * people owe the next time the split is opened.
+ */
+export function withHonestPercents<Line extends Priced>(lines: readonly Line[]): Line[] {
+  return lines.map((line) => {
+    if (line.percent === undefined) return line;
+    if (isLinePercent(line.percent, line.kind) && percentAmount(percentBase(lines, line.kind), line.percent, line.kind) === line.amount) return line;
+    const { percent: _, ...plain } = line;
+    return plain as Line;
+  });
+}
 
 export interface ItemSlice {
   line: SplitLine;
@@ -97,6 +196,8 @@ export interface ChargeCut {
   amount: Minor;
   /** The line, when it is shared between the people named for it rather than following the items. */
   line?: SplitLine;
+  /** The percent of the bill it was given as, in hundredths, when it was: of lines added up, when each of them was. */
+  percent?: number;
 }
 
 export interface MemberBreakdown {
@@ -144,10 +245,12 @@ export function breakdown(
     if (sum !== 0 && any) {
       const names = new Set(following.map((line) => line.name.trim()).filter(Boolean));
       const name = names.size === 1 ? [...names][0]! : null;
+      // Lines of one kind are percents of the same amount: together they are the sum of their percents.
+      const percent = following.every((line) => line.percent !== undefined) ? following.reduce((acc, line) => acc + line.percent!, 0) : undefined;
       allocate(sum, base).forEach((amount, i) => {
         if (amount === 0) return;
         const member = result.get(ordered[i]!)!;
-        member.charges.push({ kind, name, amount });
+        member.charges.push({ kind, name, amount, ...(percent === undefined ? {} : { percent }) });
         member.total += amount;
       });
     }
@@ -155,7 +258,7 @@ export function breakdown(
       for (const { id, amount } of claimants(line, ids)) {
         if (amount === 0) continue;
         const member = result.get(id)!;
-        member.charges.push({ kind, name: line.name.trim() || null, amount, line });
+        member.charges.push({ kind, name: line.name.trim() || null, amount, line, ...(line.percent === undefined ? {} : { percent: line.percent }) });
         member.total += amount;
       }
     }

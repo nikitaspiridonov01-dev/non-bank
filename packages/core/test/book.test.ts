@@ -153,6 +153,17 @@ describe("Book", () => {
     expect(receiptOf([milk], 130)).toBeUndefined();
   });
 
+  it("keeps a markup, and a percent where the amount is what it comes to", () => {
+    const dinner = { name: "Dinner", amount: 8415, kind: "item" };
+    const tip = { name: "", amount: 842, kind: "tip", percent: 1000 };
+    const card = { name: "Card fee", amount: 185, kind: "markup", percent: 200 };
+    expect(receiptOf([dinner, tip, card], 9442)).toEqual([dinner, tip, card]);
+    // The amount is what was paid: a percent that says another one is forgotten, and so is one that is no percent.
+    expect(receiptOf([dinner, { ...tip, amount: 800 }], 9215)).toEqual([dinner, { name: "", amount: 800, kind: "tip" }]);
+    expect(receiptOf([dinner, { ...tip, percent: "10" }], 9257)).toEqual([dinner, { name: "", amount: 842, kind: "tip" }]);
+    expect(receiptOf([{ ...dinner, percent: 1000 }], 8415)).toEqual([dinner]);
+  });
+
   it("adds categories, changes and hides built-in ones", async () => {
     const book = await open(memory());
     expect(book.categories()).toEqual(DEFAULT_CATEGORIES);

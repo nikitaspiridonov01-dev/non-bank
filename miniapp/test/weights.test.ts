@@ -1,7 +1,7 @@
 import { checkSplit, weightsFit } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
 import { type Draft, draftLeft, draftProblem, draftShares, fromSplit, toSplit, withPeople } from "../src/lib/draft.ts";
-import { typedPercent } from "../src/lib/typed.ts";
+import { percentParts, typedPercent } from "../src/lib/typed.ts";
 import {
   type Weights, keptShare, onePart, partsOf, percentOf, pressPercent, typingPercent, weighted, weightsLeft, weightsUnset,
 } from "../src/lib/weights.ts";
@@ -59,6 +59,17 @@ describe("shares as percent", () => {
       .toEqual(["40%", "12.5%", "12.%", "0%", "100%", "0.05%"]);
     // German puts a comma in the number and a space before the sign.
     expect(typedPercent("12.5", "de").replace(/\s/g, " ")).toBe("12,5 %");
+  });
+
+  it("come in the pieces an amount is shown in, where one is typed large", () => {
+    expect(percentParts("", "en")).toEqual({ before: "", typed: "0", ghost: "", after: "%" });
+    expect(percentParts("12.5", "en")).toEqual({ before: "", typed: "12.5", ghost: "", after: "%" });
+    expect(percentParts("12.", "en")).toEqual({ before: "", typed: "12.", ghost: "", after: "%" });
+    // The sign stands where the language puts it: after a space in German, before the number in Turkish.
+    const german = percentParts("12.5", "de");
+    expect([german.before, german.typed, german.after.replace(/\s/g, " ")]).toEqual(["", "12,5", " %"]);
+    const turkish = percentParts("12.5", "tr");
+    expect([turkish.before, turkish.typed, turkish.after]).toEqual(["%", "12,5", ""]);
   });
 });
 

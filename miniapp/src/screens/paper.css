@@ -4,14 +4,19 @@
 .paper::before { bottom: 100%; background-image: conic-gradient(from 135deg at top, var(--card) 90deg, transparent 0); }
 .paper::after { top: 100%; background-image: conic-gradient(from -45deg at bottom, var(--card) 90deg, transparent 0); }
 .paper-line { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 16px; }
-.paper-line + .paper-line::before, .paper-line + .paper-add::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1.5px dashed var(--line); }
+.paper-line + .paper-line::before, .paper-line + .paper-adds::before { content: ""; position: absolute; top: 0; left: 14px; right: 14px; border-top: 1.5px dashed var(--line); }
 .paper-name { flex: 1; font-weight: 550; overflow-wrap: anywhere; }
 .paper-name small { font-weight: 400; font-size: 13px; color: var(--ink-2); }
 .paper-line .money { flex: none; font-weight: 500; font-size: 16px; }
 .paper-line.charge { color: var(--ink-2); }
 .paper-line.charge .paper-name small { display: block; }
-.paper-add { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 50px; padding: 0 16px; font: 550 15px/1 var(--display); color: var(--accent); }
-:root[data-shade="dark"] .paper-add { color: var(--on-field); }
+/* The percent a tip or a markup was given as stands right after its name. */
+.paper-line.charge .paper-name small.line-percent { display: inline; }
+/* Under the lines, two ways to add one: at the left a thing that was bought, at the right what is added on top of them all. */
+.paper-adds { position: relative; display: flex; flex-wrap: wrap; justify-content: space-between; }
+.paper-add, .paper-extra { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 16px; font: 550 15px/1 var(--display); color: var(--accent); }
+.paper-extra > span { display: grid; place-items: center; width: 20px; height: 20px; border: 1.5px dashed currentColor; border-radius: 7px; font-size: 12px; font-weight: 650; }
+:root[data-shade="dark"] .paper-add, :root[data-shade="dark"] .paper-extra { color: var(--on-field); }
 .paper-total { display: flex; justify-content: space-between; gap: 12px; margin: 0 14px; padding: 14px 2px 10px; border-top: 1.5px solid var(--ink); font: 650 17px/1.2 var(--display); }
 .paper-who { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin-top: 4px; }
 .paper-who small { font-variant-numeric: tabular-nums; }

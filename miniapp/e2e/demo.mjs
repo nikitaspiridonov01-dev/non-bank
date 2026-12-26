@@ -1007,6 +1007,127 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a tip or what paying cost is added to a receipt by hand, as a percent of it or as an amount, and follows the receipt": async () => {
+    const { page, app } = await alex();
+    await split(app);
+    await turn(app, "Split by items in receipt");
+    await way(app, "Split by items in receipt");
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    await becomes(text(app.locator(".paper-total")), "Total €84.15", "what was read");
+    // Under the lines there are two ways to add one: a thing that was bought, and what no receipt prints.
+    same(await text(app.locator(".paper-adds"))(), "Add a line % Tip or markup", "what can be added");
+    const sheet = app.locator(".line-sheet");
+    const kinds = () => sheet.locator(".line-kinds [role=radio]").evaluateAll((all) => all.map((one) => `${one.textContent}${one.getAttribute("aria-checked") === "true" ? "*" : ""}`).join(" "));
+    const tools = () => sheet.locator(".keys-tools").evaluate((row) => [...row.children].map((child) => child.className.split(" ")[0]));
+    const worth = text(sheet.locator(".line-worth"));
+    const unit = (name) => sheet.locator(".line-unit").getByRole("radio", { name, exact: true }).click();
+
+    await app.locator(".paper-extra").click();
+    await sheet.locator(".keypad").waitFor();
+    same(await kinds(), "Item Service Tip* Discount Markup", "it is a tip first");
+    same(await sheet.locator("#line-name").getAttribute("placeholder"), "Tip", "called what it is unless it is given a name");
+    same(await tools(), ["line-unit", "line-worth", "erase"], "over the keys: percent or amount, what it comes to, and the key that takes a digit back");
+    await becomes(typedIn(page, ".line-sheet"), "0%", "it is asked as a percent");
+    same(await worth(), "€0 of €84.15", "of what the receipt comes to");
+    same(await sheet.locator(".keypad-done").evaluate((key) => key.classList.contains("ready")), false, "nothing to save yet");
+    await page.keyboard.type("10");
+    await becomes(typedIn(page, ".line-sheet"), "10%", "ten percent");
+    await becomes(worth, "€8.42 of €84.15", "and what that comes to");
+    // The same said as an amount, and as a percent again: ten, not the 10.01 that is nearest to the cents.
+    await unit("€");
+    await becomes(typedIn(page, ".line-sheet"), "€8.42", "the same as an amount");
+    same(await worth(), "10% of €84.15", "which says what percent it is");
+    await page.keyboard.type("1");
+    await becomes(typedIn(page, ".line-sheet"), "€8.42", "an amount has two places, as everywhere");
+    await sheet.locator(".erase").click();
+    await sheet.locator(".erase").click();
+    await page.keyboard.type("5");
+    await becomes(worth, "10.1% of €84.15", "another amount is another percent");
+    await sheet.locator(".erase").click();
+    await page.keyboard.type("42");
+    await unit("%");
+    await becomes(typedIn(page, ".line-sheet"), "10%", "as a percent again");
+    await sheet.locator(".keypad-done").click();
+    await becomes(text(app.locator(".paper-total")), "Total €92.57", "the tip is on the receipt");
+    await becomes(text(app.locator(".paper-line.charge").last()), "Tip 10% Shared by everyone in proportion €8.42", "with its percent, and how it is shared");
+    same(await app.locator(".receipt-mismatch").count(), 0, "what is added by hand is no mistake in the receipt");
+
+    // With a tip there, what is added next is what paying cost: a percent of all of it, the tip too.
+    await app.locator(".paper-extra").click();
+    await sheet.locator(".keypad").waitFor();
+    same(await kinds(), "Item Service Tip Discount Markup*", "a markup now");
+    same(await sheet.locator("#line-name").getAttribute("placeholder"), "Markup: card fee, bank rate", "what a markup is for");
+    await page.keyboard.type("2");
+    await becomes(worth, "€1.85 of €92.57", "two percent of the receipt with its tip");
+    // What a thing is decides what its percent is of: a discount is taken off what was bought, before anything is added.
+    await sheet.locator(".line-kinds").getByRole("radio", { name: "Discount" }).click();
+    await becomes(worth, "€1.53 of €76.50", "as a discount it is two percent of the items");
+    // A thing that was bought is no percent of anything: it keeps what it came to.
+    await sheet.locator(".line-kinds").getByRole("radio", { name: "Item" }).click();
+    await becomes(typedIn(page, ".line-sheet"), "€1.53", "as an item it is an amount");
+    same(await tools(), ["erase"], "and there is no percent to choose");
+    await sheet.locator(".line-kinds").getByRole("radio", { name: "Markup" }).click();
+    same(await tools(), ["line-unit", "line-worth", "erase"], "a markup can be one again");
+    await unit("%");
+    await sheet.locator(".erase").click();
+    await sheet.locator(".erase").click();
+    await sheet.locator(".erase").click();
+    await sheet.locator(".erase").click();
+    await page.keyboard.type("2");
+    await becomes(worth, "€1.85 of €92.57", "two percent again");
+    await sheet.locator("#line-name").fill("Card fee");
+    await sheet.locator("#line-name").blur();
+    await sheet.locator(".keypad-done").click();
+    await becomes(text(app.locator(".paper-total")), "Total €94.42", "both are on the receipt");
+    await becomes(text(app.locator(".paper-line.charge").last()), "Card fee 2% Shared by everyone in proportion €1.85", "the fee under its name");
+
+    // A line goes: what was given as a percent follows the receipt. The service the receipt printed was an amount, and stays one.
+    await app.locator(".paper-line", { hasText: "Lemonade" }).click();
+    await app.locator(".sheet").getByRole("button", { name: "Delete" }).click();
+    await becomes(text(app.locator(".paper-total")), "Total €89.37", "less was bought, and the tip and the fee are less");
+    same(await app.locator(".paper-line.charge").evaluateAll((all) => all.map((one) => one.querySelector(".money").textContent)), ["€7.65", "€7.97", "€1.75"], "each of them");
+
+    // Handed out: both follow the items, like the service the receipt printed.
+    await next(app);
+    await person(app, "Boris");
+    await next(app);
+    await step(app).locator(".step-tools .link").click();
+    const extras = step(app).locator(".extra");
+    same([await text(extras.nth(0))(), await text(extras.nth(1))(), await text(extras.nth(2))(), await extras.count()],
+      ["% Service 10% In proportion to items €7.65", "% Tip 10% In proportion to items €7.97", "% Card fee 2% In proportion to items €1.75", 3], "what follows the items, under them");
+    await next(app);
+    await step(app).locator(".pick-main", { hasText: "Margherita" }).click();
+    await next(app);
+    await becomes(text(app.locator(".review .row").last()), "Boris 1 item · 6.3% €5.59", "Boris's share");
+    await app.locator(".review .row").last().click();
+    await becomes(text(app.locator(".breakdown")), "Margherita 1 of 2 €4.50 Service 10% €0.48 Tip 10% €0.50 Card fee 2% €0.11 Total €5.59", "with his part of the tip and of the fee");
+    await page.keyboard.press("Escape");
+    await next(app);
+    await person(app, "You");
+    await becomes(text(app.locator(".compose-bottom .button")), "Split €89.37", "the amount is the receipt's");
+    await save(app);
+    await becomes(() => app.locator(".podium-place").count(), 2, "saved");
+
+    // Kept as it was given: on the card the percent stands by the name, and to change it is to change the percent.
+    await becomes(async () => (await text(app.locator(".split-part").last())()).includes("Service 10% €7.17 Tip 10% €7.47 Card fee 2% €1.64"), true, "the user's part of each on the card");
+    await clearNotes(page);
+    await app.getByRole("button", { name: "Edit", exact: true }).click();
+    await app.locator(".compose-receipt").click();
+    await becomes(text(app.locator(".paper-line.charge", { hasText: "Tip" })), "Tip 10% Shared by everyone in proportion €7.97", "the tip is still ten percent");
+    await app.locator(".paper-line.charge", { hasText: "Tip" }).click();
+    await sheet.locator(".keypad").waitFor();
+    await becomes(typedIn(page, ".line-sheet"), "10%", "it opens as the percent it is");
+    same(await kinds(), "Item Service Tip* Discount Markup", "a tip");
+    await sheet.locator(".erase").click();
+    await page.keyboard.type("5");
+    await becomes(worth, "€11.95 of €79.65", "fifteen percent");
+    await sheet.locator(".keypad-done").click();
+    // 72.00 of items, 7.65 of service, 11.95 of tip, and two percent of those 91.60 for the card.
+    await becomes(text(app.locator(".paper-total")), "Total €93.43", "the fee follows the larger tip");
+    same(page.errors, [], "errors");
+  },
+
   "a receipt can be corrected, and a line without an owner asks for one": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
@@ -3566,8 +3687,10 @@ await run({
     await app.locator(".line-sheet .keypad").waitFor();
     await page.waitForTimeout(600);
     same(await keys(".line-sheet"), { ...there, off: true }, "over the keys of a line of a receipt");
-    same(await app.locator(".line-sheet .keys-tools").evaluate((row) => [...row.children].map((child) => child.className.split(" ")[0])), ["segmented", "erase"], "next to what the line is");
-    same(await app.locator(".line-sheet .segmented").evaluate((box) => [...box.querySelectorAll("button > span:last-child")].every((word) => word.scrollWidth <= word.parentElement.clientWidth)), true, "and every word of that is whole");
+    // A thing that was bought has a price and nothing to choose about it: the key is alone in its row. What the line is stands over the price.
+    same(await app.locator(".line-sheet .keys-tools").evaluate((row) => [...row.children].map((child) => child.className.split(" ")[0])), ["erase"], "alone in its row for an item");
+    same(await app.locator(".line-sheet > *").evaluateAll((all) => all.map((one) => one.className.split(" ")[0])), ["line-name", "line-kinds", "typed", "keys-tools", "keypad"], "what the line is, then its price and the keys");
+    same(await app.locator(".line-sheet .line-kinds .segmented").evaluate((box) => [...box.querySelectorAll("button > span:last-child")].every((word) => word.scrollWidth <= word.parentElement.clientWidth)), true, "and every word of that is whole");
     await page.keyboard.type("25");
     await app.locator(".line-sheet .erase").click();
     await becomes(typedIn(page, ".line-sheet"), "€2", "a digit of the line taken back");

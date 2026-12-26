@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   type LineKind, type Member, type SplitLine,
-  assign, breakdown, checkSplit, claimants, equalShares, itemShares, keepPeople, linesTotal, sharing, stableId, tidyLine, unassigned, weightsFit,
+  assign, breakdown, checkSplit, claimants, equalShares, isLinePercent, itemShares, keepPeople, linesTotal, percentAmount, percentBase, percentFor, settled, sharing,
+  stableId,
+  tidyLine, unassigned, weightsFit, withHonestPercents,
 } from "../src/index.ts";
 import { seeded } from "./random.ts";
 
@@ -291,6 +293,135 @@ describe("a line that is tidied, and people who come and go", () => {
     expect(keepPeople(cake, ["alice", "bob", "carol", "dan"])).toBe(cake);
     const tea = line("Tea", 300, ["alice", "ghost"]);
     expect(keepPeople(tea, ["alice"])).toEqual({ ...tea, assignees: ["alice"] });
+  });
+});
+
+describe("a markup: what paying cost, added by hand", () => {
+  const dinner = () => [line("Pizza", 3000, ["a"]), line("Salad", 1000, ["b"])];
+
+  it("follows the items like a fee when nobody is named for it", () => {
+    const lines = [...dinner(), line("Card fee", 80, [], "markup")];
+    expect(shares(lines, ["a", "b"])).toEqual({ a: 3060, b: 1020 });
+    expect(breakdown(lines, ["a", "b"]).get("a")!.charges).toEqual([{ kind: "markup", name: "Card fee", amount: 60 }]);
+    expect(sharing(lines[2]!, ["a", "b"], lines).unit).toBe("items");
+  });
+
+  it("is shared between the people named for it, like any other charge", () => {
+    const lines = [...dinner(), line("Card fee", 80, ["b"], "markup")];
+    expect(shares(lines, ["a", "b"])).toEqual({ a: 3000, b: 1080 });
+  });
+
+  it("is counted apart from a fee and a tip: each kind is handed out by itself", () => {
+    const lines = [...dinner(), line("Service", 400, [], "fee"), line("Tip", 200, [], "tip"), line("Bank rate", 100, [], "markup")];
+    const parts = breakdown(lines, ["a", "b"]);
+    expect(parts.get("a")!.charges.map(({ kind, amount }) => [kind, amount])).toEqual([["fee", 300], ["tip", 150], ["markup", 75]]);
+    expect(parts.get("b")!.charges.map(({ kind, amount }) => [kind, amount])).toEqual([["fee", 100], ["tip", 50], ["markup", 25]]);
+    expect(shares(lines, ["a", "b"])).toEqual({ a: 3525, b: 1175 });
+  });
+});
+
+describe("a charge given as a percent of the receipt", () => {
+  const percent = (name: string, kind: LineKind, hundredths: number, amount = 0): SplitLine => ({ ...line(name, amount, [], kind), percent: hundredths });
+  const amounts = (lines: readonly SplitLine[]) => lines.map((each) => each.amount);
+
+  it("is a percent of what stands on the bill before it", () => {
+    const lines = [line("Pizza", 6000), line("Wine", 2415), line("Card", -415, [], "discount"), line("Service", 800, [], "fee"), line("Tip", 500, [], "tip")];
+    // A discount is taken off what was had; the place's fee is added to what is left; a tip counts the fee in; a markup is of all of it.
+    expect(percentBase(lines, "discount")).toBe(8415);
+    expect(percentBase(lines, "fee")).toBe(8000);
+    expect(percentBase(lines, "tip")).toBe(8800);
+    expect(percentBase(lines, "markup")).toBe(9300);
+    expect(percentBase(lines, "item")).toBe(0);
+    // Lines of one kind stand side by side: a second tip is not a percent of the first.
+    expect(percentBase([...lines, line("More", 100, [], "tip")], "tip")).toBe(8800);
+    // A receipt that comes to less than nothing has nothing to take a percent of.
+    expect(percentBase([line("Return", -500)], "tip")).toBe(0);
+  });
+
+  it("comes to whole cents, and a discount is taken off", () => {
+    expect(percentAmount(8415, 1000, "tip")).toBe(842);
+    expect(percentAmount(8415, 1250, "markup")).toBe(1052);
+    expect(percentAmount(8415, 1000, "discount")).toBe(-842);
+    expect(percentAmount(0, 1000, "discount")).toBe(0);
+    expect(Object.is(percentAmount(3, 1, "discount"), 0)).toBe(true);
+  });
+
+  it("is the roundest percent that says an amount, when an amount is turned into one", () => {
+    // Ten percent of €84.15 is paid as €8.42: that amount is ten percent, not the 10.01 it is nearest to.
+    expect(percentFor(842, 8415)).toBe(1000);
+    expect(percentFor(841, 8415)).toBe(999);
+    expect(percentFor(1052, 8415)).toBe(1250);
+    expect(percentFor(800, 8415)).toBe(951);
+    expect(percentAmount(8415, percentFor(800, 8415), "tip")).toBe(800);
+    // On a large bill not every amount is some percent with two places: then it is the nearest one.
+    expect(percentFor(12345, 5000000)).toBe(25);
+    // Nothing of nothing, and never more than all of it.
+    expect(percentFor(0, 8415)).toBe(0);
+    expect(percentFor(500, 0)).toBe(0);
+    expect(percentFor(9000, 8415)).toBe(10000);
+    for (let amount = 1; amount <= 8415; amount += 7) expect(percentAmount(8415, percentFor(amount, 8415), "tip"), String(amount)).toBe(amount);
+  });
+
+  it("is worked out again when the receipt changes, each percent counting in the ones before it", () => {
+    const tip = percent("", "tip", 1000);
+    const card = percent("Card fee", "markup", 200);
+    const before = settled([line("Pizza", 6000), line("Wine", 2415), tip, card]);
+    expect(amounts(before)).toEqual([6000, 2415, 842, 185]);
+    // The order of the lines says nothing: the bill is added up kind by kind.
+    expect(amounts(settled([card, tip, line("Pizza", 6000), line("Wine", 2415)]))).toEqual([185, 842, 6000, 2415]);
+    // A line goes: both follow. Lines that are amounts stay what they are.
+    const after = settled([before[0]!, before[2]!, before[3]!, line("Service", 300, [], "fee")]);
+    expect(amounts(after)).toEqual([6000, 630, 139, 300]);
+    expect(linesTotal(after)).toBe(7069);
+    // Nothing to change is nothing changed: the same lines, not copies of them.
+    const again = settled(after);
+    expect(again.every((each, i) => each === after[i])).toBe(true);
+  });
+
+  it("can be a discount and a fee at once: the fee is of what the discount leaves", () => {
+    const lines = settled([line("Dinner", 10000), percent("Card", "discount", 1000), percent("Service", "fee", 1000)]);
+    expect(amounts(lines)).toEqual([10000, -1000, 900]);
+  });
+
+  it("is handed out like the amount it comes to, and says what percent it was", () => {
+    const lines = settled([line("Pizza", 3000, ["a"]), line("Salad", 1000, ["b"]), percent("", "tip", 1000)]);
+    expect(shares(lines, ["a", "b"])).toEqual({ a: 3300, b: 1100 });
+    expect(breakdown(lines, ["a", "b"]).get("a")!.charges).toEqual([{ kind: "tip", name: null, amount: 300, percent: 1000 }]);
+    // Two tips are percents of the same bill: together they are fifteen. With one that is an amount among them, no percent says it all.
+    const two = settled([...lines, percent("", "tip", 500)]);
+    expect(breakdown(two, ["a", "b"]).get("b")!.charges).toEqual([{ kind: "tip", name: null, amount: 150, percent: 1500 }]);
+    expect(breakdown([...two, line("", 100, [], "tip")], ["a", "b"]).get("b")!.charges).toEqual([{ kind: "tip", name: null, amount: 175 }]);
+    // Named for someone, it is theirs with its percent.
+    const named = two.map((each) => (each.percent === 500 ? { ...each, assignees: ["b"] } : each));
+    expect(breakdown(named, ["a", "b"]).get("b")!.charges).toEqual([
+      { kind: "tip", name: null, amount: 100, percent: 1000 }, { kind: "tip", name: null, amount: 200, line: named[3], percent: 500 },
+    ]);
+  });
+
+  it("is kept only where the amount is what it says", () => {
+    expect(isLinePercent(1250, "tip")).toBe(true);
+    for (const bad of [0, -5, 12.5, 10001, Number.NaN, "10", null, undefined]) expect(isLinePercent(bad, "tip"), String(bad)).toBe(false);
+    expect(isLinePercent(1000, "item")).toBe(false);
+
+    const honest = settled([line("Pizza", 6000), percent("", "tip", 1000), percent("Card fee", "markup", 200)]);
+    expect(withHonestPercents(honest)).toEqual(honest);
+    // An amount that was changed by something that doesn't know percents: the amount stays, the percent goes.
+    const edited = honest.map((each) => (each.kind === "tip" ? { ...each, amount: 700 } : each));
+    const kept = withHonestPercents(edited);
+    expect(kept[1]).toEqual({ id: edited[1]!.id, name: "", amount: 700, kind: "tip", assignees: [] });
+    // The markup was two percent of 6600 and is no more of 6700: it is an amount now too.
+    expect("percent" in kept[2]!).toBe(false);
+    expect(amounts(kept)).toEqual(amounts(edited));
+    // An item has no percent, and a percent that is no such number is none.
+    expect(withHonestPercents([{ ...line("Pizza", 6000), percent: 1000 }])[0]).not.toHaveProperty("percent");
+    expect(withHonestPercents([line("Pizza", 6000), { ...line("Tip", 600, [], "tip"), percent: 10.5 }])[1]).not.toHaveProperty("percent");
+  });
+
+  it("stays with a line that is tidied or shared in another way", () => {
+    const tip = { ...percent("", "tip", 1000, 400), assignees: ["a", "b"], weights: { unit: "parts" as const, of: { a: 2, b: 1 } } };
+    expect(tidyLine(tip).percent).toBe(1000);
+    expect(keepPeople(tip, ["a"]).percent).toBe(1000);
+    expect(assign(tip, "c", true).percent).toBe(1000);
   });
 });
 

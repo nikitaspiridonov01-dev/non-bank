@@ -1,5 +1,5 @@
 import {
-  type LineKind, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, checkSplit, isCurrency, mergeMembers, renamed, tidyLine, weightsFit,
+  type LineKind, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, checkSplit, isCurrency, isLinePercent, mergeMembers, renamed, tidyLine, weightsFit, withHonestPercents,
 } from "../../core/src/index.ts";
 import type { Context } from "./context.ts";
 import { type Statement, pick } from "./db.ts";
@@ -120,9 +120,9 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
   if (problem) throw bad(`members: ${problem}`);
 
   const ids = new Set(members.map((m) => m.id));
-  const lines = (input.lines === undefined ? [] : list(input, "lines", MAX_LINES)).map((value, i): SplitLine => {
+  const read = (input.lines === undefined ? [] : list(input, "lines", MAX_LINES)).map((value, i): SplitLine => {
     const line = object(value, `lines.${i}`);
-    const lineKind = oneOf<LineKind>(line, "kind", ["item", "fee", "tip", "discount"]);
+    const lineKind = oneOf<LineKind>(line, "kind", ["item", "fee", "tip", "discount", "markup"]);
     const assignees = list(line, "assignees", MAX_MEMBERS);
     if (!assignees.every((id) => typeof id === "string" && ids.has(id))) throw bad(`lines.${i}.assignees`);
     const shared = lineWeights(line.weights);
@@ -138,8 +138,12 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
       ...(shared ? { weights: shared } : {}),
       ...(typeof line.quantity === "number" && Number.isFinite(line.quantity) && line.quantity !== 1
         ? { quantity: line.quantity } : {}),
+      ...(isLinePercent(line.percent, lineKind) ? { percent: line.percent } : {}),
     });
   });
+  // The amounts are what was agreed. A percent is kept next to one only where the amount is what it comes to: the app that
+  // opens the split works such a line out again, and must come to the same.
+  const lines = withHonestPercents(read);
   // Only where there are any: a split without them looks as it always did, also as the template of a plan.
   const weights = kind === "expense" && mode === "amounts" ? readWeights(input.weights, total, members) : null;
   return {

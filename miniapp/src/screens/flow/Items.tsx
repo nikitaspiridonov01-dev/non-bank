@@ -4,7 +4,7 @@ import { useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { percent } from "../../lib/format.ts";
-import { howShared, partOf } from "../../lib/lines.ts";
+import { howShared, partOf, percentNote } from "../../lib/lines.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatar, Avatars, Cat } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -97,7 +97,7 @@ export function ItemsStep({ lines, people, at, currency, onChange, onNext, onSha
               <Tap key={line.id} className="extra" aria-label={`${t.flow.items.share(title)}: ${how}`} whileTap={{ scale: 0.985 }} onClick={() => onShare(line)}>
                 {/* Where an item has what is ticked: the sign of what is worked out, not chosen. */}
                 <span className="extra-mark" aria-hidden="true">%</span>
-                <span className="pick-name">{title}<small className="extra-how">{how}</small></span>
+                <span className="pick-name">{title}{percentNote(line) && <small> {percentNote(line)}</small>}<small className="extra-how">{how}</small></span>
                 <Money amount={line.amount} currency={currency} sign="auto" />
                 <Icon name="next" size={13} />
               </Tap>
@@ -170,9 +170,12 @@ function Breakdown({ part, currency, label }: {
             <Money amount={amount} currency={currency} />
           </li>
         ))}
-        {part.charges.map(({ kind, name, amount, line }) => (
+        {part.charges.map(({ kind, name, amount, line, percent }) => (
           <li key={line?.id ?? kind} className="pale">
-            <span>{name ?? t.split.service[kind]}{line && label(line) && <small> {label(line)}</small>}</span>
+            <span>
+              {name ?? t.split.service[kind]}{percentNote({ name, percent }) && <small> {percentNote({ name, percent })}</small>}
+              {line && label(line) && <small> {label(line)}</small>}
+            </span>
             <Money amount={amount} currency={currency} sign="auto" />
           </li>
         ))}

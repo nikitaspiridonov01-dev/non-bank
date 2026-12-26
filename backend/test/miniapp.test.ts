@@ -613,6 +613,28 @@ describe("the page of a split in a browser", () => {
     expect(html).toMatch(/<li class="pale"><span>Tip<small>Ana, [^<]+<\/small><\/span><b>€1<\/b><\/li>/);
   });
 
+  it("names a markup, and says what percent of the receipt a tip or a markup was given as", async () => {
+    const { app, friend, page } = await shared();
+    const lines = [
+      { id: "l1", name: "Margherita", amount: 2000, kind: "item", assignees: [friend] },
+      { id: "l2", name: "Tiramisu", amount: 1000, kind: "item", assignees: ["u1001"] },
+      // Ten percent of what was had, and two percent of all of it for paying by card.
+      { id: "l3", name: "", amount: 300, kind: "tip", assignees: [], percent: 1000 },
+      { id: "l4", name: "", amount: 66, kind: "markup", assignees: [], percent: 200 },
+    ];
+    const split = {
+      kind: "expense", mode: "items", title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", total: 3366, date: NOW - 60,
+      members: [{ id: "u1001", paid: 3366, owed: 1122 }, { id: friend, paid: 0, owed: 2244 }], lines,
+    };
+    expect((await app.call(ana, "split_save", { id: "split0000001", base: 1, split })).status).toBe(200);
+    const { html } = await page(`?me=${friend}`);
+    // The visitor's part of each, and under it the receipt with all of each.
+    expect(html).toContain('<li class="pale"><span>Tip 10%</span><b>€2</b></li>');
+    expect(html).toContain('<li class="pale"><span>Markup 2%</span><b>€0.44</b></li>');
+    expect(html).toContain('<li class="pale"><span>Tip 10%</span><b>€3</b></li>');
+    expect(html).toContain('<li class="pale"><span>Markup 2%</span><b>€0.66</b></li>');
+  });
+
   it("writes names and titles as text, whatever is in them", async () => {
     const { html } = await (await shared()).page();
     expect(html).not.toContain("<img");

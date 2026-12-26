@@ -1,8 +1,19 @@
 // A line of a receipt and the people who share it, in words.
 
-import { type LineSharing, type SplitLine, sharing } from "@nonbank/core";
+import { type LineSharing, type SplitLine, WHOLE_PERCENT, sharing } from "@nonbank/core";
 import { t } from "../i18n/index.ts";
 import { list, percent } from "./format.ts";
+
+/**
+ * The percent of the receipt a tip, a fee, a discount or a markup was given
+ * as, to stand after its name: "10%". Nothing when it was given as an
+ * amount, and nothing when its name says the same already.
+ */
+export function percentNote(line: { name?: string | null; percent?: number | undefined }): string | null {
+  if (line.percent === undefined) return null;
+  const text = percent(line.percent / WHOLE_PERCENT, true);
+  return (line.name ?? "").includes(text) ? null : text;
+}
 
 /** One part of a line as it is said: "1 of 3", "2 of 3", "30%". What follows the items is a percent too, rounded for the eye. */
 export function partText(shared: LineSharing, weight: number): string {

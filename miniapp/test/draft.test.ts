@@ -1,7 +1,7 @@
 import type { SplitLine } from "@nonbank/core";
 import { checkSplit } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, fromSplit, inCurrency, toSplit } from "../src/lib/draft.ts";
+import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, toSplit, withLines } from "../src/lib/draft.ts";
 import { press, retyped, typedAmount, typedParts, typing } from "../src/lib/typed.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
@@ -192,6 +192,34 @@ describe("typing an amount", () => {
     expect([yen.currency, yen.total, yen.owed, yen.paid]).toEqual(["JPY", "11", { me: "5", ana: "5" }, { me: "11" }]);
     // Who paid, when it is one person, is a name and not a sum.
     expect(inCurrency(draft({ total: "9.99" }), "JPY")).toMatchObject({ total: "10", paid: "me" });
+  });
+
+  it("works a tip or a markup given as a percent out again whenever the receipt changes", () => {
+    const soup = line("soup", 6000, ["me"]);
+    const wine = line("wine", 2415, ["ana"]);
+    const tip = line("", 0, [], { kind: "tip", percent: 1000 });
+    const card = line("Card fee", 0, [], { kind: "markup", percent: 200 });
+    const amounts = (d: Draft) => d.lines.map(({ amount }) => amount);
+    const receipt = withLines(draft({ mode: "items", people: ["me", "ana"] }), [soup, wine, tip, card]);
+    expect(amounts(receipt)).toEqual([6000, 2415, 842, 185]);
+    expect(draftTotal(receipt)).toBe(9442);
+    // Shared like any other charge: in proportion to what each had.
+    expect(shares(receipt)).toEqual({ me: 6732, ana: 2710 });
+    // The wine goes: ten percent of the soup, and two percent of the soup with its tip.
+    const less = withLines(receipt, receipt.lines.filter(({ id }) => id !== "wine"));
+    expect(amounts(less)).toEqual([6000, 600, 132]);
+    // Saved and opened again, it is the same receipt with the same percents.
+    const saved = toSplit(less, 1000);
+    expect(saved.lines.map(({ percent }) => percent)).toEqual([undefined, 1000, 200]);
+    expect(fromSplit(saved.data, saved.lines).lines).toEqual(saved.lines);
+    // Opened with an amount that is not what its percent comes to, the amount is kept and the percent is not: nothing a split
+    // comes to changes by opening it.
+    const odd = saved.lines.map((each) => (each.kind === "tip" ? { ...each, amount: 500 } : each));
+    const opened = fromSplit({ ...saved.data, total: 6632 }, odd);
+    expect(opened.lines.map(({ amount, percent }) => [amount, percent])).toEqual([[6000, undefined], [500, undefined], [132, undefined]]);
+    expect(draftTotal(opened)).toBe(6632);
+    // In yen, which have no hundredths: the prices as they are, and the percents of them.
+    expect(amounts(inCurrency(receipt, "JPY"))).toEqual([60, 24, 8, 2]);
   });
 
   it("keeps the prices of a receipt in a currency with other places", () => {

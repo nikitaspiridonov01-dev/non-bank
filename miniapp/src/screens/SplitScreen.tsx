@@ -7,7 +7,7 @@ import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { day, dayAndTime, each, list, money, percent } from "../lib/format.ts";
-import { partOf as partOfLine, partText } from "../lib/lines.ts";
+import { partOf as partOfLine, partText, percentNote } from "../lib/lines.ts";
 import { shareSize } from "../lib/podium.ts";
 import { upshot } from "../lib/upshot.ts";
 import { keptShare } from "../lib/weights.ts";
@@ -413,7 +413,10 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
             {charges.map((charge) => (
               <li key={charge.line?.id ?? charge.kind} className="pale">
                 {/* One that follows the items is theirs by what they had. One that was given to people says how much of it is theirs. */}
-                <span>{charge.name || t.split.service[charge.kind]}{charge.line && part(charge.line) && <small> {part(charge.line)}</small>}</span>
+                <span>
+                  {charge.name || t.split.service[charge.kind]}{percentNote(charge) && <small> {percentNote(charge)}</small>}
+                  {charge.line && part(charge.line) && <small> {part(charge.line)}</small>}
+                </span>
                 <i /><b>{money(charge.amount, currency)}</b>
               </li>
             ))}
@@ -470,6 +473,7 @@ export function Paper({ lines, all = lines, currency, total = false, short = fal
             <span className="paper-name">
               {title}
               {each(line, currency) && <small> {each(line, currency)}</small>}
+              {percentNote(line) && <small className="line-percent"> {percentNote(line)}</small>}
               {shared && (shared.unit === "items" ? <small>{t.receipt.charges}</small> : shared.parts.length > 0 && (
                 <span className="paper-who">
                   <Avatars ids={shared.parts.map((part) => part.id)} max={6} size={22} />

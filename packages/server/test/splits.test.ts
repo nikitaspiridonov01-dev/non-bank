@@ -89,6 +89,30 @@ describe("a new split", () => {
     expect((await anna.call("split_get", { id: "split001" })).lines).toEqual(lines);
   });
 
+  it("keeps a markup, and the percent a line was given as where the amount is what it comes to", async () => {
+    const person = await anna.add("Borya");
+    const pizza = { id: "l1", name: "Pizza", amount: 8415, kind: "item", assignees: ["u1", person] };
+    const tip = { id: "l2", name: "", amount: 842, kind: "tip", assignees: [] as string[], percent: 1000 };
+    const card = { id: "l3", name: "Card fee", amount: 185, kind: "markup", assignees: ["u1"], percent: 200 };
+    await anna.split("split001", [["u1", 9442, 4814], [person, 0, 4628]], { mode: "items", lines: [pizza, tip, card] });
+    expect((await anna.call("split_get", { id: "split001" })).lines).toEqual([pizza, tip, card]);
+    // The amounts are what was agreed. A percent that says another amount, or is no percent at all, is not kept next to it;
+    // the markup after it is two percent of another sum now, and is an amount too.
+    const plain = ({ percent: _, ...line }: typeof tip) => line;
+    await anna.split("split002", [["u1", 9400, 4793], [person, 0, 4607]], { mode: "items", lines: [pizza, { ...tip, amount: 800 }, card] });
+    expect((await anna.call("split_get", { id: "split002" })).lines).toEqual([pizza, plain({ ...tip, amount: 800 }), plain(card)]);
+    for (const [id, percent] of [["split003", 10.5], ["split004", 0], ["split005", 10001], ["split006", "1000"]] as const) {
+      await anna.split(id, [["u1", 9442, 4814], [person, 0, 4628]], { mode: "items", lines: [pizza, { ...tip, percent }, card] });
+      expect((await anna.call("split_get", { id })).lines, id).toEqual([pizza, plain(tip), card]);
+    }
+    // An item is no percent of anything, and a kind nobody knows is still no kind.
+    await anna.split("split007", [["u1", 8415, 4208], [person, 0, 4207]], { mode: "items", lines: [{ ...pizza, percent: 1000 }] });
+    expect((await anna.call("split_get", { id: "split007" })).lines).toEqual([pizza]);
+    expect(await code(anna.call("split_save", { id: "split008", base: 0, split: splitOf(world, [["u1", 100, 100]], {
+      lines: [{ id: "l1", name: "x", amount: 100, kind: "tax", assignees: [] }],
+    }) }))).toBe("bad_request: kind");
+  });
+
   it("leaves out weights that don't say how the people of a line share it", async () => {
     const person = await anna.add("Borya");
     const tea = { id: "l1", name: "Tea", amount: 300, kind: "item", assignees: ["u1", person] };

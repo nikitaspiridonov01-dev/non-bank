@@ -3060,6 +3060,111 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a coin is money like any other: it has a list of its own, the mark it is known by, and as many places as it is kept with": async () => {
+    const { page, app } = await alex();
+    const spent = text(app.locator(".month h2 .sr"));
+    const before = await spent();
+    await add(app);
+    await app.locator(".compose .typed-currency").click();
+    await app.locator(".currencies .row").first().waitFor();
+    /** The two lists by what their tabs say, and which one is open. */
+    const kinds = () => app.locator(".currencies-kind [role=radio]").evaluateAll((all) => all.map((one) => `${one.textContent}${one.getAttribute("aria-checked") === "true" ? " ✓" : ""}`));
+    const rows = (n = 4) => app.locator(".currencies .row").evaluateAll((all, n) => all.slice(0, n).map((row) => row.innerText.replace(/\s+/g, " ").trim()), n);
+    const crypto = () => app.locator(".currencies-kind").getByRole("radio", { name: /^Crypto/ }).click();
+    same(await kinds(), ["Currencies ✓", "Crypto"], "the money of countries first: the expense is in euros");
+    await crypto();
+    // The coins most people hold come first, each by its name, with what it is worth in the main currency.
+    await becomes(async () => (await rows()).map((row) => row.replace(/≈ [\d,.]+/, "≈ N")),
+      ["Bitcoin BTC · 1 BTC ≈ N EUR", "Ethereum ETH · 1 ETH ≈ N EUR", "Tether USDT · 1 EUR ≈ N USDT", "USD Coin USDC · 1 EUR ≈ N USDC"], "the coins by name, each with its rate");
+    // Each is drawn as a coin with its own mark on it: no flag stands for one, and no two are alike.
+    const drawn = await app.locator(".currencies .row .tile").evaluateAll((all) => all.map((tile) => {
+      const coin = tile.querySelector(":scope > svg");
+      return coin === null ? null : [coin.getAttribute("viewBox"), coin.querySelectorAll("path").length > 3, coin.innerHTML];
+    }));
+    same([drawn.length > 6, drawn.every((coin) => coin !== null && coin[0] === "0 0 16 16" && coin[1]), new Set(drawn.map((coin) => coin?.[2])).size === drawn.length],
+      [true, true, true], "a coin of squares each, with something on its face, and none like another");
+    // What is looked for in the list that hasn't got it brings up the one that has, and both say how much of it they have.
+    await app.locator("#currency-search").fill("dinar");
+    await becomes(kinds, ["Currencies · 8 ✓", "Crypto · 0"], "dinars are money: their list comes up by itself");
+    same(await rows(2), ["🇷🇸 Serbian Dinar RSD · 1 EUR ≈ 117.81 RSD", "🇧🇭 Bahraini Dinar BHD · 1 BHD ≈ 2.4798 EUR"], "the one the user deals with first, and each under its flag");
+    await app.locator("#currency-search").fill("teth");
+    await becomes(kinds, ["Currencies · 0", "Crypto · 2 ✓"], "and tether is a coin");
+    same(await rows(), ["Tether USDT · 1 EUR ≈ 1.0698 USDT", "Tether Gold XAUT · 1 XAUT ≈ 3,385.82 EUR"], "both of them, each said from the side that is worth more");
+    // A list that was asked for by hand stays, empty as it is.
+    await app.locator(".currencies-kind").getByRole("radio", { name: /^Currencies/ }).click();
+    await becomes(text(app.locator(".currencies")), "Nothing found", "no money is called that");
+    same(await kinds(), ["Currencies · 0 ✓", "Crypto · 2"], "and the other list still says what it has");
+    await crypto();
+    // The rates are CC's: the line under the list says so, and leads there.
+    await page.evaluate(() => { window.opened = []; window.open = (url) => { window.opened.push(url); return null; }; });
+    await app.locator(".rates-by").click();
+    same([await text(app.locator(".rates-by"))(), await page.evaluate(() => window.opened)], ["Market rates by CC · ccvia.app", ["https://ccvia.app"]], "whose rates they are");
+    await app.locator(".currencies .row", { hasText: "USDT" }).click();
+    await app.locator(".currencies").waitFor({ state: "detached" });
+    // The letters of a coin stand after its number, and it is typed to the cent, as dollars are.
+    const amount = typedIn(page, ".compose");
+    await becomes(amount, "0 USDT", "an expense in tether");
+    await page.keyboard.type("12.555");
+    await becomes(amount, "12.55 USDT", "two places, and no third");
+    await page.keyboard.press("Backspace");
+    await becomes(amount, "12.50 USDT", "with the zero to come");
+    await title(app, "VPN for a year");
+    await save(app);
+    await becomes(async () => (await text(app.locator(".feed .swipe .row", { hasText: "VPN for a year" }))()).endsWith("VPN for a year 12.50 USDT"), true, "saved in tether");
+    // The month counts it at the market rate, in the main currency.
+    const euros = (sum) => Math.round(Number(sum.replace(/[^\d.]/g, "")) * 100);
+    await becomes(async () => euros(await spent()) - euros(before), 1168, "12.50 USDT is €11.68 of the month");
+
+    // A coin that was used is the first of its list from then on.
+    await add(app);
+    await app.locator(".compose .typed-currency").click();
+    await app.locator(".currencies .row").first().waitFor();
+    same(await kinds(), ["Currencies ✓", "Crypto"], "a new expense is in the main currency again");
+    await crypto();
+    await becomes(async () => (await rows(2)).map((row) => row.split(" · ")[0]), ["Tether USDT", "Bitcoin BTC"], "tether first: there is an expense in it");
+    await app.locator(".currencies .row", { hasText: "BTC" }).first().click();
+    await app.locator(".currencies").waitFor({ state: "detached" });
+    // Bitcoin is kept to its eighth place, and typed that far.
+    await page.keyboard.type("0.123456789");
+    await becomes(amount, "0.12345678 BTC", "eight places, and no ninth");
+    for (let i = 0; i < 8; i += 1) await page.keyboard.press("Backspace");
+    await page.keyboard.type("0042");
+    await becomes(amount, "0.0042 BTC", "as long as it is typed, with no zeros asked for");
+    // For an expense in a coin, the list opens on coins, with that one ticked.
+    await app.locator(".compose .typed-currency").click();
+    await becomes(kinds, ["Currencies", "Crypto ✓"], "the list the chosen one is in");
+    same(await app.locator(".currencies .row", { hasText: "BTC" }).first().locator(".icon, svg").last().evaluate((mark) => mark.closest(".tile") === null), true, "and it is the one ticked");
+    await page.keyboard.press("Escape");
+    await app.locator(".currencies").waitFor({ state: "detached" });
+    // It is shared like any other money: half of it each, to the last place.
+    await way(app, "Split evenly");
+    await person(app, "Mila");
+    await next(app);
+    await person(app, "You");
+    await save(app);
+    await becomes(debtsOf(app), ["Mila You 0.0021 BTC"], "half of it is Mila's");
+    const card = app.locator(".layer.split").last();
+    same([await text(card.locator(".card-amount"))(), await text(card.locator(".split-mode"))()], ["0.0042 BTC", "Split 50/50"], "the card of a split in a coin");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".layer.split").waitFor({ state: "detached" });
+    // The debt stands in the coin, next to the one in euros, and is paid in it or in any other money at the market rate.
+    await becomes(debt(app, "Mila"), "Mila owes you 0.0021 BTC €75.77", "a debt in bitcoin of its own, before the one in euros: it is worth more");
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Mila" }).click();
+    await becomes(text(app.locator(".friend-head")), "Mila owes you 0.0021 BTC and €75.77", "both debts, in words");
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await app.locator(".coin").waitFor();
+    await app.locator(".chip", { hasText: "BTC" }).click();
+    await becomes(typedIn(page, ".settle"), "0.0021 BTC", "the debt in bitcoin, as the amount");
+    await app.locator(".settle .typed-currency").click();
+    await becomes(kinds, ["Currencies", "Crypto ✓"], "the list of coins: the debt is in one");
+    await app.locator("#currency-search").fill("teth");
+    await app.locator(".currencies .row", { hasText: "USDT" }).click();
+    await app.locator(".currencies").waitFor({ state: "detached" });
+    await becomes(typedIn(page, ".settle"), "104.70 USDT", "what it comes to in tether");
+    same(await text(app.locator(".settle-worth"))(), "Counts as 0.0021 BTC Market rate: 1 BTC = 49,856.91 USDT", "what the debt takes it for, and the rate behind it");
+    same(page.errors, [], "errors");
+  },
+
   "a finger that pulls at a screen moves nothing of the page, and the page is put back only once no finger is on it": async () => {
     const { page, app, pull, lift } = await touched();
     const styles = await page.evaluate(() => ({

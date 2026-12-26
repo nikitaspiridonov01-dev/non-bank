@@ -613,6 +613,10 @@ export const en = {
     storage: "Telegram cloud",
     storageNote: (percent: string) => `${percent} used by your expenses`,
     searchCurrency: "Search currencies",
+    /** The two lists of the sheet: the money of countries, and coins. While something is looked for, each says how much of it it has: "Crypto · 6". */
+    kinds: { label: "Kind of money", money: "Currencies", coins: "Crypto", found: (kind: string, n: number) => `${kind} · ${n}` },
+    /** Under the list. CC gives the rates and asks to be named next to them. */
+    ratesBy: "Market rates by CC · ccvia.app",
     /** What one currency is worth in another, at the market rate: "1 EUR ≈ 117.81 RSD". */
     oneIs: (one: string, other: string) => `${one} ≈ ${other}`,
     noRate: (codes: string) => `No market rate for ${codes}`,

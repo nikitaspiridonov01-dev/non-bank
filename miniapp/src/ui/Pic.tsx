@@ -101,13 +101,19 @@ const UNKNOWN: PixelArt = {
  * the picture is `bare`: one that only passes by and says nothing.
  */
 export const Pic = memo(function Pic({ emoji, size = 32, bare = false }: { emoji: string; size?: number; bare?: boolean }) {
-  const made = art(emoji) ?? UNKNOWN;
   return (
     <span className="pic" style={{ width: size, height: size }}>
-      <svg width={size} height={size} viewBox={`0 0 ${made.size} ${made.size}`} shapeRendering="crispEdges" aria-hidden="true">
-        {made.shapes.map(([color, path], i) => <path key={i} fill={color} d={path} />)}
-      </svg>
+      <Drawn art={art(emoji) ?? UNKNOWN} size={size} />
       {!bare && <span className="sr">{emoji}</span>}
     </span>
   );
 });
+
+/** A picture that is made of squares already, at a size that keeps them whole: what `Pic` sets once it has made one of an emoji. */
+export function Drawn({ art, size = 32 }: { art: PixelArt; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${art.size} ${art.size}`} shapeRendering="crispEdges" aria-hidden="true">
+      {art.shapes.map(([color, path], i) => <path key={i} fill={color} d={path} />)}
+    </svg>
+  );
+}

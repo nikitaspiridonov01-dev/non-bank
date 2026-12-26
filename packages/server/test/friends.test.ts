@@ -187,6 +187,20 @@ describe("messages", () => {
     ]);
   });
 
+  it("write a split in coins the way coins are written", async () => {
+    await connect();
+    await world.messages();
+    await anna.split("split004", [["u1", 2500, 1250], ["u2", 0, 1250]], { currency: "USDT" });
+    // Bitcoin is kept to its eighth decimal, and written as long as the amount is.
+    await boris.split("split005", [["u2", 420000, 210000], ["u1", 0, 210000]], { currency: "BTC" });
+    expect(await lines()).toEqual([
+      "2: 🍕 <b>Anna</b> added you to “Dinner”, 25\u00a0USDT in total.\nYou owe 12.50\u00a0USDT.",
+      "1: 🍕 <b>Boris</b> added you to “Dinner”, 0.0042\u00a0BTC in total.\nYou owe 0.0021\u00a0BTC.",
+    ]);
+    // What is no money at all is still refused.
+    expect(await code(anna.call("split_save", { id: "split006", base: 0, split: splitOf(world, [["u1", 100, 50], ["u2", 0, 50]], { currency: "NOPE" }) }))).toBe("bad_request: currency");
+  });
+
   it("join quick edits into one, and stay silent about a split deleted at once", async () => {
     await connect();
     await world.messages();

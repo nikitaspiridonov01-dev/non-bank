@@ -1,8 +1,8 @@
 import type { Rates } from "@nonbank/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { briefMoney, each, leaf, marketRate, plainAmount } from "../src/lib/format.ts";
+import { bareMoney, briefMoney, each, leaf, marketRate, money, plainAmount } from "../src/lib/format.ts";
 
-const rates: Rates = { base: "USD", updatedAt: 0, rates: { EUR: 0.93476733, RSD: 110.12562, JPY: 162.593, VND: 26105.626 } };
+const rates: Rates = { base: "USD", updatedAt: 0, rates: { EUR: 0.93476733, RSD: 110.12562, JPY: 162.593, VND: 26105.626, BTC: 0.0000200574, USDT: 1, PEPE: 254291 } };
 
 describe("a market rate in words", () => {
   it("starts from the side that buys more than one of the other", () => {
@@ -17,6 +17,22 @@ describe("a market rate in words", () => {
   it("doesn't exist without rates or for a currency that has none", () => {
     expect(marketRate("EUR", "RSD", null)).toBeNull();
     expect(marketRate("EUR", "BZD", rates)).toBeNull();
+  });
+  it("is said the same way for a coin: one bitcoin in euros, one euro in a coin worth next to nothing", () => {
+    expect(marketRate("EUR", "BTC", rates)).toEqual(["1 BTC", "46,604.61 EUR"]);
+    expect(marketRate("EUR", "USDT", rates)).toEqual(["1 EUR", "1.0698 USDT"]);
+    expect(marketRate("PEPE", "EUR", rates)).toEqual(["1 EUR", "272,036.68 PEPE"]);
+  });
+});
+
+describe("an amount of a coin", () => {
+  it("is its number and then its code, as long as the amount is and no longer", () => {
+    expect([money(210000, "BTC"), money(1250, "USDT"), money(2500, "USDT"), money(-1250, "USDT")]).toEqual(["0.0021\u00a0BTC", "12.50\u00a0USDT", "25\u00a0USDT", "−12.50\u00a0USDT"]);
+    expect(money(123456789012, "PEPE")).toBe("1,234,567,890.12\u00a0PEPE");
+  });
+  it("is the number alone where its code stands next to it, and a number a wallet takes for the clipboard", () => {
+    expect([briefMoney(210000, "BTC"), bareMoney(125050, "USDT")]).toEqual(["0.0021", "1,250.50"]);
+    expect([plainAmount(210000, "BTC"), plainAmount(1250, "USDT"), plainAmount(100000000, "BTC")]).toEqual(["0.0021", "12.50", "1"]);
   });
 });
 

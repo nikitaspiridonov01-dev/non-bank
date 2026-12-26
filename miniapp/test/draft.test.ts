@@ -170,6 +170,22 @@ describe("typing an amount", () => {
     expect(typedParts("1.2345", "EUR", "en")).toEqual({ before: "€", typed: "1.23", ghost: "", after: "" });
   });
 
+  it("takes a coin to as many places as the coin is kept with, and writes its code after the number", () => {
+    // Bitcoin to its eighth place, tether to its second.
+    expect([type("0.123456789", "BTC"), type("12.345", "USDT")]).toEqual(["0.12345678", "12.34"]);
+    // More digits before the point than money gets, where a coin is worth next to nothing, and fewer where its places need the room.
+    expect([type("1234567890123456", "PEPE"), type("1234567890123", "BTC")]).toEqual(["123456789012", "1234567"]);
+    expect([typedAmount("0.0021", "BTC"), typing(210000, "BTC"), typing(1250, "USDT")]).toEqual([210000, "0.0021", "12.5"]);
+    expect(typedParts("0.0021", "BTC", "en")).toEqual({ before: "", typed: "0.0021", ghost: "", after: "\u00a0BTC" });
+    expect(typedParts("", "BTC", "en")).toEqual({ before: "", typed: "0", ghost: "", after: "\u00a0BTC" });
+    // The zeros to come are two at most: the other places of a coin are mostly noughts, and nobody is asked for them.
+    expect(typedParts("0.", "BTC", "en")).toEqual({ before: "", typed: "0.", ghost: "00", after: "\u00a0BTC" });
+    expect(typedParts("12.5", "USDT", "en")).toEqual({ before: "", typed: "12.5", ghost: "0", after: "\u00a0USDT" });
+    expect(typedParts("1234.5", "USDT", "de")).toEqual({ before: "", typed: "1.234,5", ghost: "0", after: "\u00a0USDT" });
+    // From one to another: the same text where it fits, and what it comes to where it doesn't.
+    expect([retyped("12.5", "BTC"), retyped("0.00215378", "ETH"), retyped("0.005", "USDT"), retyped("0.0021", "EUR")]).toEqual(["12.5", "0.002154", "0.01", ""]);
+  });
+
   it("moves a draft to another currency with all that was typed in it", () => {
     const typed = draft({ total: "10.55", mode: "amounts", owed: { me: "5.25", ana: "5.3" }, paid: { me: "10.55" } });
     expect(inCurrency(typed, "CHF")).toEqual({ ...typed, currency: "CHF" });

@@ -2695,11 +2695,13 @@ await run({
     await becomes(text(other.locator(".card-amount")), "€443.68", "on every network together");
     same(await other.locator(".wallet-place").evaluateAll((all) => all.map((place) => place.innerText.replace(/\s+/g, " ").trim())),
       ["Ethereum Ethereum ETH 0.085 ETH €126.02 USD Coin USDC 250 USDC €233.69", "Base Ethereum ETH 0.0062 ETH €9.19 USD Coin USDC 80 USDC €74.78"], "what it holds on each network");
-    same(await text(other.locator(".move-row").first())(), "🙂 To 0xcafe…cafe Base −20 USDC €18.70", "a transfer says which network it was on");
+    // Nobody tells, without a key, what happened on Base: that is said once, in place of a list that would never come.
+    same(await text(other.locator(".wallet-says").first())(), "Base: only the balance is read for now, transfers aren't.", "a network of which only what is held is read");
+    same(await text(other.locator(".move-row").first())(), "🙂 To 0xcafe…cafe Ethereum −20 USDC €18.70", "a transfer says which network it was on");
     await other.locator(".move-row").first().click();
     await becomes(text(move.locator(".card-amount")), "−20 USDC", "a token sent");
     same(await move.locator(".move-details .row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())).then((rows) => rows.slice(0, 2)),
-      ["Network Base", "Network fee 0.000003 ETH"], "what the network took is in its own coin, and isn't part of what was spent");
+      ["Network Ethereum", "Network fee 0.000468 ETH"], "what the network took is in its own coin, and isn't part of what was spent");
     same(page.errors, [], "errors");
   },
 

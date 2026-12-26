@@ -124,10 +124,12 @@ describe("a watched address", () => {
       { network: "base", currency: "ETH", amount: 6200 }, { network: "base", currency: "USDC", amount: 8000 },
     ]);
     expect(watcher.picture().moves.map(({ move, net }) => [move.network, move.currency, net])).toEqual([
-      ["base", "USDC", -2000], ["eth", "ETH", -12189], ["eth", "USDC", 25000], ["eth", "ETH", 100000],
+      ["eth", "USDC", -2000], ["eth", "ETH", -12189], ["eth", "USDC", 25000], ["eth", "ETH", 100000],
     ]);
+    // Of Base only what is held is read: nobody is asked what happened there, and that is no silence of this time.
+    expect(seen!.silent).toEqual([]);
     // What was paid for the transfer of a token is in another coin: it is shown, and isn't part of what the token cost.
-    expect(watcher.picture().moves[0]!.fee).toEqual({ amount: 3, currency: "ETH" });
+    expect(watcher.picture().moves[0]!.fee).toEqual({ amount: 468, currency: "ETH" });
     expect(network.asked).toContain("api.routescan.io");
     // One index is asked one thing at a time, with a moment in between.
     expect(network.waits.length).toBeGreaterThan(0);
@@ -311,11 +313,15 @@ describe("an index that is busy", () => {
     await watcher.add(EVM.family, EVM.address, "");
     await watcher.settled();
     const [seen] = watcher.picture().wallets;
-    expect(seen).toMatchObject({ failed: false, busy: false, silent: ["eth", "base"] });
+    expect(seen).toMatchObject({ failed: false, busy: false, silent: ["eth"] });
     expect(seen!.holdings.length).toBe(4);
     expect(watcher.picture().moves).toEqual([]);
-    // Two networks have four things to ask of it: it was asked once, and once more after a while.
-    expect(network.asked.filter((host) => host === "api.routescan.io").length).toBe(2);
+    // It was asked once, and once more after a while.
+    const times = () => network.asked.filter((host) => host === "api.routescan.io").length;
+    expect(times()).toBe(2);
+    // Asked for again by hand at once, the nodes tell what is held anew, and the index isn't troubled.
+    await watcher.refresh();
+    expect([times(), watcher.picture().wallets[0]!.silent]).toEqual([2, ["eth"]]);
 
     // It answers again: asked for by hand a while later, what happened is there.
     network.refuse = () => false;

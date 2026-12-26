@@ -77,7 +77,10 @@ export function WalletScreen({ id }: { id: string }) {
   const several = networksOf(wallet.family).length > 1;
   const places = new Map<Network, Holding[]>();
   for (const holding of some) places.set(holding.network, [...(places.get(holding.network) ?? []), holding]);
-  const quiet = silent.filter((network) => network !== "sol");
+  const names = (networks: readonly Network[]) => networks.map((network) => networkOf(network).name).join(", ");
+  // The networks whose index didn't answer this time, and those the address was used on where nobody is ever asked what happened.
+  const quiet = silent.filter((network) => !networkOf(network).holdsOnly);
+  const plain = [...new Set(holdings.map(({ network }) => network))].filter((network) => networkOf(network).holdsOnly);
 
   const copy = async () => {
     await copyText(written(wallet));
@@ -158,8 +161,8 @@ export function WalletScreen({ id }: { id: string }) {
                   </div>
                 </div>
               ))}
-              {quiet.length > 0 && <p className="wallet-says">{several ? w.silent(quiet.map((network) => networkOf(network).name).join(", ")) : w.silentOne}</p>}
-              {silent.includes("sol") && <p className="wallet-says">{w.solNote}</p>}
+              {quiet.length > 0 && <p className="wallet-says">{several ? w.silent(names(quiet)) : w.silentOne}</p>}
+              {plain.length > 0 && <p className="wallet-says">{wallet.family === "sol" ? w.solNote : w.holdsOnly(names(plain))}</p>}
               <p className="wallet-says wallet-fresh">
                 <span>{failed && !busy ? w.stale : w.refreshed(ago(at, now))}</span>
                 <Tap className="link" disabled={busy} aria-busy={busy} onClick={() => void watcher.refresh(0, id)}>{busy ? w.looking : w.refresh}</Tap>
@@ -170,8 +173,8 @@ export function WalletScreen({ id }: { id: string }) {
             <div className="footer"><Button kind="quiet" onClick={() => void watcher.refresh(0, id)}>{w.refresh}</Button></div>
           )}
 
-          {/* With none to list where a network told nothing of what happened, "none" would be a guess: what is said above is all there is to say. */}
-          {at > 0 && !silent.includes("sol") && (moves.length > 0 || quiet.length === 0) && (
+          {/* With none to list where a network told nothing of what happened, or is never asked, "none" would be a guess: what is said above is all there is to say. */}
+          {at > 0 && (moves.length > 0 || (quiet.length === 0 && plain.length === 0)) && (
             <Section title={w.transfers}>
               {moves.length === 0 ? <p className="home-none">{w.noTransfers}</p> : days.map(([title, ofDay]) => (
                 <div key={title} className="day-group">

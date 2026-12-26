@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Ask, AskError, type Move, look, tronAddress } from "../../src/chains/index.ts";
+import { type Ask, AskError, type Move, look, networkOf, networksOf, tronAddress } from "../../src/chains/index.ts";
 
 /** An index that answers what it is given for an address beginning, and keeps what it was asked. */
 function index(answers: Record<string, unknown>): { ask: Ask; asked: string[] } {
@@ -256,14 +256,17 @@ describe("an address of Ethereum and its kin", () => {
 
   it("is asked of every network, and listed where it has been used", async () => {
     const { ask, asked } = asking({
-      ...nodes({ "ethereum-rpc": node(2_000_000_000_000_000_000n, 5, { [TETHER]: 40_000_000n }), "base-rpc": node(10_000_000_000_000_000n, 0) }),
+      ...nodes({
+        "ethereum-rpc": node(2_000_000_000_000_000_000n, 5, { [TETHER]: 40_000_000n }), "base-rpc": node(10_000_000_000_000_000n, 3),
+        "avalanche-c-chain-rpc": node(3_000_000_000_000_000_000n, 1),
+      }),
       [scan(1, "txlist")]: txlist, [scan(1, "tokentx")]: tokentx,
-      [scan(8453, "txlist")]: { status: "0", message: "No transactions found", result: [] }, [scan(8453, "tokentx")]: { status: "0", message: "No transactions found", result: [] },
+      [scan(43114, "txlist")]: { status: "0", message: "No transactions found", result: [] }, [scan(43114, "tokentx")]: { status: "0", message: "No transactions found", result: [] },
     });
     const seen = await look(ask, "evm", ME, 9999);
     expect(seen.holdings).toEqual([
       { network: "eth", currency: "ETH", amount: 2_000_000 }, { network: "eth", currency: "USDT", amount: 4000 },
-      { network: "base", currency: "ETH", amount: 10_000 },
+      { network: "base", currency: "ETH", amount: 10_000 }, { network: "avalanche", currency: "AVAX", amount: 3000 },
     ]);
     expect(seen.silent).toEqual([]);
     expect(seen.moves.map(brief)).toEqual([
@@ -272,10 +275,10 @@ describe("an address of Ethereum and its kin", () => {
       { currency: "USDT", time: 7000, from: [`${ME} 1250`], to: [`${SHOP} 1250`], fee: `200 ETH ${ME}` },
     ]);
     expect(seen.moves.map(({ network }) => network)).toEqual(["eth", "eth", "eth"]);
-    // Seven nodes, and the index only for the two networks the address was used on.
+    // Seven nodes, and the index only for the networks the address was used on that it serves: of Base nobody is asked what happened.
     expect(asked.filter((url) => url.includes("publicnode"))).toHaveLength(7);
     expect(asked.filter((url) => url.includes("routescan")).map((url) => /evm\/(\d+)\/.*action=(\w+)/.exec(url)!.slice(1).join(" ")).sort())
-      .toEqual(["1 tokentx", "1 txlist", "8453 tokentx", "8453 txlist"]);
+      .toEqual(["1 tokentx", "1 txlist", "43114 tokentx", "43114 txlist"]);
     expect(asked.find((url) => url.includes("routescan"))).toContain(`address=${ME}&page=1&offset=50&sort=desc`);
   });
 
@@ -284,17 +287,29 @@ describe("an address of Ethereum and its kin", () => {
     expect(seen).toEqual({ holdings: [{ network: "eth", currency: "ETH", amount: 0 }], moves: [], silent: [] });
   });
 
+  it("asks what happened only where the index serves the network", () => {
+    // Asked on 26 December 2026, the index said "chain not supported" of Base, BNB Chain, Polygon and Arbitrum, and its own list of networks has no Optimism either.
+    expect(networksOf("evm").filter(({ holdsOnly }) => !holdsOnly).map(({ chain }) => chain)).toEqual([1, 43114]);
+  });
+
   it("says which networks told what is held but not what happened", async () => {
-    const { ask } = asking({
-      ...nodes({ "ethereum-rpc": node(1_000_000_000_000_000_000n, 1), "bsc-rpc": node(3_000_000_000_000_000_000n, 2), "polygon-bor-rpc": new AskError(500) }),
+    const { ask, asked } = asking({
+      ...nodes({
+        "ethereum-rpc": node(1_000_000_000_000_000_000n, 1), "bsc-rpc": node(3_000_000_000_000_000_000n, 2),
+        "avalanche-c-chain-rpc": node(3_000_000_000_000_000_000n, 2), "polygon-bor-rpc": new AskError(500),
+      }),
       [scan(1, "txlist")]: new AskError(429),
-      // A refusal in the index's own words, where the list would be.
-      [scan(56, "txlist")]: { status: "0", message: "NOTOK", result: "Max rate limit reached" },
+      // A refusal in the index's own words, where the list would be: the very answer it gave about Base.
+      [scan(43114, "txlist")]: { status: "0", message: "chain not supported", result: null },
     });
     const seen = await look(ask, "evm", ME, 9999);
-    expect(seen.holdings).toEqual([{ network: "eth", currency: "ETH", amount: 1_000_000 }, { network: "bnb", currency: "BNB", amount: 300_000 }]);
-    expect(seen.silent).toEqual(["eth", "bnb"]);
+    expect(seen.holdings).toEqual([
+      { network: "eth", currency: "ETH", amount: 1_000_000 }, { network: "bnb", currency: "BNB", amount: 300_000 }, { network: "avalanche", currency: "AVAX", amount: 3000 },
+    ]);
+    // BNB Chain told what is held and is never asked the rest: that is no silence of this time.
+    expect(seen.silent).toEqual(["eth", "avalanche"]);
     expect(seen.moves).toEqual([]);
+    expect(asked.some((url) => url.includes("/evm/56/"))).toBe(false);
   });
 
   it("fails only when no node answers at all", async () => {
@@ -303,9 +318,10 @@ describe("an address of Ethereum and its kin", () => {
 });
 
 describe("an address of Solana", () => {
-  it("tells how much of the coin it holds, and that this is all it tells", async () => {
+  it("tells how much of the coin it holds, and is a network of which that is all there is to read", async () => {
     const { ask } = index({ "https://solana-rpc.publicnode.com": { jsonrpc: "2.0", id: 1, result: { context: { slot: 1 }, value: 40_699_364 } } });
-    expect(await look(ask, "sol", "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg", 9000)).toEqual({ holdings: [{ network: "sol", currency: "SOL", amount: 407 }], moves: [], silent: ["sol"] });
+    expect(await look(ask, "sol", "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg", 9000)).toEqual({ holdings: [{ network: "sol", currency: "SOL", amount: 407 }], moves: [], silent: [] });
+    expect(networkOf("sol").holdsOnly).toBe(true);
   });
 
   it("fails when the node refuses", async () => {

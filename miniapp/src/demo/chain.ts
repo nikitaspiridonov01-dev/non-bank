@@ -1,6 +1,6 @@
 // What the public indexes of the networks would answer about three wallets,
 // made up for the demo: one on TON, one of Bitcoin, one of Ethereum and its
-// kin. Each answer has the shape its index gives it, so the app reads them
+// kin, which holds something on Base too, where only what is held is read. Each answer has the shape its index gives it, so the app reads them
 // the way it reads the real ones (packages/core/src/chains/sources.ts).
 // About any other address the indexes are silent here: the demo asks nobody.
 
@@ -95,17 +95,17 @@ function node(host: string, body: string | undefined): unknown {
 function routescan(chain: string, action: string, now: number): unknown {
   const at = (days: number) => String(now - Math.round(days * DAY));
   const gas = { gasUsed: "21000", gasPrice: "9000000000", isError: "0" };
-  const rows = chain === "1" ? (action === "txlist" ? [
+  // The index serves two of the seven networks: of the others it says so, in the words it has for it.
+  if (chain !== "1" && chain !== "43114") return { status: "0", message: "chain not supported", result: null };
+  const rows = chain !== "1" ? [] : action === "txlist" ? [
+    // The call of the token's contract that the payment at the cafe was made by: it moved no coin, and cost a little of it.
+    { hash: `0x${hex("b1", 64)}`, from: EVM, to: USDC["ethereum-rpc"], value: "0", timeStamp: at(1.2), ...gas, gasUsed: "52000" },
     { hash: `0x${hex("e1", 64)}`, from: EVM, to: EVM_SHOP, value: BigInt(ether(0.012)).toString(), timeStamp: at(5.3), ...gas },
     { hash: `0x${hex("e2", 64)}`, from: EVM_FROM, to: EVM, value: BigInt(ether(0.1)).toString(), timeStamp: at(14.5), ...gas },
   ] : [
+    { hash: `0x${hex("b1", 64)}`, from: EVM, to: EVM_CAFE, value: "20000000", contractAddress: USDC["ethereum-rpc"], tokenSymbol: "USDC", tokenDecimal: "6", timeStamp: at(1.2) },
     { hash: `0x${hex("e3", 64)}`, from: EVM_FROM, to: EVM, value: "250000000", contractAddress: USDC["ethereum-rpc"], tokenSymbol: "USDC", tokenDecimal: "6", timeStamp: at(8.4) },
-  ]) : chain === "8453" ? (action === "txlist" ? [
-    // The call of the token's contract that the transfer below was made by: it moved no coin, and cost a little of it.
-    { hash: `0x${hex("b1", 64)}`, from: EVM, to: USDC["base-rpc"], value: "0", timeStamp: at(1.2), gasUsed: "52000", gasPrice: "60000000", isError: "0" },
-  ] : [
-    { hash: `0x${hex("b1", 64)}`, from: EVM, to: EVM_CAFE, value: "20000000", contractAddress: USDC["base-rpc"], tokenSymbol: "USDC", tokenDecimal: "6", timeStamp: at(1.2) },
-  ]) : [];
+  ];
   return { status: rows.length > 0 ? "1" : "0", message: rows.length > 0 ? "OK" : "No transactions found", result: rows };
 }
 

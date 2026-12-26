@@ -87,7 +87,7 @@ function asker(fetch: Desk["fetch"], wait: (ms: number) => Promise<void>): Ask {
     const host = new URL(url).host;
     let went = true;
     const asked = (turns.get(host) ?? Promise.resolve()).then(async () => {
-      // An address on seven networks has fourteen things to ask of one index: told that it is busy, they don't each wait to hear it again.
+      // Several wallets, or one address on several networks, have many things to ask of one index: told that it is busy, they don't each wait to hear it again.
       if (Date.now() < (rests.get(host) ?? 0)) {
         went = false;
         throw new AskError(429);

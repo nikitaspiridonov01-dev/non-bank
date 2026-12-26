@@ -7,8 +7,10 @@
 //   Bitcoin    mempool.space, and blockstream.info should that not answer
 //   Litecoin   litecoinspace.org
 //   TRON       api.trongrid.io
-//   Ethereum and its kin   a public node of each for what is held (publicnode.com),
-//              api.routescan.io for what happened
+//   Ethereum and its kin   a public node of each for what is held (publicnode.com);
+//              api.routescan.io for what happened, on the two of them it serves
+//              without a key, Ethereum and Avalanche: on the rest only what is
+//              held is read (see `holdsOnly` in networks.ts)
 //   Solana     a public node, which tells only how much of the coin itself there is
 
 import type { Minor } from "../money.ts";
@@ -44,7 +46,7 @@ export interface Look {
   holdings: Holding[];
   /** Newest first; only the latest, as many as an index gives at once. */
   moves: Move[];
-  /** Networks that told what is held but not what happened: their index didn't answer, or there is none. */
+  /** Networks that told what is held but not what happened this time: their index didn't answer. One that is never asked what happened isn't among them. */
   silent: Network[];
 }
 
@@ -304,6 +306,8 @@ async function lookEvm(ask: Ask, address: string): Promise<Look> {
     const used = BigInt(units(1)) > 0n || coin > 0 || held.some(({ amount }) => amount > 0);
     // An address is good on every one of them, and has been used on few: the others are passed over, but for the first.
     if (!used) return info.id === "eth" ? { holdings: holdings(info, coin, held), moves: [], silent: [] } : { holdings: [], moves: [], silent: [] };
+    // Where there is nobody to ask what happened, what is held is all there is to tell.
+    if (info.holdsOnly) return { holdings: holdings(info, coin, held), moves: [], silent: [] };
     try {
       return { holdings: holdings(info, coin, held), moves: await movesEvm(ask, info, address), silent: [] };
     } catch {
@@ -365,6 +369,6 @@ async function lookSol(ask: Ask, address: string): Promise<Look> {
   const info = networkOf("sol");
   const answer = object(await ask("https://solana-rpc.publicnode.com", { jsonrpc: "2.0", id: 1, method: "getBalance", params: [address] }));
   if (answer.error !== undefined) throw new AskError(502);
-  // The public nodes keep a few days of what happened, and tell nothing of tokens: only the coin is shown, and said to be all.
-  return { holdings: holdings(info, toApp(Math.round(number(object(answer.result).value)), info.decimals, info.coin), []), moves: [], silent: ["sol"] };
+  // The public nodes keep a few days of what happened, and tell nothing of tokens: only the coin is read, and the app says that this is all.
+  return { holdings: holdings(info, toApp(Math.round(number(object(answer.result).value)), info.decimals, info.coin), []), moves: [], silent: [] };
 }

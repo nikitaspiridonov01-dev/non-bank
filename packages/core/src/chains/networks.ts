@@ -15,6 +15,13 @@ export interface NetworkInfo {
   /** For Ethereum and its kin: the number a network goes by, and the name of its public node. */
   chain?: number;
   node?: string;
+  /**
+   * Set where only what an address holds is read: nobody tells, without a
+   * key, what happened at it. The index asked for Ethereum and its kin (see
+   * sources.ts) says "chain not supported" of these, and the ones that
+   * do serve them want an account. Solana's public nodes keep a few days.
+   */
+  holdsOnly?: true;
 }
 
 /** In the order they are shown in. A family's first network is the one its addresses are named after. */
@@ -23,13 +30,13 @@ export const NETWORKS: readonly NetworkInfo[] = [
   { id: "btc", family: "btc", name: "Bitcoin", coin: "BTC", decimals: 8 },
   { id: "eth", family: "evm", name: "Ethereum", coin: "ETH", decimals: 18, chain: 1, node: "ethereum-rpc" },
   { id: "tron", family: "tron", name: "TRON", coin: "TRX", decimals: 6 },
-  { id: "sol", family: "sol", name: "Solana", coin: "SOL", decimals: 9 },
+  { id: "sol", family: "sol", name: "Solana", coin: "SOL", decimals: 9, holdsOnly: true },
   { id: "ltc", family: "ltc", name: "Litecoin", coin: "LTC", decimals: 8 },
-  { id: "bnb", family: "evm", name: "BNB Chain", coin: "BNB", decimals: 18, chain: 56, node: "bsc-rpc" },
-  { id: "base", family: "evm", name: "Base", coin: "ETH", decimals: 18, chain: 8453, node: "base-rpc" },
-  { id: "arbitrum", family: "evm", name: "Arbitrum", coin: "ETH", decimals: 18, chain: 42161, node: "arbitrum-one-rpc" },
-  { id: "optimism", family: "evm", name: "Optimism", coin: "ETH", decimals: 18, chain: 10, node: "optimism-rpc" },
-  { id: "polygon", family: "evm", name: "Polygon", coin: "POL", decimals: 18, chain: 137, node: "polygon-bor-rpc" },
+  { id: "bnb", family: "evm", name: "BNB Chain", coin: "BNB", decimals: 18, chain: 56, node: "bsc-rpc", holdsOnly: true },
+  { id: "base", family: "evm", name: "Base", coin: "ETH", decimals: 18, chain: 8453, node: "base-rpc", holdsOnly: true },
+  { id: "arbitrum", family: "evm", name: "Arbitrum", coin: "ETH", decimals: 18, chain: 42161, node: "arbitrum-one-rpc", holdsOnly: true },
+  { id: "optimism", family: "evm", name: "Optimism", coin: "ETH", decimals: 18, chain: 10, node: "optimism-rpc", holdsOnly: true },
+  { id: "polygon", family: "evm", name: "Polygon", coin: "POL", decimals: 18, chain: 137, node: "polygon-bor-rpc", holdsOnly: true },
   { id: "avalanche", family: "evm", name: "Avalanche", coin: "AVAX", decimals: 18, chain: 43114, node: "avalanche-c-chain-rpc" },
 ];
 

@@ -7,6 +7,10 @@ import { type Family, type Network, type Shown, brief, networkOf, networksOf } f
 
 const many = (n: number, one: string, other: string) => (n === 1 ? one : other).replace("#", String(n));
 
+/** "Ethereum", "Ethereum and Avalanche", "Ethereum, Base and Avalanche". */
+const both = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`);
+const EVM = networksOf("evm");
+
 const FAMILY: Readonly<Record<Family, string>> = { ton: "TON", btc: "Bitcoin", ltc: "Litecoin", tron: "TRON", evm: "Ethereum", sol: "Solana" };
 
 export const w = {
@@ -38,7 +42,7 @@ export const w = {
     btc: "This one address. A wallet app that gives a new address for every payment has more than it.",
     ltc: "This one address. A wallet app that gives a new address for every payment has more than it.",
     tron: "TRX and USDT.",
-    evm: `${networksOf("evm").map(({ name }) => name).join(", ")}: coins and the best-known tokens.`,
+    evm: `${EVM.map(({ name }) => name).join(", ")}: coins and the best-known tokens. Transfers on ${both(EVM.filter(({ holdsOnly }) => !holdsOnly).map(({ name }) => name))} for now.`,
     sol: "Only the SOL balance for now: no tokens and no transfers.",
   } satisfies Record<Family, string>,
   unnamed: (family: Family) => `${FAMILY[family]} wallet`,
@@ -55,6 +59,8 @@ export const w = {
   silent: (names: string) => `${names}: the latest transfers couldn't be fetched just now.`,
   silentOne: "The latest transfers couldn't be fetched just now.",
   solNote: "On Solana only the balance of SOL is read for now.",
+  /** Networks of an address where nobody tells what happened: said once, in place of a list that would never come. */
+  holdsOnly: (names: string) => `${names}: only the balance is read for now, transfers aren't.`,
   refreshed: (ago: string) => `Updated ${ago}`,
   justNow: "just now",
   minutesAgo: (n: number) => many(n, "# min ago", "# min ago"),

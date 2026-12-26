@@ -7,6 +7,8 @@ export interface TelegramUser {
   id: number;
   first_name: string;
   last_name?: string;
+  /** Without the @. Not everyone has one. */
+  username?: string;
   language_code?: string;
   allows_write_to_pm?: boolean;
 }
@@ -143,6 +145,11 @@ export class Context {
 /** The name Telegram has for someone, as we show it to their friends. */
 export function telegramName(user: TelegramUser): string {
   return [user.first_name, user.last_name].filter(Boolean).join(" ").trim().slice(0, 64) || "Someone";
+}
+
+/** Their @username as Telegram gives it, or null: for none, and for anything that is not one. It ends up in a link. */
+export function telegramUsername(user: TelegramUser): string | null {
+  return typeof user.username === "string" && /^[A-Za-z0-9_]{4,32}$/.test(user.username) ? user.username : null;
 }
 
 export function userPerson(id: number): string {

@@ -1,4 +1,4 @@
-import { type Context, telegramName } from "./context.ts";
+import { type Context, telegramName, telegramUsername } from "./context.ts";
 import type { Statement } from "./db.ts";
 import { type Input, bad } from "./input.ts";
 import { type Person, listPeople } from "./people.ts";
@@ -105,21 +105,23 @@ function parseCursor(cursor: unknown): { since: number; after: string } {
 export async function visit(ctx: Context): Promise<void> {
   const lang = (ctx.user.language_code ?? "en").slice(0, 8);
   const allowed = ctx.user.allows_write_to_pm === true ? 1 : 0;
-  const known = await ctx.db.get<{ name: string; named: number; lang: string; can_write: number; muted: number; seen_at: number }>(
-    "SELECT name, named, lang, can_write, muted, seen_at FROM users WHERE id = :id",
+  const username = telegramUsername(ctx.user);
+  const known = await ctx.db.get<{ name: string; named: number; lang: string; can_write: number; muted: number; seen_at: number; username: string | null }>(
+    "SELECT name, named, lang, can_write, muted, seen_at, username FROM users WHERE id = :id",
     { id: ctx.user.id },
   );
   // A name they chose themselves stays; Telegram's follows Telegram.
   const name = known?.named === 1 ? known.name : telegramName(ctx.user);
   const today = Math.floor(ctx.now / DAY);
   const first = !known || Math.floor(known.seen_at / DAY) < today;
-  const same = known && known.name === name && known.lang === lang && known.can_write >= allowed;
+  const same = known && known.name === name && known.lang === lang && known.can_write >= allowed && known.username === username;
   if (first || !same) {
     const statements: Statement[] = [{
-      sql: `INSERT INTO users (id, name, lang, can_write, created_at, seen_at) VALUES (:id, :name, :lang, :allowed, :now, :now)
+      sql: `INSERT INTO users (id, name, lang, can_write, username, created_at, seen_at) VALUES (:id, :name, :lang, :allowed, :username, :now, :now)
             ON CONFLICT (id) DO UPDATE SET name = CASE WHEN users.named = 1 THEN users.name ELSE excluded.name END,
-              lang = excluded.lang, seen_at = excluded.seen_at, can_write = max(users.can_write, excluded.can_write)`,
-      params: { id: ctx.user.id, name, lang, allowed, now: ctx.now },
+              lang = excluded.lang, seen_at = excluded.seen_at, can_write = max(users.can_write, excluded.can_write),
+              username = excluded.username`,
+      params: { id: ctx.user.id, name, lang, allowed, username, now: ctx.now },
     }];
     if (!known) statements.push(ctx.count("users_new"));
     if (first) statements.push(ctx.count("users_active"));

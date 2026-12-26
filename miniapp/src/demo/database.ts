@@ -10,6 +10,7 @@ import syncIndex from "../../../backend/migrations/0015_miniapp_sync_index.sql?r
 import syncStamps from "../../../backend/migrations/0016_miniapp_sync_stamps.sql?raw";
 import weights from "../../../backend/migrations/0017_miniapp_weights.sql?raw";
 import debtLinks from "../../../backend/migrations/0018_miniapp_debt_links.sql?raw";
+import usernames from "../../../backend/migrations/0019_miniapp_usernames.sql?raw";
 
 /** An empty database with the Mini App's tables, in the browser's memory. */
 export async function memoryDatabase(): Promise<Db> {
@@ -24,6 +25,7 @@ export async function memoryDatabase(): Promise<Db> {
   sqlite.exec(syncStamps);
   sqlite.exec(weights);
   sqlite.exec(debtLinks);
+  sqlite.exec(usernames);
 
   const select = (sql: string, params: Statement["params"]) => {
     const query = positional(sql, params);

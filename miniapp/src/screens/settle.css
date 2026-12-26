@@ -22,6 +22,15 @@
 .keys-tools > .settle-after svg { flex: none; }
 /* Under the coin either the keys or what is said about the payment: one goes as the other comes, and nothing else on the sheet moves for it. */
 .settle-foot { display: grid; }
+.settle-said { display: grid; overflow: hidden; }
+/* The way to pay with Telegram's own wallet: a row like the ones of a list, alone on the sheet, with what it would send under its name.
+   The room under it is its own, so that it comes and goes with the row and not at once. */
+.settle-wallet-room { overflow: hidden; }
+.settle-wallet { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; margin-bottom: 12px; padding: 8px 14px 8px 8px; border-radius: 18px; background: var(--fill); text-align: left; }
+.settle-wallet:disabled { opacity: 0.45; }
+.settle-wallet .tile { background: var(--card); }
+.settle-wallet .row-note { color: var(--ink-2); }
+.settle-wallet > svg { flex: none; color: var(--ink-3); }
 .settle-keys { display: grid; gap: 2px; }
 
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }

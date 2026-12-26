@@ -4,13 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
+import { useCoinBook } from "../lib/coins.ts";
 import { day, marketRate, money } from "../lib/format.ts";
+import { GRAM, gramLink } from "../lib/gram.ts";
 import { type Key, press, retyped, typedAmount, typedParts, typing } from "../lib/typed.ts";
-import { haptic } from "../telegram.ts";
+import { haptic, openInTelegram } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Erase, Keypad, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
+import { Drawn } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet } from "./DateSheet.tsx";
@@ -86,6 +89,17 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
     }
   };
   const worth = paidIn === null ? null : marketRate(currency, paidIn, rates);
+  // The wallet that is part of Telegram can send it: to a friend it knows by a username, and in its one coin, at the market rate.
+  const username = iPay ? state.people.find(({ id }) => id === person)?.username : undefined;
+  const gram = username === undefined ? null : pays === GRAM ? typed : convert(amount, currency, GRAM, rates);
+  const book = useCoinBook(gram !== null);
+  /** The debt Telegram's form was opened for: what is left with it is to say here that the money went. */
+  const [sentFor, setSentFor] = useState<string | null>(null);
+  const sent = gram !== null && sentFor === currency;
+  const send = () => {
+    if (!openInTelegram(gramLink(username!, gram!))) toast(t.settle.wallet.outside);
+    setSentFor(currency);
+  };
   // What the two owe each other in this currency once the coin has landed: what the page of the friend will say, a moment ahead.
   const after = owed + (iPay ? amount : -amount);
   const outcome = amount === 0 ? null
@@ -123,7 +137,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
         )}
       </AnimatePresence>
       <CoinTrack key={`${from}${currency}`} from={from} to={to} disabled={amount === 0} onPaid={pay} onDone={onDone}
-        hint={iPay ? t.settle.slidePay(name) : t.settle.slideGot(name)} />
+        hint={!iPay ? t.settle.slideGot(name) : sent ? t.settle.wallet.slide : t.settle.slidePay(name)} />
       {/* The keys come when the sum is tapped, with what takes a digit back over them. Their last one puts them away again: what pays is the coin. */}
       {/* Under the coin, what a payment is: it counts at once and can be taken back. With the keys open their row says, in a few words,
           what a sum typed there leads to: who owes whom how much once it is paid. Two lines of small print did not fit there, and a sum
@@ -142,8 +156,28 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
               <Keypad onKey={key} decimals={minorDigits(pays) > 0} onDone={() => (typed === 0 ? shake() : setEditing(false))} ready={typed !== 0} />
             </motion.div>
           ) : (
-            <motion.p key="note" className="settle-note" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.25 }}>{t.settle.note}</motion.p>
+            <motion.div key="note" className="settle-said" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.25 }}>
+              {/* Another way to pay than from hand to hand: Telegram's own form for sending money, with the friend and the sum in it.
+                  It sends Gram, so the row says how much of it the sum is. Whether it went, the coin above says: the form tells nothing.
+                  The row comes and goes with who pays, and the sheet grows for it without a jump. */}
+              <AnimatePresence initial={false}>
+                {gram !== null && (
+                  <motion.div key="wallet" className="settle-wallet-room" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}>
+                    <Tap className="settle-wallet" disabled={gram === 0} onClick={send}>
+                      <span className="tile">{book && <Drawn art={book.art(GRAM)} size={28} />}</span>
+                      <span className="row-text">
+                        <span className="row-title">{t.settle.wallet.pay}</span>
+                        <span className="row-note">{currency === GRAM ? money(gram, GRAM) : t.settle.wallet.atRate(money(gram, GRAM))}</span>
+                      </span>
+                      <Icon name="next" size={14} />
+                    </Tap>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <p className="settle-note">{sent ? t.settle.wallet.sent : t.settle.note}</p>
+            </motion.div>
           )}
         </AnimatePresence>
       </div>

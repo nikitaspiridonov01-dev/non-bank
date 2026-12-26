@@ -18,6 +18,8 @@ export interface Person {
   own: boolean;
   /** Other ids of the same person in older splits. */
   aliases: string[];
+  /** Their @username in Telegram, without the @, where they have one: Telegram's form for sending money is opened with it. */
+  username?: string;
 }
 
 interface PersonRow {
@@ -26,6 +28,7 @@ interface PersonRow {
   contact: string | null;
   owner: number | null;
   telegram: string | null;
+  username: string | null;
 }
 
 /**
@@ -35,7 +38,7 @@ interface PersonRow {
  */
 export async function listPeople(ctx: Context): Promise<Person[]> {
   const rows = await ctx.db.all<PersonRow>(
-    `SELECT seen.id, seen.user_id, p.name AS contact, p.owner, u.name AS telegram
+    `SELECT seen.id, seen.user_id, p.name AS contact, p.owner, u.name AS telegram, u.username
        FROM (SELECT DISTINCT sp.person AS id, sp.user_id
                FROM split_people mine
                JOIN split_people sp ON sp.split_id = mine.split_id AND sp.gone = 0
@@ -43,7 +46,7 @@ export async function listPeople(ctx: Context): Promise<Person[]> {
        LEFT JOIN people p ON p.id = seen.id
        LEFT JOIN users u ON u.id = seen.user_id
      UNION
-     SELECT p.id, p.user_id, p.name, p.owner, u.name
+     SELECT p.id, p.user_id, p.name, p.owner, u.name, u.username
        FROM people p LEFT JOIN users u ON u.id = p.user_id
       WHERE p.owner = :user`,
     { user: ctx.user.id },
@@ -68,7 +71,7 @@ export async function listPeople(ctx: Context): Promise<Person[]> {
       : [row.contact ?? "Someone", 2];
     const known = people.get(id);
     if (!known) {
-      people.set(id, { id, name, telegram: row.user_id !== null, own, aliases: row.id === id ? [] : [row.id], rank });
+      people.set(id, { id, name, telegram: row.user_id !== null, own, aliases: row.id === id ? [] : [row.id], rank, ...(row.username && { username: row.username }) });
       continue;
     }
     if (rank < known.rank) Object.assign(known, { name, rank });

@@ -22,6 +22,63 @@ async function debts(user: User): Promise<Record<string, Record<string, number>>
   return Object.fromEntries([...balances(current, user.id, world.now)].map(([id, sums]) => [names.get(id) ?? id, sums]));
 }
 
+describe("a friend's @username in Telegram", () => {
+  const usernameOf = async (user: User, id: string) => (await user.everything()).people.find((p) => p.id === id)?.username;
+
+  it("comes with a friend who is on Telegram, and follows what Telegram says", async () => {
+    const dan = world.user(4, "Dan", { username: "dan_k" });
+    const person = await anna.add("Danny");
+    await anna.split("split001", [["u1", 3000, 1000], [person, 0, 2000]]);
+    // Not on Telegram yet: a name, and nothing to send money to.
+    expect((await anna.everything()).people.find((p) => p.id === person)).not.toHaveProperty("username");
+
+    const { token } = await anna.call("invite_create", { split: "split001" });
+    await dan.join(token);
+    expect((await anna.everything()).people.find((p) => p.id === "u4")).toMatchObject({ name: "Danny", telegram: true, username: "dan_k" });
+    // And the other way round, once Anna has one.
+    expect(await usernameOf(dan, "u1")).toBeUndefined();
+    anna.telegram.username = "anna";
+    await anna.call("sync");
+    expect(await usernameOf(dan, "u1")).toBe("anna");
+
+    // They took another one in Telegram: their next visit brings it.
+    dan.telegram.username = "dan_the_man";
+    await dan.call("sync");
+    expect(await usernameOf(anna, "u4")).toBe("dan_the_man");
+    // And then gave it up.
+    delete dan.telegram.username;
+    await dan.call("sync");
+    expect((await anna.everything()).people.find((p) => p.id === "u4")).not.toHaveProperty("username");
+  });
+
+  it("is never anything but a username: it ends up in a link", async () => {
+    const dan = world.user(4, "Dan");
+    await anna.split("split001", [["u1", 3000, 1000], [await anna.add("Dan"), 0, 2000]]);
+    await dan.join((await anna.call("invite_create", { split: "split001" })).token);
+    for (const odd of ["abc", "dan k", "dan&amount=999", "@dan_k", "дан_дан", "", "x".repeat(33), 12345 as unknown as string]) {
+      dan.telegram.username = odd;
+      await dan.call("sync");
+      expect(await usernameOf(anna, "u4")).toBeUndefined();
+    }
+    for (const fine of ["dank", "Dan_K_2", "x".repeat(32)]) {
+      dan.telegram.username = fine;
+      await dan.call("sync");
+      expect(await usernameOf(anna, "u4")).toBe(fine);
+    }
+  });
+
+  it("is told by a message to the bot as well, and goes with the account", async () => {
+    const dan = world.user(4, "Dan");
+    await anna.split("split001", [["u1", 3000, 1000], [await anna.add("Dan"), 0, 2000]]);
+    await dan.join((await anna.call("invite_create", { split: "split001" })).token);
+    await world.update({ message: { from: { ...dan.telegram, username: "dan_k" }, chat: { id: 4, type: "private" }, text: "/start" } });
+    expect(await usernameOf(anna, "u4")).toBe("dan_k");
+    await dan.call("me_delete", { confirm: true });
+    expect(world.rows("SELECT username FROM users WHERE id = 4")).toEqual([]);
+    expect((await anna.everything()).people.filter((p) => p.username !== undefined)).toEqual([]);
+  });
+});
+
 describe("invites", () => {
   it("let a friend say which name is theirs, and show them every shared split", async () => {
     const person = await anna.add("Borya");

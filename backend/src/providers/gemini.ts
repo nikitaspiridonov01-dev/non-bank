@@ -76,6 +76,12 @@ export const geminiFlashProvider = gemini({
  * models have used up theirs. Some twelve seconds for a photo, and a worse
  * reader: in a long list of two-line rows it lost its place halfway down.
  * The app sees that in a sum that misses the total.
+ *
+ * That allowance is 16,000 tokens of input a minute, and one request of ours
+ * is some 8,500 with the instructions: it reads a photo a minute, for
+ * everyone together. The next one inside that minute is turned away in two
+ * seconds and goes on down the list; three in a row and the router leaves it
+ * alone for a minute, which is what the limit asks for.
  */
 export const gemmaProvider = gemini({ id: "gemma", model: "gemma-4-26b-a4b-it", dailyLimit: 500 });
 

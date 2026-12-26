@@ -485,6 +485,17 @@ export const en = {
     counts: (sum: string) => `Counts as ${sum}`,
     /** The rate a payback in another currency is counted at. It is the market's, so about what a bank gives and not the same. */
     rate: (one: string, other: string) => `Market rate: ${one} ≈ ${other}`,
+    /** Paying with the wallet that is part of Telegram: its form opens with the friend and the sum in it. */
+    wallet: {
+      pay: "Pay with Telegram wallet",
+      /** What it would send: that wallet has one coin, and the sum is turned into it at the market rate. "23.52 GRAM at the market rate". */
+      atRate: (sum: string) => `${sum} at the market rate`,
+      /** Under the coin once that form was opened: the app cannot see whether the money went. */
+      sent: "Sent it? Slide the coin to count it: the transfer can’t be seen from here.",
+      slide: "Slide once it’s sent",
+      /** In a browser there is no wallet to open. */
+      outside: "Telegram opens its wallet here, with the sum filled in",
+    },
   },
 
   expenses: {

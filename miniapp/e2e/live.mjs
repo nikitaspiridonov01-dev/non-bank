@@ -99,14 +99,21 @@ for (let i = 0; ; i++) {
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
 
+/** Who of them has a username in Telegram: most have none here, as many have none there. */
+const USERNAMES = { 5201: "alex_nb" };
 /** The app opened by someone in Telegram; with `phone`, in Telegram on that kind of phone. */
 const enter = (id, first_name, start, onCall, onRates = (route) => route.abort(), phone = undefined) => open(url, {
   before: async (page) => {
     if (onCall) await page.route("**/v2/**", onCall);
     await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
     await page.route(/^https:\/\/currency-backend\./, onRates);
-    await page.addInitScript(standIn, { ...signedIn(TOKEN, { id, first_name, language_code: "en" }, start), phone });
+    await page.addInitScript(standIn, { ...signedIn(TOKEN, { id, first_name, language_code: "en", ...(USERNAMES[id] && { username: USERNAMES[id] }) }, start), phone });
   },
+});
+/** The market's rates as CC gives them, a few of them: a dollar is 1.36141 Gram. */
+const someRates = (route) => route.fulfill({
+  contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+  body: JSON.stringify({ base: "USD", updated_at: new Date().toISOString(), rates: { USD: 1, EUR: 0.9, GRAM: 1.36141 } }),
 });
 const calls = (page) => page.evaluate(() => window.telegramCalls);
 /** A line of the settings by its title. */
@@ -180,6 +187,51 @@ await run({
     await alex.evaluate(() => window.telegramBack());
     await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await becomes(text(alex.locator(".hero-head h1").first()), "All square", "Alex sees it without reopening");
+    same([...alex.errors, ...dan.errors], [], "errors");
+  },
+
+  "a debt is sent with the wallet of Telegram: its form is opened for the friend, with the sum in Gram": async () => {
+    const alex = await enter(5201, "Alex", undefined, undefined, someRates);
+    await split(alex, "Dan", "48.50", "Taxi");
+    await becomes(debtsOf(alex), ["Dan You $24.25"], "the split is saved");
+    await alex.getByRole("button", { name: "Send in Telegram" }).click();
+    await alex.waitForFunction(() => window.telegramCalls.some(([name]) => name === "openTelegramLink"));
+    const [, share] = (await calls(alex)).find(([name]) => name === "openTelegramLink");
+    const dan = await enter(5204, "Dan", new URL(new URL(share).searchParams.get("url")).searchParams.get("startapp"), undefined, someRates);
+    await dan.locator(".invite-cat").click();
+    await dan.getByRole("button", { name: "I’m Dan" }).click();
+    await becomes(debtsOf(dan), ["You Alex $24.25"], "Dan sees what he owes");
+    await dan.evaluate(() => window.telegramBack());
+    await dan.locator(".home-page .row", { hasText: "Alex" }).first().click();
+    await dan.getByRole("button", { name: "Settle up" }).click();
+    await dan.locator(".coin").waitFor();
+
+    // Alex has a username in Telegram: the server keeps it from his visits and tells it to the friend who owes him. With the market's
+    // rate for Gram the debt is 24.25 × 1.36141 of it.
+    const row = dan.locator(".settle-wallet");
+    await becomes(text(row), "Pay with Telegram wallet 33.01 GRAM at the market rate", "the way to pay, and what it would send");
+    const links = async () => (await calls(dan)).filter(([name]) => name === "openTelegramLink").map(([, link]) => link);
+    same(await links(), [], "nothing is opened before it is asked for");
+    await row.click();
+    await becomes(links, ["https://t.me/sendgrams?to=%40alex_nb&amount=33.01"], "Telegram's form for sending, to Alex, with the sum");
+    await becomes(text(dan.locator(".settle-note")), "Sent it? Slide the coin to count it: the transfer can’t be seen from here.", "what is left to do");
+    same(await dan.locator(".toast").count(), 0, "in Telegram there is nothing to explain");
+    // The debt is not paid by opening a form: it is, once Dan says so.
+    same(await debtsOf(alex)(), ["Dan You $24.25"], "nothing counted yet");
+    await dan.locator(".coin").focus();
+    await dan.keyboard.press("Enter");
+    await becomes(text(dan.locator(".friend-head")), "You’re all square", "Dan said it was sent");
+    await dan.locator(".toast", { hasText: "You paid Alex back" }).waitFor();
+
+    // Alex is the one who is paid, and Dan has no username: nothing of the kind on his side.
+    await alex.evaluate(() => window.telegramBack());
+    await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(text(alex.locator(".hero-head h1").first()), "All square", "Alex sees it");
+    await alex.locator(".home-page .row", { hasText: "Dan" }).first().click();
+    await alex.getByRole("button", { name: "Settle up" }).click();
+    await alex.locator(".coin").waitFor();
+    await alex.keyboard.type("5");
+    same([await alex.locator(".settle-wallet").count(), await text(alex.locator(".coin-hint"))()], [0, "Slide to pay Dan"], "paying ahead to someone without a username: by hand");
     same([...alex.errors, ...dan.errors], [], "errors");
   },
 

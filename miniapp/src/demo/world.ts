@@ -60,8 +60,8 @@ export type Who = "alex" | "boris" | "dan";
 
 export const CAST = {
   alex: { id: 1001, first_name: "Alex", allows_write_to_pm: true },
-  boris: { id: 1003, first_name: "Boris", allows_write_to_pm: true },
-  mila: { id: 1002, first_name: "Mila", allows_write_to_pm: true },
+  boris: { id: 1003, first_name: "Boris", username: "boris_in_the_demo", allows_write_to_pm: true },
+  mila: { id: 1002, first_name: "Mila", username: "mila_in_the_demo", allows_write_to_pm: true },
   dan: { id: 1004, first_name: "Dan", allows_write_to_pm: true },
 } satisfies Record<string, TelegramUser>;
 

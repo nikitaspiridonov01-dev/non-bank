@@ -418,6 +418,68 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a debt can be paid with the wallet of Telegram, in its coin, and the coin of the app counts it": async () => {
+    const { page, app } = await alex();
+    const row = app.locator(".settle-wallet");
+    const note = text(app.locator(".settle-note"));
+    const settle = async (name) => {
+      await app.locator(".home-page .list").first().locator(".row", { hasText: name }).click();
+      await app.getByRole("button", { name: "Settle up" }).click();
+      await app.locator(".coin").waitFor();
+    };
+    /** Back to the home page, and there before anything else is touched. */
+    const home = async () => {
+      await app.getByRole("button", { name: "Back", exact: true }).last().click();
+      await becomes(async () => (await pile(page)).length, 1, "only the home page is left");
+    };
+    const away = async () => {
+      await page.keyboard.press("Escape");
+      await app.locator(".sheet").waitFor({ state: "detached" });
+      await home();
+    };
+    // Boris has a username in Telegram, and the user owes him: Telegram's wallet can send it. It has one coin, Gram, so the row says
+    // how much of it the debt comes to; the amount of the sheet stays the debt's, which is what gets counted.
+    await settle("Boris");
+    await becomes(text(row), "Pay with Telegram wallet 23.52 GRAM at the market rate", "the way to pay, and what it would send");
+    await becomes(() => row.locator(".tile svg").count(), 1, "the coin of Gram, drawn");
+    same([await note(), await text(app.locator(".coin-hint"))()], ["It counts at once. The other side gets a message and can cancel it.", "Slide to pay Boris"], "the sheet as it was, around it");
+    same(await row.evaluate((button) => button.tagName), "BUTTON", "a button of the app: the link is Telegram's to open");
+    // The other debt of the same friend, and a part of the first.
+    await app.locator(".chip", { hasText: "RSD" }).click();
+    await becomes(text(row), "Pay with Telegram wallet 14.83 GRAM at the market rate", "the dinars in Gram");
+    await app.locator(".chip", { hasText: "€" }).click();
+    await app.locator(".settle-edit").click();
+    await app.locator(".settle .keypad").waitFor();
+    await becomes(() => row.count(), 0, "with the keys open the row is away: they are for the amount");
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press("Backspace");
+    await page.keyboard.type("8");
+    await app.locator(".settle .keypad-done").click();
+    await becomes(text(row), "Pay with Telegram wallet 11.65 GRAM at the market rate", "eight euros of it");
+    // A browser has no wallet to open: the app says what Telegram does here. From then on the sheet asks for the one thing left to do,
+    // because nothing comes back from that form.
+    await row.click();
+    await becomes(text(app.locator(".toast")), "Telegram opens its wallet here, with the sum filled in", "said in a browser");
+    same([await note(), await text(app.locator(".coin-hint"))()], ["Sent it? Slide the coin to count it: the transfer can’t be seen from here.", "Slide once it’s sent"], "what is left to do");
+    same(await app.locator(".settle-worth").count(), 0, "the amount is still euros, and counts as itself");
+    await app.locator(".coin").focus();
+    await page.keyboard.press("Enter");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    // What is left of the euros is less than the dinars now, and the larger debt is said first.
+    await becomes(text(app.locator(".friend-head")), "You owe Boris RSD 1,200 and €8.15", "eight euros are counted as paid");
+    // On the stage what the bot tells Boris lies over the top of the screen for a while.
+    await clearNotes(page);
+    await home();
+
+    // Mila has a username too, but it is she who owes: she pays from her own app, and nothing is offered here.
+    await settle("Mila");
+    same([await text(app.locator(".coin-hint"))(), await row.count()], ["Slide when Mila has paid", 0], "no wallet where the user is paid");
+    await away();
+    // Vera was added by name and is not on Telegram: there is nobody for its wallet to send to.
+    await settle("Vera");
+    same([await text(app.locator(".coin-hint"))(), await row.count()], ["Slide to pay Vera", 0], "no wallet for a friend Telegram doesn't know");
+    same(page.errors, [], "errors");
+  },
+
   "with nothing owed, what is paid ahead is in the currency picked at its amount": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Vera" }).click();

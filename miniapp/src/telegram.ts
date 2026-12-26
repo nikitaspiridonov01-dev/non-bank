@@ -202,6 +202,17 @@ export function shareLink(url: string, text: string): void {
 }
 
 /**
+ * Opens a link of Telegram's own in Telegram, with the app staying where it
+ * is: a chat, or the wallet's form for sending money. False outside
+ * Telegram, where there is nothing that would open it.
+ */
+export function openInTelegram(url: string): boolean {
+  if (!inTelegram) return false;
+  app!.openTelegramLink(url);
+  return true;
+}
+
+/**
  * Hands a link to the phone's own sharing (any messenger), or copies it where
  * that isn't there: Telegram on Android and on a computer.
  */

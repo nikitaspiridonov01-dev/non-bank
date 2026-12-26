@@ -1,6 +1,7 @@
+import { isCoin } from "./crypto.ts";
 import { type Minor, toMajor, toMinor } from "./money.ts";
 
-/** Every currency the app offers. Names come from `Intl.DisplayNames`. */
+/** Every currency of a country the app offers. Names come from `Intl.DisplayNames`. Coins are a list of their own: see crypto.ts. */
 export const CURRENCIES: readonly string[] = (
   "AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD " +
   "CAD CDF CHF CLP CNH CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GGP GHS " +
@@ -13,16 +14,18 @@ export const CURRENCIES: readonly string[] = (
 
 const known = new Set(CURRENCIES);
 
+/** Whether an amount can be in this: the money of a country, or a coin. */
 export function isCurrency(code: unknown): code is string {
-  return typeof code === "string" && known.has(code);
+  return typeof code === "string" && (known.has(code) || isCoin(code));
 }
 
 /** Where the first two letters of the code are not the country. */
 const FLAG_COUNTRY: Readonly<Record<string, string>> = { ANG: "CW", XCG: "CW", XAF: "CF", XPF: "PF" };
 const FLAG_FALLBACK: Readonly<Record<string, string>> = { XCD: "🌎", XOF: "🌍" };
 
-/** Flag emoji of a currency's country: RSD → 🇷🇸, EUR → 🇪🇺. */
+/** Flag emoji of a currency's country: RSD → 🇷🇸, EUR → 🇪🇺. A coin has no country: it is a coin, 🪙. */
 export function currencyFlag(code: string): string {
+  if (isCoin(code)) return "🪙";
   const fallback = FLAG_FALLBACK[code];
   if (fallback) return fallback;
   const country = FLAG_COUNTRY[code] ?? code.slice(0, 2);

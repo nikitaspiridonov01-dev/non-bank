@@ -17,6 +17,8 @@
 .paper-who small { font-variant-numeric: tabular-nums; }
 /* A line that is somebody's opens to say whose, and how much of it each of them had. */
 .paper-line.shared { display: block; min-height: 0; padding: 0; }
+/* A line that does not open, among ones that do: its amount ends where theirs end, before the arrows. */
+.paper-line.still { padding-right: 36px; }
 .paper-head { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 10px 8px 16px; text-align: left; color: inherit; }
 .paper-head > svg { flex: none; color: var(--ink-3); transition: rotate 0.2s; }
 .paper-line.open .paper-head > svg { rotate: 180deg; }

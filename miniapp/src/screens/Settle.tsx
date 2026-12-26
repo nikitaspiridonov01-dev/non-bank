@@ -86,6 +86,12 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
     }
   };
   const worth = paidIn === null ? null : marketRate(currency, paidIn, rates);
+  // What the two owe each other in this currency once the coin has landed: what the page of the friend will say, a moment ahead.
+  const after = owed + (iPay ? amount : -amount);
+  const outcome = amount === 0 ? null
+    : after === 0 ? (debts.length > 1 ? t.settle.after.squareIn(currency) : t.settle.after.square)
+    : after > 0 ? (owed > 0 && after < owed ? t.settle.after.theyStill : t.settle.after.they)(name, money(after, currency))
+    : (owed < 0 && after > owed ? t.settle.after.iStill : t.settle.after.i)(name, money(-after, currency));
 
   return (
     <div className="settle">
@@ -119,13 +125,20 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
       <CoinTrack key={`${from}${currency}`} from={from} to={to} disabled={amount === 0} onPaid={pay} onDone={onDone}
         hint={iPay ? t.settle.slidePay(name) : t.settle.slideGot(name)} />
       {/* The keys come when the sum is tapped, with what takes a digit back over them. Their last one puts them away again: what pays is the coin. */}
-      {/* What is said about the payment is always there: under the coin, or, with the keys open, in their row, where there was nothing left of the key that erases. */}
+      {/* Under the coin, what a payment is: it counts at once and can be taken back. With the keys open their row says, in a few words,
+          what a sum typed there leads to: who owes whom how much once it is paid. Two lines of small print did not fit there, and a sum
+          that is more than the debt, or less, went unsaid. */}
       <div className="settle-foot">
         <AnimatePresence initial={false}>
           {editing ? (
             <motion.div key="keys" className="settle-keys" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.25 }} style={{ overflow: "hidden" }}>
-              <div className="keys-tools"><p className="settle-note">{t.settle.note}</p><Erase disabled={text === ""} onClick={() => key("back")} /></div>
+              <div className="keys-tools">
+                <p className={after === 0 && outcome !== null ? "settle-after square" : "settle-after"} role="status">
+                  {after === 0 && outcome !== null && <Icon name="check" size={14} />}{outcome}
+                </p>
+                <Erase disabled={text === ""} onClick={() => key("back")} />
+              </div>
               <Keypad onKey={key} decimals={minorDigits(pays) > 0} onDone={() => (typed === 0 ? shake() : setEditing(false))} ready={typed !== 0} />
             </motion.div>
           ) : (
@@ -205,7 +218,14 @@ function Payback({ split: now, onDone }: { split: Split; onDone: () => void }) {
   );
 }
 
-/** Drag the coin across. Enter does the same for a keyboard. */
+/**
+ * Drag the coin across. Enter does the same for a keyboard.
+ *
+ * Whoever pays stands on the left with the coin, and it goes to the right:
+ * the way money goes everywhere here. On the seesaw of the first page the
+ * friends who owe sit on the left of the user and the ones the user owes on
+ * the right, and on the page of a friend the two stand the same way.
+ */
 export function CoinTrack({ from, to, disabled, hint, onPaid, onDone }: {
   from: string; to: string; disabled: boolean; hint: string; onPaid: () => Promise<void>; onDone: () => void;
 }) {

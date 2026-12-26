@@ -53,6 +53,8 @@
 .split-part-share { flex: none; margin-left: auto; display: grid; justify-items: end; gap: 2px; }
 .split-part-head .split-part-share small { font: 550 12px/1.1 var(--display); letter-spacing: 0.02em; }
 .split-part-head .money { font: 650 var(--size, 24px)/1.1 var(--display); letter-spacing: -0.01em; }
+/* What they paid, under what is theirs: in the letters of the text, so it reads as a note to the amount and not as a second label. */
+.split-part-head .split-part-share .split-part-paid { padding-top: 2px; font: 500 13.5px/1.2 var(--text); letter-spacing: 0; }
 /* Dashes of square dots, as a till prints them. */
 .split-part ul, .split-part-sum { padding-top: 10px; background: repeating-linear-gradient(90deg, var(--field-2) 0 4px, transparent 4px 8px) 0 0 / 100% 2px no-repeat; }
 /* What it comes to stands right under the head; the list of what they had follows it. */
@@ -70,7 +72,6 @@
 .split-part-upshot > span { flex: 1; min-width: 0; }
 .split-part-upshot > svg:last-child:not(:first-child) { opacity: 0.6; }
 /* Where the upshot comes from, in small words under it, in line with its words: not one more dotted line among what they had. */
-.split-part-math { padding: 3px 0 0 30px; font-size: 13.5px; line-height: 1.35; color: var(--on-field-2); }
 .split-part-upshot.plus { color: var(--plus); }
 .split-part-upshot.minus { color: var(--minus); }
 .split-note { padding: 14px 16px; border-radius: 20px; background: var(--card); box-shadow: var(--lift); white-space: pre-wrap; overflow-wrap: anywhere; }

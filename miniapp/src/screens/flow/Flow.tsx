@@ -23,11 +23,22 @@ import { ReceiptStep, ScanStep } from "./Receipt.tsx";
 import { Step } from "./Step.tsx";
 import "./flow.css";
 
-/** Which way the steps turn. After a step was pulled aside by a finger, the one before it is already `from` of the way in. */
-interface Turn { forward: boolean; from: number }
+/**
+ * Which way the steps turn. After a step was pulled aside by a finger, the one before it is already `from` of the way in.
+ *
+ * `beside`: the two are not of one height. A step that takes the whole
+ * screen is followed by a sheet under the plank of the expense, and over
+ * that sheet the cats show: there is nothing for the whole one to lie under.
+ * Pale and half aside, its heading stood across the cats and the sky ended
+ * in the middle of it. So the two go side by side instead, as one strip,
+ * each as it is: where the whole one ends, the plank and the sheet begin.
+ */
+interface Turn { forward: boolean; from: number; beside: boolean }
 /** Where the step before stands while the one over it is `shown` of the way out, and how pale it is. */
 const behind = (shown: number) => `${-26 * (1 - shown)}%`;
 const pale = (shown: number) => 0.4 + 0.6 * shown;
+/** The same for a step that goes beside the one after it: it is all aside until that one moves, and never pale. */
+const before = (shown: number) => `${-100 * (1 - shown)}%`;
 /**
  * A step comes in from the side it lies on: forward from the right, back
  * from the left. Its place is given as a whole `transform`, not as an `x`:
@@ -36,9 +47,11 @@ const pale = (shown: number) => 0.4 + 0.6 * shown;
  */
 const aside = (by: string) => `translateX(${by})`;
 const slide = {
-  enter: ({ forward, from }: Turn) => ({ transform: aside(forward ? "100%" : behind(from)), opacity: forward ? 1 : pale(from), zIndex: forward ? 1 : 0 }),
+  enter: ({ forward, from, beside }: Turn) => ({
+    transform: aside(forward ? "100%" : beside ? before(from) : behind(from)), opacity: forward || beside ? 1 : pale(from), zIndex: forward ? 1 : 0,
+  }),
   rest: { transform: aside("0%"), opacity: 1, zIndex: 0 },
-  exit: ({ forward }: Turn) => ({ transform: aside(forward ? "-26%" : "100%"), opacity: forward ? 0.4 : 1, zIndex: forward ? 0 : 1 }),
+  exit: ({ forward, beside }: Turn) => ({ transform: aside(forward ? (beside ? "-100%" : "-26%") : "100%"), opacity: forward && !beside ? 0.4 : 1, zIndex: forward ? 0 : 1 }),
 };
 const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
 
@@ -79,7 +92,7 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   const [printed, setPrinted] = useState(firstPrinted);
   /** What the receipt was before a new photo or typed lines, in case the user turns back from them. */
   const beforeScan = useRef<Pick<Draft, "lines" | "currency"> | null>(null);
-  const turn = useRef<Turn>({ forward: true, from: 0 });
+  const turn = useRef<Turn>({ forward: true, from: 0, beside: false });
   const here = useIsPresent();
   /** The whole run under the finger. On its first step there is no step before it to show: the expense under the run is. */
   const runX = useMotionValue(0);
@@ -90,6 +103,7 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   const pulled = useMotionValue(0);
   const peekX = useTransform(pulled, behind);
   const peekPale = useTransform(pulled, pale);
+  const besideX = useTransform(pulled, before);
   /** The step under whose finger the one before it is drawn. */
   const [peeked, setPeeked] = useState<string | null>(null);
   /** Who is ticked on the step in front right now, before its button says so. */
@@ -102,14 +116,18 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   const place = path[path.length - 1]!;
   const total = draftTotal(work);
   const { currency } = work;
+  /** A sheet under the plank of the expense, which shows the people ticked so far and who paid. Typed into, it has the whole screen. */
+  const low = isLow(place) && !raised;
 
   /** The photo from the chat is read by itself once: leaving the step makes it a choice again. */
   const leftScan = useRef(false);
   const leave = () => { if (place.name === "scan") leftScan.current = true; };
   /** Another step comes to the front: what was ticked on this one has been said or dropped, and the next one is a sheet again if it can be. */
   const fresh = () => { leave(); setTicked(null); setRaised(false); };
-  const go = (...steps: Place[]) => { fresh(); turn.current = { forward: true, from: 0 }; setPath((now) => [...now, ...steps]); };
-  const jump = (steps: Place[]) => { fresh(); turn.current = { forward: true, from: 0 }; setPath(steps); };
+  /** The step in front takes the whole screen, and the one that comes is a sheet: see `Turn`. */
+  const sheetAfter = (steps: readonly Place[]) => !low && isLow(steps[steps.length - 1]!);
+  const go = (...steps: Place[]) => { fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath((now) => [...now, ...steps]); };
+  const jump = (steps: Place[]) => { fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath(steps); };
   const back = (from = 0) => {
     if (path.length === 1) return onClose();
     fresh();
@@ -117,14 +135,16 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
       setWork({ ...work, ...beforeScan.current });
       beforeScan.current = null;
     }
-    turn.current = { forward: false, from };
+    turn.current = { forward: false, from, beside: wholeBefore };
     setPath((now) => now.slice(0, -1));
   };
   useBack(true, () => back());
 
-  const before = path.length > 1 ? path[path.length - 2]! : null;
+  const earlier = path.length > 1 ? path[path.length - 2]! : null;
+  /** The step in front is a sheet, and the one before it takes the whole screen: see `Turn`. */
+  const wholeBefore = low && earlier !== null && !isLow(earlier);
   /** A step is pulled to the right to go back, like a screen. */
-  const pulling = (x: MotionValue<number>): Pulling => (before ? {
+  const pulling = (x: MotionValue<number>): Pulling => (earlier ? {
     start: () => { pulls.current += 1; setPeeked(stepKey(place)); },
     move: (by, width) => { x.set(by); pulled.set(by / width); },
     end: (gone, by, width) => {
@@ -166,7 +186,6 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   };
 
   // What the plank of the expense shows while a sheet lies under it: the people ticked so far, and who paid.
-  const low = isLow(place) && !raised;
   const seen = useMemo((): Draft | null => {
     if (!isLow(place)) return null;
     if (place.name === "people" && ticked) return withPeople(work, ticked);
@@ -248,7 +267,7 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
       }
       case "review":
         return (
-          <ReviewStep lines={work.lines} people={work.people} currency={currency} onShare={(line) => go({ name: "line", id: line.id })}
+          <ReviewStep lines={work.lines} people={work.people} currency={currency}
             onConfirm={() => (fixing ? done(work) : go(...payerSteps(work, total)))} />
         );
       case "payer":
@@ -295,8 +314,8 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   };
 
   // The step before shows under a finger: if that one is a sheet, so is what lies behind the two.
-  const peeking = before !== null && peeked === stepKey(place);
-  const whole = !low && !(peeking && isLow(before));
+  const peeking = earlier !== null && peeked === stepKey(place);
+  const whole = !low && !(peeking && isLow(earlier));
   return (
     <motion.div className={whole ? "layer clear flow whole" : "layer clear flow"} inert={!here} style={{ x: runX, boxShadow: runShadow }} initial={still ? false : { y: "100%" }} animate={{ y: "0%" }}
       exit={away === null ? { y: "100%" } : { x: away }} transition={spring.soft}
@@ -307,13 +326,13 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
       {/* What the steps slide over: the page from the plank down, or all of it. */}
       <div className="flow-back" />
       {peeking && (
-        <motion.div className={isLow(before) ? "layer low" : "layer"} inert style={{ x: peekX, opacity: peekPale }}>{screen(before, false)}</motion.div>
+        <motion.div className={isLow(earlier) ? "layer low" : "layer"} inert style={wholeBefore ? { x: besideX } : { x: peekX, opacity: peekPale }}>{screen(earlier, false)}</motion.div>
       )}
       <AnimatePresence initial={false} custom={turn.current}>
         {/* The frame of a step is clear: pulled aside, the step shows the one before it. */}
         <motion.div key={stepKey(place)} className="layer clear" custom={turn.current} variants={slide} initial="enter" animate="rest" exit="exit"
           transition={{ ...spring.slide, zIndex: { duration: 0 } }}>
-          <Front pulling={pulling} low={low}>{screen(place, true)}</Front>
+          <Front pulling={pulling} low={low} level={wholeBefore}>{screen(place, true)}</Front>
         </motion.div>
       </AnimatePresence>
     </motion.div>
@@ -324,15 +343,17 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
  * A step, with the strip at its left edge it is pulled back by. On its way
  * out it no longer answers: a second tap meant for it would count twice.
  */
-function Front({ pulling, low, children }: {
+function Front({ pulling, low, level = false, children }: {
   pulling: (x: MotionValue<number>) => Pulling;
   /** A sheet under the plank of the expense, not the whole screen. */
   low: boolean;
+  /** The step before goes beside this one, not under it: it casts no shadow on that one. */
+  level?: boolean;
   children: ReactNode;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0);
-  const shadow = useTransform(x, lifted);
+  const shadow = useTransform(x, (by) => (level ? "none" : lifted(by)));
   usePull(sheet, pulling(x));
   const present = useIsPresent();
   useLetGo(sheet, !present);

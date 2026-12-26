@@ -185,7 +185,7 @@ input:focus { outline: none; }
 .edge { position: absolute; inset: 0 auto 0 0; width: 16px; touch-action: none; z-index: 6; }
 
 /* What lies under another screen, or beside the one in the middle, is not looked at: its cats don't blink there and its stars don't twinkle. Each of those is a little work on every frame, and under a screen that slides it is the slide that pays for it. */
-[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .friend-lane .way-step, .settle-key-coin, .bench-free.seat .cat) { animation-play-state: paused; }
+[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .bench-free.seat .cat) { animation-play-state: paused; }
 
 /* The ground a card's sky ends with, where its cats stand: the wood of the plank and of the seesaw. */
 .hero-ground { position: relative; display: block; height: 8px; background: linear-gradient(var(--wood) 0 60%, var(--wood-2) 60%); }
@@ -220,7 +220,7 @@ input:focus { outline: none; }
 :where(:root[data-short]) .button { min-height: 46px; }
 :where(:root[data-short]) .typed { height: 50px; scale: 0.82; margin-block: -4px; }
 :where(:root[data-short]) .segmented > button { min-height: 34px; }
-:where(:root[data-short]) .sheet { max-height: 97%; }
+:where(:root[data-short]) .sheet { --most: 97%; }
 :where(:root[data-short]) .sheet-grip { padding-bottom: 6px; }
 :where(:root[data-short]) .sheet-grip i { margin-bottom: 6px; }
 :where(:root[data-short]) .settle, :where(:root[data-short]) .line-sheet { gap: 8px; }

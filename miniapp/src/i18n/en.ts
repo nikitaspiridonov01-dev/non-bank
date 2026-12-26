@@ -25,6 +25,12 @@ export const en = {
   remove: "Remove",
   delete: "Delete",
   erase: "Erase",
+  /** The keys that work a sum out while an amount is typed. */
+  calc: {
+    operators: { "+": "Plus", "-": "Minus", "*": "Times", "/": "Divided by" },
+    percent: "Percent",
+    equals: "Equals",
+  },
   tryAgain: "Try again",
   today: "Today",
   yesterday: "Yesterday",
@@ -151,10 +157,8 @@ export const en = {
       back: (sum: string) => `Gets ${sum} back`,
       youBack: (sum: string) => `You get ${sum} back`,
       even: "Owes nothing here",
-      /** Under the upshot of someone who put money in: where it comes from. */
-      mathBack: (paid: string, share: string) => `paid ${paid} − share ${share}`,
-      mathOwes: (share: string, paid: string) => `share ${share} − paid ${paid}`,
-      mathEven: (sum: string) => `paid ${sum}, exactly the share`,
+      /** Under the share of someone who put money in: how much. The upshot is the one less the other, and neither is said twice. */
+      paid: (sum: string) => `paid ${sum}`,
     },
     receipt: "Receipt",
     wholeReceipt: (n: number) => many(n, { one: "The whole receipt, # line", other: "The whole receipt, # lines" }),
@@ -322,6 +326,9 @@ export const en = {
       orphans: (n: number) => many(n, { one: "# item still has no owner", other: "# items still have no owner" }),
       /** On what opens how a line is shared: who else has it stands there. */
       share: (line: string) => `How ${line} is shared`,
+      /** Next to who else has a line, when it is not shared equally: one word for how. */
+      byParts: "by parts",
+      byPercent: "by percent",
     },
     /** One line of a receipt: who shares it, and in what proportions. */
     line: {
@@ -329,8 +336,8 @@ export const en = {
       label: "Shared",
       items: "By items",
       even: "Equally",
-      /** What "by items" means: it is how a fee, a tip or a discount is shared unless someone says otherwise. */
-      itemsNote: "It follows the items: whoever had more pays more of it.",
+      /** What "by items" means: it is how a fee, a tip or a discount is shared unless someone says otherwise. In the words the card of a split says it in (`receipt.charges`). */
+      itemsNote: "Shared by everyone in proportion to their items.",
       nobody: "Tick who shares it",
       done: "Done",
     },
@@ -338,9 +345,9 @@ export const en = {
       title: "Review the split",
       note: "Tap a person to see what their share is made of.",
       items: (n: number) => many(n, { one: "# item", other: "# items" }),
-      /** The lines that more than one person has a part of, with service, tips and discounts: each can be shared another way. */
-      shared: "Shared lines",
-      sharedNote: "Tap a line to change who shares it, and in what proportions.",
+      /** The way to every line of the receipt with who had it, to read before it is confirmed. */
+      receipt: "The whole receipt",
+      receiptNote: (n: number) => many(n, { one: "# line, and who had it", other: "# lines, and who had each" }),
     },
     payer: {
       title: "Who paid",
@@ -436,6 +443,16 @@ export const en = {
     paid: (who: string) => `You paid ${who} back`,
     got: (who: string) => `${who} paid you back`,
     note: "It counts at once. The other side gets a message and can cancel it.",
+    /** What the two owe each other once a sum typed on the keys is paid, in the row of those keys. */
+    after: {
+      square: "All square after this",
+      /** The friend is owed in other currencies as well: only this one is even. */
+      squareIn: (currency: string) => `All square in ${currency} after this`,
+      theyStill: (who: string, sum: string) => `${who} will still owe you ${sum}`,
+      they: (who: string, sum: string) => `${who} will owe you ${sum}`,
+      iStill: (who: string, sum: string) => `You’ll still owe ${who} ${sum}`,
+      i: (who: string, sum: string) => `You’ll owe ${who} ${sum}`,
+    },
     /** What was paid back, put right: the sheet, its two sides, and what is said when it is saved. */
     change: "Change payback",
     iPaid: "I paid",

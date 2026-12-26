@@ -1,4 +1,4 @@
-import { type Minor, type Rates, formatMoney, minorDigits, moneyParts, rate } from "@nonbank/core";
+import { type Minor, type Rates, formatMoney, moneyParts, plainMajor, rate, shownDigits } from "@nonbank/core";
 import { t } from "../i18n/index.ts";
 import { drawn } from "./signs.ts";
 
@@ -22,15 +22,19 @@ export function briefMoney(amount: Minor, currency: string): string {
   return parts.filter(({ type }) => signed || type === "whole" || type === "fraction").map(({ value }) => value).join("").trim();
 }
 
+/** Only the number of an amount, grouped as the language groups it: "1,250.50". For where its currency stands beside it already. */
+export function bareMoney(amount: Minor, currency: string): string {
+  return moneyPieces(amount, currency).filter(({ type }) => type === "whole" || type === "fraction").map(({ value }) => value).join("");
+}
+
 /**
  * An amount as a banking app takes it in its amount field: digits and a
  * point, no sign, no spaces, no currency. Cents only when there are any:
  * "1694.38", "585".
  */
 export function plainAmount(amount: Minor, currency: string): string {
-  const digits = minorDigits(currency);
-  const whole = Math.abs(amount) / 10 ** digits;
-  return Number.isInteger(whole) ? String(whole) : whole.toFixed(digits);
+  const [whole = "", fraction] = plainMajor(Math.abs(amount), currency).split(".");
+  return fraction === undefined ? whole : `${whole}.${fraction.padEnd(shownDigits(currency), "0")}`;
 }
 
 /** ["1 EUR", "117.81 RSD"], turned so that one buys at least one of the other. */

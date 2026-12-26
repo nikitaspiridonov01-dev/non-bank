@@ -106,15 +106,24 @@
 .pick-name small { font-weight: 400; font-size: 13px; color: var(--ink-2); }
 .pick-main .money { font-weight: 500; font-size: 16px; }
 /* Who else has the line, and the way to how it is shared between them. */
-.pick-others { flex: none; display: flex; align-self: stretch; align-items: center; gap: 3px; padding: 0 9px 0 4px; color: var(--ink-3); }
-/* What of a shared line is this person's, under its name. */
-.pick-name small.pick-part { display: block; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.pick-others { flex: none; display: grid; align-self: stretch; align-content: center; justify-items: end; gap: 3px; padding: 0 9px 0 4px; color: var(--ink-3); }
+.pick-others > span { display: flex; align-items: center; gap: 3px; }
+/* Not shared equally: one word under them says how. */
+.pick-others > small { padding-right: 2px; font: 500 11.5px/1 var(--text); color: var(--ink-2); white-space: nowrap; }
 .pick-others + .pick-main, .pick:has(.pick-others) .pick-main { padding-right: 10px; }
 .pick .avatars > .avatar { box-shadow: 0 0 0 2px var(--page); }
 .pick.on .avatars > .avatar { box-shadow: 0 0 0 2px var(--card); }
 .tick { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--press); color: transparent; }
 .tick.on { background: var(--accent); box-shadow: none; color: var(--on-accent); }
 .pick.orphan .tick { box-shadow: inset 0 0 0 2px var(--wood); }
+/* What follows the items: service, tips, discounts. Nobody ticks these, so they are no cards to tick: a line of the receipt's own
+   dashes around each, a sign of what is worked out where the tick would be, how it is shared under its name, and the way to change that. */
+.extras { display: grid; gap: 6px; margin-top: 6px; }
+.extra { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 9px 10px 14px; border: 1.5px dashed var(--line); border-radius: 18px; text-align: left; }
+.extra-mark { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 8px; background: var(--fill); font: 650 13px/1 var(--display); color: var(--ink-2); }
+.pick-name small.extra-how { display: block; margin-top: 2px; }
+.extra .money { flex: none; font-weight: 500; font-size: 16px; }
+.extra > svg { flex: none; color: var(--ink-3); }
 .items-orphans { text-align: center; font-size: 14px; font-weight: 550; color: var(--wood-2); }
 :root[data-shade="dark"] .items-orphans { color: var(--wood); }
 
@@ -132,16 +141,15 @@
 :root[data-shade="dark"] .line-nobody { color: var(--wood); }
 
 /* The lines that more than one person has a part of, under everyone's amounts. */
-.review + .section { margin-top: 26px; padding: 0; }
-.review-shared-note { margin: -4px 4px 12px; font-size: 14px; color: var(--ink-2); text-wrap: pretty; }
-.review-shared .row-title small { font-weight: 400; font-size: 13px; color: var(--ink-2); }
-.review-shared .row-right { display: flex; align-items: center; gap: 4px; }
-.review-shared .row-right svg { color: var(--ink-3); }
+/* Under everyone's amount, the way to the receipt they are made of. */
+.review-receipt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; margin-top: 12px; padding: 10px 16px 10px 12px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); text-align: left; }
+.review-receipt > svg { flex: none; color: var(--ink-3); }
 
 .breakdown { padding: 0 4px 8px; }
 .breakdown li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; }
 .breakdown li span { overflow-wrap: anywhere; }
-.breakdown small { color: var(--ink-2); }
+/* "1 of 2" goes to the next line whole, not a word at a time. */
+.breakdown small { color: var(--ink-2); white-space: nowrap; }
 .breakdown .money { flex: none; font-weight: 500; }
 .breakdown .pale { color: var(--ink-2); }
 .breakdown-total { margin-top: 6px; padding-top: 12px !important; border-top: 1.5px dashed var(--line); font-weight: 600; }

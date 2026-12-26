@@ -6,7 +6,8 @@
   "description": "Pure logic shared by the Mini App and the server: money, splits, debts, receipts, repeat rules, import. No DOM, no Node, no dependencies.",
   "exports": {
     ".": "./src/index.ts",
-    "./receipt": "./src/receipt/index.ts"
+    "./receipt": "./src/receipt/index.ts",
+    "./coins": "./src/coins.ts"
   },
   "scripts": {
     "test": "vitest run",

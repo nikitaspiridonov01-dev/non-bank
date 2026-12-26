@@ -4,7 +4,7 @@
 import { type Book, type Expense, type ExpenseTemplate, type Repeat, type Settings, receiptOf } from "./book.ts";
 import { type Category, DEFAULT_CATEGORIES } from "./categories.ts";
 import { isCurrency } from "./currency.ts";
-import { type Minor, toMajor } from "./money.ts";
+import { type Minor, plainMajor } from "./money.ts";
 import { isRepeatRule } from "./repeat.ts";
 import type { Member, SplitKind, SplitMode } from "./split.ts";
 
@@ -179,7 +179,7 @@ export function toCsv(rows: readonly TableRow[]): string {
     return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
   };
   const lines = rows.map((row) => [
-    when(row.date), row.type, words(row.title), words(row.category), row.emoji, String(toMajor(row.amount, row.currency)), row.currency, words(row.note),
+    when(row.date), row.type, words(row.title), words(row.category), row.emoji, plainMajor(row.amount, row.currency), row.currency, words(row.note),
   ].map(cell).join(","));
   return `\uFEFF${[HEADER.join(","), ...lines].join("\r\n")}\r\n`;
 }

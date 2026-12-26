@@ -11,7 +11,6 @@ import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, Tile, typedInto } from "../ui/kit.tsx";
 import { hop } from "../ui/moves.ts";
 import { Sky } from "../ui/Sky.tsx";
-import { Step } from "../ui/Step.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Coin, SettleSheet } from "./Settle.tsx";
 import { useShareSplit } from "./share.ts";
@@ -34,6 +33,23 @@ export function FriendScreen({ id }: { id: string }) {
     { title: t.friend.youOwe(name), mine: true, sums: sums.filter(([, amount]) => amount < 0) },
   ].filter((way) => way.sums.length > 0).sort((a, b) => sums.indexOf(a.sums[0]!) - sums.indexOf(b.sums[0]!));
   const together = state.splits.filter((split) => split.members.some((m) => m.id === id));
+  /**
+   * Who stands on the left: whoever owes, and so whoever has the coin. Money goes from left to right here: on the seesaw of the first
+   * page the friends who owe sit on the left of the user and the ones the user owes on the right, and the sheet that settles has who
+   * pays on its left. With a debt each way it is the larger one that says. Once nothing is owed the two stay where they stood: the
+   * coin is gone, and nobody changes places in front of the user for it.
+   */
+  const [friendFirst, setFriendFirst] = useState(ways[0] ? !ways[0].mine : false);
+  if (ways[0] && friendFirst === ways[0].mine) setFriendFirst(!ways[0].mine);
+  const standing = (mine: boolean, side: "left" | "right") => (
+    <Standing key={side} id={mine ? me : id} label={mine ? t.you : name} from={side} asleep={ways.length === 0} />
+  );
+  /** A tap on the coin opens the sheet where it is moved; the way there with a name is the key under the sky. */
+  const coin = (mine: boolean, side: "left" | "right") => ways.some((way) => way.mine === mine) && (
+    <Tap key={`coin ${side}`} className={`friend-coin ${side}`} aria-hidden="true" tabIndex={-1} onClick={() => setSettling(true)}>
+      <span><Coin size={33} /></span>
+    </Tap>
+  );
 
   const remind = async () => {
     try {
@@ -73,21 +89,14 @@ export function FriendScreen({ id }: { id: string }) {
               </Fragment>
             ))}
           </div>
-          {/* The two of them on the ground the page begins with. Between them the money that hasn't moved yet: a coin lies with
-              whoever owes it, and points at whom it is for. A tap on it is one more way to hand it over; the one with a name is the key under the sky. */}
+          {/* The two of them on the ground the page begins with, and the money that hasn't moved yet: a coin lies at the feet of
+              whoever owes it. That is all it does there. Arrows that ran from it to the other cat looked like something to pull, and
+              pulled it did nothing; the coin is moved on the sheet the key under the sky opens, between the same two, the same way. */}
           <div className="friend-scene">
-            <Standing id={me} label={t.you} from="left" asleep={ways.length === 0} />
-            {ways.length > 0 && (
-              <Tap className="friend-lanes" aria-hidden="true" tabIndex={-1} onClick={() => setSettling(true)}>
-                {ways.map(({ title, mine }) => (
-                  <span key={title} className={mine ? "friend-lane" : "friend-lane back"}>
-                    <span className="friend-coin"><Coin size={33} /></span>
-                    <Step /><Step /><Step />
-                  </span>
-                ))}
-              </Tap>
-            )}
-            <Standing id={id} label={name} from="right" asleep={ways.length === 0} />
+            {standing(!friendFirst, "left")}
+            {coin(!friendFirst, "left")}
+            {coin(friendFirst, "right")}
+            {standing(friendFirst, "right")}
           </div>
           <span className="hero-ground" />
         </div>

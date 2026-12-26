@@ -17,18 +17,15 @@
 .friend-cat.right { animation: friend-in-right 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 @keyframes friend-in-left { from { transform: translateX(-70px); opacity: 0; } }
 @keyframes friend-in-right { from { transform: translateX(70px); opacity: 0; } }
-/* A debt each way has a lane of its own: the coin lies next to whoever owes it, and the steps lead to the other. */
-.friend-lanes { flex: 1; min-width: 0; align-self: stretch; display: grid; align-content: end; gap: 4px; padding: 0 4px 3px; }
-.friend-lane { display: flex; align-items: center; gap: 9px; color: var(--on-field); }
-.friend-lane.back { flex-direction: row-reverse; }
-.friend-lane.back .way-step { transform: scaleX(-1); }
-.friend-coin { flex: none; display: block; line-height: 0; animation: friend-coin 0.5s 0.3s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
+/* A coin lies on the ground at the feet of whoever owes it: the one on the left, and with a debt each way the one on the right as well.
+   It lies still. Around it is the room a finger needs to hit it. */
+.friend-coin { flex: none; display: block; margin: 0 -2px; padding: 12px 6px 3px; line-height: 0; }
+.friend-coin.left { margin-right: auto; }
+.friend-coin.right { margin-left: auto; }
+/* On the narrowest phones the two keys under the sky keep their words on one line. */
+@media (max-width: 340px) { .friend-actions .pixel-key-face { gap: 6px; padding: 0 8px; font-size: 16px; white-space: nowrap; } }
+.friend-coin > span { display: block; animation: friend-coin 0.5s 0.3s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
 @keyframes friend-coin { from { transform: scale(0); } }
-/* The steps light up one after another, towards whom the coin is for. */
-.friend-lane .way-step { animation: way-step 1.8s linear infinite; }
-.friend-lane .way-step:nth-of-type(2) { animation-delay: 0.2s; }
-.friend-lane .way-step:nth-of-type(3) { animation-delay: 0.4s; }
-@keyframes way-step { 0%, 45%, 100% { opacity: 0.22; } 12% { opacity: 0.95; } }
 .friend-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; padding: 0 16px; }
 
 /* A key with stepped corners and an edge under it, like the ones amounts are typed with: pressed, its face goes down onto the edge. */

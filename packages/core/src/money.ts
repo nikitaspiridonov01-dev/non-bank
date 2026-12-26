@@ -2,6 +2,8 @@
 // Amounts are never kept as fractions: dividing 38.99 between three people
 // has to give 13.00 + 13.00 + 12.99, not three times 12.9966….
 
+import { coinDigits, isCoin } from "./crypto.ts";
+
 /** Whole number of a currency's smallest units. May be negative. */
 export type Minor = number;
 
@@ -12,9 +14,29 @@ const DIGITS: Readonly<Record<string, number>> = {
   BHD: 3, IQD: 3, JOD: 3, KWD: 3, LYD: 3, OMR: 3, TND: 3,
 };
 
-/** How many decimals a currency has: 2 for most, 0 for yen, 3 for dinars. */
+/** How many decimals a currency has: 2 for most, 0 for yen, 3 for dinars, 8 for bitcoin. */
 export function minorDigits(currency: string): number {
-  return DIGITS[currency] ?? 2;
+  return DIGITS[currency] ?? coinDigits(currency) ?? 2;
+}
+
+/**
+ * How many decimals an amount that has any is written with at least. All of
+ * them for money: "12.50", "0.500" dinars. Two for a coin, whose last places
+ * are mostly noughts: "0.50", and "0.0021" as long as it is.
+ */
+export function shownDigits(currency: string): number {
+  const digits = minorDigits(currency);
+  return isCoin(currency) ? Math.min(digits, 2) : digits;
+}
+
+/**
+ * How many digits an amount may have before its point. Eight for money. A
+ * coin gets as many as a number still holds exactly together with its
+ * decimals, twelve at most: one of some coins is worth next to nothing, and
+ * a dinner is a hundred million of them.
+ */
+export function wholeDigits(currency: string): number {
+  return isCoin(currency) ? Math.min(12, 15 - minorDigits(currency)) : 8;
 }
 
 /**
@@ -34,9 +56,21 @@ export function toMajor(minor: Minor, currency: string): number {
   return minor / 10 ** minorDigits(currency);
 }
 
-/** Largest amount an input accepts: eight digits before the point. */
+/** Largest amount an input accepts: eight digits before the point, and more of a coin (see `wholeDigits`). */
 export function maxAmount(currency: string): Minor {
-  return 10 ** (8 + minorDigits(currency)) - 1;
+  return 10 ** (wholeDigits(currency) + minorDigits(currency)) - 1;
+}
+
+/**
+ * The amount as a plain decimal number, for typing it and for files:
+ * "12.5", "585", "0.0000021". Made of its digits, not by dividing: a small
+ * number writes itself as "2.1e-6", and a long one loses its last place.
+ */
+export function plainMajor(minor: Minor, currency: string): string {
+  const digits = minorDigits(currency);
+  const text = String(Math.abs(Math.round(minor))).padStart(digits + 1, "0");
+  const fraction = text.slice(text.length - digits).replace(/0+$/, "");
+  return `${minor < 0 ? "-" : ""}${digits === 0 ? text : text.slice(0, text.length - digits)}${digits > 0 && fraction ? `.${fraction}` : ""}`;
 }
 
 /**
@@ -150,7 +184,19 @@ function formatOf(locale: string, currency: string, digits: number, drawn?: (sig
   return coded.format;
 }
 
-/** "€1,290", "€12.50", "RSD 5,890": decimals only when there are any. */
+/** A coin's number: grouped as the language groups, with as many decimals as it has, two at least when it has any. */
+const coinFormats = new Map<string, Intl.NumberFormat>();
+function coinFormat(locale: string, least: number, most: number): Intl.NumberFormat {
+  const key = `${locale} ${least} ${most}`;
+  let format = coinFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(locale, { minimumFractionDigits: least, maximumFractionDigits: most });
+    coinFormats.set(key, format);
+  }
+  return format;
+}
+
+/** "€1,290", "€12.50", "RSD 5,890", "0.0021 BTC": decimals only when there are any. */
 export function formatMoney(minor: Minor, currency: string, options: FormatOptions = {}): string {
   return moneyParts(minor, currency, options).map((p) => p.value).join("");
 }
@@ -166,7 +212,10 @@ export function moneyParts(
   const amount = Math.abs(toMajor(minor, currency));
   let parts: Intl.NumberFormatPart[];
   try {
-    parts = formatOf(locale, currency, hasFraction ? digits : 0, drawn).formatToParts(amount);
+    // A coin has no sign, and no place of its own in a language: its code stands after the number, as it is written everywhere.
+    parts = isCoin(currency)
+      ? [...coinFormat(locale, hasFraction ? shownDigits(currency) : 0, digits).formatToParts(amount), { type: "literal", value: "\u00a0" }, { type: "currency", value: currency }]
+      : formatOf(locale, currency, hasFraction ? digits : 0, drawn).formatToParts(amount);
   } catch {
     // A code Intl doesn't know: plain number after the code.
     parts = [

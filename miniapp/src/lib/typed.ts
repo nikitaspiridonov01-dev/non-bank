@@ -1,12 +1,10 @@
 // An amount while it is being typed on the app's own keypad: a string like
 // "12.5", because "12." and "12.50" are steps on the way to a number.
 
-import { type Minor, minorDigits, toMajor, toMinor } from "@nonbank/core";
+import { type Minor, minorDigits, plainMajor, shownDigits, toMinor, wholeDigits } from "@nonbank/core";
 import { moneyPieces } from "./format.ts";
 
 export type Key = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "." | "back";
-
-const MAX_WHOLE = 8;
 
 /** The text after a key; the same text when the key does nothing. */
 export function press(text: string, key: Key, currency: string): string {
@@ -16,7 +14,7 @@ export function press(text: string, key: Key, currency: string): string {
   if (key === ".") return digits === 0 || fraction !== undefined ? text : `${whole || "0"}.`;
   if (fraction !== undefined) return fraction.length < digits ? text + key : text;
   if (whole === "0") return key;
-  return whole.length < MAX_WHOLE ? text + key : text;
+  return whole.length < wholeDigits(currency) ? text + key : text;
 }
 
 export function typedAmount(text: string, currency: string): Minor {
@@ -25,7 +23,7 @@ export function typedAmount(text: string, currency: string): Minor {
 
 /** Text that types a given amount, for editing it: 1250 → "12.5", 1200 → "12". */
 export function typing(amount: Minor, currency: string): string {
-  return amount === 0 ? "" : String(toMajor(amount, currency));
+  return amount === 0 ? "" : plainMajor(amount, currency);
 }
 
 /**
@@ -56,7 +54,8 @@ export function typedParts(text: string, currency: string, locale: string): { be
   return {
     before: parts.slice(0, at).map((part) => part.value).join(""),
     typed: parts[at]!.value + (fraction === undefined ? "" : point + fraction),
-    ghost: fraction === undefined ? "" : "0".repeat(digits - fraction.length),
+    // The places still to come: all of them for money, and of a coin's eight only the two it is always written with.
+    ghost: fraction === undefined ? "" : "0".repeat(Math.max(0, shownDigits(currency) - fraction.length)),
     after: parts.slice(at + 1).map((part) => part.value).join(""),
   };
 }

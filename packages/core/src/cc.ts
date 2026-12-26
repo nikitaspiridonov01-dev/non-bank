@@ -1,5 +1,5 @@
 import type { Rates } from "./currency.ts";
-import { type Minor, toMajor, toMinor } from "./money.ts";
+import { type Minor, plainMajor, toMinor } from "./money.ts";
 
 /**
  * Client for CC (https://ccvia.app/developers): market rates, and what a
@@ -32,6 +32,13 @@ export interface TransferQuote {
   url: string;
 }
 
+/**
+ * Codes that are one thing at CC and another in the app. MNT is Mantle, a
+ * coin, there; here it is Mongolia's tögrög, which CC has no rate for. Its
+ * rate is left out: a tögrög at the price of a coin is worse than none.
+ */
+const NOT_OURS: ReadonlySet<string> = new Set(["MNT"]);
+
 /** `fetch`, or a wrapper around it that adds a timeout. */
 export type Fetch = (url: string) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
 
@@ -57,7 +64,7 @@ export async function fetchRates(fetch: Fetch, base = "USD"): Promise<Rates> {
   const raw = (body.rates ?? {}) as Record<string, unknown>;
   const rates: Record<string, number> = {};
   for (const [code, value] of Object.entries(raw)) {
-    if (typeof value === "number" && Number.isFinite(value) && value > 0) rates[code] = value;
+    if (typeof value === "number" && Number.isFinite(value) && value > 0 && !NOT_OURS.has(code)) rates[code] = value;
   }
   if (Object.keys(rates).length === 0) throw new CcError(200);
   const updatedAt = Math.floor(Date.parse(String(body.updated_at)) / 1000);
@@ -72,7 +79,7 @@ export async function fetchQuote(
   to: string,
   lang = "en",
 ): Promise<TransferQuote> {
-  const query = Object.entries({ from, to, amount: String(toMajor(amount, from)), lang })
+  const query = Object.entries({ from, to, amount: plainMajor(amount, from), lang })
     .map(([name, value]) => `${name}=${encodeURIComponent(value)}`)
     .join("&");
   const body = await get(fetch, `/quote?${query}`);

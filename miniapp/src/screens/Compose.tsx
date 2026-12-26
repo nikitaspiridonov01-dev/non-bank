@@ -8,9 +8,10 @@ import { type Plan, type SplitDetails, newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { goBack, useBack } from "../lib/back.ts";
 import { type Room, piles } from "../lib/bench.ts";
+import { OPERATOR_SIGN, type Operator, type Sum, leftAmount, operate, percentOf, pressSum, sumOf, sumTyped } from "../lib/calc.ts";
 import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, paidEvenly, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
-import { day, money } from "../lib/format.ts";
+import { bareMoney, day, money } from "../lib/format.ts";
 import { guess } from "../lib/guess.ts";
 import { sceneUnit } from "../lib/scenes.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
@@ -169,6 +170,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   /** The kind is being worked out from what the expense is called. */
   const [thinking, setThinking] = useState(false);
   const [busy, setBusy] = useState(false);
+  /**
+   * A sum that is being worked out on the keys, "80 − 15%", and the amount
+   * it has come to. The amount of the expense is that one all along, so
+   * everything that shows it goes on showing something true; once it is
+   * anything else (another currency, a receipt), the sum is no longer about it.
+   */
+  const [working, setWorking] = useState<{ sum: Sum; total: string } | null>(null);
   const [shaking, shake] = useShake();
   /** Every key that changed the amount: the cat that pays hops to it. */
   const [beat, setBeat] = useState(0);
@@ -327,11 +335,42 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     begin(missing);
   };
 
+  // An amount that comes from a receipt is not typed, and nothing is worked out on it.
+  const calc = !locked && working && working.total === draft.total ? working.sum : null;
+  /** The sum goes on, or there is none any more: the amount is what it comes to, or what was typed before it. */
+  const work = (next: Sum | null, without = "") => {
+    const total = next ? sumTyped(next, currency) : without;
+    setWorking(next && { sum: next, total });
+    if (total !== draft.total) {
+      change({ total });
+      setBeat((n) => n + 1);
+    }
+  };
   const onKey = (key: Key) => {
+    if (calc) {
+      const next = pressSum(calc, key, currency);
+      if (next === calc) return shake();
+      // Its sign taken back, the first number is the amount again, as it was typed.
+      return work(next, calc.left);
+    }
     const next = press(draft.total, key, currency);
     if (next === draft.total) return key === "back" ? undefined : shake();
     change({ total: next });
     setBeat((n) => n + 1);
+  };
+  const onOperator = (op: Operator) => {
+    const next = operate(draft.total, calc, op, currency);
+    // Nothing to work with: no amount yet, or a sum that comes to none.
+    if (!next) return shake();
+    haptic.select();
+    work(next);
+  };
+  const onPercent = () => {
+    if (!calc) return;
+    const next = percentOf(calc);
+    if (next === calc) return shake();
+    haptic.select();
+    work(next);
   };
 
   // Saving
@@ -416,6 +455,12 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   };
   const save = () => {
     if (busy) return;
+    // A sum is said first: the amount stands there as what will be saved, and the next tap saves it.
+    if (calc) {
+      if (sumOf(calc, currency) === null || total <= 0) return shake();
+      haptic.select();
+      return setWorking(null);
+    }
     if (problem === "amount") return shake();
     // What is missing is one of the steps: straight to it.
     if (trouble) {
@@ -473,7 +518,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     if (later) return t.plan.ahead;
     return coming && coming.at.length > 0 ? t.plan.next(day(coming.at[0]!)) : null;
   };
-  const parts = typedParts(locked ? typing(total, currency) : draft.total, currency, t.locale);
+  // While a sum stands, the line is the sum: its first number as an amount, the sign, and the second number as it is typed.
+  const parts = typedParts(locked ? typing(total, currency) : calc ? calc.right : draft.total, currency, t.locale);
+  const lead = calc ? `${bareMoney(leftAmount(calc, currency), currency)} ${OPERATOR_SIGN[calc.op]} ` : undefined;
   const emoji = mine ? (kind?.emoji ?? draft.emoji) : draft.emoji;
   /** The title is opened to be typed. What it makes of the kind is looked at when it is closed. */
   const openWords = () => {
@@ -577,7 +624,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         {/* What it came to stands alone in the middle of the room between the ways and the keys. With the kinds open, a tap on it brings the keys back. */}
         <div className="compose-middle" onClick={kinds ? (event) => { if (!(event.target as Element).closest("button")) closeKinds(); } : undefined}>
           <motion.div ref={sum} className="compose-amount" style={{ y: sumY }}>
-            <TypedAmount parts={parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income} />
+            {/* After the sign of a sum nothing stands until a digit is typed: a nought there would read as one. A percent has no places still to come. */}
+            <TypedAmount parts={calc ? { ...parts, typed: calc.right === "" ? "" : parts.typed, ghost: calc.percent ? "" : parts.ghost } : parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income}
+              lead={lead} percent={calc && Number(calc.right) > 0 ? calc.percent : undefined} onPercent={onPercent} />
           </motion.div>
         </div>
       </div>
@@ -607,7 +656,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           {/* Where the key that takes a digit back is, the way back to the keys is while the kinds stand in their place. */}
           {kinds ? (
             <Tap className="erase keys-back" aria-label={t.compose.keys} onClick={closeKinds}><span>{locked ? <Icon name="down" size={20} /> : <Pad />}</span></Tap>
-          ) : !locked && <Erase disabled={draft.total === ""} onClick={() => onKey("back")} />}
+          ) : !locked && <Erase disabled={draft.total === "" && !calc} onClick={() => onKey("back")} />}
         </motion.div>
         {kinds && (
           <div className="compose-kinds">
@@ -630,7 +679,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
               <Button busy={busy} feel={null} onClick={save}>{before || saved || plan ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
             </>
           ) : (
-            <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} ready={problem === null && !busy} done={t.save} active={flow === null && open === null && !kinds} />
+            <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={t.save} active={flow === null && open === null && !kinds}
+              ready={calc ? sumOf(calc, currency) !== null && total > 0 : problem === null && !busy} onOperator={onOperator} onPercent={onPercent} equals={calc !== null} />
           )}
         </motion.div>
       </div>

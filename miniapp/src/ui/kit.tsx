@@ -4,6 +4,7 @@ import { type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEf
 import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
+import { OPERATORS, OPERATOR_SIGN, type Operator } from "../lib/calc.ts";
 import { moneyPieces, plainAmount } from "../lib/format.ts";
 import type { Key } from "../lib/typed.ts";
 import { haptic } from "../telegram.ts";
@@ -298,7 +299,7 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: bo
 const KEYS: readonly Key[] = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"];
 
 /** Keys of a real keyboard go to one set of keys: the last one put on the screen that is still listening. */
-const keypads: { current: { onKey: (key: Key) => void; onDone: () => void; active: boolean } }[] = [];
+const keypads: { current: { onKey: (key: Key) => void; onDone: () => void; active: boolean; onOperator?: ((op: Operator) => void) | undefined; onPercent?: (() => void) | undefined } }[] = [];
 window.addEventListener("keydown", (event) => {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.metaKey || event.ctrlKey || event.altKey) return;
   const top = keypads.filter((keys) => keys.current.active).pop()?.current;
@@ -308,6 +309,13 @@ window.addEventListener("keydown", (event) => {
     if (event.target instanceof HTMLButtonElement) return;
     event.preventDefault();
     return top.onDone();
+  }
+  // Keys that work a sum out, where the keys on the screen do.
+  if (top.onOperator && ((OPERATORS as readonly string[]).includes(event.key) || event.key === "=" || event.key === "%")) {
+    event.preventDefault();
+    if (event.key === "=") return top.onDone();
+    if (event.key === "%") return top.onPercent?.();
+    return top.onOperator(event.key as Operator);
   }
   const key = event.key === "Backspace" ? "back" : event.key === "," ? "." : event.key;
   if (!(KEYS as readonly string[]).includes(key)) return;
@@ -321,12 +329,19 @@ window.addEventListener("keydown", (event) => {
  * back stands over the keys at their right end (`Erase`), which the screen
  * puts into the row it has there. On a computer the number keys work too,
  * unless something lies over these keys (`active` is false then).
+ *
+ * With `onOperator` the keys work a sum out as well: what to do with the
+ * amount stands in a narrow column at their right, under the key that
+ * takes a digit back, and the digits stay where they are on every screen.
+ * While a sum stands (`equals`), the last key says what it comes to before
+ * it ends the typing.
  */
-export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.done, active = true }: {
+export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.done, active = true, onOperator, onPercent, equals = false }: {
   onKey: (key: Key) => void; decimals?: boolean; onDone: () => void; ready?: boolean; done?: string; active?: boolean;
+  onOperator?: ((op: Operator) => void) | undefined; onPercent?: (() => void) | undefined; equals?: boolean;
 }) {
-  const latest = useRef({ onKey, onDone, active });
-  latest.current = { onKey, onDone, active };
+  const latest = useRef({ onKey, onDone, active, onOperator, onPercent });
+  latest.current = { onKey, onDone, active, onOperator, onPercent };
   useEffect(() => {
     keypads.push(latest);
     return () => { keypads.splice(keypads.indexOf(latest), 1); };
@@ -334,18 +349,23 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
   // A key is a block of pixels with an edge under it: pressed, its face goes down onto the edge.
   const face = (content: ReactNode) => <motion.span className="key-face" variants={PRESSED} transition={{ duration: 0.05 }}>{content}</motion.span>;
   return (
-    <div className="keypad" data-holds="">
-      {KEYS.map((key) => (key === "back" ? (
-        <Tap key="done" className={ready ? "keypad-done ready" : "keypad-done"} aria-label={done} feel={null} whileTap="down" onClick={onDone}>
-          {face(<Icon name="check" size={28} />)}
-        </Tap>
-      ) : (
+    <div className={onOperator ? "keypad sums" : "keypad"} data-holds="">
+      {KEYS.map((key) => key !== "back" && (
         // These keys take over from a field that was typed into: its keyboard goes.
         <Tap key={key} aria-label={key} disabled={key === "." && !decimals} whileTap="down"
           onClick={() => { restKeys(); onKey(key); }}>
           {face(key === "." && !decimals ? "" : key)}
         </Tap>
-      )))}
+      ))}
+      {/* At the end of each row of digits, one thing to do with the amount. Each has its place in the column: the keys before and after it fill the rest in their order. */}
+      {onOperator && OPERATORS.map((op, row) => (
+        <Tap key={op} className="keypad-op" style={{ gridArea: `${row + 1} / 4` }} aria-label={t.calc.operators[op]} whileTap="down" onClick={() => { restKeys(); onOperator(op); }}>
+          {face(OPERATOR_SIGN[op])}
+        </Tap>
+      ))}
+      <Tap key="done" className={`keypad-done${ready ? " ready" : ""}${equals ? " equals" : ""}`} aria-label={equals ? t.calc.equals : done} feel={null} whileTap="down" onClick={onDone}>
+        {face(equals ? "=" : <Icon name="check" size={28} />)}
+      </Tap>
     </div>
   );
 }
@@ -471,6 +491,7 @@ export function Sheet({ open, onClose, title, label, tall = false, typed = false
 /** The size the amount is set in while it fits its line, and the smallest it gets for the longest ones. */
 const LARGE = 56;
 const SMALL = 22;
+const SMALLEST = 15;
 
 /**
  * The amount being typed, large. The zeros still to come are pale. Where the
@@ -479,10 +500,15 @@ const SMALL = 22;
  * currency is said once. The line stands in the middle of its place and
  * gets smaller only as far as it has to, to fit: nothing in it moves apart.
  */
-export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = false }: {
+export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = false, lead, percent, onPercent }: {
   parts: { before: string; typed: string; ghost: string; after: string }; currency: string; onCurrency?: () => void; shaking?: number;
   /** Money that came in: it has a plus before it, as in the list. */
   plus?: boolean;
+  /** A sum is being worked out: what stands before the number that is typed, "80 − ". */
+  lead?: string | undefined;
+  /** Whether the number typed after it is a percent. Not said (undefined) where it can't be one yet. */
+  percent?: boolean | undefined;
+  onPercent?: (() => void) | undefined;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLSpanElement>(null);
@@ -498,7 +524,8 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = f
     const drawn = row.getBoundingClientRect().width / row.offsetWidth;
     const room = row.offsetWidth / drawn;
     const needed = text.offsetWidth;
-    if (needed > room) text.style.fontSize = `${Math.max(SMALL, Math.floor((LARGE * room * 10) / needed) / 10)}px`;
+    // A sum is two numbers long: it may get smaller than one ever does.
+    if (needed > room) text.style.fontSize = `${Math.max(lead === undefined ? SMALL : SMALLEST, Math.floor((LARGE * room * 10) / needed) / 10)}px`;
   };
   useLayoutEffect(fit);
   // And again when its place changes: the phone is turned, Telegram makes the app taller.
@@ -527,8 +554,10 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = f
   return (
     <div className={plus ? "typed plus" : "typed"} ref={ref}>
       <span className="typed-line" ref={line}>
-        {plus && <span className="typed-plus">+</span>}
+        {/* While a sum stands, its own signs are the only ones in the line: "+€80 + 15" would read as two things added. */}
+        {plus && lead === undefined && <span className="typed-plus">+</span>}
         {sign(parts.before)}
+        {lead !== undefined && <span className="typed-lead">{lead}</span>}
         <AnimatePresence initial={false} mode="popLayout">
           {[...parts.typed].map((char, i) => (
             <motion.span key={`${i}${char}`} initial={{ y: 18, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 12, opacity: 0 }}
@@ -536,6 +565,10 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = f
           ))}
         </AnimatePresence>
         <span className="typed-ghost">{parts.ghost}</span>
+        {/* The number can be a percent: the sign stands there small, in a dashed box, in the colour of what can be tapped, and a tap makes it one. */}
+        {percent !== undefined && (
+          <Tap className={percent ? "typed-percent on" : "typed-percent"} aria-label={t.calc.percent} aria-pressed={percent} onClick={() => onPercent?.()}>%</Tap>
+        )}
         {sign(parts.after)}
       </span>
     </div>

@@ -369,21 +369,14 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
           {/* The amount says what it is: next to someone who paid, a bare one read as what they paid. */}
           <span className="split-part-share" style={{ "--size": `${shareSize(money(owed, currency))}px` } as React.CSSProperties}>
             <small>{t.split.share}</small><Money amount={owed} currency={currency} />
+            {/* What they put in stands right under what is theirs: the two numbers the upshot comes from, each said once. */}
+            {paid > 0 && <small className="split-part-paid">{t.split.part.paid(money(paid, currency))}</small>}
           </span>
         </header>
         <div className="split-part-sum">
           {outcome.lines.map(({ text, friend }) => (friend === null
             ? <p key={text} className={`split-part-upshot ${outcome.tone}`}><Coin size={22} />{text}</p>
             : <Tap key={text} className={`split-part-upshot ${outcome.tone}`} whileTap={{ scale: 0.985 }} onClick={() => onFriend(friend)}><Coin size={22} /><span>{text}</span><Icon name="next" size={15} /></Tap>))}
-          {/* Where it comes from, for someone who put money in: what they paid against what is theirs. Said in words under the upshot:
-              as one more dotted line it read as one more thing they had. */}
-          {paid > 0 && (
-            <p className="split-part-math">
-              {paid > owed ? t.split.part.mathBack(money(paid, currency), money(owed, currency))
-                : paid < owed ? t.split.part.mathOwes(money(owed, currency), money(paid, currency))
-                : t.split.part.mathEven(money(paid, currency))}
-            </p>
-          )}
         </div>
         {(items.length > 0 || charges.length > 0) && (
           <ul>
@@ -410,8 +403,10 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
 
 /**
  * A receipt to read: what was bought and for how much. Where it was shared
- * by items, a line names who had it, and opens to say how much of it each
- * of them had and what that came to.
+ * by items, a line shows whose it was by their cats. A line that several
+ * people had opens to say how much of it each of them had and what that
+ * came to; a line of one person has nothing more to say than its cat does,
+ * and does not open.
  */
 export function Paper({ lines, all = lines, currency, total = false, short = false, people, name }: {
   lines: readonly SplitLine[];
@@ -425,11 +420,16 @@ export function Paper({ lines, all = lines, currency, total = false, short = fal
   // Each line opens by itself: one that is open stays so, and nothing above a finger moves.
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const turn = (id: string) => setOpen((now) => new Set(now.has(id) ? [...now].filter((one) => one !== id) : [...now, id]));
+  const shares = lines.map((line) => (people ? sharing(line, people, all) : null));
+  /** A line opens when more than one person had a part of it. */
+  const opens = (shared: (typeof shares)[number]) => shared !== null && shared.parts.length > 1;
+  // Where some lines open, the amounts of the ones that don't stand in the same column: the room of the arrow is left empty there.
+  const column = shares.some(opens) ? " still" : "";
   return (
     <div className={short ? "paper short" : "paper"}>
-      {lines.map((line) => {
+      {lines.map((line, at) => {
         const title = line.name || (line.kind === "item" ? t.receipt.line.new : t.split.service[line.kind]);
-        const shared = people ? sharing(line, people, all) : null;
+        const shared = shares[at]!;
         const kind = line.kind === "item" ? "paper-line" : "paper-line charge";
         const head = (
           <>
@@ -448,7 +448,7 @@ export function Paper({ lines, all = lines, currency, total = false, short = fal
             <Money amount={line.amount} currency={currency} />
           </>
         );
-        if (!shared || shared.parts.length === 0) return <div key={line.id} className={kind}>{head}</div>;
+        if (!shared || !opens(shared)) return <div key={line.id} className={`${kind}${column}`}>{head}</div>;
         const on = open.has(line.id);
         return (
           <div key={line.id} className={`${kind} shared${on ? " open" : ""}`}>
@@ -462,7 +462,7 @@ export function Paper({ lines, all = lines, currency, total = false, short = fal
                   {shared.parts.map((part) => (
                     <li key={part.id}>
                       <Avatar id={part.id} size={22} /><span>{name?.(part.id)}</span>
-                      {shared.parts.length > 1 && <small>{partText(shared, part.weight)}</small>}
+                      <small>{partText(shared, part.weight)}</small>
                       <Money amount={part.amount} currency={currency} sign="auto" />
                     </li>
                   ))}
@@ -489,6 +489,9 @@ function actor(entry: HistoryEntry): string {
  * What was paid back, played out: who paid tosses the coin, it turns over in
  * the air and lands by the one it was for, who jumps for it. A tap plays it
  * again. All of it is the browser's to move: see split.css.
+ *
+ * Who paid stands on the left: money goes from left to right here, as on
+ * the sheet that settles and on the page of a friend.
  */
 function Handover({ from, to, name }: { from: string; to: string; name: (id: string) => string }) {
   const [run, setRun] = useState(0);

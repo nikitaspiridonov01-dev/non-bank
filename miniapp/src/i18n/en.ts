@@ -397,7 +397,8 @@ export const en = {
     gallery: "Choose from gallery",
     sample: "Try a sample receipt",
     reading: "Reading the receipt",
-    readingNote: "Usually about ten seconds",
+    /** Under "Reading the receipt": at first, after a quarter of a minute, and when it has been most of a minute. */
+    readingNotes: ["Usually about ten seconds", "A long receipt takes a little longer", "Still reading: it can take up to a minute"] as readonly string[],
     found: (n: number) => many(n, { one: "# line found", other: "# lines found" }),
     failed: "Couldn’t read this receipt",
     failedNote: "Try again with more light and the whole receipt in the picture, or type the lines in.",

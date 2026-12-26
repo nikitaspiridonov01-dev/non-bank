@@ -1628,6 +1628,51 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "while a receipt is read there is no photo of it to look at: pictures in squares turn into one another, and into a tick when it is read": async () => {
+    // The sample is read at once for the other checks; here it takes as long as a quick receipt does.
+    const page = await open(`${url}?scan=5200`);
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    await page.waitForTimeout(900);
+    await add(app);
+    await app.getByRole("button", { name: "Scan a receipt" }).click();
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    const reading = app.locator(".reading");
+    await reading.locator(".things").waitFor();
+    same(await reading.locator("img, .sample").count(), 0, "neither the photo nor a drawing of the receipt");
+    same([await text(reading.locator("h3"))(), await text(reading.locator("p"))()], ["Reading the receipt", "Usually about ten seconds"], "what is going on, in words");
+    // The picture is squares on a board of 12 by 12. The ones that are seen make it; no two of them stand in one place.
+    const squares = () => page.evaluate(() => [...document.querySelectorAll(".things i")].map((square) => {
+      const inner = square.firstElementChild;
+      return { x: Number(square.style.getPropertyValue("--x")), y: Number(inner.style.getPropertyValue("--y")), shown: inner.style.getPropertyValue("--shown") === "1" };
+    }));
+    const picture = async () => (await squares()).filter(({ shown }) => shown).map(({ x, y }) => `${x},${y}`).sort().join(" ");
+    const first = await squares();
+    same(first.length > 60, true, "enough squares for a picture");
+    same(first.every(({ x, y }) => x >= 0 && x < 12 && y >= 0 && y < 12), true, "all of them on the board");
+    const seen = first.filter(({ shown }) => shown).map(({ x, y }) => `${x},${y}`);
+    same(new Set(seen).size, seen.length, "no two that are seen stand in one place");
+    const stage = await app.locator(".reading-stage").boundingBox();
+    const board = await app.locator(".things").boundingBox();
+    same(board.x >= stage.x && board.y >= stage.y && board.x + board.width <= stage.x + stage.width && board.y + board.height <= stage.y + stage.height, true, "the board is inside its stage");
+    // It changes while it is watched, and is made of the same squares.
+    const was = await picture();
+    await becomes(async () => (await picture()) !== was, true, "another picture after a while", 4000);
+    same((await squares()).length, first.length, "made of the same squares");
+    same(await app.locator(".things.done").count(), 0, "not read yet");
+    // Read: the squares come together as a tick, the stage says so, and the lines come.
+    await app.locator(".things.done").waitFor();
+    const [found, tick] = await Promise.all([
+      page.evaluate(() => [document.querySelector(".reading h3").innerText, document.querySelector(".reading p").innerText, document.querySelectorAll(".reading-stage.found").length]),
+      squares(),
+    ]);
+    same(found, ["9 lines found", "€84.15", 1], "how many lines, what they come to, and a stage that says it is read");
+    const ticked = tick.filter(({ shown }) => shown).length;
+    same(ticked > 20 && ticked < seen.length, true, "a tick takes fewer squares than a picture");
+    await app.locator(".paper-line").first().waitFor();
+    same(await app.locator(".paper-line").count() > 3, true, "the lines of the receipt");
+    same(page.errors, [], "errors");
+  },
   "a photo of a receipt sent to the bot opens the app on its lines, to be split": async () => {
     const { page, app } = await alex();
     await page.locator(".stage-bar button", { hasText: "?" }).click();

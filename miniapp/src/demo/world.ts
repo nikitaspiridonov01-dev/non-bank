@@ -15,7 +15,20 @@ const sample: Scanned = {
   store: RECEIPT.store, currency: RECEIPT.currency, category: null, total: linesTotal(receiptLines()), lines: receiptLines(),
 };
 /** The real scanner says what a receipt is, among the categories the user has: this one always reads a dinner. */
-const sampleScan: Services["scan"] = async (_, { categories }) => ({ ...sample, category: categories.find(({ id }) => id === "food") ?? null });
+/**
+ * The sample is "read" long enough to show what the wait looks like: a few seconds for whoever looks at the demo, and
+ * `?scan=<ms>` says how long. A browser that is driven by a test doesn't wait unless it is told to.
+ */
+const READ_MS = ((): number => {
+  // The unit tests build this world too, where there is no page: Node has a `navigator` of its own, and no `location`.
+  if (typeof location === "undefined") return 0;
+  const asked = Number(new URLSearchParams(location.search).get("scan"));
+  return asked > 0 ? Math.min(asked, 120_000) : navigator.webdriver ? 0 : 6200;
+})();
+const sampleScan: Services["scan"] = async (_, { categories }) => {
+  if (READ_MS > 0) await new Promise((resolve) => setTimeout(resolve, READ_MS));
+  return { ...sample, category: categories.find(({ id }) => id === "food") ?? null };
+};
 
 /**
  * The model that says what an expense is by its name (packages/server's

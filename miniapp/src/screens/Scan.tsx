@@ -1,14 +1,21 @@
 import { ReceiptReadError } from "@nonbank/core/receipt/failure";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Scanned } from "../data/store.ts";
 import { useStore } from "../data/view.ts";
 import { day, money } from "../lib/format.ts";
+import { later, useLater } from "../lib/later.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Button } from "../ui/kit.tsx";
 import "./scan.css";
+
+/**
+ * What is watched while a receipt is read comes in a file of its own: the app starts without it. It is fetched once the
+ * app stands, so as a rule it is here before the first photo; until it is, the stage is a piece of the sky.
+ */
+const watched = later(() => import("./Things.tsx"), true);
 
 const MAX_PHOTOS = 3;
 
@@ -39,6 +46,10 @@ function words(failure: Failure): [string, string] {
 }
 /** The reading is shown at least this long: a flash would look like a glitch. */
 const AT_LEAST_MS = 1600;
+/** What was found is shown this long before the next step: the squares come together as a tick, and it is looked at for a moment. */
+const FOUND_MS = 1100;
+/** When the line under "Reading the receipt" changes: "about ten seconds" isn't true of a long receipt in three photos. */
+const LONGER_AT_MS = [15_000, 40_000];
 
 /**
  * Photos of a receipt in, its lines out. `more` is another way to go on,
@@ -55,6 +66,16 @@ export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanne
     open.current = true;
     return () => { open.current = false; };
   }, []);
+  // How long it has been read for, in the steps of what is said about it.
+  const waiting = reading !== null && found === null;
+  const [longer, setLonger] = useState(0);
+  const Things = useLater(watched, reading !== null)?.Things;
+  useEffect(() => {
+    if (!waiting) return;
+    setLonger(0);
+    const timers = LONGER_AT_MS.map((after, index) => window.setTimeout(() => setLonger(index + 1), after));
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [waiting]);
 
   const read = async (photos: File[]) => {
     if (photos.length === 0 && !store.sample) return;
@@ -71,7 +92,7 @@ export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanne
       }
       haptic.success();
       setFound(result);
-      await new Promise((resolve) => setTimeout(resolve, 900));
+      await new Promise((resolve) => setTimeout(resolve, FOUND_MS));
       if (open.current) onScanned(result);
     } catch (error) {
       if (!open.current) return;
@@ -104,12 +125,10 @@ export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanne
     <AnimatePresence mode="wait" initial={false}>
       {reading ? (
         <motion.div key="reading" className="reading" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-          <div className={found ? "reading-photo found" : "reading-photo"}>
-            {reading === "fetching" ? <span className="reading-wait" /> : reading === "sample" ? <Sample receipt={store.sample!} /> : <Photo file={reading.photos[0]!} />}
-            {!found && <span className="beam" />}
-          </div>
+          {/* The photo itself is not shown: a part of a long receipt, cut to a square, said nothing. What is watched meanwhile says what is going on. */}
+          <div className={found ? "reading-stage found" : "reading-stage"}>{Things && <Things done={found !== null} />}</div>
           <h3>{found ? t.scan.found(found.lines.length) : reading === "fetching" ? t.scan.fetching : t.scan.reading}</h3>
-          <p>{found?.total != null ? money(found.total, found.currency) : t.scan.readingNote}</p>
+          <p>{found ? (found.total != null ? money(found.total, found.currency) : "\u00a0") : t.scan.readingNotes[longer]}</p>
         </motion.div>
       ) : (
         <motion.div key="choose" className="scan-choose" exit={{ opacity: 0 }} transition={{ duration: 0.12 }}>
@@ -142,23 +161,3 @@ function Pick({ id, icon, capture = false, quiet = false, onChange, children }: 
   );
 }
 
-function Photo({ file }: { file: File }) {
-  const url = useMemo(() => URL.createObjectURL(file), [file]);
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
-  return <img src={url} alt="" />;
-}
-
-/** The demo's receipt, drawn as a photo of one. */
-function Sample({ receipt }: { receipt: Scanned }) {
-  const price = (amount: number) => (amount / 100).toFixed(2);
-  return (
-    <div className="sample">
-      <b>{receipt.store?.toUpperCase()}</b>
-      {receipt.lines.map((line) => (
-        <span key={line.id}><i>{line.quantity ?? 1} {line.name}</i><i>{price(line.amount)}</i></span>
-      ))}
-      <span className="sample-total"><i>TOTAL {receipt.currency}</i><i>{price(receipt.total ?? 0)}</i></span>
-      <small>Grazie e arrivederci</small>
-    </div>
-  );
-}

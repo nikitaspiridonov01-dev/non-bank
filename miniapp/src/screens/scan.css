@@ -6,15 +6,20 @@
 .reading { display: grid; justify-items: center; gap: 4px; text-align: center; }
 .reading h3 { margin-top: 14px; font: 600 19px/1.2 var(--display); }
 .reading p { color: var(--ink-2); }
-.reading-photo { position: relative; display: grid; place-items: center; width: 100%; height: 330px; border-radius: 24px; background: var(--field-2); overflow: hidden; transition: background 0.3s; }
-.reading-photo img { width: 100%; height: 100%; object-fit: cover; }
-.reading-photo.found { background: color-mix(in srgb, var(--plus) 45%, var(--field-2)); }
-.beam { position: absolute; left: 0; right: 0; top: 0; height: 90px; background: linear-gradient(transparent, rgb(255 181 71 / 0.45)); border-bottom: 3px solid #ffb547; animation: beam 1.5s ease-in-out infinite alternate; }
-@keyframes beam { from { transform: translateY(-90px); } to { transform: translateY(300px); } }
+/* Where the reading is watched: a piece of the sky, which turns green when the receipt is read. */
+.reading-stage { position: relative; display: grid; place-items: center; width: 100%; height: 280px; border-radius: 24px; background: var(--field-2); overflow: hidden; transition: background 0.3s; }
+.reading-stage.found { background: color-mix(in srgb, var(--plus) 45%, var(--field-2)); }
+:where(:root[data-short]) .reading-stage { height: 216px; }
 
-.sample { display: grid; gap: 5px; width: 232px; padding: 16px 16px 18px; background: #fffdf8; color: #3a332c; font: 500 11.5px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; transform: rotate(-2.5deg); box-shadow: 0 12px 30px rgb(40 20 60 / 0.25); }
-.sample b { padding-bottom: 6px; text-align: center; font-size: 13px; }
-.sample span { display: flex; justify-content: space-between; gap: 10px; }
-.sample i { font-style: normal; }
-.sample-total { margin-top: 4px; padding-top: 7px; border-top: 1px dashed #3a332c; font-weight: 700; }
-.sample small { padding-top: 6px; text-align: center; font-size: 10.5px; }
+/* Pictures of what receipts are about, in squares that fly from one picture into the next. A square goes sideways on one curve and up or
+   down on another, so its way is a bow and not a ruled line, and it lands with a small bounce. The ones a picture has no place for hide
+   on a neighbour. Each square is a hair larger than its place: no seam shows between two that stand side by side. */
+.things { --cell: 16px; position: relative; width: calc(12 * var(--cell)); height: calc(12 * var(--cell)); }
+:where(:root[data-short]) .things { --cell: 12px; }
+.things i { position: absolute; left: 0; top: 0; width: calc(var(--cell) + 0.5px); height: calc(var(--cell) + 0.5px); transform: translateX(calc(var(--x) * var(--cell)));
+  transition: transform 0.9s cubic-bezier(0.65, 0, 0.35, 1) var(--wait); will-change: transform; }
+.things b { display: block; width: 100%; height: 100%; transform: translateY(calc(var(--y) * var(--cell))) scale(var(--shown));
+  transition: transform 0.9s cubic-bezier(0.34, -0.3, 0.3, 1.25) var(--wait), background-color 0.5s linear var(--wait); will-change: transform; }
+/* Read: the tick comes together at once. */
+.things.done i, .things.done b { transition-duration: 0.45s; }
+@media (prefers-reduced-motion: reduce) { .things i, .things b { transition: none; } }

@@ -11,10 +11,10 @@ export type Named = { emoji: string; name: string; parts: readonly string[]; wor
 
 /** Words of money that neither the emoji nor the names of expenses (lib/guess.ts) have. */
 const MORE: readonly [words: string, emoji: string][] = [
-  ["trip vacation holiday", "🧳"], ["insurance", "🛡️"], ["crypto bitcoin", "🪙"], ["salary income wage", "💰"], ["charity donation", "🎗️"],
-  ["taxes fee fees fine", "🧾"], ["kids children", "🧸"], ["loan debt credit", "💳"], ["savings invest investment stocks", "📈"],
-  ["laundry cleaning", "🧺"], ["haircut barber", "💇"], ["cosmetics", "🧴"], ["clothes clothing", "👕"], ["shoes", "👟"], ["furniture", "🛋️"],
-  ["mobile", "📱"], ["education course courses", "🎓"],
+  ["trip vacation holiday", "🧳"], ["insurance", "🛡️"], ["crypto bitcoin", "🪙"], ["income", "💰"], ["charity donation", "🎗️"],
+  ["taxes fee fees fine", "🧾"], ["kids children", "🧸"], ["loan debt credit", "💳"], ["savings invest investment", "📈"],
+  ["laundry cleaning", "🧺"], ["haircut barber", "💇"], ["cosmetics", "🧴"], ["furniture", "🛋️"],
+  ["mobile", "📱"], ["education courses", "🎓"],
 ];
 
 /** The list as it is kept (emoji-names.*.ts): an emoji a line, a tab, its name, a bar, its other words. */

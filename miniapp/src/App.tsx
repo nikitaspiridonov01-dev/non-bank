@@ -3,7 +3,8 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { t } from "./i18n/index.ts";
-import { Navigation, type Route, useNav } from "./nav.tsx";
+import { type Later, bringTheRest, later, usePart } from "./lib/later.ts";
+import { Header, Navigation, type Route, useNav } from "./nav.tsx";
 import { CategoriesScreen } from "./screens/Categories.tsx";
 import { Compose } from "./screens/Compose.tsx";
 import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
@@ -12,18 +13,42 @@ import { FriendsScreen } from "./screens/Friends.tsx";
 import { Home } from "./screens/Home.tsx";
 import { InviteScreen } from "./screens/InviteScreen.tsx";
 import { NewFriend } from "./screens/NewFriend.tsx";
-import { Settings } from "./screens/Settings.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
 import { Cat } from "./ui/Cat.tsx";
 import { stands } from "./ui/frame.ts";
 import { useCopyOnHold } from "./ui/hold.ts";
 import { Icon } from "./ui/Icon.tsx";
-import { Empty, Tap } from "./ui/kit.tsx";
+import { Button, Empty, Tap } from "./ui/kit.tsx";
 import { Toasts } from "./ui/toast.tsx";
 
 /** While the app is on the screen, news from others come in this often. */
 const SYNC_EVERY_MS = 25_000;
+/** The app has been standing for this long, and what moves as it opens has come to rest: what it didn't need to get there is fetched now. */
+const REST_AFTER_MS = 600;
+
+/** Opened once in a while, and not small: it comes in a file of its own (lib/later.ts). */
+const settings = later(() => import("./screens/Settings.tsx"), true);
+
+/**
+ * A screen from a file of its own. Should that not be here yet, its place is
+ * empty for the moment it takes; if it can't be fetched, that is said.
+ */
+function LaterScreen<T>({ part, children }: { part: Later<T>; children: (part: T) => React.ReactNode }) {
+  const { here, failed, again } = usePart(part);
+  const me = useApp((state) => state.me.id);
+  if (here) return children(here);
+  return (
+    <div className="layer">
+      <Header />
+      {failed && (
+        <Empty picture={<Cat id={me} size={80} asleep />} title={t.later.title} note={t.later.note}>
+          <Button onClick={again}>{t.tryAgain}</Button>
+        </Empty>
+      )}
+    </div>
+  );
+}
 
 /** `start` is what followed `?startapp=` in the link, see packages/server/src/bot.ts. */
 export function App({ store, start }: { store: Store; start: string | null }) {
@@ -77,7 +102,12 @@ function Ready({ children }: { children: React.ReactNode }) {
   const isReady = useApp((state) => state.ready);
   const gone = useApp((state) => state.gone);
   const me = useApp((state) => state.me.id);
-  useEffect(() => { if (isReady) ready(); }, [isReady]);
+  useEffect(() => {
+    if (!isReady) return;
+    ready();
+    const rest = setTimeout(bringTheRest, REST_AFTER_MS);
+    return () => clearTimeout(rest);
+  }, [isReady]);
   // After the account is deleted there is one thing left to say. Telegram closes the app; a browser shows this.
   if (gone) return <div className="layer farewell"><Empty picture={<Cat id={me} size={84} asleep />} title={t.account.gone} note={t.account.goneNote} /></div>;
   return isReady ? children : null;
@@ -130,7 +160,7 @@ function screen(route: Route) {
     case "person": return <NewFriend onAdded={route.onAdded} />;
     case "compose": return <Compose split={route.split} expense={route.expense} card={route.card} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} scan={route.scan} />;
     case "invite": return <InviteScreen token={route.token} />;
-    case "settings": return <Settings />;
+    case "settings": return <LaterScreen part={settings}>{({ Settings }) => <Settings />}</LaterScreen>;
     case "categories": return <CategoriesScreen />;
   }
 }

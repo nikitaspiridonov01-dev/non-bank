@@ -1,4 +1,4 @@
-import { ReceiptReadError } from "@nonbank/core/receipt";
+import { ReceiptReadError } from "@nonbank/core/receipt/failure";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";

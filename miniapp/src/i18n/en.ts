@@ -32,6 +32,11 @@ export const en = {
     equals: "Equals",
   },
   tryAgain: "Try again",
+  /** A screen whose code comes in a file of its own, when that file couldn't be fetched. */
+  later: {
+    title: "No connection",
+    note: "This screen couldn’t be loaded. Try again, or close the app and open it again.",
+  },
   today: "Today",
   yesterday: "Yesterday",
   tomorrow: "Tomorrow",

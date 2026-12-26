@@ -98,7 +98,4 @@ export function itemKind(item: ReceiptItem): ItemKind {
   return item.forcedKind ?? classifyKind(item.name, lineTotal(item));
 }
 
-/** "2", "1.5", "0.25": no trailing zeros, at most six digits when there is a fraction. */
-export function formatQuantity(value: number): string {
-  return String(Number.isInteger(value) ? value : Number(value.toPrecision(6)));
-}
+export { formatQuantity } from "./quantity.ts";

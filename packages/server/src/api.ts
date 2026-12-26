@@ -4,6 +4,7 @@ import { type Input, object } from "./input.ts";
 import { deleteMe, saveMe } from "./account.ts";
 import type { Bot } from "./bot.ts";
 import { sendFile } from "./files.ts";
+import { guessCategory } from "./guess.ts";
 import { importIos } from "./import.ts";
 import { acceptInvite, createInvite, openInvite, unlinkPerson } from "./invites.ts";
 import { nudge } from "./nudge.ts";
@@ -38,6 +39,7 @@ const METHODS = {
   me_delete: deleteMe,
   file_send: sendFile,
   photo_file: photoFile,
+  category_guess: guessCategory,
 } as const;
 
 export type Method = keyof typeof METHODS;

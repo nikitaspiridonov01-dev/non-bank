@@ -2,7 +2,6 @@ import type { SplitLine } from "@nonbank/core";
 import { checkSplit } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
 import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, fromSplit, inCurrency, toSplit } from "../src/lib/draft.ts";
-import { guess } from "../src/lib/guess.ts";
 import { press, retyped, typedAmount, typedParts, typing } from "../src/lib/typed.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
@@ -209,9 +208,3 @@ describe("typing an amount", () => {
   });
 });
 
-it("guesses a picture by whole words", () => {
-  expect(guess("Pizza with Mila")).toEqual({ emoji: "🍕", category: "food" });
-  expect(guess("Bar Luce")?.emoji).toBe("🍸");
-  expect(guess("Trip to Zanzibar")).toBeNull();
-  expect(guess("")).toBeNull();
-});

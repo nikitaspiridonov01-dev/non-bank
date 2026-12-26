@@ -26,6 +26,11 @@ export interface Platform {
    * the rest of its work for the next run. Without it there is no limit.
    */
   room?: () => number;
+  /**
+   * A model that answers a question in a few words, for what the app can't
+   * work out by itself (see guess.ts). Without it nothing is guessed.
+   */
+  think?: (system: string, question: string) => Promise<string>;
 }
 
 /** See `Platform.room`. */
@@ -41,12 +46,15 @@ export function debtsLink(site: string, token: string): string {
   return `${site}/d/${token}`;
 }
 
+/** The day `ms` is in, as the counts of events have it: by UTC. */
+export const dayOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+
 /** Counts an event of the day `ms` is in. */
 export function countEvent(ms: number, event: string, n = 1): Statement {
   return {
     sql: `INSERT INTO stats (day, event, n) VALUES (:day, :event, :n)
           ON CONFLICT (day, event) DO UPDATE SET n = n + excluded.n`,
-    params: { day: new Date(ms).toISOString().slice(0, 10), event, n },
+    params: { day: dayOf(ms), event, n },
   };
 }
 
@@ -76,6 +84,8 @@ export class Context {
   muted = false;
   /** For what has to reach the user at once and must not wait in the database: a file with their data. */
   readonly telegram: Bot | null;
+  /** See `Platform.think`. */
+  readonly think: Platform["think"];
   readonly #random: Platform["random"];
 
   constructor(platform: Platform, user: TelegramUser, telegram: Bot | null = null) {
@@ -87,6 +97,7 @@ export class Context {
     this.now = Math.floor(this.ms / 1000);
     this.bot = platform.bot;
     this.site = platform.site;
+    this.think = platform.think;
     this.#random = platform.random;
   }
 
@@ -105,6 +116,20 @@ export class Context {
       `INSERT INTO limits (key, until) VALUES (:key, :until)
        ON CONFLICT (key) DO UPDATE SET until = excluded.until WHERE limits.until <= :now`,
       { key, until: this.now + seconds, now: this.now },
+    );
+    return changed > 0;
+  }
+
+  /**
+   * True while the key is asked for no more often than once in `seconds` on
+   * the whole, with up to `burst` in a row: what was not asked for is saved
+   * up, as far as that many.
+   */
+  async paced(key: string, seconds: number, burst: number): Promise<boolean> {
+    const changed = await this.db.run(
+      `INSERT INTO limits (key, until) VALUES (:key, :now + :seconds)
+       ON CONFLICT (key) DO UPDATE SET until = MAX(limits.until, :now) + :seconds WHERE limits.until <= :now + :room`,
+      { key, now: this.now, seconds, room: (burst - 1) * seconds },
     );
     return changed > 0;
   }

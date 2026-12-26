@@ -1,5 +1,5 @@
 import { type MemberBreakdown, type Minor, type SplitLine, breakdown, linesTotal, position, sharing, transfers } from "@nonbank/core";
-import { formatQuantity } from "@nonbank/core/receipt";
+import { formatQuantity } from "@nonbank/core/receipt/quantity";
 import type { Change, HistoryEntry } from "@nonbank/server";
 import { AnimatePresence, motion } from "motion/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";

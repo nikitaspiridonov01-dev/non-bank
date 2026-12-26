@@ -1,5 +1,5 @@
 import { type SplitLine, allocate, sharedLike, sharing, tidyLine } from "@nonbank/core";
-import { formatQuantity } from "@nonbank/core/receipt";
+import { formatQuantity } from "@nonbank/core/receipt/quantity";
 import { useIsPresent } from "motion/react";
 import { useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";

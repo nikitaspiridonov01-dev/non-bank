@@ -2570,7 +2570,7 @@ await run({
     // A pasted text is taken apart the same way.
     await head.fill("Groceries for the week\nmilk\neggs");
     await becomes(paper, ["Groceries for the week", "milk\neggs\nwith Mila, after the cinema"], "its first line is the title, the others go over the note");
-    same(await text(app.locator(".compose-kind"))(), "🛒 Groceries", "the category is guessed from the title as before");
+    same(await text(app.locator(".compose-kind"))(), "🙂 Other", "what it is filed under waits for the paper to be put away");
     // A long title wraps on the paper, and the note begins right under it.
     await head.fill("A very long name for a dinner that nobody will ever read to the end");
     same((await head.inputValue()).length, 60, "a title is as long as it could be before");
@@ -2579,6 +2579,7 @@ await run({
     await head.fill("Dinner");
     await app.getByRole("button", { name: "Done" }).click();
     await app.locator(".sheet").waitFor({ state: "detached" });
+    await becomes(text(app.locator(".compose-kind")), "🍽️ Food", "and then goes by what the title came to be");
     // On the expense the title is the heading in the sky, and the first line of the note shows over the keys, after the kind.
     same([await text(app.locator(".compose-title"))(), await text(app.locator(".compose-note"))()], ["Dinner", "milk"], "the title, and the note's first line");
     await save(app);
@@ -3637,6 +3638,93 @@ await run({
     await app.locator(".sheet").waitFor({ state: "detached" });
     await page.waitForTimeout(300);
     same([await kind(), await thinking()], ["Category: Fun", 0], "it stays what was picked");
+    same(page.errors, [], "errors");
+  },
+
+  "a name the app's own words don't know is read by a model, and what the user called so before goes where they filed it": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await page.keyboard.type("42");
+    const kind = () => app.locator(".compose-kind").getAttribute("aria-label");
+    const thinking = () => app.locator(".kind-bubble.thinking").count();
+    const marked = () => app.locator(".kind-guessed").count();
+    // In another language than the app's own: its words are silent, and a model on the server reads the name. Here it takes a second.
+    await title(app, "Ужин с Милой");
+    await becomes(async () => [await thinking(), await app.locator(".compose-kind").getAttribute("aria-busy"), await kind()], [1, "true", "Category: Choosing a kind…"], "the name is being read");
+    await page.waitForTimeout(950);
+    same(await thinking(), 1, "for as long as the answer takes, not only for the moment a known word is shown for");
+    await becomes(async () => [await thinking(), await marked(), await kind()], [0, 1, "Category: Food, chosen by its name"], "a dinner, in Russian");
+    same(await text(app.locator(".compose-kind"))(), "🍽️ Food", "the kind it is");
+    // A name that says nothing to anyone is nothing in particular, and what the last name made of it is gone.
+    await title(app, "Qwerty zxc");
+    await becomes(thinking, 1, "read as well");
+    same(await text(app.locator(".compose-kind"))(), "🙂 Other", "it is not a dinner any more while that is being found out");
+    await becomes(async () => [await thinking(), await marked(), await kind()], [0, 0, "Category: Other"], "nobody knows: no kind, and no mark");
+    // Numbers are not read by anyone.
+    await title(app, "2026/12");
+    await page.waitForTimeout(300);
+    same([await thinking(), await kind()], [0, "Category: Other"], "nothing to ask about");
+    // An answer that comes after the user has chosen is an answer to nothing.
+    await title(app, "Такси домой");
+    await becomes(thinking, 1, "asked");
+    await app.locator(".compose-kind").click();
+    await app.locator('.bubbles .category[aria-label="Gifts"]').click();
+    await page.waitForTimeout(1500);
+    same([await kind(), await marked(), await thinking()], ["Category: Gifts", 0, 0], "the choice stands, whatever the model said later");
+    await title(app, "Maxi 12.05");
+    await save(app);
+    await becomes(text(app.locator(".feed .row", { hasText: "Maxi 12.05" })), "🎁 Maxi 12.05 €42", "saved where the user put it");
+    // The next thing of that name goes there by itself, whatever day or number comes with it: nobody is asked.
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await page.keyboard.type("7");
+    await title(app, "MAXI, 14/05");
+    await becomes(async () => [await marked(), await kind()], [1, "Category: Gifts, chosen by its name"], "where the last one went");
+    await page.waitForTimeout(1000);
+    same([await thinking(), await kind()], [0, "Category: Gifts, chosen by its name"], "known at once: shown for a moment, and it stays");
+    // The user's own past comes before the words everyone uses: "taxi" is a ride for anyone else.
+    await app.locator(".compose-kind").click();
+    await app.locator('.bubbles .category[aria-label="Pets"]').click();
+    await title(app, "Taxi for the cat");
+    await save(app);
+    await becomes(text(app.locator(".feed .row", { hasText: "Taxi for the cat" })), "🐶 Taxi for the cat €7", "a ride that was filed under the pet");
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await page.keyboard.type("9");
+    await title(app, "taxi for the cat");
+    await becomes(async () => [await marked(), await kind()], [1, "Category: Pets, chosen by its name"], "the same name, the same place");
+    await title(app, "Taxi for the dog");
+    await becomes(async () => [await marked(), await kind()], [1, "Category: Transport, chosen by its name"], "another name is what its words say");
+    // Shared with someone, it has the same kind, and the picture of what it is.
+    await title(app, "Обед");
+    await becomes(async () => [await thinking(), await kind()], [0, "Category: Food, chosen by its name"], "a lunch");
+    same(page.errors, [], "errors");
+  },
+
+  "a receipt says what the expense is along with its name, unless the user has said so": async () => {
+    const { page, app } = await alex();
+    const kind = () => app.locator(".compose-kind").getAttribute("aria-label");
+    const scan = async () => {
+      await app.getByRole("button", { name: "Scan a receipt" }).click();
+      await app.getByRole("button", { name: "Try a sample receipt" }).click();
+      await app.locator(".paper-line").first().waitFor();
+      await next(app);
+      await becomes(text(app.locator(".compose-title")), "Trattoria Gatto", "the receipt names it");
+    };
+    await add(app);
+    same(await kind(), "Category: Other", "nothing in particular yet");
+    await scan();
+    same([await kind(), await app.locator(".kind-guessed").count()], ["Category: Food, chosen by its name", 1], "a restaurant's receipt is a dinner, and is marked as filed for the user");
+    await save(app);
+    await becomes(text(app.locator(".feed .swipe .row", { hasText: "Trattoria Gatto" })), "🍽️ Trattoria Gatto 8 items €84.15", "saved as that");
+    // A kind chosen by hand before the photo was taken is the user's word, and stays.
+    await add(app);
+    await app.locator(".compose-kind").click();
+    await app.locator('.bubbles .category[aria-label="Gifts"]').click();
+    await becomes(kind, "Category: Gifts", "chosen");
+    await scan();
+    same([await kind(), await app.locator(".kind-guessed").count()], ["Category: Gifts", 0], "the receipt named it and left its kind alone");
     same(page.errors, [], "errors");
   },
 

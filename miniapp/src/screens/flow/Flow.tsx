@@ -1,4 +1,4 @@
-import { type Minor, recentSetups } from "@nonbank/core";
+import { type Category, GENERAL, type Minor, recentSetups } from "@nonbank/core";
 import { AnimatePresence, type MotionValue, motion, useIsPresent, useMotionValue, useTransform } from "motion/react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { Scanned } from "../../data/store.ts";
@@ -8,7 +8,7 @@ import { useBack } from "../../lib/back.ts";
 import { type Draft, type Way, draftPayers, draftTotal, paidEvenly, payingFor, withLines, withPeople } from "../../lib/draft.ts";
 import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isLow, payerSteps, stepKey } from "../../lib/flow.ts";
 import { list } from "../../lib/format.ts";
-import { guess } from "../../lib/guess.ts";
+import { type Guess, filedBefore, guess, remembered } from "../../lib/guess.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
@@ -65,7 +65,7 @@ const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
  * under the plank of the expense, and the cats on the plank are the ones
  * ticked so far (`onPreview`).
  */
-export function Flow({ draft, way, start, photo, printed: firstPrinted, still = false, onPreview, onReceipt, onDone, onClose }: {
+export function Flow({ draft, way, start, photo, printed: firstPrinted, still = false, chosen = false, onPreview, onReceipt, onDone, onClose }: {
   draft: Draft;
   /** The way in the middle of the expense. While nobody is in it, the draft alone doesn't tell which one it is. */
   way: Way;
@@ -75,6 +75,8 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   printed: Minor | null;
   /** Already in place when the screen under it arrives. */
   still?: boolean;
+  /** What the expense is filed under is the user's own choice: a receipt doesn't file it anew. */
+  chosen?: boolean;
   /**
    * What the expense would be with what is picked right now, while a step leaves its cats in sight; null when there is nothing to
    * show beyond the expense itself. `asking` while that step asks who is in it: whoever is ticked next lands among the cats.
@@ -168,13 +170,29 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   });
   const done = (final: Draft) => { haptic.thud(); onDone(final); };
 
+  /**
+   * What a receipt from this shop is filed under. Where the user filed the
+   * last one from there, if there was one. Or what the scanner made of it:
+   * it has seen what was bought, which the name of a shop doesn't always
+   * say. Or, when the scanner has nothing to say, what the name says by its
+   * words. Nothing at all leaves the expense as it is.
+   */
+  const filedAs = (shop: string, read: Category | null): Partial<Guess> => {
+    const pictures = new Map(state.categories.map((category) => [category.id, category.emoji]));
+    const before = remembered(shop, filedBefore(state.expenses, state.splits), pictures);
+    if (before) return before;
+    const worded = guess(shop);
+    // Where the words agree with the scanner, theirs is the picture that says more: a pizza, not a plate.
+    if (read && read.id !== GENERAL) return { category: read.id, emoji: worded?.category === read.id ? worded.emoji : read.emoji };
+    return worded && pictures.has(worded.category) ? worded : {};
+  };
+
   const keepReceipt = (then: "split" | "done") => {
     // Without a receipt there is nothing to share by items.
     const receipt: Draft = work.lines.length === 0 && work.mode === "items" ? { ...work, mode: "equal" } : work;
     const shop = scanned?.store ?? "";
-    // A receipt names the expense unless the user already has.
-    const named: Partial<Draft> = receipt.title || !scanned ? {}
-      : { title: shop, ...(guess(shop) ?? { emoji: scanned.category?.emoji ?? receipt.emoji, category: scanned.category?.id ?? receipt.category }) };
+    // A receipt names the expense unless the user already has, and with the name says what it is: unless the user has said that too.
+    const named: Partial<Draft> = receipt.title || !scanned ? {} : { title: shop, ...(chosen ? {} : filedAs(shop, scanned.category)) };
     const changes: Partial<Draft> = { lines: receipt.lines, currency: receipt.currency, total: receipt.total, mode: receipt.mode, ...named };
     beforeScan.current = null;
     onReceipt(changes, printed);

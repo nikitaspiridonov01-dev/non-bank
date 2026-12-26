@@ -873,3 +873,75 @@ describe("scanning a receipt from the Mini App", () => {
     expect((await setup().fetch(scan(undefined, "device-0000001"))).status).toBe(403);
   });
 });
+
+describe("POST /v2/category_guess", () => {
+  const anna = initData(1, "Anna");
+  const ask = { title: "Ноћни аутобус", categories: ["Groceries", "Food", "Transport"] };
+  /** A Workers AI binding that remembers what it was asked and says what a test tells it to. */
+  const mind = (say: (model: string, input: any) => unknown = () => ({ choices: [{ message: { content: "3" } }] })) => {
+    const asked: { model: string; input: any }[] = [];
+    return { asked, AI: { run: async (model: string, input: any) => { asked.push({ model, input }); return say(model, input); } } as unknown as Ai };
+  };
+
+  it("asks Cloudflare's own model, with the title and the user's categories and nothing else, and says which of them it is", async () => {
+    const { asked, AI } = mind();
+    const app = setup({ AI });
+    expect(await app.call(anna, "category_guess", ask)).toMatchObject({ status: 200, body: { result: { category: 2 } } });
+    expect(asked).toHaveLength(1);
+    expect(asked[0]!.model).toBe("@cf/google/gemma-4-26b-a4b-it");
+    const { messages, ...how } = asked[0]!.input;
+    // A number is all it may say, and it is not to think aloud.
+    expect(how).toEqual({ temperature: 0, max_completion_tokens: 12, chat_template_kwargs: { enable_thinking: false } });
+    expect(messages.map(({ role }: { role: string }) => role)).toEqual(["system", "user"]);
+    expect(messages[1].content).toBe('Expense: "Ноћни аутобус"\n\nCategories:\n1. Groceries\n2. Food\n3. Transport');
+    // Nothing about who asks: not their name, not their id.
+    expect(JSON.stringify(asked[0]!.input)).not.toMatch(/Anna|"1"|user_id/);
+  });
+
+  it("reads an answer in the older shape too, and one with the model's thoughts before it", async () => {
+    const old = setup({ AI: mind(() => ({ response: " 2 " })).AI });
+    expect((await old.call(anna, "category_guess", ask)).body).toEqual({ result: { category: 1 } });
+    const aloud = setup({ AI: mind(() => ({ choices: [{ message: { content: "<think>3 looks right, or 1?</think>\n1" } }] })).AI });
+    expect((await aloud.call(anna, "category_guess", ask)).body).toEqual({ result: { category: 0 } });
+  });
+
+  it("has no guess, and no error for the app, when the model fails, says nothing, or isn't there", async () => {
+    const lines: string[] = [];
+    const log = vi.spyOn(console, "error").mockImplementation((line: string) => void lines.push(line));
+    const failing = setup({ LOG_LEVEL: "info", AI: mind(() => { throw new Error("4006: you have used up your daily free allocation of 10,000 neurons"); }).AI });
+    expect(await failing.call(anna, "category_guess", ask)).toMatchObject({ status: 200, body: { result: { category: null } } });
+    const mute = setup({ LOG_LEVEL: "info", AI: mind(() => ({})).AI });
+    expect(await mute.call(anna, "category_guess", ask)).toMatchObject({ status: 200, body: { result: { category: null } } });
+    log.mockRestore();
+    // Why there was none is in the log for us, without the title.
+    expect(lines.map((line) => JSON.parse(line))).toMatchObject([
+      { level: "warn", route: "think", error: expect.stringContaining("neurons") },
+      { level: "warn", route: "think", error: expect.stringContaining("no answer") },
+    ]);
+    expect(lines.join("\n")).not.toContain("аутобус");
+
+    const without = setup({ AI: undefined });
+    expect(await without.call(anna, "category_guess", ask)).toMatchObject({ status: 200, body: { result: { category: null } } });
+  });
+
+  it("is for nobody without Telegram's signature, and refuses what is not a title and a list of names", async () => {
+    const { asked, AI } = mind();
+    const app = setup({ AI });
+    expect((await app.call(null, "category_guess", ask)).status).toBe(401);
+    expect(await app.call(anna, "category_guess", { ...ask, title: "" })).toMatchObject({ status: 400, body: { error: "bad_request", detail: "title" } });
+    expect(await app.call(anna, "category_guess", { title: "Bus" })).toMatchObject({ status: 400, body: { error: "bad_request", detail: "categories" } });
+    expect(asked).toEqual([]);
+  });
+
+  it("asks the database a handful of times, far from what one run may", async () => {
+    const app = setup({ AI: mind().AI });
+    await app.call(anna, "category_guess", ask);
+    await app.settle();
+    const before = app.asked();
+    await app.call(anna, "category_guess", ask);
+    await app.settle();
+    // Who it is, the day's count, the user's pace and the count of this one; the rest is the bot looking for messages to send.
+    expect(app.asked() - before).toBeLessThanOrEqual(8);
+    expect(app.asked() - before).toBeLessThan(DB_CALLS_PER_RUN / 4);
+  });
+});

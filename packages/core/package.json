@@ -7,6 +7,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./receipt": "./src/receipt/index.ts",
+    "./receipt/failure": "./src/receipt/failure.ts",
+    "./receipt/quantity": "./src/receipt/quantity.ts",
     "./coins": "./src/coins.ts"
   },
   "scripts": {

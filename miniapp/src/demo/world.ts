@@ -14,6 +14,34 @@ import { RECEIPT, receiptLines } from "./receipt.ts";
 const sample: Scanned = {
   store: RECEIPT.store, currency: RECEIPT.currency, category: null, total: linesTotal(receiptLines()), lines: receiptLines(),
 };
+/** The real scanner says what a receipt is, among the categories the user has: this one always reads a dinner. */
+const sampleScan: Services["scan"] = async (_, { categories }) => ({ ...sample, category: categories.find(({ id }) => id === "food") ?? null });
+
+/**
+ * The model that says what an expense is by its name (packages/server's
+ * guess.ts) is played here by a handful of words in other languages than
+ * the app's own, and takes its time the way a real one does. It answers
+ * the way that one is asked to: with the number of a category in the list
+ * it was given, or with 0.
+ */
+const MIND: readonly [words: RegExp, category: string][] = [
+  // By the names the app shows its categories under (i18n): those are what a model is sent.
+  [/ужин|обед|завтрак|кофе|кафе|ресторан|cena|almuerzo|abendessen|frühstück|dîner|déjeuner/i, "Food"],
+  [/продукты|магазин|mercado|lebensmittel|courses/i, "Groceries"],
+  [/такси|метро|автобус|бензин|billete|fahrkarte|essence/i, "Transport"],
+  [/кино|театр|концерт|entradas|kino/i, "Fun"],
+  [/аптека|врач|стоматолог|farmacia|zahnarzt|médecin/i, "Health"],
+  [/зарплата|аванс|nómina|gehalt|salaire/i, "Salary"],
+  [/подарок|regalo|geschenk|cadeau/i, "Gifts"],
+];
+const THINKS_MS = 1100;
+const mind: NonNullable<Platform["think"]> = async (_, question) => {
+  await wait(THINKS_MS);
+  const [name = "", ...rest] = question.split("\n");
+  const wanted = MIND.find(([words]) => words.test(name))?.[1];
+  const line = rest.find((listed) => /^\d+\. /.test(listed) && listed.replace(/^\d+\. /, "") === wanted);
+  return line ? String(Number.parseInt(line, 10)) : "0";
+};
 
 export type Who = "alex" | "boris" | "dan";
 
@@ -51,7 +79,10 @@ export class World {
   readonly #storage = new Map<Who, { cloud: CloudStore; local: LocalStore }>();
 
   private constructor(db: Platform["db"]) {
-    this.#platform = { db, now: () => Date.now() + this.#shift, random: (bytes) => crypto.getRandomValues(bytes), bot: "nonbank_bot", site: "https://non-bank.app" };
+    this.#platform = {
+      db, now: () => Date.now() + this.#shift, random: (bytes) => crypto.getRandomValues(bytes), bot: "nonbank_bot", site: "https://non-bank.app",
+      think: mind,
+    };
     this.#bot = {
       owners: [],
       call: async (method, params) => {
@@ -94,7 +125,7 @@ export class World {
   }
 
   /** The app of one person. `scan` replaces the scanner that always reads the sample. */
-  store(who: Who, { scan = async () => sample, onShare, device }: Pick<Services, "onShare" | "device"> & Partial<Pick<Services, "scan">> = {}): Store {
+  store(who: Who, { scan = sampleScan, onShare, device }: Pick<Services, "onShare" | "device"> & Partial<Pick<Services, "scan">> = {}): Store {
     const { cloud, local } = this.storage(who);
     return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: savedCc, scan, sample, onShare, device });
   }

@@ -3,7 +3,7 @@
 // first opened, not with the app. Amounts of coins need none of it: how they
 // are written is in the core, with the rest of money.
 
-import { useEffect, useState } from "react";
+import { later, useLater } from "./later.ts";
 import type { PixelArt } from "./pixelart.ts";
 
 export interface CoinBook {
@@ -13,27 +13,7 @@ export interface CoinBook {
   art: (code: string) => PixelArt;
 }
 
-let book: CoinBook | null = null;
-let loading: Promise<CoinBook> | null = null;
+export const coinBook = later<CoinBook>(() => import("./coin-book.ts").then(({ BOOK }) => BOOK));
 
-export const coinBook = {
-  now: (): CoinBook | null => book,
-  load: (): Promise<CoinBook> => (loading ??= import("./coin-book.ts").then(({ BOOK }) => (book = BOOK), (error: unknown) => {
-    // No luck this time, with no connection perhaps: the next one who asks tries again.
-    loading = null;
-    throw error;
-  })),
-};
-
-/** The book once it is here, null until then. `wanted` false asks for nothing. */
-export function useCoinBook(wanted = true): CoinBook | null {
-  const [got, setGot] = useState(book);
-  useEffect(() => {
-    if (!wanted || got) return;
-    let here = true;
-    // Without it the coins are listed by their codes: nothing to tell anyone about.
-    coinBook.load().then((loaded) => { if (here) setGot(loaded); }, () => {});
-    return () => { here = false; };
-  }, [wanted, got]);
-  return wanted ? got : null;
-}
+/** The book once it is here, null until then: without it the coins are listed by their codes. `wanted` false asks for nothing. */
+export const useCoinBook = (wanted = true): CoinBook | null => useLater(coinBook, wanted);

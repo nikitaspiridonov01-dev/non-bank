@@ -1,5 +1,5 @@
 import { type MemberBreakdown, type SplitLine, assign, breakdown, linesTotal, sharing, unassigned } from "@nonbank/core";
-import { formatQuantity } from "@nonbank/core/receipt";
+import { formatQuantity } from "@nonbank/core/receipt/quantity";
 import { useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";

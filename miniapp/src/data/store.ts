@@ -5,6 +5,7 @@ import {
 } from "@nonbank/core";
 import type { DebtLink, Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
+import { titleKey } from "../lib/guess.ts";
 import { moreMoments } from "../lib/plan.ts";
 import { type Device, likelyCurrency } from "../lib/where.ts";
 import { type Api, ApiFailure, type FailureCode } from "./api.ts";
@@ -50,6 +51,9 @@ export interface State {
   /** The example a newcomer can play with has been played, or put away, on this device. */
   welcomed: boolean;
 }
+
+/** How long the kind of an expense is waited for from the server: whoever typed its name is not kept longer. */
+const KIND_MS = 7000;
 
 export interface Services {
   api: Api;
@@ -163,6 +167,8 @@ export class Store {
   readonly #changed = new Emitter();
   readonly #services: Services;
   readonly #api: Api;
+  /** What the model said of a name, by what it was asked. */
+  readonly #kinds = new Map<string, string | null>();
   /** Splits as the server sent them. */
   #splits = new Map<string, Split>();
   #people: Person[] = [];
@@ -670,6 +676,31 @@ export class Store {
 
   async nudge(person: string): Promise<void> {
     await this.#api("nudge", { person });
+  }
+
+  /**
+   * Which of `kinds` something of this name belongs to, says a model on the
+   * server: for a name that neither the user's own past nor the app's words
+   * know (lib/guess.ts). Null when it can't tell, and when no answer comes
+   * in time, for whatever reason: a guess that didn't come is nothing to
+   * tell the user about. Only the name and the names of the kinds are sent.
+   */
+  async kindOf(title: string, kinds: readonly { id: string; name: string }[], income = false): Promise<string | null> {
+    const key = `${income ? "+" : "-"}${kinds.length}/${titleKey(title)}`;
+    const said = this.#kinds.get(key);
+    if (said !== undefined) return said;
+    try {
+      const { category } = await Promise.race([
+        this.#api("category_guess", { title: title.trim().slice(0, 80), categories: kinds.slice(0, 60).map(({ name }) => name.slice(0, 40)), income }),
+        new Promise<never>((_, late) => setTimeout(late, KIND_MS)),
+      ]);
+      const id = category === null ? null : (kinds[category]?.id ?? null);
+      // The same name is not asked about twice while the app is open.
+      this.#kinds.set(key, id);
+      return id;
+    } catch {
+      return null;
+    }
   }
 
   /** A link that lets someone see a split and say which of its people they are. */

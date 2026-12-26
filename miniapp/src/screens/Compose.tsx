@@ -12,7 +12,7 @@ import { OPERATOR_SIGN, type Operator, type Sum, leftAmount, operate, percentOf,
 import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, paidEvenly, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
-import { guess } from "../lib/guess.ts";
+import { type Guess, filedBefore, told } from "../lib/guess.ts";
 import { sceneUnit } from "../lib/scenes.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
@@ -253,12 +253,15 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   useBack(kinds, closeKinds);
   const chooseKind = ({ id, emoji: picture }: Category) => {
     change({ category: id, emoji: picture });
+    printedKind.current = false;
     setPicked(true);
     toKinds(false);
   };
 
   // The kind by what the expense is called
 
+  /** The kind the expense has now is the one its receipt was read to be of. */
+  const printedKind = useRef(false);
   useEffect(() => () => { thought.current = -1; }, []);
   /**
    * The bubble of the kind makes up its mind until `answer` is there. The
@@ -268,13 +271,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
    * elsewhere, and takes its time, is waited for in the same way: this is
    * where it comes in.
    */
-  const think = (answer: Promise<unknown> = Promise.resolve()) => {
+  const think = (answer: Promise<unknown> = Promise.resolve()): number => {
     const run = ++thought.current;
     setThinking(true);
     void Promise.allSettled([answer, new Promise((seen) => setTimeout(seen, REVEAL_MS))]).then(() => { if (thought.current === run) setThinking(false); });
+    return run;
   };
-  /** What the expense was filed under, and shown as, when its title was opened to be typed. */
-  const asked = useRef<{ category: string; emoji: string } | null>(null);
+  /** What the expense was called when its title was opened to be typed. */
+  const asked = useRef<string | null>(null);
 
   const { currency } = draft;
   const total = draftTotal(draft);
@@ -526,14 +530,52 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const wordsAt = useRef<"head" | "body">("head");
   const openWords = (at: "head" | "body" = "head") => {
     wordsAt.current = at;
-    asked.current = { category: draft.category, emoji };
+    asked.current = draft.title.trim();
+    // What was being worked out was about the title as it stood.
+    stopThinking();
     setOpen("words");
+  };
+  /**
+   * The expense is called something else now, and its kind was nobody's
+   * choice: it follows the name. What the user called so before goes where
+   * they filed it then, and what is called the way everyone calls it is
+   * known by its words: both answer at once. A name neither of them knows
+   * is read by a model on the server, in whatever language it is, and the
+   * bubble makes up its mind until that has answered. Until then, and when
+   * no answer comes, it is nothing in particular.
+   *
+   * A kind that came with a receipt is of what was bought, not of what the
+   * expense is called: another name takes it away only by saying a kind itself.
+   */
+  const kindBy = (called: string) => {
+    const pictures = new Map(state.categories.map((category) => [category.id, category.emoji]));
+    const local = told(called, filedBefore(state.expenses, state.splits, income), pictures);
+    if (!local && printedKind.current) return;
+    printedKind.current = false;
+    const none = income ? SALARY : GENERAL;
+    const to = local ?? { category: none, emoji: pictures.get(none) ?? draft.emoji };
+    // The picture of an expense of the user's own is the one of its kind: another one for the same kind changes nothing that is seen.
+    const seen = to.category !== draft.category || (!mine && to.emoji !== draft.emoji);
+    if (to.category !== draft.category || to.emoji !== draft.emoji) change(to);
+    // A name without a word in it says nothing to anyone.
+    if (local || !/\p{L}{2}/u.test(called)) return void (seen && think());
+    const kinds = state.categories.filter(({ id }) => id !== GENERAL).map((category) => ({ id: category.id, name: categoryTitle(category) }));
+    const answer = store.kindOf(called, kinds, income);
+    const run = think(answer);
+    void answer.then((id) => {
+      const emoji = id === null ? undefined : pictures.get(id);
+      // Chosen by hand since, called something else again, or the screen is gone: the answer is to a question nobody asks any more.
+      if (thought.current !== run || emoji === undefined) return;
+      const read: Guess = { category: id!, emoji };
+      setBook((now) => (now.draft.title.trim() === called ? { ...now, draft: { ...now.draft, ...read } } : now));
+    });
   };
   const closeWords = () => {
     setOpen(null);
     const was = asked.current;
     asked.current = null;
-    if (!picked && was && (was.category !== draft.category || was.emoji !== emoji)) think();
+    const called = draft.title.trim();
+    if (!picked && was !== null && was !== called) kindBy(called);
   };
   /** The kind was chosen for the user, by the title or by what the money is: until they choose one themselves. */
   const guessed = !picked && draft.category !== GENERAL;
@@ -688,9 +730,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
       <AnimatePresence>
         {flow && (
-          <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} start={flow.start} photo={photo} printed={printed} still={flow.still}
+          <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
             onPreview={onPreview}
-            onReceipt={(changes, read) => { change(changes); setPrinted(read); }}
+            onReceipt={(changes, read) => {
+              if (changes.category !== undefined) printedKind.current = true;
+              change(changes);
+              setPrinted(read);
+            }}
             onDone={(next) => {
               touched.current = true;
               // The plank already shows who is in it: the way that this makes of the expense takes the middle without a turn.
@@ -713,7 +759,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       <Sheet open={open === "words"} onClose={closeWords} label={t.compose.titleEdit} tall typed>
         {open === "words" && (
           <Words title={draft.title} note={draft.note} start={wordsAt.current} onDone={closeWords}
-            onTitle={(text) => change({ title: text, ...(picked ? {} : guess(text)) })} onNote={(note) => change({ note })} />
+            onTitle={(text) => change({ title: text })} onNote={(note) => change({ note })} />
         )}
       </Sheet>
       {/* A kind that is missing is made on the spot, and is the one chosen. */}

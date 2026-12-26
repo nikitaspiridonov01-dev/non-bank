@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import react from "@vitejs/plugin-react";
 import { type Plugin, defineConfig } from "vite";
 import { viteSingleFile } from "vite-plugin-singlefile";
@@ -19,13 +20,41 @@ const headers: Plugin = {
   },
 };
 
+/** The most that the script the app starts from may weigh, in bytes as they travel (gzip). */
+const START_BUDGET = 215_000;
+
+/**
+ * The page fetches one script before it shows anything, and this keeps it so.
+ * The builder moves what several files share into files of their own when a
+ * file waits for something at its top level, and the app then starts from five
+ * requests; and what is added to the app lands in the first script unless it
+ * is told to come later (src/lib/later.ts). Neither is seen in the app itself.
+ */
+const startBudget: Plugin = {
+  name: "start-budget",
+  apply: "build",
+  generateBundle(_, bundle) {
+    for (const chunk of Object.values(bundle)) {
+      if (chunk.type !== "chunk" || !chunk.isEntry) continue;
+      const bytes = gzipSync(chunk.code, { level: 9 }).length;
+      if (chunk.imports.length > 0) {
+        this.error(`The app has to start from one script, and ${chunk.fileName} waits for ${chunk.imports.join(", ")}. Is something awaited at the top of a file? See src/main.tsx.`);
+      }
+      if (bytes > START_BUDGET) {
+        this.error(`The script the app starts from is ${bytes} bytes gzipped, and may be ${START_BUDGET}. What the first screen can do without goes to a file of its own: src/lib/later.ts.`);
+      }
+      console.log(`start: ${chunk.fileName} is ${bytes} bytes gzipped, of ${START_BUDGET}`);
+    }
+  },
+};
+
 // `vite`              the app on demo data, for work on the screens
 // `vite build`        what goes to non-bank.app/app
 // `vite build --mode demo`   the same demo as one HTML file
 export default defineConfig(({ mode }) => ({
   base: mode === "production" ? "/app/" : "./",
   define: { __DEMO__: JSON.stringify(mode !== "production") },
-  plugins: [react(), ...(mode === "demo" ? [withoutTelegram, viteSingleFile()] : [headers])],
+  plugins: [react(), ...(mode === "demo" ? [withoutTelegram, viteSingleFile()] : [headers, ...(mode === "production" ? [startBudget] : [])])],
   resolve: {
     // Motion loads its layout and drag code later; one file has no later.
     alias: mode === "demo" ? { "motion/react": "motion/react-sync" } : {},

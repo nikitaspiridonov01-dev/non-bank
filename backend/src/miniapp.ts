@@ -20,6 +20,7 @@ import {
 import { sameSecret } from "./admin.ts";
 import { logEvent } from "./log.ts";
 import { botCaller, botPicture, initDataOf, verifyInitData } from "./telegram.ts";
+import { thinker } from "./think.ts";
 
 export interface MiniAppEnv {
   DB: D1Database;
@@ -34,6 +35,8 @@ export interface MiniAppEnv {
   TELEGRAM_OWNER_IDS?: string;
   /** Where the Bot API is, if not at Telegram: "http://127.0.0.1:8081" for a local Bot API server or a test. */
   TELEGRAM_API_URL?: string;
+  /** Cloudflare's models, on the Worker's own binding: what an expense is by its title (think.ts). */
+  AI?: Ai;
 }
 
 /** A split with a 200-line receipt is about 30 KB; an import of 40 of them stays well below this. */
@@ -135,10 +138,18 @@ export const DB_CALLS_PER_RUN = 44;
  */
 export function platformOf(env: MiniAppEnv, site = ""): Platform {
   let asked = 0;
+  const think = env.AI && thinker(env.AI);
   return {
     db: d1(env.DB, () => { asked += 1; }), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes),
     bot: env.TELEGRAM_BOT_USERNAME ?? "", site,
     room: () => DB_CALLS_PER_RUN - asked,
+    // The server takes a model that fails for one that has nothing to say; why it failed is for us to read.
+    ...(think && {
+      think: (system: string, question: string) => think(system, question).catch((error: unknown) => {
+        logEvent(env, "warn", { route: "think", error: message(error) });
+        throw error;
+      }),
+    }),
   };
 }
 

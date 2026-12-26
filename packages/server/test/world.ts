@@ -25,6 +25,8 @@ export class World {
   refuse: BotError | null = null;
   /** Without transactions, like Telegram Serverless; stops after this many statements. */
   stopBatchAfter: number | null = null;
+  /** The model of the host: what it is asked, and what it says. None unless a test gives one. */
+  mind: ((system: string, question: string) => Promise<string>) | null = null;
 
   readonly db: Db;
   readonly platform: Platform;
@@ -32,6 +34,7 @@ export class World {
 
   constructor() {
     this.sqlite.exec(SCHEMA);
+    const mind = () => this.mind ?? undefined;
     const run = (sql: string, params: Record<string, string | number | null> = {}) => {
       this.queries += 1;
       // Databases refuse parameters a statement doesn't use, so tests do as well.
@@ -59,7 +62,11 @@ export class World {
         }
       },
     };
-    this.platform = { db: this.db, now: () => this.ms, random: (bytes) => crypto.getRandomValues(bytes), bot: "test_bot", site: "https://site.test" };
+    this.platform = {
+      db: this.db, now: () => this.ms, random: (bytes) => crypto.getRandomValues(bytes), bot: "test_bot", site: "https://site.test",
+      // A host with no model has none; a test that wants one sets `mind`.
+      get think() { return mind(); },
+    };
     this.bot = {
       owners: [1],
       call: async (method, params) => {

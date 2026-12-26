@@ -346,16 +346,44 @@ await run({
 
   "an expense stays in the Telegram cloud, not on the server": async () => {
     const page = await enter(6001, "Vera");
-    const bodies = [];
-    page.on("request", (sent) => { if (sent.url().includes("/v2/")) bodies.push(sent.postData()); });
+    /** Everything the app asked of the server. */
+    const sent = [];
+    page.on("request", (request) => { if (request.url().includes("/v2/")) sent.push({ method: request.url().split("/v2/")[1], body: request.postData() ?? "" }); });
+    const guesses = () => sent.filter(({ method }) => method === "category_guess");
     await page.locator(".fab").click();
     same(await page.locator(".flow").count(), 0, "a new expense is one's own: nothing is asked");
     await page.keyboard.type("3.47");
+    const kind = () => page.locator(".compose-kind").getAttribute("aria-label");
+    const called = async (name) => {
+      await page.locator(".compose-title").click();
+      await page.locator("#expense-title").fill(name);
+      await page.getByRole("button", { name: "Done" }).click();
+    };
+    // What it is called says what it is, by words the app has with it: nobody is asked.
+    await called("Taxi home");
+    await becomes(kind, "Category: Transport, chosen by its name", "known on the phone");
+    await page.waitForTimeout(400);
+    same(guesses(), [], "and not told to the server");
+    // A name those words don't know is the one thing the server is asked about: the name and the names of the kinds there are,
+    // nothing else. This server has no model to ask, so nothing comes of it, and nothing is said about that.
+    await called("Ужин дома");
+    await becomes(async () => guesses().length, 1, "asked about, once");
+    const asked = JSON.parse(guesses()[0].body);
+    same([Object.keys(asked).sort(), asked.title, asked.income, asked.categories.slice(0, 3), asked.categories.includes("Other")],
+      [["categories", "income", "title"], "Ужин дома", false, ["Groceries", "Food", "Transport"], false], "the name, and the kinds to choose from");
+    await becomes(async () => [await page.locator(".kind-bubble.thinking").count(), await kind()], [0, "Category: Other"], "no answer leaves it nothing in particular");
+    same(await page.locator(".toast").count(), 0, "and is no trouble to hear of");
+    // The same name again is not asked about again.
+    await called("Ужин");
+    await becomes(async () => guesses().length, 2, "another name, another question");
+    await called("Ужин дома");
+    await page.waitForTimeout(600);
+    same(guesses().length, 2, "what was asked before is remembered while the app is open");
     await page.locator(".compose .keypad-done").click();
     await becomes(() => page.evaluate(() => Object.keys(window.telegramStorage("cloud")).length), 2, "written to the cloud");
     await page.reload();
     await becomes(text(page.locator(".feed .row .money").first()), "$3.47", "there after a restart");
-    same(bodies.some((body) => /347|3\.47/.test(body ?? "")), false, "the server never saw the amount");
+    same(sent.some(({ body }) => /347|3\.47/.test(body)), false, "the server never saw the amount");
     same(page.errors, [], "errors");
   },
 
@@ -585,6 +613,52 @@ await run({
     cut = false;
     await page.getByRole("button", { name: "Try again" }).click();
     await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "loaded");
+    same(page.errors, [], "errors");
+  },
+
+  "what the first screen can do without comes in files of its own: by itself once the app stands, and it is said if it can't": async () => {
+    const fetched = [];
+    let cut = true;
+    const later = (route) => (cut ? route.abort() : route.continue());
+    const page = await open(url, {
+      before: async (page) => {
+        page.on("request", (request) => {
+          const [, name] = /\/assets\/([A-Za-z]+)[^/]*\.js$/.exec(request.url()) ?? [];
+          if (name) fetched.push(name);
+        });
+        await page.route("**/assets/Settings-*.js", later);
+        await page.route("**/assets/scanner-*.js", later);
+        await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+        await page.route(/^https:\/\/currency-backend\./, (route) => route.abort());
+        await page.addInitScript(standIn, signedIn(TOKEN, { id: 7004, first_name: "Lena", language_code: "en" }));
+      },
+    });
+    await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "the app stands");
+    // One script is all the page asks for by itself: the first screen is whole in it.
+    const served = await (await fetch(url)).text();
+    same([served.match(/<script type="module"/g)?.length, served.includes("modulepreload")], [1, false], "the page starts from one script");
+    same(fetched[0], "index", "and that is the app");
+    // What comes later is asked for a moment after, by nobody's tap.
+    await becomes(async () => ["Settings", "scanner"].every((name) => fetched.includes(name)), true, "the settings and the reader of receipts are fetched ahead");
+
+    // They couldn't be fetched. Each says so in its own place, and the rest of the app is none the worse.
+    await page.getByRole("button", { name: "Settings" }).click();
+    await becomes(text(page.locator(".layer .empty h2").last()), "No connection", "no settings without their file");
+    cut = false;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await becomes(text(page.locator(".settings-name")), "Lena", "the settings, once their file could be fetched");
+    await page.evaluate(() => window.telegramBack());
+
+    cut = true;
+    const picture = { name: "receipt.png", mimeType: "image/png", buffer: PICTURE };
+    await page.route("**/v1/parse-receipt", (route) => route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"no_provider"}' }));
+    await page.locator(".fab").click();
+    await page.locator(".compose").getByRole("button", { name: "Scan a receipt", exact: true }).click();
+    await step(page).locator("#scan-gallery").setInputFiles(picture);
+    await becomes(text(step(page).locator(".scan-failed b")), "No connection", "no reading without the reader");
+    cut = false;
+    await step(page).locator("#scan-gallery").setInputFiles(picture);
+    await becomes(text(step(page).locator(".scan-failed b")), "The reader isn’t answering", "the reader came, and went to the server with the photo");
     same(page.errors, [], "errors");
   },
 

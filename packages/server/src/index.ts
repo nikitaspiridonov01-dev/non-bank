@@ -4,6 +4,7 @@ export { type Db, type Params, type Statement, positional } from "./db.ts";
 export { ApiError, type ErrorCode } from "./errors.ts";
 export { type Bot, BotError, type CallBot, type Update, Upload, deliver, handleUpdate } from "./bot.ts";
 export { MAX_FILE_SIZE } from "./files.ts";
+export { GUESS_SYSTEM, type Think, guessQuestion, guessedOf } from "./guess.ts";
 export { MAX_PHOTO_SIZE } from "./photos.ts";
 export type { Person } from "./people.ts";
 export type { MadeBy, Plan } from "./plans.ts";

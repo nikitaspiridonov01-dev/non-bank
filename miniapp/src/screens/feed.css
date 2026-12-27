@@ -33,7 +33,12 @@
 /* What comes under it brings its own room: a day begins with ten pixels over its name. */
 .filters { display: flex; align-items: center; gap: 8px; min-height: 48px; }
 .filters > .icon-button { width: 38px; height: 38px; border-radius: 13px; background: var(--fill); }
-.filters > .chips { flex: 1; margin-right: -16px; padding-right: 16px; }
+.filters > .chips { flex: 1; margin: 0 -16px 0 -8px; padding: 2px 16px 2px 8px; }
+/* Pushed on, they go out of sight in front of the key that looks for things: little by little, not cut off by an edge. */
+.filters > .chips[data-lost] {
+  --fade: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.28) calc(var(--lost) * 0.45), rgb(0 0 0 / 0.75) calc(var(--lost) * 0.75), #000 var(--lost));
+  -webkit-mask: var(--fade); mask: var(--fade);
+}
 .filters > input { flex: 1; min-height: 44px; font-size: 17px; }
 /* While something is looked for, the list is tall enough for its field to stand at the top of the screen, however little is found. */
 .feed.searching { min-height: var(--tall, 100vh); }

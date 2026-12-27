@@ -1,66 +1,52 @@
 import { describe, expect, it } from "vitest";
-import { type CloudArt, type CloudTone, PERCH, cloudOf } from "../src/lib/cloud.ts";
+import { type CloudArt, PERCH, cloudOf } from "../src/lib/cloud.ts";
+
+const LETTERS: Record<keyof CloudArt, string> = { light: "l", body: "b", shade: "s", before: "p" };
 
 /** The squares of a cloud, read back from its paths, a letter for each tone. No square is painted twice. */
-function squares(arts: readonly CloudArt[], wide: number, tall: number): string[] {
+function squares(art: CloudArt, wide: number, tall: number): string[] {
   const grid = Array.from({ length: tall }, () => new Array<string>(wide).fill("."));
-  for (const art of arts) for (const [tone, path] of Object.entries(art) as [CloudTone, string][]) {
+  for (const [part, path] of Object.entries(art) as [keyof CloudArt, string][]) {
     for (const [, x, y, run] of path.matchAll(/M(\d+) (\d+)h(\d+)v1h-\d+z/g)) for (let i = 0; i < Number(run); i += 1) {
       expect(grid[Number(y)]![Number(x) + i], `${x} ${y}`).toBe(".");
-      grid[Number(y)]![Number(x) + i] = tone[0]!;
+      grid[Number(y)]![Number(x) + i] = LETTERS[part];
     }
   }
   return grid.map((row) => row.join(""));
 }
 
 describe("a cloud out of puffs", () => {
-  it("is lit from above and from the left, and its foot is in the shade", () => {
-    expect(squares(cloudOf({ wide: 12, tall: 8, layers: [[[6, 4, 6, 4]]] }), 12, 8)).toEqual([
-      "...llllll...",
-      ".llbbbbbbll.",
-      "lbbbbbbbbbbl",
-      "lbbbbbbbbbbb",
-      "lbbbbbbbbbbb",
-      "sssbbbbbbsss",
-      ".ssssssssss.",
-      "...ssssss...",
+  it("is lit along its top and in the shade at its flat foot, one puff of which is a piece of its own", () => {
+    expect(squares(cloudOf({ wide: 14, tall: 7, body: [[5, 4, 5, 4], [10, 5, 4, 3]], shade: [[7, 8, 7, 3]], before: [7, 8, 2, 4] }), 14, 7)).toEqual([
+      "...llll.......",
+      ".llbbbbll.....",
+      "lbbbbbbbblll..",
+      "bbbbbbbbbbbbl.",
+      "bbbbbbppbbbbbl",
+      "bbbssppppssbbb",
+      ".ssssppppssss.",
     ]);
   });
 
-  it("has a puff roll before it with a light of its own and shade behind it, as a piece of its own", () => {
-    const [behind, before] = cloudOf({ wide: 12, tall: 8, layers: [[[6, 4, 6, 4]], [[6, 6, 3, 2]]] });
-    expect(squares([before], 12, 8)).toEqual([
-      "............",
-      "............",
-      "............",
-      "............",
-      "....llll....",
-      "...lbbbbl...",
-      "...ssssss...",
-      "....ssss....",
-    ]);
-    expect(squares([behind], 12, 8)).toEqual([
-      "...llllll...",
-      ".llbbbbbbll.",
-      "lbbbddddbbbl",
-      "lbbddddddbbb",
-      "lbbd....dbbb",
-      "sss......sss",
-      ".ss......ss.",
-      "...s....s...",
-    ]);
-  });
+  const grid = squares(cloudOf(PERCH), PERCH.wide, PERCH.tall);
 
   it("no sky is seen through the one the cat stands in", () => {
-    const grid = squares(cloudOf(PERCH), PERCH.wide, PERCH.tall).map((row) => [...row]);
+    const seen = grid.map((row) => [...row]);
     // The sky comes in from the edges, wherever it can get.
-    const open = grid.flatMap((row, y) => row.flatMap((_, x) => (x === 0 || y === 0 || x === PERCH.wide - 1 || y === PERCH.tall - 1 ? [[x, y] as const] : [])));
+    const open = seen.flatMap((row, y) => row.flatMap((_, x) => (x === 0 || y === 0 || x === PERCH.wide - 1 || y === PERCH.tall - 1 ? [[x, y] as const] : [])));
     while (open.length > 0) {
       const [x, y] = open.pop()!;
-      if (grid[y]?.[x] !== ".") continue;
-      grid[y]![x] = " ";
+      if (seen[y]?.[x] !== ".") continue;
+      seen[y]![x] = " ";
       open.push([x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]);
     }
-    expect(grid.flat().includes(".")).toBe(false);
+    expect(seen.flat().includes(".")).toBe(false);
+  });
+
+  it("is of one tone where what either side comes to is written on it", () => {
+    // Ten squares to either side of the middle belong to the cat. The words begin there, the longest of them twenty squares wide, and under them stands the sum, which can be longer.
+    for (const [rows, wide] of [[[3, 4, 5], 20], [[6, 7, 8, 9, 10, 11], 24]] as const) {
+      for (const y of rows) expect([grid[y]!.slice(32 - wide, 32), grid[y]!.slice(52, 52 + wide)], `row ${y}`).toEqual(["b".repeat(wide), "b".repeat(wide)]);
+    }
   });
 });

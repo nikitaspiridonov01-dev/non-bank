@@ -19,7 +19,7 @@ const STEP = 0.15;
 /** What is kept clear between two tags, in pixels. */
 const CLEAR = 4;
 
-const [BEHIND, BEFORE] = cloudOf(PERCH);
+const CLOUD = cloudOf(PERCH);
 
 /**
  * Who owes whom, as a seesaw: friends who owe the user on the left, friends
@@ -107,7 +107,7 @@ export function Seesaw({ riders, me, currency, onPick, onRest }: {
   };
   return (
     <div className="seesaw" onPointerDown={lean} onPointerUp={letGo} onPointerCancel={letGo} onPointerLeave={letGo}>
-      <Cloud art={BEHIND} />
+      <Cloud parts={["light", "body", "shade"]} />
       <AnimatePresence initial={false}>
         {totals && (
           <motion.div key="sides" className="seesaw-sides" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }}>
@@ -124,15 +124,15 @@ export function Seesaw({ riders, me, currency, onPick, onRest }: {
         <span className="seesaw-plank" />
       </motion.div>
       <span className="seesaw-me"><Cat id={me} size={60} asleep={weight === 0} /></span>
-      <Cloud art={BEFORE} />
+      <Cloud parts={["before"]} />
       {weight === 0 && <span className="seesaw-sleep" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>}
     </div>
   );
 }
 
-const Cloud = ({ art }: { art: CloudArt }) => (
+const Cloud = ({ parts }: { parts: readonly (keyof CloudArt)[] }) => (
   <svg className="seesaw-cloud" viewBox={`0 0 ${PERCH.wide} ${PERCH.tall}`} shapeRendering="crispEdges" aria-hidden="true">
-    {Object.entries(art).map(([tone, d]) => <path key={tone} fill={`var(--cloud-${tone})`} d={d} />)}
+    {parts.map((part) => <path key={part} fill={`var(--cloud-${part === "before" ? "shade" : part})`} d={CLOUD[part]} />)}
   </svg>
 );
 

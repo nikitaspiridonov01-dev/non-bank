@@ -165,7 +165,7 @@ export function Feed() {
               <input id="expense-search" ref={typedInto} value={search} placeholder={t.expenses.search} autoComplete="off" enterKeyHint="search" data-finds=""
                 onChange={(event) => setSearch(event.target.value)} />
             ) : (
-              <div className="chips">
+              <div className="chips" onScroll={lose}>
                 <Tap className={category === null ? "chip on" : "chip"} feel="select" onClick={() => setCategory(null)}>{t.expenses.all}</Tap>
                 {used.map((c) => (
                   <Tap key={c.id} className={category === c.id ? "chip on" : "chip"} feel="select" onClick={() => setCategory(category === c.id ? null : c.id)}><Pic emoji={c.emoji} size={16} /> {categoryTitle(c)}</Tap>
@@ -186,6 +186,15 @@ export function Feed() {
       )}
     </>
   );
+}
+
+/** Over how many pixels the chips are lost in front of the key next to them. */
+const LOST = 28;
+/** The edge they go out at is as soft as they have gone past it: at rest the first of them is whole. */
+function lose({ currentTarget: chips }: React.UIEvent<HTMLElement>): void {
+  const by = Math.min(LOST, Math.max(0, Math.round(chips.scrollLeft)));
+  chips.toggleAttribute("data-lost", by > 0);
+  chips.style.setProperty("--lost", `${by}px`);
 }
 
 /** A bar for every day. Slide along them to see what each day cost. */

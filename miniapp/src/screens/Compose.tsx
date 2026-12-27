@@ -782,14 +782,15 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       </Scenes>
 
       <div className={calc && asPercent !== null && !kinds ? "compose-top offering" : "compose-top"}>
-        {/* Which way is in the middle, and under its name what it comes to or what it still needs. */}
+        {/* Which way is in the middle, and under its name what it comes to or what it still needs. The two are one key, and lead where a tap
+            on the scene does. Money that came in is nobody else's: there they lead nowhere. */}
         <div className="compose-way">
-          <b className="way-name">{t.compose.slides[slide].name}</b>
-          {mine ? <p className="way-line plain"><span>{sentence()}</span></p> : (
-            <Tap className={!set || (way === "items" && !locked) ? "way-line call" : trouble ? "way-line warn" : "way-line"} onClick={share}>
-              <span>{sentence()}</span><Icon name="next" size={14} />
-            </Tap>
-          )}
+          <Tap className="way-words" aria-disabled={income || undefined} feel={income ? null : "tap"} whileTap={income ? {} : { scale: 0.97 }} onClick={share}>
+            <b className="way-name">{t.compose.slides[slide].name}</b>
+            <span className={mine ? "way-line plain" : !set || (way === "items" && !locked) ? "way-line call" : trouble ? "way-line warn" : "way-line"}>
+              <span>{sentence()}</span>{!mine && <Icon name="next" size={14} />}
+            </span>
+          </Tap>
         </div>
 
         {/* What it came to stands alone in the middle of the room between the ways and the keys. With the kinds open, a tap on it brings the keys back. */}
@@ -848,7 +849,10 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
                 </span>
                 <Icon name="next" size={18} />
               </Tap>
-              <Button busy={busy} feel={null} onClick={save}>{before || saved || plan ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
+              {/* What it is saved as. The amount stands in the middle of the screen; it is said again only where it is what gets divided. */}
+              <Button busy={busy} feel={null} onClick={save}>
+                {before || saved || plan ? t.save : income ? t.compose.addIncome : mine ? t.compose.addOwn : t.compose.split(money(total, currency))}
+              </Button>
             </>
           ) : (
             <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={t.save} active={flow === null && open === null && !kinds}

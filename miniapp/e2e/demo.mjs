@@ -5,7 +5,9 @@ import { createServer } from "node:http";
 import { becomes, debtsOf, finish, frame, glide, open, ownClipboard, rest, run, same, still } from "./browser.mjs";
 
 const html = readFileSync(new URL("../dist-demo/index.html", import.meta.url));
-const server = createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end(html)).listen(0);
+/** The demo as it is shown to somebody: as a page inside another one. */
+const inside = '<!doctype html><style>html, body { height: 100%; margin: 0 } iframe { display: block; width: 100%; height: 100%; border: 0 }</style><iframe src="/"></iframe>';
+const server = createServer(({ url }, response) => response.writeHead(200, { "content-type": "text/html" }).end(url === "/inside" ? inside : html)).listen(0);
 const url = `http://localhost:${server.address().port}/`;
 
 /** The app as Alex, ready to be used. */
@@ -298,6 +300,51 @@ await run({
     await becomes(text(app.locator(".hero h1 .sr")), "€8.03", "the total turned over");
     await becomes(() => app.locator(".seesaw-seat").count(), 3, "Mila's cat jumped off");
     same(page.errors, [], "errors");
+  },
+
+  "what each side of the seesaw comes to is written on one even tone of the cloud, and is easy to read in the light and in the dark": async () => {
+    for (const [locale, colorScheme, width] of [["en-US", "light", 390], ["ru-RU", "dark", 390], ["de-DE", "light", 320], ["es-ES", "dark", 390], ["fr-FR", "dark", 320]]) {
+      const page = await open(url, { where: { locale, colorScheme, timezoneId: "UTC", viewport: { width, height: 780 } } });
+      await page.locator(".seesaw-side.owe").waitFor();
+      // The letters of the machine these checks run on may be wider than those of any phone: the words are set in the ones the app brings with it.
+      await page.addStyleTag({ content: ":root { --text: Rubik; }" });
+      const read = await page.evaluate(async () => {
+        await document.fonts.ready;
+        const cloud = document.querySelector(".seesaw-cloud");
+        const { left, top, width } = cloud.getBoundingClientRect();
+        const square = width / cloud.viewBox.baseVal.width;
+        const tones = new Map();
+        for (const path of cloud.children) {
+          for (const [, x, y, run] of path.getAttribute("d").matchAll(/M(\d+) (\d+)h(\d+)/g)) for (let i = 0; i < Number(run); i += 1) tones.set(`${Number(x) + i} ${y}`, path);
+        }
+        const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+        /** How bright a colour is, as the rules for readable text count it. */
+        const bright = (colour) => {
+          paint.fillStyle = colour;
+          paint.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map((part) => (part / 255 <= 0.04045 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const under = new Set();
+        const against = [];
+        for (const words of document.querySelectorAll(".seesaw-side > *")) {
+          const range = document.createRange();
+          range.selectNodeContents(words);
+          const box = range.getBoundingClientRect();
+          // Over the tallest of its letters a line has two pixels and more of nothing.
+          for (let y = Math.floor((box.top + 2 - top) / square); y * square < box.bottom - top; y += 1) {
+            for (let x = Math.floor((box.left - left) / square); x * square < box.right - left; x += 1) under.add(tones.get(`${x} ${y}`) ?? "the sky");
+          }
+          const [a, b] = [bright(getComputedStyle(words).color), bright(getComputedStyle([...under][0]).fill)].sort((a, b) => b - a);
+          against.push((a + 0.05) / (b + 0.05));
+        }
+        return { words: against.length, tones: under.size, body: [...under][0] === cloud.children[1], least: Math.min(...against) };
+      });
+      same([read.words, read.tones, read.body], [4, 1, true], `${locale}, ${width} wide: the two sums and their words, all on the body of the cloud`);
+      // 4.5 to 1 is what small letters need to be read with ease.
+      same(read.least >= 5.5, true, `${locale}, ${colorScheme}: ${read.least.toFixed(1)} to 1`);
+      same(page.errors, [], "errors");
+    }
   },
 
   "the cats of the seesaw are called by name, and each side says what it comes to": async () => {
@@ -1623,6 +1670,56 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "the name of a way leads where the words under it do, and its scene": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    await page.keyboard.type("60");
+    const [name, words] = [app.locator(".compose .way-name"), app.locator(".compose .way-line")];
+    /** What has opened: a step under the plank or over the whole screen, or the sheet a receipt is read on. */
+    const opened = async () => {
+      if (await app.locator(".scan-sheet").count()) return "a receipt is asked for";
+      return `${await text(step(app).locator(".step-title"))()}${(await low(app)) ? ", under the plank" : ""}`;
+    };
+    const back = async () => {
+      await page.keyboard.press("Escape");
+      for (const what of [".flow", ".sheet"]) await app.locator(what).waitFor({ state: "detached" });
+    };
+    for (const [way, leads] of [
+      ["Your own expense", "Who to split with, under the plank"], ["Split evenly", "Who to split with, under the plank"], ["Split by items in receipt", "a receipt is asked for"],
+      ["Split unevenly", "Who to split with, under the plank"], ["Pay for someone", "Who pays, under the plank"],
+    ]) {
+      await turn(app, way);
+      for (const [what, tapped] of [["its name", name], ["its words", words], ["its scene", who(app)]]) {
+        await tapped.click();
+        await app.locator(".flow, .scan-sheet").first().waitFor();
+        same(await opened(), leads, `${way}: a tap on ${what}`);
+        await back();
+      }
+      // The two are one key, no wider than what is said on it: beside them the ways are swiped, and a tap is no choice.
+      const key = await name.evaluate((name) => {
+        const [key, words] = [name.closest("button"), name.parentElement.querySelector(".way-line")];
+        const wide = (element) => element.getBoundingClientRect().width;
+        return { one: key.contains(words), close: wide(key) - Math.max(wide(name), wide(words)) <= 12, within: wide(key) <= innerWidth - 32 };
+      });
+      same(key, { one: true, close: true, within: true }, `${way}: one key`);
+    }
+    // With the categories open it is one more place that puts them away.
+    await app.locator(".compose-kind").click();
+    await becomes(() => app.locator(".compose.kinds").count(), 1, "the categories are open");
+    await name.click();
+    await becomes(async () => [await app.locator(".compose.kinds").count(), await app.locator(".flow").count()], [0, 0], "a tap on the name puts them away, and that is all");
+    // Money that came in isn't shared: there is nothing its name could lead to.
+    await turn(app, "Income");
+    same(await name.evaluate((name) => name.closest("button").getAttribute("aria-disabled")), "true", "the name of income is not to be tapped");
+    for (const said of [name, words]) {
+      const box = await said.boundingBox();
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    }
+    await page.waitForTimeout(400);
+    same(await app.locator(".flow, .sheet").count(), 0, "a tap on it does nothing");
+    same(page.errors, [], "errors");
+  },
+
   "income, and a receipt scanned for oneself": async () => {
     const { page, app } = await alex();
     await add(app);
@@ -1642,7 +1739,12 @@ await run({
     await app.locator(".sheet").getByRole("button", { name: "Delete" }).click();
     await becomes(text(app.locator(".paper-total")), "Total €79.65", "without the lemonade");
     await next(app);
-    await becomes(text(app.locator(".compose-bottom .button")), "Add €79.65", "the receipt's total, still the user's own");
+    const stands = async () => [(await text(app.locator(".compose-amount"))()).replace(/\s+/g, ""), await text(app.locator(".compose-bottom .button"))()];
+    await becomes(stands, ["€79.65", "Add as my own expense"], "the receipt's total, still the user's own, and the button says what it is saved as");
+    // A receipt of money that came in is saved as that.
+    await turn(app, "Income");
+    await becomes(stands, ["+€79.65", "Add as income"], "the same receipt as income");
+    await turn(app, "Your own expense");
     same(await text(app.locator(".compose-receipt"))(), "The amount comes from the receipt 7 items, tap to edit", "where the amount is from");
     same(await app.locator(".compose .keypad").count(), 0, "nothing to type");
     await app.locator(".compose-receipt").click();
@@ -1666,7 +1768,7 @@ await run({
     await next(app);
     await app.locator(".flow").waitFor({ state: "detached" });
     await title(app, "Picnic");
-    await becomes(text(app.locator(".compose-bottom .button")), "Add €84.15", "the receipt's total");
+    await becomes(text(app.locator(".compose-bottom .button")), "Add as my own expense", "one's own");
     /** Saved, and the screen it was typed on is gone: the next tap on the row opens the only one there is. */
     const saved = async () => {
       await save(app);
@@ -2299,7 +2401,7 @@ await run({
     same([await text(step(app).locator(".step-note"))(), await low(app)], ["Then you say who had what.", true], "under the plank of the expense, with a word about what follows");
     // Back from there the expense is the user's own still, with its receipt. Nobody asks here once more: what was bought is where they do.
     await back();
-    same([await stands(), await app.locator(".peek").count()], [["Your own expense", "Swipe to share it with friends", "Add €84.15"], 0], "nothing was turned yet");
+    same([await stands(), await app.locator(".peek").count()], [["Your own expense", "Swipe to share it with friends", "Add as my own expense"], 0], "nothing was turned yet");
     await app.locator(".compose-receipt").click();
     await becomes(peeking(app), PEEK, "under the receipt they are, whenever it is looked at");
     await step(app).locator(".peek-says").click();
@@ -3655,6 +3757,29 @@ await run({
     await becomes(() => app.locator(".home-end:visible, .walk-cat:visible").count(), 0, "neither while something is looked for");
     await app.locator("#expense-search").fill("lunch");
     await becomes(() => app.locator(".feed .row").count(), 2, "what is found");
+    same(page.errors, [], "errors");
+  },
+
+  "the chips over the list go out of sight in front of the search little by little: whole at rest, never cut off by an edge": async () => {
+    const { page, app } = await alex();
+    const chips = app.locator(".filters > .chips");
+    await chips.evaluate((row) => row.scrollIntoView({ block: "center" }));
+    await becomes(() => chips.evaluate((row) => row.scrollWidth > row.clientWidth + 100), true, "there are more of them than there is room for");
+    /** Over how many pixels they are lost, how far the row begins from the key of the search, and the first chip from it. */
+    const stand = () => chips.evaluate((row) => {
+      const { maskImage } = getComputedStyle(row);
+      const key = row.closest(".filters").querySelector(".icon-button").getBoundingClientRect().right;
+      return [maskImage === "none" ? 0 : /^linear-gradient\(90deg, rgba\(0, 0, 0, 0\)/.test(maskImage) && parseFloat(getComputedStyle(row).getPropertyValue("--lost")),
+        Math.round(row.getBoundingClientRect().left - key), Math.round(row.firstElementChild.getBoundingClientRect().left - key)];
+    });
+    const push = (to) => chips.evaluate((row, to) => { row.scrollLeft = to; }, to);
+    await becomes(stand, [0, 0, 8], "at rest they stand next to the key, whole");
+    await push(12);
+    await becomes(stand, [12, 0, -4], "pushed on a little, the first of them is lost a little");
+    await push(150);
+    await becomes(stand, [28, 0, -142], "further on, whatever gets there is lost over 28 pixels");
+    await push(0);
+    await becomes(stand, [0, 0, 8], "and back at the beginning nothing is");
     same(page.errors, [], "errors");
   },
 
@@ -6436,6 +6561,96 @@ await run({
     await becomes(() => step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila", "Boris", "Dan"], "the user and everyone of the group are ticked");
     same(await step(app).locator(".recent-group.on").allInnerTexts(), ["Weekend crew"], "and the group is the one marked");
     same(page.errors, [], "errors");
+  },
+
+  "a note that is saved goes with its sheet, the one it was written on, and the page under it makes room little by little": async () => {
+    const { page, app } = await alex({ keys: 300 });
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Vera" }).click();
+    await arrived(app, "[data-pull]:has(.hero.friend)");
+    /** What stands on the page at every frame from `act` on until the sheet is gone and nothing moves. The sheet that is there now is marked: another one in its place is seen. */
+    const watched = async (act) => {
+      await still(app.locator(".sheet"));
+      await page.evaluate(() => {
+        document.querySelector(".sheet").marked = true;
+        window.seen = [];
+        const look = () => {
+          const sheets = [...document.querySelectorAll(".sheet")];
+          window.seen.push({
+            sheets: sheets.length, same: sheets.every((sheet) => sheet.marked), under: document.querySelector(".hero.friend").closest(".layer").querySelector(".about").getBoundingClientRect().bottom,
+            ...(sheets[0] && { top: sheets[0].getBoundingClientRect().top, tall: sheets[0].offsetHeight, seen: Number(getComputedStyle(sheets[0]).opacity) }),
+          });
+          window.looking = requestAnimationFrame(look);
+        };
+        look();
+      });
+      await act();
+      await app.locator(".sheet").waitFor({ state: "detached" });
+      await rest(page, ".about");
+      const frames = await page.evaluate(() => { cancelAnimationFrame(window.looking); return window.seen; });
+      const sheet = frames.filter(({ sheets }) => sheets > 0);
+      const [from, to] = [frames[0].under, frames.at(-1).under];
+      return {
+        // Nothing of the sheet is made anew on its way out: it is as tall as it was, sinks and fades, and never comes back.
+        one: sheet.every(({ sheets, same }) => sheets === 1 && same),
+        tall: Math.max(...sheet.map(({ tall }) => tall)) - Math.min(...sheet.map(({ tall }) => tall)),
+        sinks: sheet.every(({ top, seen }, i) => i === 0 || (top >= sheet[i - 1].top - 0.5 && seen <= sheet[i - 1].seen + 0.01)),
+        faded: sheet.at(-1).seen < 0.5,
+        by: Math.round(to - from),
+        // What stands under the note was seen on its way, neither where it began nor where it stopped.
+        glided: Math.abs(to - from) < 1 || frames.some(({ under }) => Math.abs(under - from) > 2 && Math.abs(under - to) > 2),
+      };
+    };
+    const save = () => app.locator(".sheet").getByRole("button", { name: "Save", exact: true }).click();
+    const leaves = { one: true, tall: 0, sinks: true, faded: true, glided: true };
+    const note = app.locator("#friend-note");
+    await app.locator(".about-add").click();
+    await note.fill("Cash only.");
+    const { by: came, ...first } = await watched(save);
+    same([first, came > 90], [leaves, true], "written: its sheet goes, and its paper comes");
+    // What is there is changed: the paper is as much taller as there are lines.
+    await app.locator(".about").getByRole("button", { name: "Edit" }).click();
+    await note.fill("Cash only.\nOr by card.\nNever on Mondays.");
+    const { by: grew, ...again } = await watched(save);
+    same([again, grew], [leaves, 46], "changed: two lines more");
+    // Taken away, it goes the way it came.
+    await app.locator(".about").getByRole("button", { name: "Edit" }).click();
+    const { by: went, ...last } = await watched(() => app.locator(".sheet").getByRole("button", { name: "Remove", exact: true }).click());
+    same([last, went], [leaves, -(came + grew)], "taken away: the page is as it was");
+    // Another name for a friend is written on a sheet like it.
+    await app.getByRole("button", { name: "Rename" }).click();
+    await app.locator("#friend-name").fill("Veronica");
+    const { by: moved, ...named } = await watched(save);
+    same([named, moved, await text(app.locator(".hero.friend h1"))()], [leaves, 0, "Veronica"], "and so is a new name");
+    same(page.errors, [], "errors");
+  },
+
+  "in the browser of a phone a sheet stands clear of the keyboard, on a page inside another one too, which is told nothing of it": async () => {
+    const phone = {
+      locale: "en-US", timezoneId: "UTC", hasTouch: true, viewport: { width: 393, height: 760 }, screen: { width: 393, height: 852 },
+      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148",
+    };
+    for (const where of ["inside another page", "on its own"]) {
+      const told = where === "on its own";
+      const page = await open(told ? url : `${url}inside`, { where: phone });
+      const app = (told ? page : page.frameLocator("iframe")).locator(".app");
+      await app.locator(".home-page .row").first().waitFor();
+      await page.waitForTimeout(900);
+      await app.locator(".home-page .list").first().locator(".row", { hasText: "Vera" }).click();
+      await arrived(app, "[data-pull]:has(.hero.friend)");
+      await app.locator(".about-add").click();
+      /** How far the sheet stands over the bottom of the page, and the field in it. */
+      const stands = () => app.locator(".sheet").evaluate((sheet) => Math.round(innerHeight - sheet.getBoundingClientRect().bottom));
+      await becomes(async () => (await stands()) > 280, true, `${where}: the sheet makes room for the keyboard before it is there`);
+      // Two seconds is how long a keyboard is waited for. The browser of these checks never brings one: a page of its own sees that, one inside another can't.
+      await page.waitForTimeout(2300);
+      if (told) await becomes(stands, 0, `${where}: no keyboard came, and it is down again`);
+      else same((await stands()) > 280, true, `${where}: it stays there while the note is written`);
+      await app.locator("#friend-note").fill("Cash only.");
+      await app.locator(".sheet").getByRole("button", { name: "Save", exact: true }).click();
+      await app.locator(".sheet").waitFor({ state: "detached" });
+      await becomes(async () => /Cash only\./.test(await text(app.locator(".about"))()), true, `${where}: and is kept`);
+      same(page.errors, [], `${where}: errors`);
+    }
   },
 
   "a part of what a friend wrote about where to pay can be selected with a finger: the page isn't pulled away from under it": async () => {

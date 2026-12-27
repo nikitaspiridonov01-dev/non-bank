@@ -88,9 +88,11 @@ function measure(): void {
 
 const bare = (field: Element | null): boolean => phone === "ios" && field?.getAttribute("spellcheck") === "false";
 const memory = (bare: boolean) => `nb.keys.${frame.wide}${bare ? ".bare" : ""}`;
+/** The ones seen since the app was opened: a browser may keep nothing for the page. */
+const met = new Map<string, number>();
 function known(bare: boolean): number | null {
   try {
-    const keys = Number(localStorage.getItem(memory(bare)));
+    const keys = met.get(memory(bare)) ?? Number(localStorage.getItem(memory(bare)));
     return keys >= 120 && keys <= 700 ? keys : null;
   } catch {
     return null;
@@ -99,8 +101,10 @@ function known(bare: boolean): number | null {
 function remember(): void {
   if (!frame.typing || frame.guessed || frame.keys < 120) return;
   expected = true;
+  const key = memory(bare(document.activeElement));
+  met.set(key, frame.keys);
   try {
-    localStorage.setItem(memory(bare(document.activeElement)), String(frame.keys));
+    localStorage.setItem(key, String(frame.keys));
   } catch { /* guessed again the next time */ }
 }
 
@@ -108,6 +112,12 @@ function remember(): void {
 const asked = __DEMO__ ? Number(new URLSearchParams(location.search).get("keys")) || 0 : 0;
 /** A phone is expected to bring its keyboard, until one fails to come: then it has keys of its own. */
 let expected = true;
+/**
+ * A page inside another one, as the demo is where it is shown to somebody,
+ * is told nothing of the keyboard: its own window stays as it is under it.
+ * There the one that is expected counts as seen while something is typed.
+ */
+const untold = __DEMO__ && window.parent !== window;
 function guess(field: HTMLElement): number {
   if (!expected) return 0;
   if (asked > 0) return asked;
@@ -231,7 +241,7 @@ document.addEventListener("focusin", (event) => {
   if (!frame.typing) {
     clearTimeout(waiting);
     set(focused(frame, look(), guess(field)));
-    if (frame.guessed) {
+    if (frame.guessed && !untold) {
       waiting = window.setTimeout(() => {
         if (!frame.guessed) return;
         expected = false;

@@ -288,7 +288,7 @@ input:focus { outline: none; }
 :where(:root[data-short]) .scenes-dots { padding-top: 6px; }
 /* Under the plank there is little room left: a sheet there says what it asks, not why. */
 :where(:root[data-short]) .layer.low .step-note { display: none; }
-:where(:root[data-short]) .compose-way { padding-top: 4px; }
+:where(:root[data-short]) .way-words { padding-top: 4px; }
 :where(:root[data-short]) .way-name { font-size: 15px; }
 :where(:root[data-short]) .way-line { min-height: 26px; font-size: 14px; }
 /* A low screen has the room of one line there: a longer one ends in dots, not under what stands below it. */

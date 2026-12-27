@@ -268,7 +268,9 @@ export const en = {
     before: "Called so before",
     who: "Who is in it",
     scan: "Scan a receipt",
-    add: (amount: string) => `Add ${amount}`,
+    /** The button under a receipt that is nobody else's, and under one of money that came in. */
+    addOwn: "Add as my own expense",
+    addIncome: "Add as income",
     split: (amount: string) => `Split ${amount}`,
     fromReceipt: "The amount comes from the receipt",
     editItems: (n: number) => many(n, { one: "# item, tap to edit", other: "# items, tap to edit" }),

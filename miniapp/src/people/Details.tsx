@@ -25,7 +25,7 @@ import { MAX_DETAILS, cleanDetails, firstLine, payWord } from "../lib/details.ts
 import { day } from "../lib/format.ts";
 import { copyText, haptic } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Sheet, Tap, typedInto } from "../ui/kit.tsx";
+import { Button, Fit, Sheet, Tap, typedInto } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { FriendGroups } from "./Groups.tsx";
@@ -86,31 +86,47 @@ export function FriendPapers({ id }: { id: string }) {
           {person.detailsAt ? <small>{f.checked(name, day(person.detailsAt))}</small> : null}
         </div>
       )}
-      {note ? (
-        <div className="about-card mine">
-          <div className="about-head">
-            <Pic emoji="📝" size={28} bare />
-            <b>{t.friend.note}</b>
-            <Tap className="about-key" aria-label={t.edit} onClick={() => setWriting(true)}><Icon name="edit" size={19} /></Tap>
-            <Tap className="about-key" aria-label={f.copy} onClick={() => void copy(note, t.friend.noteCopied)}><Icon name="copy" size={19} /></Tap>
-          </div>
-          <p className="about-text">{note}</p>
-          <small>{f.noteOnly}</small>
-        </div>
-      ) : null}
-      <Written key={`${id} ${note}`} open={writing} title={f.noteTitle(name)} id="friend-note" was={note} hint={f.noteHint} under={f.noteOnly} max={MAX_NOTE}
-        clean={cleanNote} onClose={() => setWriting(false)} onSave={saveNote} />
+      {/* It is written under the sheet that is on its way out: what stands below makes room for it, and doesn't jump. */}
+      <AnimatePresence initial={false}>
+        {note && (
+          <motion.div key="note" className="about-room" initial={{ height: 28, marginTop: -20, opacity: 0 }} animate={{ height: "auto", marginTop: -8, opacity: 1 }}
+            exit={{ height: 28, marginTop: -20, opacity: 0 }} transition={{ duration: 0.25, ease: "easeOut" }}>
+            <div className="about-card mine">
+              <div className="about-head">
+                <Pic emoji="📝" size={28} bare />
+                <b>{t.friend.note}</b>
+                <Tap className="about-key" aria-label={t.edit} onClick={() => setWriting(true)}><Icon name="edit" size={19} /></Tap>
+                <Tap className="about-key" aria-label={f.copy} onClick={() => void copy(note, t.friend.noteCopied)}><Icon name="copy" size={19} /></Tap>
+              </div>
+              <Fit><p className="about-text">{note}</p></Fit>
+              <small>{f.noteOnly}</small>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <Sheet open={writing} onClose={() => setWriting(false)} title={f.noteTitle(name)} typed>
+        <Written id="friend-note" now={note} hint={f.noteHint} under={f.noteOnly} max={MAX_NOTE} clean={cleanNote} onClose={() => setWriting(false)} onSave={saveNote} />
+      </Sheet>
     </div>
   );
 }
 
-/** A sheet with a few lines to write: what was there is changed, or taken away by saving it empty or by the button for that. */
-function Written({ open, title, id, was, hint, under, max, clean, onClose, onSave }: {
-  open: boolean; title: string; id: string; was: string; hint: string; under: string; max: number;
+/**
+ * What is on a sheet with a few lines to write: what was there is changed,
+ * or taken away by saving it empty or by the button for that.
+ *
+ * It goes by what was there when the sheet opened, until the sheet is gone.
+ * The words are kept while it still stands, and with every one of its parts
+ * made anew for them it fell off its keyboard and came up again, taller by
+ * a button, only to leave.
+ */
+function Written({ id, now, hint, under, max, clean, onClose, onSave }: {
+  id: string; now: string; hint: string; under: string; max: number;
   /** The text as it will be kept. */
   clean: (text: string) => string;
   onClose: () => void; onSave: (text: string) => Promise<void>;
 }) {
+  const [was] = useState(now);
   const [text, setText] = useState(was);
   const [busy, setBusy] = useState(false);
   const save = async (next: string) => {
@@ -128,15 +144,13 @@ function Written({ open, title, id, was, hint, under, max, clean, onClose, onSav
     }
   };
   return (
-    <Sheet open={open} onClose={onClose} title={title} typed>
-      <form className="line-sheet written" onSubmit={(event) => { event.preventDefault(); void save(clean(text)); }}>
-        <textarea id={id} value={text} rows={4} maxLength={max} placeholder={hint} autoComplete="off" autoCapitalize="sentences" ref={typedInto}
-          onChange={(event) => setText(event.target.value)} />
-        <p className="leave-note">{under}</p>
-        <Button submit busy={busy}>{t.save}</Button>
-        {was && <Button kind="danger" icon="trash" disabled={busy} onClick={() => void save("")}>{f.remove}</Button>}
-      </form>
-    </Sheet>
+    <form className="line-sheet written" onSubmit={(event) => { event.preventDefault(); void save(clean(text)); }}>
+      <textarea id={id} value={text} rows={4} maxLength={max} placeholder={hint} autoComplete="off" autoCapitalize="sentences" ref={typedInto}
+        onChange={(event) => setText(event.target.value)} />
+      <p className="leave-note">{under}</p>
+      <Button submit busy={busy}>{t.save}</Button>
+      {was && <Button kind="danger" icon="trash" disabled={busy} onClick={() => void save("")}>{f.remove}</Button>}
+    </form>
   );
 }
 
@@ -145,12 +159,13 @@ export function DetailsSheet({ open, onClose }: { open: boolean; onClose: () => 
   const store = useStore();
   const details = useApp((state) => state.me.details) ?? "";
   return (
-    <Written key={details} open={open} title={f.mine} id="pay-details" was={details} hint={f.mineHint} under={f.mineSeen} max={MAX_DETAILS}
-      clean={cleanDetails} onClose={onClose}
-      onSave={async (text) => {
-        await store.saveDetails({ details: text });
-        toast(text ? f.saved : f.removed);
-      }} />
+    <Sheet open={open} onClose={onClose} title={f.mine} typed>
+      <Written id="pay-details" now={details} hint={f.mineHint} under={f.mineSeen} max={MAX_DETAILS} clean={cleanDetails} onClose={onClose}
+        onSave={async (text) => {
+          await store.saveDetails({ details: text });
+          toast(text ? f.saved : f.removed);
+        }} />
+    </Sheet>
   );
 }
 

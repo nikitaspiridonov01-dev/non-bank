@@ -132,7 +132,9 @@ export function FriendScreen({ id }: { id: string }) {
         </div>
       </div>
       <SettleSheet person={settling ? id : null} onClose={() => setSettling(false)} />
-      <Rename key={name} open={renaming} id={id} name={name} onClose={() => setRenaming(false)} onRemoved={() => nav.close()} />
+      <Sheet open={renaming} onClose={() => setRenaming(false)} title={t.friend.rename} typed>
+        <Rename id={id} name={name} onClose={() => setRenaming(false)} onRemoved={() => nav.close()} />
+      </Sheet>
     </div>
   );
 }
@@ -171,9 +173,10 @@ function SettleKey({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Rename({ open, id, name, onClose, onRemoved }: { open: boolean; id: string; name: string; onClose: () => void; onRemoved: () => void }) {
+/** What is on the sheet a friend is called something else on. It stays as it was when the sheet opened until the sheet is gone, whatever becomes of the friend meanwhile. */
+function Rename({ id, name, onClose, onRemoved }: { id: string; name: string; onClose: () => void; onRemoved: () => void }) {
   const store = useStore();
-  const own = useApp((s) => s.people.find((person) => person.id === id)?.own ?? false);
+  const [own] = useState(() => store.state.people.find((person) => person.id === id)?.own ?? false);
   const [text, setText] = useState(name);
   const save = async () => {
     onClose();
@@ -193,14 +196,12 @@ function Rename({ open, id, name, onClose, onRemoved }: { open: boolean; id: str
     }
   };
   return (
-    <Sheet open={open} onClose={onClose} title={t.friend.rename} typed>
-      <form className="line-sheet" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <div className="line-name">
-          <input id="friend-name" value={text} maxLength={35} autoComplete="off" autoCapitalize="words" enterKeyHint="done" ref={typedInto} onChange={(event) => setText(event.target.value)} />
-        </div>
-        <Button submit>{t.save}</Button>
-        {own && <Button kind="danger" icon="trash" onClick={() => void remove()}>{t.remove}</Button>}
-      </form>
-    </Sheet>
+    <form className="line-sheet" onSubmit={(event) => { event.preventDefault(); void save(); }}>
+      <div className="line-name">
+        <input id="friend-name" value={text} maxLength={35} autoComplete="off" autoCapitalize="words" enterKeyHint="done" ref={typedInto} onChange={(event) => setText(event.target.value)} />
+      </div>
+      <Button submit>{t.save}</Button>
+      {own && <Button kind="danger" icon="trash" onClick={() => void remove()}>{t.remove}</Button>}
+    </form>
   );
 }

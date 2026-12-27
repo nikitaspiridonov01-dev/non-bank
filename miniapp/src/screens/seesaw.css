@@ -19,12 +19,13 @@
 .seesaw-side { position: absolute; bottom: 7px; display: grid; gap: 1px; max-width: calc(50% - 40px); }
 .seesaw-side.owed { right: calc(50% + 40px); justify-items: end; text-align: right; }
 .seesaw-side.owe { left: calc(50% + 40px); justify-items: start; text-align: left; }
-.seesaw-side span { font: 500 11px/1.2 var(--text); color: var(--on-field-2); white-space: nowrap; }
+/* The words are small: firmer than what is said in passing elsewhere, and as large as the cloud has room for. */
+.seesaw-side span { font: 550 12px/1.2 var(--text); color: color-mix(in srgb, var(--on-field) 62%, var(--on-field-2)); white-space: nowrap; }
 .seesaw-side b { font: 650 14px/1.2 var(--display); color: var(--on-field); white-space: nowrap; }
 .seesaw-me { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
-/* Its cloud, in squares of four pixels, reaches a little into the page. In the night it is the moon that shines on it. */
-.seesaw-cloud { --cloud-light: #f6f0ff; --cloud-body: #e1d5fb; --cloud-dim: #d3c4f7; --cloud-shade: #c8b7f1; position: absolute; left: calc(50% - 168px); bottom: -28px; width: 336px; height: 80px; pointer-events: none; }
-:root[data-shade="dark"] .seesaw-cloud { --cloud-light: #7461ab; --cloud-body: #503e81; --cloud-dim: #483776; --cloud-shade: #443371; }
+/* Its cloud, in squares of four pixels, reaches a little into the page. In the night it is the moon that shines on it. Its tones are near to each other, and all of them far from the words on it. */
+.seesaw-cloud { --cloud-light: #f4edff; --cloud-body: #e6dcfc; --cloud-shade: #dacef9; position: absolute; left: calc(50% - 168px); bottom: -20px; width: 336px; height: 72px; pointer-events: none; }
+:root[data-shade="dark"] .seesaw-cloud { --cloud-light: #614f98; --cloud-body: #4f3d80; --cloud-shade: #473675; }
 .seesaw-sleep { position: absolute; left: calc(50% + 34px); bottom: 38px; font: 600 14px/1 var(--display); color: var(--on-field-2); }
 .seesaw-sleep i { position: absolute; font-style: normal; opacity: 0; animation: sleep 3s ease-out infinite; }
 .seesaw-sleep i:nth-child(2) { animation-delay: 1s; }

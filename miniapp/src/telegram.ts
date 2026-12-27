@@ -75,9 +75,14 @@ const since = (version: string, use: (app: WebApp) => void) => {
  */
 export const framed = inTelegram || (__DEMO__ && new URLSearchParams(location.search).has("framed"));
 
-/** A phone, where a keyboard comes up over the bottom of the app when something is typed. Null on a computer. */
-export const phone: "ios" | "android" | null = !inTelegram ? null
-  : app!.platform === "ios" ? "ios" : app!.platform?.startsWith("android") ? "android" : null;
+/**
+ * A phone, where a keyboard comes up over the bottom of the app when
+ * something is typed. Null on a computer. The demo is opened in the browser
+ * of a phone as well, and stands on its keyboard there as in Telegram.
+ */
+export const phone: "ios" | "android" | null = inTelegram
+  ? app!.platform === "ios" ? "ios" : app!.platform?.startsWith("android") ? "android" : null
+  : !__DEMO__ ? null : /iPhone|iPod/.test(navigator.userAgent) ? "ios" : /Android.*Mobile/.test(navigator.userAgent) ? "android" : null;
 
 /**
  * What Telegram says about the room the app has: how tall it is, which is

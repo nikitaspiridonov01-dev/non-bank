@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLEAR, DWELL_MS, type Frame, LATE_MS, LEAST, SETTLES_MS, SHORT, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, shorter, sized } from "../src/lib/frame.ts";
+import { BAR, CLEAR, DWELL_MS, type Frame, LATE_MS, LEAST, SETTLES_MS, SHORT, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, shorter, sized } from "../src/lib/frame.ts";
 
 /** An iPhone in Telegram, full screen: the window and Telegram's word about it are the same height. */
 const whole = { wide: 393, tall: 852, told: 852 };
@@ -117,8 +117,14 @@ describe("how tall a keyboard is likely to be", () => {
     expect(likelyKeys(932, "ios")).toBe(346);
   });
 
+  it("is lower on an iPhone by the bar of suggestions, for a field whose spelling isn't checked", () => {
+    expect(likelyKeys(852, "ios") - likelyKeys(852, "ios", true)).toBe(BAR);
+    expect(likelyKeys(667, "ios", true)).toBe(260 - BAR);
+  });
+
   it("is a share of the screen on Android, where keyboards differ", () => {
     expect(likelyKeys(800, "android")).toBe(288);
+    expect(likelyKeys(800, "android", true)).toBe(288);
   });
 });
 
@@ -147,6 +153,22 @@ describe("a sheet and the keyboard", () => {
 
   it("has nothing to rise for without a field", () => {
     expect(rise({ ...small, sheet: 480, field: null, keys: 336 })).toBe(0);
+    expect(rise({ ...small, sheet: 480, field: null, fields: [{ top: 300, tall: 44 }], keys: 336 })).toBe(0);
+  });
+
+  it("rises at once as far as the lowest of its fields needs, and stands still from one to the next", () => {
+    // Too tall to stand on the keys as a whole: 480 of it, and 516 seen over them. The second field would need 152, and there is room for that.
+    const fields = [{ top: 60, tall: 44 }, { top: 240, tall: 44 }];
+    const lifts = fields.map((field) => rise({ ...small, sheet: 480, field, fields, keys: 336 }));
+    expect(lifts).toEqual([152, 152]);
+  });
+
+  it("doesn't push its own top out of sight for a field that isn't typed into yet", () => {
+    // The third field would need more than the room over the sheet: from the first one it goes up by that room, and by all it takes only for the third itself.
+    const fields = [{ top: 60, tall: 44 }, { top: 420, tall: 44 }];
+    const [first, last] = fields.map((field) => rise({ ...small, sheet: 600, field, fields, keys: 336 }));
+    expect(first).toBe(852 - 100 - 8 - 600);
+    expect(last).toBe(212);
   });
 });
 

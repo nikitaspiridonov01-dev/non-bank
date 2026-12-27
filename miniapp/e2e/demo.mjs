@@ -568,6 +568,9 @@ await run({
     same(await standing(app)(), { cats: ["Vera, asleep"], coins: 0 }, "with nothing owed her cat sleeps");
     await app.getByRole("button", { name: "Settle up" }).click();
     await app.locator(".coin").waitFor();
+    // Who pays is asked over the amount, by a plate as wide as the sheet: there is air under it too.
+    await rest(page, ".settle-amount");
+    same(await app.locator(".settle").evaluate((sheet) => Math.round(sheet.querySelector(".settle-amount").getBoundingClientRect().top - sheet.querySelector(".segmented").getBoundingClientRect().bottom)), 24, "from who pays to the amount");
     const sum = () => app.locator(".settle .typed-line").evaluate((line) =>
       [...line.children].filter((part) => getComputedStyle(part).position !== "absolute").map((part) => part.textContent).join("").replace(/\s+/g, " "));
     const payIn = async (words, name = "") => {
@@ -4824,8 +4827,8 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "what is looked for in the list goes to the top of the screen, and a finger on the list puts the keyboard away": async () => {
-    const { page, app, pull } = await touched();
+  "what is looked for in the list goes to the top of the screen, and a finger on the list puts the keyboard away once it is lifted": async () => {
+    const { page, app, pull, lift } = await touched();
     const find = app.getByRole("button", { name: "Search" });
     await find.scrollIntoViewIfNeeded();
     await find.click();
@@ -4842,8 +4845,93 @@ await run({
     await app.locator("#expense-search").click();
     await becomes(typedInto, "expense-search", "typed into again");
     await page.waitForTimeout(500);
-    await pull(195, 420, 0, -160);
+    const moved = () => page.evaluate(() => document.querySelector(".scroll.home").scrollTop);
+    const from = await moved();
+    // Not under the finger, though: a keyboard that leaves takes the page with it, and the list would jerk in the hand.
+    await pull(195, 420, 0, -160, { hold: true });
+    await page.waitForTimeout(150);
+    same([await typedInto(), await moved() > from + 60], ["expense-search", true], "the list is on its way, and the keyboard is still there");
+    await lift();
     await becomes(typedInto, "", "the list moved by a finger put the keyboard away");
+    same(page.errors, [], "errors");
+  },
+
+  "the friends of a new group are looked through under the keys of its name: nothing moves for them, and they go when one is picked": async () => {
+    const { page, app, pull, lift, tap } = await touched();
+    await app.locator(".home-page .section header .link", { hasText: "Groups" }).click();
+    await app.locator(".group-add").click();
+    const screen = app.locator(".layer.group");
+    const typedInto = () => page.evaluate(() => document.activeElement?.id ?? "");
+    await becomes(typedInto, "group-name", "its name is typed at once");
+    await page.waitForTimeout(500);
+    const parts = [".group-form h1", "#group-name", ".group .roster .row", ".group .footer .button"];
+    await rest(page, parts.join());
+    const places = () => page.evaluate((parts) => parts.map((css) => Math.round(document.querySelector(css).getBoundingClientRect().top)), parts);
+    const stood = await places();
+    // The keys come: the window is 300 lower. They lie over the foot of the screen, its button too: it is of no use before there is a name.
+    await page.setViewportSize({ width: 390, height: 480 });
+    await becomes(() => screen.evaluate((node) => node.style.getPropertyValue("--keyboard")), "300px", "the screen knows how much the keys cover");
+    await page.waitForTimeout(400);
+    same(await places(), stood, "nothing has moved for them");
+    // A finger looks through the friends over the keys. They stay, under it and once it is gone.
+    const list = screen.locator(".group-people");
+    await pull(195, 460, 0, -110, { hold: true });
+    await page.waitForTimeout(150);
+    same([await typedInto(), await list.evaluate((node) => node.scrollTop > 60)], ["group-name", true], "the list follows the finger, and the name is still typed into");
+    await lift();
+    await page.waitForTimeout(400);
+    same(await typedInto(), "group-name", "and after it");
+    // The last of them comes out from under the keys.
+    await list.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+    const last = screen.locator(".roster .row").last();
+    await becomes(() => last.evaluate((row) => row.getBoundingClientRect().bottom <= innerHeight - 12), true, "the last friend stands over the keys");
+    // Who picks a friend is done with the name.
+    await tap(last);
+    await becomes(typedInto, "", "the keys go");
+    await page.setViewportSize({ width: 390, height: 780 });
+    await becomes(() => last.getAttribute("aria-checked"), "true", "and the friend is in");
+    await becomes(places, stood, "everything is where it was");
+    same(page.errors, [], "errors");
+  },
+
+  "both fields of a new address ask for the same keyboard, and going from one to the other moves neither the sheet nor the page": async () => {
+    const { page, app, tap } = await touched();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Crypto wallets").click();
+    await app.getByRole("button", { name: "Add an address" }).click();
+    const [address, name] = [app.locator("#wallet-address"), app.locator("#wallet-name")];
+    const typedInto = () => page.evaluate(() => document.activeElement?.id ?? "");
+    await becomes(typedInto, "wallet-address", "the address is typed at once");
+    // An iPhone leaves the bar with suggestions out for a field whose spelling isn't checked, and its keyboard is lower then.
+    const asks = (field) => field.evaluate((one) => [one.getAttribute("autocorrect"), one.getAttribute("spellcheck"), one.inputMode, one.type]);
+    same([await asks(address), await asks(name)], [["off", "false", "", "text"], ["off", "false", "", "text"]], "what each of them asks the phone for");
+    await page.setViewportSize({ width: 390, height: 480 });
+    const lift = () => page.evaluate(() => document.querySelector(".sheet").style.getPropertyValue("--lift"));
+    await becomes(lift, "298px", "the sheet stands on the keys");
+    await page.waitForTimeout(400);
+    await rest(page, ".sheet");
+    const places = () => page.evaluate(() => [".sheet", "#wallet-address", "#wallet-name"].map((css) => Math.round(document.querySelector(css).getBoundingClientRect().top)));
+    const stood = await places();
+    // A field that is tapped is taken with the word that nothing is to be moved for it: an iPhone brings it into the middle of the page otherwise.
+    await page.evaluate(() => {
+      window.took = [];
+      const focus = HTMLElement.prototype.focus;
+      HTMLElement.prototype.focus = function (how) { window.took.push(`${this.id}${how?.preventScroll ? ", nothing moves" : ""}`); focus.call(this, how); };
+      // Something for the page to be moved by, as a phone does it by itself.
+      document.body.append(Object.assign(document.createElement("div"), { style: "height: 3000px" }));
+    });
+    for (const [field, id] of [[name, "wallet-name"], [address, "wallet-address"], [name, "wallet-name"]]) {
+      await tap(field);
+      await becomes(typedInto, id, "the other field is typed into");
+      same([await lift(), await places()], ["298px", stood], `and all of it stands where it stood with ${id}`);
+    }
+    same(await page.evaluate(() => window.took), ["wallet-name, nothing moves", "wallet-address, nothing moves", "wallet-name, nothing moves"], "each was taken once, and in place");
+    // Moved by the phone all the same, after a tap the page is put back at once: there is no finger to fight with.
+    same(await page.evaluate(async () => {
+      scrollTo(0, 60);
+      for (let i = 0; i < 4; i += 1) await new Promise((next) => { requestAnimationFrame(next); });
+      return Math.round(scrollY);
+    }), 0, "put back in a few frames");
     same(page.errors, [], "errors");
   },
 
@@ -5435,7 +5523,7 @@ await run({
     await rest(page, ".settle .keypad, .settle .erase");
     same(await keys(".settle"), { ...there, off: false }, "over the keys of a payment");
     // In the row of those keys, in a few words: what the sum typed leads to. Boris is owed in dinars as well, so only the euros are even.
-    same([await app.locator(".settle-note").count(), await text(app.locator(".settle-after"))()], [0, "All square in EUR after this"], "the whole debt in euros");
+    same([await app.locator(".settle-note").count(), await text(app.locator(".settle-after"))()], [0, "After this all square in EUR"], "the whole debt in euros");
     await app.locator(".settle .erase").click();
     // The place of the cent that is gone is shown pale, as a zero: 16.15 is 16.1 now.
     await becomes(typedIn(page, ".settle"), "€16.10", "a digit of the payment taken back");
@@ -5452,12 +5540,56 @@ await run({
       return Math.round(sheet.querySelector(".settle-amount").getBoundingClientRect().top - over);
     });
     same(await air(), 14, "from the two debts");
+    // Under the coin are the ways to pay it: another matter, and further from it than they are from each other.
+    await rest(page, ".settle-wallet");
+    const [coin, first, second] = await app.locator(".settle").evaluate((sheet) => [".coin-row", ".settle-where", ".settle-wallet:not(.settle-where)"].map((css) => {
+      const { top, bottom } = sheet.querySelector(css).getBoundingClientRect();
+      return { top, bottom };
+    }));
+    same([Math.round(first.top - coin.bottom), Math.round(second.top - first.bottom)], [26, 12], "from the coin to the first of them, and from that to the next");
     await home();
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Mila" }).click();
     await app.getByRole("button", { name: "Settle up" }).click();
     await app.locator(".coin").waitFor();
     await rest(page, ".settle-amount");
     same(await air(), 28, "from the heading alone");
+    same(page.errors, [], "errors");
+  },
+
+  "what a payment leads to is said over its keys in two lines that keep their place, whatever is typed and however long the name is": async () => {
+    // The narrowest phone, and a friend whose name would fill the row alone.
+    const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", viewport: { width: 320, height: 700 } } });
+    const app = page.locator(".app");
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Vera" }).click();
+    await app.getByRole("button", { name: "Rename" }).click();
+    await app.locator("#friend-name").fill("Maximiliana von Konstantinopel");
+    await app.locator(".line-sheet").getByRole("button", { name: "Save" }).click();
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await app.locator(".coin").waitFor();
+    await app.locator(".settle-edit").click();
+    await app.locator(".settle .keypad").waitFor();
+    await rest(page, ".settle .keypad, .settle .erase, .settle-amount");
+    const places = () => app.locator(".settle-after").evaluate((said) => {
+      const at = (one) => { const { top, height } = one.getBoundingClientRect(); return [Math.round(top), Math.round(height)]; };
+      const erase = said.parentElement.querySelector(".erase").getBoundingClientRect();
+      return {
+        lines: [...said.children].map(at), keys: at(said.closest(".settle").querySelector(".keypad")), sum: at(said.closest(".settle").querySelector(".settle-amount")),
+        whole: [...said.children].every((line) => line.scrollWidth <= line.clientWidth && line.getBoundingClientRect().right <= erase.left),
+      };
+    });
+    const says = text(app.locator(".settle-after"));
+    await becomes(says, "After this all square", "the whole debt");
+    const stood = await places();
+    same([stood.lines.length, stood.whole], [2, true], "two lines, and both are whole");
+    // Of a long name the first word is there: it is who owes whom that must not be cut off.
+    for (const [keys, words] of [
+      [["Backspace"], "You’ll still owe Maximiliana €14"], [["6"], "Maximiliana will owe you €1"], [["5", "4", "3", "2"], "Maximiliana will owe you €165,417"], [[".", "2", "5"], "Maximiliana will owe you €165,417.25"],
+    ]) {
+      for (const key of keys) await page.keyboard.press(key);
+      await becomes(says, words, `after ${keys.join("")}`);
+      same(await places(), stood, `nothing has moved for "${words}"`);
+    }
     same(page.errors, [], "errors");
   },
 
@@ -6209,6 +6341,13 @@ await run({
     await becomes(chips, ["All", "Weekend crew, 2 friends", "New"], "everyone, the group there is, and the way to another");
     await becomes(async () => [await rows(), await sum(), await list.locator(".group-bar .icon-button").count()], [["Mila", "Dan", "Boris", "Vera"], "Together you get back €67.74", 0],
       "everyone while no group is picked, and what they all come to, as on the first page");
+    const colours = await list.locator(".group-chips .chip").evaluateAll((all) => all.map((chip) => getComputedStyle(chip).backgroundColor));
+    same([new Set(colours).size, colours[2]], [3, await page.evaluate(() => {
+      const probe = document.body.appendChild(Object.assign(document.createElement("i"), { style: "color: var(--accent)" }));
+      const { color } = getComputedStyle(probe);
+      probe.remove();
+      return color;
+    })], "it has the colour of a button, and looks like neither the group picked nor the others");
     // The page has come to rest before anything on it is measured.
     await becomes(async () => Math.round((await list.boundingBox()).x - (await app.boundingBox()).x), 0, "the page has come");
     const stood = await top();

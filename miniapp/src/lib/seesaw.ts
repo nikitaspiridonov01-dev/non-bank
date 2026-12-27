@@ -37,9 +37,9 @@ export function sides(riders: readonly Rider[]): { owed: Minor; owe: Minor } | n
   return owed.length > 0 && owe.length > 0 ? { owed: sum(owed), owe: sum(owe) } : null;
 }
 
-/** A name for the tag over a cat: whole while it is short, the first word of a longer one. */
-export function tag(name: string): string {
+/** A name where there is little room, as in the tag over a cat: whole while it is short, the first word of a longer one. */
+export function tag(name: string, most = 8): string {
   const words = name.trim().split(/\s+/);
   const whole = words.join(" ");
-  return whole.length <= 8 ? whole : words[0]!;
+  return whole.length <= most ? whole : words[0]!;
 }

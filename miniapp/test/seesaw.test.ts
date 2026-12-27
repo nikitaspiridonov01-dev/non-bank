@@ -48,5 +48,8 @@ describe("the tag over a cat", () => {
     expect(tag("Alexander Hamilton")).toBe("Alexander");
     expect(tag("Maximiliana")).toBe("Maximiliana");
     expect(tag("  Anna   Maria  ")).toBe("Anna");
+    // Where there is more room, more of them are whole.
+    expect(tag("Anna Maria", 12)).toBe("Anna Maria");
+    expect(tag("Alexander Hamilton", 12)).toBe("Alexander");
   });
 });

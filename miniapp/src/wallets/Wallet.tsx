@@ -202,7 +202,7 @@ function RenameForm({ name, hint, onSave }: { name: string; hint: string; onSave
   const [text, setText] = useState(name);
   return (
     <form className="settings-sheet name-form" onSubmit={(event) => { event.preventDefault(); onSave(text); }}>
-      <input id="wallet-rename" value={text} maxLength={32} placeholder={hint} aria-label={w.renameHint} ref={typedInto} autoComplete="off" enterKeyHint="done"
+      <input id="wallet-rename" value={text} maxLength={32} placeholder={hint} aria-label={w.renameHint} ref={typedInto} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
         onChange={(event) => setText(event.target.value)} />
       <Button submit>{t.save}</Button>
     </form>

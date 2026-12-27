@@ -29,6 +29,8 @@ export const LATE_MS = 2000;
 export const CLEAR = 56;
 /** No keyboard is lower than this. */
 export const LEAST = 120;
+/** The bar with suggestions over the keys of an iPhone. A field whose spelling isn't checked has none, and its keyboard is lower by this much. */
+export const BAR = 45;
 
 export interface Frame {
   wide: number;
@@ -120,38 +122,47 @@ export function late(frame: Frame): Frame {
 
 /**
  * How tall the keyboard is likely to be on a phone where it hasn't been
- * seen yet. Telegram says the real height as soon as the keyboard starts
- * to come, so this only has to be near for a moment.
+ * seen yet, `bare` of the bar with suggestions or with it. Telegram says the
+ * real height as soon as the keyboard starts to come, so this only has to be
+ * near for a moment.
  */
-export function likelyKeys(screen: number, phone: "ios" | "android"): number {
+export function likelyKeys(screen: number, phone: "ios" | "android", bare = false): number {
   if (phone === "android") return Math.round(screen * 0.36);
-  return screen < 700 ? 260 : screen < 900 ? 336 : 346;
+  return (screen < 700 ? 260 : screen < 900 ? 336 : 346) - (bare ? BAR : 0);
 }
 
 /**
  * How far a sheet rises for the keyboard. One that fits above the keys
  * stands on them, whole: `pad` of it, the room it leaves for the phone's
  * own bar at the bottom, may go under them. One too tall for that stays
- * where it is, and rises only as far as the field typed into needs.
+ * where it is, and rises only as far as its fields need: the one typed into,
+ * and the lowest of them too while the top of the sheet stays in sight, so
+ * that the sheet stands still on the way from one field to the next.
  */
-export function rise({ keys, tall, top, sheet, pad, field }: {
+export function rise({ keys, tall, top, sheet, pad, field, fields = [] }: {
   keys: number;
   /** How tall the app is, and how much of its top Telegram's own buttons take. */
   tall: number; top: number;
   /** How tall the sheet is. */
   sheet: number; pad: number;
   /** Where the field begins, counted from the top of the sheet, and how tall it is. */
-  field: { top: number; tall: number } | null;
+  field: Field | null;
+  /** Everything on the sheet that can be typed into, that field too. */
+  fields?: readonly Field[];
 }): number {
   if (keys <= 0) return 0;
   const whole = Math.max(0, keys - pad);
-  if (sheet + whole <= tall - top - 8) return whole;
+  const room = tall - top - 8 - sheet;
+  if (whole <= room) return whole;
   if (!field) return 0;
-  return Math.min(whole, reveal({ keys, tall, field: { top: tall - sheet + field.top, tall: field.tall } }));
+  const needs = (one: Field) => reveal({ keys, tall, field: { top: tall - sheet + one.top, tall: one.tall } });
+  return Math.min(whole, Math.max(needs(field), Math.min(Math.max(0, room), Math.max(0, ...fields.map(needs)))));
 }
 
+interface Field { top: number; tall: number }
+
 /** How far a field has to go up to stand clear of the keyboard. Its top is counted from the top of the app. */
-export function reveal({ keys, tall, field }: { keys: number; tall: number; field: { top: number; tall: number } }): number {
+export function reveal({ keys, tall, field }: { keys: number; tall: number; field: Field }): number {
   if (keys <= 0) return 0;
   const line = tall - keys - Math.max(CLEAR, field.tall + 12);
   return Math.max(0, Math.ceil(field.top - line));

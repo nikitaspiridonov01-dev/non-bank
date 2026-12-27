@@ -157,6 +157,9 @@ const split = async (page, friend, amount, title) => {
   await page.locator(".compose .keypad-done").click();
 };
 
+/** How often the check of files has begun: each time it is two other people. */
+let begun = 0;
+
 await run({
   "two people split a taxi and settle it": async () => {
     const alex = await enter(5001, "Alex");
@@ -478,7 +481,10 @@ await run({
   },
 
   "everything goes to the chat as a file, and comes back from it in another account": async () => {
-    const vera = await enter(6101, "Vera");
+    // Two people the server hasn't met. It remembers whom it has written to: run once more, the check would find the first of them known already.
+    const [her, other] = [6101, 6102].map((id) => id + 10 * begun);
+    begun += 1;
+    const vera = await enter(her, "Vera");
     await vera.locator(".fab").click();
     await vera.keyboard.type("12.30");
     await vera.locator(".compose-title").click();
@@ -494,22 +500,28 @@ await run({
     await vera.locator(".toast", { hasText: "The file is in your chat with the bot" }).waitFor();
     // The bot had never written to her: Telegram asked first, and the file went after her yes.
     same((await calls(vera)).filter(([name]) => name === "requestWriteAccess").length, 1, "Telegram asked whether the bot may write");
-    const [file, ...more] = documents(6101);
+    const [file, ...more] = documents(her);
     same(more, [], "one document");
     same([/^non-bank-\d{4}-\d\d-\d\d\.json$/.test(file.document.name), file.document.type, file.caption],
       [true, "application/json", "📦 Your Non Bank data, as you asked."], "the file and its caption");
     const copy = JSON.parse(file.document.text);
     same(copy.expenses.map(({ title, amount, currency }) => [title, amount, currency]), [["Кофе, “два”", 1230, "USD"]], "what the file holds");
-    same([copy.app, copy.me], ["non-bank-telegram", { id: "u6101", name: "Vera" }], "whose it is");
+    same([copy.app, copy.me], ["non-bank-telegram", { id: `u${her}`, name: "Vera" }], "whose it is");
 
-    // The same moment, the other file: one at a time.
+    // The same moment, the other file: one at a time. On a slow machine the moment can be over before it is asked for, so the server is asked for one just ahead of it.
+    let gone = 0;
+    await vera.route("**/v2/file_send*", async (route) => {
+      await route.fetch();
+      gone = documents(her).length;
+      await route.continue();
+    });
     await setting(vera, "Export").click();
     await vera.locator(".sheet .row", { hasText: "Table" }).click();
     await vera.locator(".toast", { hasText: "One file at a time" }).waitFor();
-    same(documents(6101).length, 1, "the second one didn't go");
+    same([gone > 0, documents(her).length], [true, gone], "the second one didn't go");
 
     // Another account with an empty cloud: the file brings the expense there.
-    const nina = await enter(6102, "Nina");
+    const nina = await enter(other, "Nina");
     await nina.getByRole("button", { name: "Settings" }).click();
     await nina.locator("#ios-backup").setInputFiles({ name: file.document.name, mimeType: "application/json", buffer: Buffer.from(file.document.text) });
     const sheet = nina.locator(".sheet", { hasText: "Bring this copy back?" });
@@ -1132,6 +1144,21 @@ await run({
     await page.waitForTimeout(1200);
     await page.locator(".settings-name").click();
     same(await lift(), "292px", "the sheet is in its place at once");
+    await page.evaluate(() => window.telegramBack());
+    await page.locator(".sheet").waitFor({ state: "detached" });
+    await page.waitForTimeout(1200);
+
+    // A field whose spelling isn't checked has a keyboard without the bar of suggestions: lower by that, as long as it hasn't been seen, and remembered by itself.
+    await setting(page, "Crypto wallets").click();
+    await page.getByRole("button", { name: "Add an address" }).click();
+    await becomes(() => page.evaluate(() => document.activeElement?.id), "wallet-address", "the address is typed at once");
+    same(await lift(), "247px", "45 less than the keyboard that was seen");
+    await page.evaluate(() => window.telegramSays({ tall: innerHeight - 270, bottom: 0 }));
+    await becomes(lift, "242px", "the sheet stands on the keys as tall as they are");
+    await page.locator("#wallet-name").click();
+    await page.waitForTimeout(300);
+    same([await page.evaluate(() => document.activeElement?.id), await lift()], ["wallet-name", "242px"], "the other field has the same keyboard, and the sheet stays where it is");
+    same(await page.evaluate(() => [localStorage.getItem("nb.keys.390"), localStorage.getItem("nb.keys.390.bare")]), ["320", "270"], "both keyboards, each remembered");
     same(page.errors, [], "errors");
   },
 

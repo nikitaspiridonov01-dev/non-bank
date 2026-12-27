@@ -531,13 +531,16 @@ export const en = {
     note: "It counts at once. The other side gets a message and can cancel it.",
     /** What the two owe each other once a sum typed on the keys is paid, in the row of those keys. */
     after: {
-      square: "All square after this",
+      /** Nothing is owed once it is paid: two lines, the second of them one of these. */
+      then: "After this",
+      square: "all square",
       /** The friend is owed in other currencies as well: only this one is even. */
-      squareIn: (currency: string) => `All square in ${currency} after this`,
-      theyStill: (who: string, sum: string) => `${who} will still owe you ${sum}`,
-      they: (who: string, sum: string) => `${who} will owe you ${sum}`,
-      iStill: (who: string, sum: string) => `You’ll still owe ${who} ${sum}`,
-      i: (who: string, sum: string) => `You’ll owe ${who} ${sum}`,
+      squareIn: (currency: string) => `all square in ${currency}`,
+      /** Something still is: these, and the sum under them. */
+      theyStill: (who: string) => `${who} will still owe you`,
+      they: (who: string) => `${who} will owe you`,
+      iStill: (who: string) => `You’ll still owe ${who}`,
+      i: (who: string) => `You’ll owe ${who}`,
     },
     /** What was paid back, put right: the sheet, its two sides, and what is said when it is saved. */
     change: "Change payback",

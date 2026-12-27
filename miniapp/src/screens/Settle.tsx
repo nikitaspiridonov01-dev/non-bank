@@ -7,6 +7,7 @@ import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { useCoinBook } from "../lib/coins.ts";
 import { day, marketRate, money, plainAmount } from "../lib/format.ts";
 import { GRAM, gramLink } from "../lib/gram.ts";
+import { tag } from "../lib/seesaw.ts";
 import { type Key, press, retyped, typedAmount, typedParts, typing } from "../lib/typed.ts";
 import { copyText, haptic, openInTelegram } from "../telegram.ts";
 import { CoinTrack } from "../ui/Coin.tsx";
@@ -110,12 +111,17 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
     if (!openInTelegram(gramLink(username!, gram!))) toast(t.settle.wallet.outside);
     setSentFor(currency);
   };
-  // What the two owe each other in this currency once the coin has landed: what the page of the friend will say, a moment ahead.
+  // What the two owe each other in this currency once the coin has landed: what the page of the friend will say, a moment ahead. A long
+  // name is its first word there: cut at the end of the line, it would be the words after it that are lost, who owes whom.
   const after = owed + (iPay ? amount : -amount);
   const outcome = amount === 0 ? null
-    : after === 0 ? (debts.length > 1 ? t.settle.after.squareIn(currency) : t.settle.after.square)
-    : after > 0 ? (owed > 0 && after < owed ? t.settle.after.theyStill : t.settle.after.they)(name, money(after, currency))
-    : (owed < 0 && after > owed ? t.settle.after.iStill : t.settle.after.i)(name, money(-after, currency));
+    : after === 0 ? <><span>{t.settle.after.then}</span><b>{debts.length > 1 ? t.settle.after.squareIn(currency) : t.settle.after.square}</b></>
+    : (
+      <>
+        <span>{(after > 0 ? (owed > 0 && after < owed ? t.settle.after.theyStill : t.settle.after.they) : owed < 0 && after > owed ? t.settle.after.iStill : t.settle.after.i)(tag(name, 12))}</span>
+        <b data-copy={plainAmount(Math.abs(after), currency)}>{money(Math.abs(after), currency)}</b>
+      </>
+    );
 
   return (
     <div className="settle">
@@ -143,14 +149,15 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
       {/* Under the coin, what a payment is: it counts at once and can be taken back. With the keys open their row says, in a few words,
           what a sum typed there leads to: who owes whom how much once it is paid. Two lines of small print did not fit there, and a sum
           that is more than the debt, or less, went unsaid. It is said as what will be, in the colour of a note: green with a tick it
-          read as done, before anything was paid. */}
+          read as done, before anything was paid. Always in two lines, the words over the sum: as one sentence it took one line or two,
+          as long as it was, and jumped from digit to digit. */}
       <div className="settle-foot">
         <AnimatePresence initial={false}>
           {editing ? (
             <motion.div key="keys" className="settle-keys" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.25 }} style={{ overflow: "hidden" }}>
               <div className="keys-tools">
-                <p className={counted ? "settle-after settle-worth" : "settle-after"} role="status">{counted ?? (outcome && <Said text={outcome} sums={[[Math.abs(after), currency]]} />)}</p>
+                <p className={counted ? "settle-after settle-worth" : "settle-after"} role="status">{counted ?? outcome}</p>
                 <Erase disabled={text === ""} onClick={() => key("back")} />
               </div>
               <Keypad onKey={key} decimals={minorDigits(pays) > 0} onDone={() => (typed === 0 ? shake() : setEditing(false))} ready={typed !== 0} />

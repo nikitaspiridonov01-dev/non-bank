@@ -3,7 +3,7 @@
 // phone keeps for itself at the bottom. Why the app doesn't follow its
 // window while something is typed is said in lib/frame.ts.
 
-import { DWELL_MS, type Frame, LATE_MS, SETTLES_MS, SHORT, type Seen, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, shorter, sized } from "../lib/frame.ts";
+import { BAR, DWELL_MS, type Frame, LATE_MS, SETTLES_MS, SHORT, type Seen, blurred, focused, frameOf, kept, late, likelyKeys, reveal, rise, shorter, sized } from "../lib/frame.ts";
 import { hideKeys, inTelegram, phone, room } from "../telegram.ts";
 
 const root = document.documentElement;
@@ -82,12 +82,15 @@ function measure(): void {
   inset();
 }
 
-// How tall the keyboard is: remembered from the last time it was seen, for a window of this width.
+// How tall the keyboard is: remembered from the last time it was seen, for a window of this width. An iPhone has two of them: with a bar of
+// suggestions over the keys, and a lower one without it, for a field whose spelling isn't checked. Each is remembered by itself: a sheet that
+// expected the other one stood in the wrong place until the keys were there.
 
-const memory = () => `nb.keys.${frame.wide}`;
-function known(): number | null {
+const bare = (field: Element | null): boolean => phone === "ios" && field?.getAttribute("spellcheck") === "false";
+const memory = (bare: boolean) => `nb.keys.${frame.wide}${bare ? ".bare" : ""}`;
+function known(bare: boolean): number | null {
   try {
-    const keys = Number(localStorage.getItem(memory()));
+    const keys = Number(localStorage.getItem(memory(bare)));
     return keys >= 120 && keys <= 700 ? keys : null;
   } catch {
     return null;
@@ -97,7 +100,7 @@ function remember(): void {
   if (!frame.typing || frame.guessed || frame.keys < 120) return;
   expected = true;
   try {
-    localStorage.setItem(memory(), String(frame.keys));
+    localStorage.setItem(memory(bare(document.activeElement)), String(frame.keys));
   } catch { /* guessed again the next time */ }
 }
 
@@ -105,11 +108,17 @@ function remember(): void {
 const asked = __DEMO__ ? Number(new URLSearchParams(location.search).get("keys")) || 0 : 0;
 /** A phone is expected to bring its keyboard, until one fails to come: then it has keys of its own. */
 let expected = true;
-function guess(): number {
+function guess(field: HTMLElement): number {
   if (!expected) return 0;
   if (asked > 0) return asked;
   if (!phone) return 0;
-  return known() ?? Math.min(likelyKeys(Math.max(screen.width, screen.height), phone), Math.round(frame.tall * 0.6));
+  const low = bare(field);
+  const seen = known(low);
+  if (seen !== null) return seen;
+  // Only the other of the two was seen: this one is as much lower, or taller, as the bar.
+  const other = phone === "ios" ? known(!low) : null;
+  if (other !== null) return other + (low ? -BAR : BAR);
+  return Math.min(likelyKeys(Math.max(screen.width, screen.height), phone, low), Math.round(frame.tall * 0.6));
 }
 
 // The one that holds the field.
@@ -134,10 +143,12 @@ function raise(): void {
   if (host.classList.contains("sheet")) {
     // A tall one hangs from the top and makes room inside itself.
     if (host.classList.contains("tall")) return;
-    // Both are counted as they are drawn, so whatever moves the sheet moves them alike.
-    const at = field ? { top: field.getBoundingClientRect().top - host.getBoundingClientRect().top, tall: field.offsetHeight } : null;
+    // The sheet and its fields are counted as they are drawn, so whatever moves the sheet moves them alike.
+    const from = host.getBoundingClientRect().top;
+    const at = (one: HTMLElement) => ({ top: one.getBoundingClientRect().top - from, tall: one.offsetHeight });
+    const fields = [...host.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("input, textarea")].filter((one) => isField(one) && !one.disabled);
     const pad = Math.max(0, (parseFloat(getComputedStyle(host).paddingBottom) || 0) - 14);
-    host.style.setProperty("--lift", `${rise({ keys, tall, top: topInset(), sheet: host.offsetHeight, pad, field: at })}px`);
+    host.style.setProperty("--lift", `${rise({ keys, tall, top: topInset(), sheet: host.offsetHeight, pad, field: field && at(field), fields: fields.map(at) })}px`);
     return;
   }
   const list = field?.closest<HTMLElement>(".scroll");
@@ -219,7 +230,7 @@ document.addEventListener("focusin", (event) => {
   if (host) sizes.observe(host);
   if (!frame.typing) {
     clearTimeout(waiting);
-    set(focused(frame, look(), guess()));
+    set(focused(frame, look(), guess(field)));
     if (frame.guessed) {
       waiting = window.setTimeout(() => {
         if (!frame.guessed) return;
@@ -235,6 +246,25 @@ document.addEventListener("focusin", (event) => {
 document.addEventListener("focusout", (event) => {
   if (isField(event.target)) rest();
 });
+
+/**
+ * A field that is tapped is taken by the app, a moment before the phone
+ * would do it. An iPhone moves the whole page to bring a field it takes
+ * into the middle of what its keyboard leaves, one that is in sight as
+ * well, and the app has to put the page back: from one field to the next
+ * everything went up and came down again. Taken with the word that nothing
+ * is to be moved, it stays where it stands. The rest of the tap is still
+ * the phone's: it puts the caret where the finger is.
+ */
+function take(field: unknown): void {
+  if (isField(field) && field !== document.activeElement) field.focus({ preventScroll: true });
+}
+document.addEventListener("mousedown", (event) => { if (event.button === 0) take(event.target); }, true);
+// What stands beside a field, its picture and its words, is its label: a tap there takes the field too, but only once the finger is up.
+document.addEventListener("click", (event) => {
+  const at = event.target instanceof Element ? event.target.closest("label, button, a") : null;
+  if (at instanceof HTMLLabelElement) take(at.control);
+}, true);
 
 /** Lets go of the field that is typed into, if `within` holds it, or, with `outside`, if it doesn't. The keyboard goes with it. */
 export function letGo(within: HTMLElement | null, outside = false): void {
@@ -363,17 +393,33 @@ for (const up of ["pointerup", "pointercancel"]) {
     releasing = window.setTimeout(() => { pressing = false; }, 80);
   }, true);
 }
-/** A finger is on the screen, and when the last one left it. */
+/** A finger is on the screen, when the last one left it, and whether that one went anywhere: a tap doesn't. */
 let touching = false;
 let lifted = -Infinity;
-document.addEventListener("touchstart", () => { touching = true; }, { passive: true, capture: true });
-document.addEventListener("touchmove", () => { dragged = true; }, { passive: true, capture: true });
+let went = false;
+let down = { x: 0, y: 0 };
+/** How far a finger goes in a tap. */
+const TAP_PX = 8;
+/** The finger that is down moves a list whose keys are to go: they do once it is gone, see `scroll` below. */
+let through = false;
+document.addEventListener("touchstart", ({ touches: [first, second] }) => {
+  touching = true;
+  if (!first || second) return;
+  down = { x: first.clientX, y: first.clientY };
+  went = false;
+}, { passive: true, capture: true });
+document.addEventListener("touchmove", ({ touches: [first] }) => {
+  dragged = true;
+  if (first && Math.hypot(first.clientX - down.x, first.clientY - down.y) > TAP_PX) went = true;
+}, { passive: true, capture: true });
 for (const up of ["touchend", "touchcancel"]) {
   document.addEventListener(up, (event) => {
     dragged = false;
     if ((event as TouchEvent).touches.length > 0) return;
     touching = false;
     lifted = performance.now();
+    if (through) restKeys();
+    through = false;
   }, true);
 }
 
@@ -386,11 +432,12 @@ let homing = 0;
  * goes back. Never under a finger, and not while the phone itself is still
  * bringing the page to rest after one: pulled, the page of an iPhone gives
  * a little and springs back, and putting it back meanwhile is a fight with
- * the finger that shakes the whole screen.
+ * the finger that shakes the whole screen. After a tap there is nothing to
+ * wait for: what moved the page then was the phone, for a field.
  */
 function home(): void {
   clearTimeout(homing);
-  const wait = touching ? BOUNCE_MS : lifted + BOUNCE_MS - performance.now();
+  const wait = touching ? BOUNCE_MS : went ? lifted + BOUNCE_MS - performance.now() : 0;
   if (wait > 0) {
     homing = window.setTimeout(home, wait + 20);
     return;
@@ -403,13 +450,18 @@ function home(): void {
 /** A field that looks things up in the list under it: `data-finds`. */
 const finds = (node: unknown): boolean => node instanceof HTMLElement && node.matches("[data-finds]");
 
+/** A flick is over before the list has moved: for so long after it the list is still the finger's. */
+const FLICK_MS = 150;
 document.addEventListener("scroll", (event) => {
   if (event.target === document || event.target === place?.parentElement) return home();
   // A list moved by a finger puts the keyboard of its search away, as the phone's own lists do. So does one that asks for it
   // (`data-rests-keys`), whatever is typed over it: it goes on under the keys, and is looked through with all of the screen.
+  // But not under the finger: as the keys went the phone moved the page, and the list jerked in the hand. They go when it is up.
   const field = document.activeElement;
-  if (!dragged || event.target === field || !isField(field)) return;
-  if (finds(field) || (event.target instanceof HTMLElement && event.target.closest("[data-rests-keys]"))) restKeys();
+  if (event.target === field || !isField(field)) return;
+  if (!finds(field) && !(event.target instanceof HTMLElement && event.target.closest("[data-rests-keys]"))) return;
+  if (dragged) through = true;
+  else if (went && performance.now() - lifted < FLICK_MS) restKeys();
 }, true);
 
 document.addEventListener("keydown", (event) => {

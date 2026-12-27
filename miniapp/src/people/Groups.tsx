@@ -21,6 +21,7 @@ import { useGroups } from "../lib/groups.ts";
 import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Avatars, Cat } from "../ui/Cat.tsx";
+import { restKeys } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Confirm, IconButton, Sheet, Tap, spring, typedInto } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
@@ -99,9 +100,10 @@ export function GroupScreen({ id, first = [] }: { id?: string; first?: readonly 
         <input id="group-name" value={name} maxLength={MAX_GROUP_NAME} placeholder={f.groupName} autoComplete="off" autoCapitalize="words" enterKeyHint="done"
           ref={was ? undefined : typedInto} onChange={(event) => setName(event.target.value)} />
       </form>
-      {/* A finger on the list has no use for the keys the name was typed with. */}
-      <div className="scroll group-people" data-rests-keys="">
-        <Roster ids={friends} picked={people} onPick={(person) => setPeople(people.includes(person) ? people.filter((other) => other !== person) : [...people, person])} />
+      {/* The keys lie over the foot of the screen, and nothing moves for them or for the finger that looks through the list over them:
+          they went at its first touch once, and the list jerked in the hand. Who picks a friend is done with the name: then they go. */}
+      <div className="scroll group-people">
+        <Roster ids={friends} picked={people} onPick={(person) => { restKeys(); setPeople(people.includes(person) ? people.filter((other) => other !== person) : [...people, person]); }} />
       </div>
       <div className="footer">
         <Button busy={busy} disabled={!typed || here.length === 0} onClick={() => void save()}>

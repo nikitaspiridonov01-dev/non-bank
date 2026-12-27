@@ -113,8 +113,10 @@ function AddForm({ onClose }: { onClose: () => void }) {
           </>
         ) : text.trim() !== "" ? <p className="warn"><span>{w.unknown}</span></p> : <Kinds samples={samples} onPick={setText} />}
       </div>
-      {/* Always there: a field that came and went with the address would move the sheet under the finger. */}
-      <input id="wallet-name" value={name} maxLength={32} placeholder={found ? w.unnamed(found.family) : w.name} aria-label={w.name} autoComplete="off" enterKeyHint="done"
+      {/* Always there: a field that came and went with the address would move the sheet under the finger. It asks for the same keyboard as the
+          address, without the bar of suggestions: with it the keys were taller here, and the sheet went up and down between the two fields. */}
+      <input id="wallet-name" value={name} maxLength={32} placeholder={found ? w.unnamed(found.family) : w.name} aria-label={w.name} autoComplete="off"
+        autoCorrect="off" spellCheck={false} enterKeyHint="done"
         disabled={watched} onChange={(event) => setName(event.target.value)} />
       <Button submit busy={saving} disabled={!found}>{watched ? w.open : t.add}</Button>
     </form>

@@ -5,7 +5,7 @@ import {
 } from "@nonbank/core";
 import type { DebtLink, Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
-import { titleKey } from "../lib/guess.ts";
+import { titleKey } from "../lib/names.ts";
 import { moreMoments } from "../lib/plan.ts";
 import { type Device, likelyCurrency } from "../lib/where.ts";
 import { type Api, ApiFailure, type FailureCode } from "./api.ts";

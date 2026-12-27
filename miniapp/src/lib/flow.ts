@@ -6,8 +6,13 @@
 import { type Minor, unassigned } from "@nonbank/core";
 import { type Draft, type Problem, type Way, draftPayers } from "./draft.ts";
 
-/** After a receipt: on to who had what, or back to the expense with its total. */
-export type Then = "split" | "done";
+/**
+ * After a receipt: on to who had what, or back to the expense with its
+ * total. Or that is asked under the receipt itself ("ask"): with a receipt
+ * in hand an expense can be shared by what everyone had, and that this is
+ * two turns away from the user's own expense nobody could know.
+ */
+export type Then = "split" | "done" | "ask";
 
 export type Step =
   | { name: "scan"; then: Then }
@@ -101,7 +106,10 @@ export function afterPeople(draft: Draft, total: Minor): Step[] {
  * the expense: while nobody is in it yet, the draft alone doesn't tell.
  */
 export function firstSteps(draft: Draft, way: Way, total: Minor, start: Start): Step[] {
-  if (start === "scan" || start === "receipt") return [{ name: start, then: "done" }];
+  // A receipt just read may be the user's own, or shared by its items. Where a way was chosen that has nothing to do with items, it only
+  // brings the amount; and one that is opened to be corrected leads back to where it was opened.
+  if (start === "scan") return [{ name: "scan", then: way === "own" || way === "equal" ? "ask" : "done" }];
+  if (start === "receipt") return [{ name: "receipt", then: "done" }];
   // A photo sent to the bot to be split: read it, then on to who had what.
   if (start === "photo") return [{ name: "scan", then: "split" }];
   if (way === "for") return [{ name: "forPayer" }];

@@ -340,7 +340,11 @@ const fr: Strings = {
     confirm: "Confirmer",
     people: {
       title: "Avec qui partager",
-      note: "Le nombre de personnes détermine la part de chacun.",
+      note: {
+        equal: "Le nombre de personnes détermine la part de chacun.",
+        items: "Ensuite, vous direz qui a pris quoi.",
+        amounts: "Ensuite, vous direz la part de chacun.",
+      },
       add: "Nouvel ami",
       newName: "Son nom",
       all: "Tout cocher",
@@ -392,6 +396,7 @@ const fr: Strings = {
       none: "Tout décocher",
       skip: "Passer cette personne",
       orphans: unownedOf,
+      rest: (n) => (n === 1 ? "Cocher celui qui reste" : `Cocher les ${n} qui restent`),
       share: (line) => `Partage de la ligne\u00a0: ${line}`,
       byParts: "en parts",
       byPercent: "en\u00a0%",
@@ -440,6 +445,10 @@ const fr: Strings = {
     removed: "Ticket retiré",
     charges: "Partagé entre tous, au prorata",
     mismatch: (lines, total) => `Les lignes font ${lines}, mais le ticket indique ${total}. Vérifiez les prix.`,
+    next: {
+      own: { stay: "Pour moi", split: "Partager par article" },
+      equal: { stay: "À parts égales", split: "Par article" },
+    },
     line: {
       name: "Nom", item: "Article", new: "Nouvelle ligne",
       kind: "Type de ligne",

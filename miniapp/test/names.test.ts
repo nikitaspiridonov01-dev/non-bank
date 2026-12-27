@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_CATEGORIES } from "@nonbank/core";
-import { filedBefore } from "../src/lib/guess.ts";
-import { namedBefore, namesFor } from "../src/lib/names.ts";
+import { filedBefore, namedBefore, namesFor } from "../src/lib/names.ts";
 
 const pictures = new Map(DEFAULT_CATEGORIES.map(({ id, emoji }) => [id, emoji]));
 const day = (n: number) => Date.UTC(2026, 11, n) / 1000;

@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { becomes, debtsOf, finish, open, ownClipboard, rest, run, same, still } from "./browser.mjs";
+import { becomes, debtsOf, finish, frame, glide, open, ownClipboard, rest, run, same, still } from "./browser.mjs";
 
 const html = readFileSync(new URL("../dist-demo/index.html", import.meta.url));
 const server = createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end(html)).listen(0);
@@ -20,7 +20,7 @@ async function alex({ framed = false, keys = 0 } = {}) {
 }
 /**
  * The app as Alex on a phone that is touched, and the finger. `pull` puts it
- * down at (x, y) and moves it by (dx, dy), a step every 16 ms; with `hold`
+ * down at (x, y) and moves it by (dx, dy), a step every frame; with `hold`
  * it stays down until `lift`. `resting` is what happens under it before it
  * moves.
  */
@@ -36,7 +36,7 @@ async function touched() {
     await touch("touchStart", x, y);
     await resting?.();
     for (let i = 1; i <= steps; i += 1) {
-      await page.waitForTimeout(16);
+      await frame(page);
       await touch("touchMove", x + (dx * i) / steps, y + (dy * i) / steps);
     }
     if (!hold) await lift();
@@ -111,6 +111,10 @@ const way = async (app, name) => {
 const yes = (app, question) => app.locator(".sheet", { hasText: question }).getByRole("button", { name: "Delete", exact: true }).click();
 const person = (app, name) => step(app).locator(".roster .row", { hasText: name }).click();
 const next = (app) => step(app).locator(".step-foot .button").click();
+/** What the buttons under a step say: what comes next, or, under a receipt that was just read, whose it is. */
+const ahead = (app) => () => step(app).locator(".step-foot .button").allInnerTexts();
+/** A receipt that was just read is the user's own. */
+const justMine = (app) => step(app).getByRole("button", { name: "Just mine", exact: true }).click();
 const title = async (app, text) => {
   await app.locator(".compose-title").click();
   await app.locator("#expense-title").fill(text);
@@ -204,7 +208,7 @@ const drag = async (page, from, dx, dy = 0) => {
   const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
   await page.mouse.move(x, y);
   await page.mouse.down();
-  await page.mouse.move(x + dx, y + dy, { steps: 12 });
+  await glide(page, [x, y], [x + dx, y + dy]);
   await page.mouse.up();
 };
 
@@ -1039,12 +1043,13 @@ await run({
     await step(app).locator(".pick-main", { hasText: "Diavola" }).click();
     await next(app);
     await becomes(text(step(app).locator(".step-title")), "Which items did Boris have?", "then Boris");
-    // What keeps the walk from going on is said by the button itself, so nothing comes and goes over it: the list keeps its height.
+    // What keeps the walk from going on is said where the count stands, and the button takes it away. Nothing comes and goes for it: the list
+    // keeps its height.
     const room = () => step(app).locator(".scroll.step").evaluate((list) => [list.clientHeight, Math.round(list.getBoundingClientRect().bottom)]);
     const before = await room();
     await step(app).locator(".pick-main", { hasText: "Margherita" }).click();
-    await becomes(text(step(app).locator(".step-foot .button")), "6 items still have no owner", "nobody has the rest");
-    same(await step(app).locator(".step-foot .button").isDisabled(), true, "no way on with items left over");
+    await becomes(text(step(app).locator(".step-tools > span")), "6 items still have no owner", "nobody has the rest");
+    same(await ahead(app)(), ["Select the other 6"], "no way on with items left over, but one to give them to the last one asked");
     same(await step(app).locator(".step-foot").evaluate((foot) => foot.children.length), 1, "the button is all there is under the list");
     same(await step(app).locator(".pick.orphan").count(), 6, "they are marked");
     same(await room(), before, "the list is as tall as it was");
@@ -1573,7 +1578,7 @@ await run({
     await app.locator(".paper-line", { hasText: "Lemonade" }).click();
     await app.locator(".sheet").getByRole("button", { name: "Delete" }).click();
     await becomes(text(app.locator(".paper-total")), "Total €79.65", "without the lemonade");
-    await next(app);
+    await justMine(app);
     await becomes(text(app.locator(".compose-bottom .button")), "Add €79.65", "the receipt's total, still the user's own");
     same(await text(app.locator(".compose-receipt"))(), "The amount comes from the receipt 7 items, tap to edit", "where the amount is from");
     same(await app.locator(".compose .keypad").count(), 0, "nothing to type");
@@ -1595,7 +1600,7 @@ await run({
     await scan(app);
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
     await app.locator(".paper-line").first().waitFor();
-    await next(app);
+    await justMine(app);
     await app.locator(".flow").waitFor({ state: "detached" });
     await title(app, "Picnic");
     await becomes(text(app.locator(".compose-bottom .button")), "Add €84.15", "the receipt's total");
@@ -1639,9 +1644,12 @@ await run({
     await app.locator(".expense").waitFor({ state: "detached" });
     await becomes(text(row), "🍽️ Picnic 7 items €79.65", "the corrected receipt is kept");
 
-    // Shared evenly with Boris, straight from its card: the receipt goes along, and no line is anybody's.
+    // Shared straight from its card, it opens to be split by what is on its receipt.
     await row.click();
     await app.getByRole("button", { name: "Split it with friends" }).click();
+    await becomes(middle(app), "Split by items in receipt", "a receipt is split by its items first");
+    same(await text(app.locator(".way-line"))(), "Choose who had what", "and there is one to hand out");
+    // Shared evenly with Boris all the same: the receipt goes along, and no line is anybody's.
     await way(app, "Split evenly");
     await person(app, "Boris");
     await next(app);
@@ -1844,7 +1852,7 @@ await run({
     const debt = app.locator(".friend-head .money").first();
     const box = await debt.boundingBox();
     await hold(debt, 200);
-    await page.mouse.move(box.x + box.width / 2, box.y + 40, { steps: 4 });
+    await glide(page, [box.x + box.width / 2, box.y + box.height / 2], [box.x + box.width / 2, box.y + 40], 4);
     await page.waitForTimeout(500);
     await page.mouse.up();
     same(await clipboard(), "75.77", "nothing new was copied");
@@ -2122,8 +2130,101 @@ await run({
     const row = await app.locator(".paper-adds").boundingBox();
     const button = await app.locator(".paper-add").boundingBox();
     same([Math.round(button.width), Math.round(button.height)], [Math.round(row.width), Math.round(row.height)], "the whole row adds a line, not only its words");
+    same(await ahead(app)(), ["Done"], "nothing on it that could be anybody's: one way on");
     await page.mouse.click(row.x + row.width - 24, row.y + row.height / 2);
     await app.locator(".line-sheet .keypad").waitFor();
+    // With a line on it, whose it is becomes a question, as under a receipt that was read.
+    await app.locator("#line-name").fill("Bread");
+    await app.locator("#line-name").blur();
+    await page.keyboard.type("2");
+    await app.locator(".sheet").getByRole("button", { name: "Save" }).click();
+    await becomes(text(app.locator(".paper-total")), "Total €2", "a receipt of one line");
+    same(await ahead(app)(), ["Just mine", "Split by items"], "now it can be split");
+    same(page.errors, [], "errors");
+  },
+
+  "a receipt just read is split by its items from right under it, and what nobody had goes to the last one with one tap": async () => {
+    const { page, app } = await alex();
+    const read = async () => {
+      await scan(app);
+      await app.getByRole("button", { name: "Try a sample receipt" }).click();
+      await app.locator(".paper-line").first().waitFor();
+    };
+    const tick = (name) => step(app).locator(".pick-main", { hasText: name }).click();
+    const said = () => text(step(app).locator(".step-tools > span"))();
+    await add(app);
+    await read();
+    same(await ahead(app)(), ["Just mine", "Split by items"], "whose it is, is asked right under it");
+    same(await step(app).locator(".step-foot").evaluate((foot) => { const { height, maskImage, pointerEvents } = getComputedStyle(foot, "::before"); return [height, /gradient/.test(maskImage), pointerEvents]; }),
+      ["24px", true, "none"], "and the list goes under the two softly: a line over them isn't cut in half");
+    await step(app).getByRole("button", { name: "Split by items", exact: true }).click();
+    await becomes(text(step(app).locator(".step-title")), "Who to split with", "who is in it comes next, without a turn of the ways");
+    same([await text(step(app).locator(".step-note"))(), await low(app)], ["Then you say who had what.", true], "under the plank of the expense, with a word about what follows");
+    // Back from there the expense is the user's own still, with its receipt. What it can be split by is under its name, one tap away.
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    same([await middle(app)(), await text(app.locator(".way-line"))(), await text(app.locator(".compose-bottom .button"))()], ["Your own expense", "Split by items", "Add €84.15"], "nothing was turned yet");
+    await app.locator(".way-line").click();
+    await becomes(text(step(app).locator(".step-title")), "Who to split with", "the same question again");
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    // So does the free place next to the cat.
+    await app.locator(".compose .scenes-slide.on .who").click();
+    await becomes(text(step(app).locator(".step-note")), "Then you say who had what.", "by items here too");
+    await person(app, "Mila");
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Which items did you have?", "the user first");
+    await tick("Margherita");
+    await tick("Caesar salad");
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Which items did Mila have?", "then the other one");
+    same([await said(), await step(app).locator(".pick.orphan").count(), await ahead(app)()], ["6 items still have no owner", 6, ["Select the other 6"]], "what is left is said, marked, and one tap away");
+    await next(app);
+    await becomes(said, "6 of 8 selected", "all of it is hers");
+    same([await step(app).locator(".pick.orphan").count(), await ahead(app)()], [0, ["Continue"]], "nothing is left over");
+    await next(app);
+    await becomes(text(app.locator(".review .row").first()), "You 2 items · 23% €19.25", "a pizza, a salad and their part of the service");
+    await becomes(text(app.locator(".review .row").last()), "Mila 6 items · 77% €64.90", "and the rest");
+    await next(app);
+    await person(app, "You");
+    await becomes(async () => [await middle(app)(), await text(app.locator(".way-line"))()], ["Split by items in receipt", "You paid, split between 2 people"], "that is what the expense is now");
+    await save(app);
+    await becomes(() => app.locator(".podium-place").count(), 2, "saved as a split");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".podium").waitFor({ state: "detached" });
+
+    // Shared evenly already, with someone in it: only how is the question then, and by items it goes straight to who had what.
+    await add(app);
+    await way(app, "Split evenly");
+    await person(app, "Boris");
+    await next(app);
+    await person(app, "You");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await read();
+    same(await ahead(app)(), ["Evenly", "By items"], "how, not whether");
+    await step(app).getByRole("button", { name: "By items", exact: true }).click();
+    await becomes(text(step(app).locator(".step-title")), "Which items did you have?", "who is in it is known");
+    // One line that nobody had, and the button names it as one.
+    for (const name of ["Margherita", "Diavola", "Quattro formaggi", "Caesar salad", "Aperol spritz", "Lemonade", "Tiramisu"]) await tick(name);
+    await next(app);
+    await becomes(ahead(app), ["Select the one left"], "a bottle of water");
+    // All the way back, it is shared evenly as before: with the amount of the receipt.
+    for (const question of ["Which items did you have?", "Who to split with"]) {
+      await page.keyboard.press("Escape");
+      await becomes(text(step(app).locator(".step-title")), question, "one step back");
+    }
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    same([await middle(app)(), await text(app.locator(".way-line"))(), await text(app.locator(".compose-bottom .button"))()], ["Split evenly", "You paid, split between 2 people", "Split €84.15"], "as it was, with an amount");
+    await page.keyboard.press("Escape");
+    await app.locator(".sheet").getByRole("button", { name: "Leave", exact: true }).click();
+    await app.locator(".compose").waitFor({ state: "detached" });
+
+    // Where another way was chosen, a receipt only brings the amount.
+    await add(app);
+    await turn(app, "Split unevenly");
+    await read();
+    same(await ahead(app)(), ["Done"], "one way on");
     same(page.errors, [], "errors");
   },
 
@@ -4032,7 +4133,7 @@ await run({
     const [cx, cy] = [view.x + view.width / 2, view.y + view.height / 2];
     await page.mouse.move(cx, cy);
     await page.mouse.down();
-    await page.mouse.move(cx - 150, cy - 70, { steps: 12 });
+    await glide(page, [cx, cy], [cx - 150, cy - 70]);
     const held = await drawn();
     same(held.some(inMiddle), false, "while it is held, it is wherever the finger put it");
     same(held.find(({ name }) => name === "Food").wide < largest(all).wide * 0.8, true, "what left the middle got smaller");
@@ -4446,13 +4547,13 @@ await run({
     // In the middle a mouse selects and drags what it finds.
     await page.mouse.move(left + 200, 400);
     await page.mouse.down();
-    await page.mouse.move(left + 380, 400, { steps: 10 });
+    await glide(page, [left + 200, 400], [left + 380, 400]);
     same((await pile(page))[1].screen, 0, "nothing is pulled from the middle");
     await page.mouse.up();
     // By the edge it pulls like a finger.
     await page.mouse.move(left + 8, 400);
     await page.mouse.down();
-    await page.mouse.move(left + 208, 400, { steps: 12 });
+    await glide(page, [left + 8, 400], [left + 208, 400]);
     const held = await pile(page);
     same(held[1].screen > 150, true, `pulled by the edge: ${held[1].screen}`);
     same(held[0].frame > -60, true, `the home page comes back: ${held[0].frame}`);
@@ -5471,6 +5572,53 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a name much like one the user gave before goes where that one was filed, and nobody is asked": async () => {
+    const { page, app } = await alex();
+    const kind = () => app.locator(".compose-kind").getAttribute("aria-label");
+    const began = async (amount) => {
+      await add(app);
+      await app.locator(".compose .keypad").waitFor();
+      await page.keyboard.type(amount);
+    };
+    const choose = async (name) => {
+      await app.locator(".compose-kind").click();
+      await app.locator(`.bubbles .category[aria-label="${name}"]`).click();
+      await becomes(kind, `Category: ${name}`, "chosen");
+    };
+    const saved = async (row) => {
+      await save(app);
+      await app.locator(".compose").waitFor({ state: "detached" });
+      await app.locator(".feed .row", { hasText: row }).first().waitFor();
+    };
+    // A model on the server would say that a pharmacy is about health. This user files it under the family.
+    await began("12");
+    await title(app, "Аптека");
+    await becomes(kind, "Category: Health, chosen by its name", "what the model says");
+    await choose("Family");
+    await saved("Аптека");
+    await began("15");
+    await title(app, "Аптека у вокзала");
+    await becomes(kind, "Category: Family, chosen by its name", "another one goes where the last one went");
+    // Asked, the model would have answered by now, and said something else.
+    await page.waitForTimeout(1600);
+    same(await kind(), "Category: Family, chosen by its name", "and it stays there");
+    // What is nothing like it is not drawn along: it is read as before.
+    await title(app, "Ужин дома");
+    await becomes(kind, "Category: Food, chosen by its name", "a dinner is a dinner");
+    // One name of a kind is enough, in words that nobody knows but the user.
+    await title(app, "Сауна с Милой");
+    await becomes(kind, "Category: Other", "nobody can tell");
+    await choose("Health");
+    await saved("Сауна с Милой");
+    await began("20");
+    await title(app, "Сауна с Катей");
+    await becomes(kind, "Category: Health, chosen by its name", "the same thing with someone else");
+    // The other thing that was done with her says nothing: company is not what is paid for.
+    await title(app, "Прогулка с Милой");
+    await becomes(kind, "Category: Other", "a walk is no sauna");
+    same(page.errors, [], "errors");
+  },
+
   "while a name is typed, the names given before are offered under it, and a tap takes one with the kind it was filed under": async () => {
     const { page, app } = await alex();
     await add(app);
@@ -5537,7 +5685,7 @@ await run({
       await app.locator('.compose-tools [aria-label="Scan a receipt"]').click();
       await app.getByRole("button", { name: "Try a sample receipt" }).click();
       await app.locator(".paper-line").first().waitFor();
-      await next(app);
+      await justMine(app);
       await becomes(text(app.locator(".compose-title")), "Trattoria Gatto", "the receipt names it");
     };
     await add(app);

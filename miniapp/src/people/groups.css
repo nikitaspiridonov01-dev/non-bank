@@ -8,7 +8,7 @@
 .group-form { flex: none; display: grid; gap: 12px; padding: 18px 16px 12px; }
 .group-form h1 { padding: 2px 4px 0; font: 650 24px/1.2 var(--display); letter-spacing: -0.01em; }
 .group-form input { height: 56px; padding: 0 18px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font: 550 19px/1 var(--display); }
-.group-people { flex: 1; min-height: 0; padding: 0 16px 12px; }
+.group-people { flex: 1; min-height: 0; padding: 0 16px 24px; }
 :where(:root[data-short]) .group-place { height: 58px; }
 :where(:root[data-short]) .group-place .cat { width: 50px; height: 46px; }
 :where(:root[data-short]) .group-form { padding-top: 12px; gap: 8px; }

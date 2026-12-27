@@ -8,6 +8,8 @@
 /* The user's cat on its way over the page. Everything of it is in pixels of the page, and scrolls with it. */
 .walk-cat { position: absolute; z-index: 6; width: 50px; height: 45px; }
 .walk-cat:not([data-is="sits"], [data-is="hops"]) { display: none; }
+/* On its way it is nobody's: a finger that comes down just then means what it flies past. */
+.walk-cat[data-is="hops"] { pointer-events: none; }
 .walk-cat span { display: block; }
 .walk-lift { transform-origin: 50% 100%; }
 .walk-body { transform-origin: 50% 100%; }

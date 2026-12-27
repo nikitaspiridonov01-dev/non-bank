@@ -12,9 +12,9 @@ import { OPERATOR_SIGN, type Operator, type Sum, leftAmount, operate, percentTyp
 import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, paidEvenly, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
-import { type Guess, filedBefore, told } from "../lib/guess.ts";
-import { later } from "../lib/later.ts";
-import { type Named, namedBefore, namesFor } from "../lib/names.ts";
+import type { Guess } from "../lib/guess.ts";
+import { READY_MS, later } from "../lib/later.ts";
+import { type Named, filedBefore, namedBefore, namesFor } from "../lib/names.ts";
 import { sceneUnit } from "../lib/scenes.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { DOWN_FAR, gives } from "../lib/swipe.ts";
@@ -40,6 +40,8 @@ import "./compose.css";
 
 /** The steps of a split. Nobody gets to them in the app's first second, and they are a good part of it: they come in a file of their own (lib/later.ts), without their looks. */
 const stepsPart = later(() => import("./flow/Flow.tsx"), true);
+/** What an expense is by what it is called: needed once the first of them has been given a name. */
+const guessing = later(() => import("../lib/guess.ts"), true);
 
 type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | null;
 
@@ -145,7 +147,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       return { ...withThem, slide: together };
     }
     // The user came to split something: a receipt by its items, anything else evenly. Who is in it is asked next.
-    const to = photo || scanning ? "items" : asking ? "equal" : "own";
+    const to = photo || scanning || (asking && first.lines.length > 0) ? "items" : asking ? "equal" : "own";
     return { ...turn(open, "own", to, me), slide: to };
   });
   const [rule, setRule] = useState<RepeatRule | null>(repeat?.rule ?? plan?.rule ?? null);
@@ -155,8 +157,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   /**
    * The steps that are open. `as` is the way they ask for when it is not the
    * one in the middle: opened from the free place next to the user's cat,
-   * they ask who to share with evenly, and the expense stays the user's own
-   * until someone is in it.
+   * they ask who to share with, and the expense stays the user's own until
+   * someone is in it. So it does when a receipt was read for it, and is to
+   * be shared by its items.
    */
   const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean; as?: Way | undefined } | null>(() =>
     // With a photo from the chat or without one, a receipt to split opens on the step that reads it.
@@ -301,6 +304,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   /** Someone is in it. Until then a way only shows what it would be like, and asks who. */
   const set = isSet(draft);
   const locked = draft.lines.length > 0;
+  /** The user's own, with a receipt: what was bought can be handed out, and that is one tap away, not two turns. */
+  const sharable = mine && locked && !income;
   const problem: Problem | null = total <= 0 ? "amount" : mine ? null : draftProblem(draft);
   const trouble = problem !== null && problem !== "amount" ? problem : null;
   // A category that is gone, or a friend's own one, reads as "General".
@@ -364,9 +369,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     // With the kinds open a tap on anything else puts them away.
     if (kinds) return closeKinds();
     if (income || flow !== null) return;
-    // The free place on the plank is for company. Evenly is how most share; any other way is a turn further. Nothing is turned
-    // yet: the expense is the user's own until someone is in it, and who that is, is asked right under its plank.
-    if (mine) return begin("focus", "equal");
+    // The free place on the plank is for company. Evenly is how most share, and a receipt by what each one had; any other way is a turn
+    // further. Nothing is turned yet: the expense is the user's own until someone is in it, and who that is, is asked right under its plank.
+    if (mine) return begin("focus", sharable ? "items" : "equal");
     begin(missing);
   };
 
@@ -537,6 +542,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const pair = payingFor(draft);
   /** The line under the name of the way: what it is waiting for, what is missing, or how it is shared. */
   const sentence = (): string => {
+    if (sharable) return t.receipt.next.own.split;
     // By items there is nothing to hand out before there is a receipt.
     if (way === "items" && !locked) return t.compose.itemsScan;
     if (way === "own" || !set) return t.compose.slides[slide].line;
@@ -573,19 +579,28 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   };
   /**
    * The expense is called something else now, and its kind was nobody's
-   * choice: it follows the name. What the user called so before goes where
-   * they filed it then, and what is called the way everyone calls it is
-   * known by its words: both answer at once. A name neither of them knows
-   * is read by a model on the server, in whatever language it is, and the
-   * bubble makes up its mind until that has answered. Until then, and when
-   * no answer comes, it is nothing in particular.
+   * choice: it follows the name. What the user called so before, or nearly
+   * so, goes where they filed it then, and what is called the way everyone
+   * calls it is known by its words: both answer at once. A name neither of
+   * them knows is read by a model on the server, in whatever language it
+   * is, and the bubble makes up its mind until that has answered. Until
+   * then it is nothing in particular, and it stays that when no answer
+   * comes and nothing the user filed before comes near it either.
    *
    * A kind that came with a receipt is of what was bought, not of what the
    * expense is called: another name takes it away only by saying a kind itself.
    */
   const kindBy = (called: string) => {
-    const pictures = new Map(state.categories.map((category) => [category.id, category.emoji]));
-    const local = told(called, filedBefore(state.expenses, state.splits, income), pictures);
+    const here = guessing.now();
+    if (!here) {
+      // The app has only just been opened: the bubble makes up its mind until the words are here to be asked.
+      const run = think(guessing.load());
+      return void guessing.load().then(() => { if (thought.current === run) kindAgain.current(called); }, () => {});
+    }
+    const { nearest, pastWith, told } = here;
+    const past = pastWith(state.expenses, state.splits, state.categories, income);
+    const { pictures } = past;
+    const local = told(called, past);
     if (!local && printedKind.current) return;
     printedKind.current = false;
     const none = income ? SALARY : GENERAL;
@@ -600,12 +615,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     const run = think(answer);
     void answer.then((id) => {
       const emoji = id === null ? undefined : pictures.get(id);
+      const read: Guess | null = emoji === undefined ? nearest(called, past) : { category: id!, emoji };
       // Chosen by hand since, called something else again, or the screen is gone: the answer is to a question nobody asks any more.
-      if (thought.current !== run || emoji === undefined) return;
-      const read: Guess = { category: id!, emoji };
+      if (thought.current !== run || !read) return;
       setBook((now) => (now.draft.title.trim() === called ? { ...now, draft: { ...now.draft, ...read } } : now));
     });
   };
+  const kindAgain = useRef(kindBy);
+  kindAgain.current = kindBy;
   // A finger going down the screen pulls at the heading, which gives a little, like a thing on a string. Let go far enough down, it is typed
   // into, as by a tap on it: the finger is where the keys are, and the heading is not.
   const tug = useMotionValue(0);
@@ -637,6 +654,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   };
   const wording = open === "words";
   useBack(wording, () => closeWords());
+  // What was filed before is put in order as the first letters are typed: when the typing ends, the screen moves, and there is no time for it.
+  useEffect(() => {
+    if (!wording || picked) return;
+    const soon = setTimeout(() => guessing.now()?.pastWith(state.expenses, state.splits, state.categories, income).ready(), READY_MS);
+    return () => clearTimeout(soon);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once each time a name is typed
+  }, [wording]);
   const words = useWords({
     on: wording, start: wordsAt.current, title: draft.title, note: draft.note,
     onTitle: (text) => change({ title: text }), onNote: (text) => change({ note: text }), onDone: () => closeWords(),
@@ -762,8 +786,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         {/* Which way is in the middle, and under its name what it comes to or what it still needs. */}
         <div className="compose-way">
           <b className="way-name">{t.compose.slides[slide].name}</b>
-          {mine ? <p className="way-line plain"><span>{sentence()}</span></p> : (
-            <Tap className={!set || (way === "items" && !locked) ? "way-line call" : trouble ? "way-line warn" : "way-line"} onClick={share}>
+          {mine && !sharable ? <p className="way-line plain"><span>{sentence()}</span></p> : (
+            <Tap className={sharable || !set || (way === "items" && !locked) ? "way-line call" : trouble ? "way-line warn" : "way-line"} onClick={share}>
               <span>{sentence()}</span><Icon name="next" size={14} />
             </Tap>
           )}
@@ -839,11 +863,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       <AnimatePresence>
         {flow && Flow && (
           <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
-            onPreview={onPreview} onSheet={setSheet}
-            onReceipt={(changes, read) => {
+            onPreview={onPreview} onSheet={setSheet} byItems={(read) => turn({ ...book, draft: read }, way, "items", me).draft}
+            onReceipt={(changes, read, on) => {
               if (changes.category !== undefined) printedKind.current = true;
               change(changes);
               setPrinted(read);
+              // On to who had what, while the expense stands at another way: it stays there until the steps have said it.
+              if (on && way !== "items") setFlow((now) => now && { ...now, as: "items" });
             }}
             onDone={(next) => {
               touched.current = true;

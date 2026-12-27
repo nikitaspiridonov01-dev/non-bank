@@ -243,6 +243,8 @@ export function Rows<T>({ items, tall, about, className = "", empty, children }:
   );
 }
 
+/** How far a row is pulled before letting go of it does something, and how much of the finger's way it goes along. */
+const [SWIPED, GIVES] = [84, 0.55];
 /** A row that can be pulled to the left to do something with it. */
 export function Swipe({ label, icon, danger = false, onSwipe, children }: {
   label: string; icon: IconName; danger?: boolean;
@@ -261,14 +263,15 @@ export function Swipe({ label, icon, danger = false, onSwipe, children }: {
       </motion.div>
       <motion.div
         className="swipe-front" style={{ x }} drag="x" dragDirectionLock dragConstraints={{ left: 0, right: 0 }}
-        dragElastic={{ left: 0.55, right: 0 }} dragMomentum={false}
+        dragElastic={{ left: GIVES, right: 0 }} dragMomentum={false}
         onDrag={() => {
-          const now = x.get() < -84;
+          const now = x.get() < -SWIPED;
           if (now !== armed.current) haptic.select();
           armed.current = now;
         }}
-        onDragEnd={() => {
-          if (armed.current && box.current) onSwipe(box.current);
+        onDragEnd={(_, { offset }) => {
+          // A quick finger on a busy phone is off the glass before the row has been drawn on its way.
+          if ((armed.current || offset.x * GIVES < -SWIPED) && box.current) onSwipe(box.current);
           armed.current = false;
         }}
       >

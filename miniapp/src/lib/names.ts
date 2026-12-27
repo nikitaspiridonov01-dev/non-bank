@@ -3,7 +3,30 @@
 // is picked comes with the kind it was filed under the last time, which is
 // lib/guess.ts's doing: here it is only shown, as the picture on the name.
 
-import { type Filed, titleKey } from "./guess.ts";
+import { plain } from "./find.ts";
+
+/** Something that was filed before: an expense of the user's own, or a split, which has a picture of its own. */
+export interface Filed { title: string; category: string; date: number; emoji?: string }
+
+/** What a name can be looked up in: the user's own expenses, the ones that came in or the ones that went out, and with the latter what was shared. */
+export function* filedBefore(
+  expenses: Iterable<Filed & { income: boolean }>, splits: Iterable<Filed & { kind: string }>, income = false,
+): Iterable<Filed> {
+  for (const expense of expenses) if (expense.income === income) yield expense;
+  if (income) return;
+  // Money handed back is no expense, and is filed under nothing.
+  for (const split of splits) if (split.kind === "expense") yield split;
+}
+
+/** The words of a title, without capitals, accents, numbers and the signs between them. */
+export const wordsOf = (title: string): string[] => plain(title).match(/\p{L}+/gu) ?? [];
+
+/**
+ * What a title is called by. "Lidl 12.05" and "LIDL" are the same thing
+ * bought twice: the day, the number of the order and how it was typed are
+ * not part of its name.
+ */
+export const titleKey = (title: string): string => wordsOf(title).join(" ");
 
 export interface Named {
   /** As it was written the last time. */

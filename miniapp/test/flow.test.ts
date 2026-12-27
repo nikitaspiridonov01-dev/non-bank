@@ -1,6 +1,6 @@
 import type { SplitLine } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { type Draft, draftPaid, draftProblem, draftTotal, draftWay, involved, isOwn, paidEvenly, payingFor, withLines, withPeople } from "../src/lib/draft.ts";
+import { type Draft, type Way, draftPaid, draftProblem, draftTotal, draftWay, involved, isOwn, paidEvenly, payingFor, withLines, withPeople } from "../src/lib/draft.ts";
 import { type Start, afterPeople, endsEarly, firstSteps, isLow, payerSteps, standing, stepKey } from "../src/lib/flow.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
@@ -166,7 +166,15 @@ describe("the steps", () => {
     expect(path(own, "photo", "items")).toBe("scan");
     // To be split: after the receipt it goes on to who had what, not back to the expense.
     expect(firstSteps(own, "items", 0, "photo")[0]).toEqual({ name: "scan", then: "split" });
-    expect(firstSteps(own, "own", 0, "scan")[0]).toEqual({ name: "scan", then: "done" });
+  });
+
+  it("ask under a receipt just read whether it is shared by its items, unless another way was chosen for it", () => {
+    const after = (way: Way, start: Start) => firstSteps(own, way, 0, start)[0];
+    expect((["own", "equal", "amounts", "for"] as const).map((way) => after(way, "scan"))).toEqual([
+      { name: "scan", then: "ask" }, { name: "scan", then: "ask" }, { name: "scan", then: "done" }, { name: "scan", then: "done" },
+    ]);
+    // Opened to be corrected, it leads back to where it was opened.
+    expect([after("own", "receipt"), after("equal", "receipt")]).toEqual([{ name: "receipt", then: "done" }, { name: "receipt", then: "done" }]);
   });
 
   it("leave the cats in sight where people are only tapped", () => {

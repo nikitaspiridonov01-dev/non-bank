@@ -30,6 +30,13 @@ export function later<T>(bring: () => Promise<T>, soon = false): Later<T> {
   return part;
 }
 
+/**
+ * How long after something has opened there is time for what it will be
+ * asked next: it stands by then, the keyboard is up, and nobody has done
+ * anything with it yet.
+ */
+export const READY_MS = 600;
+
 /** Called once the app is on the screen. What fails now is tried again when it is needed. */
 export function bringTheRest(): void {
   for (const part of soonest) void part.load().catch(() => {});

@@ -39,11 +39,17 @@
 .step-label { margin: 22px 4px 8px; font: 500 14px/1.2 var(--text); color: var(--ink-3); }
 .step-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: 12px; padding: 0 4px; font-size: 14px; color: var(--ink-2); }
 .step-tools .link { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; font-size: 14px; }
+/* What still has nobody, in the colour of the line that is drawn around it. */
+.step-tools .warn { color: var(--wood-2); font-weight: 550; }
+:root[data-shade="dark"] .step-tools .warn { color: var(--wood); }
 /* The field that looks a friend up, over a long list of them. */
 .step .search { margin: 6px 0 10px; }
 .step-hint { padding: 14px 6px 0; font-size: 14px; color: var(--ink-3); text-wrap: pretty; }
 .step-more { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 12px 4px 0; }
 .footer.step-foot { display: grid; gap: 8px; padding-top: 8px; }
+/* Two answers next to each other, each in a word or two. The one that leads on has the room the other one leaves. */
+.step-fork { display: grid; grid-template-columns: auto 1fr; gap: 10px; }
+.step-fork .button { padding: 0 18px; line-height: 1.15; text-wrap: balance; }
 :root[data-shade="dark"] .link { color: var(--on-field-2); }
 
 /* The companies of the last weeks, one tap each: a row that scrolls sideways if there are more than fit. */

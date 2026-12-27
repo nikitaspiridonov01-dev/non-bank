@@ -9,7 +9,7 @@ import { useMemo, useRef, useState } from "react";
 import { type Store, newPersonId } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { percent } from "../lib/format.ts";
-import { guess } from "../lib/guess.ts";
+import { type Guess, guess, pastWith, told as calledBy } from "../lib/guess.ts";
 import { CurrencySheet } from "../screens/Currencies.tsx";
 import { haptic } from "../telegram.ts";
 import { Avatar } from "../ui/Cat.tsx";
@@ -63,7 +63,7 @@ export function ForeignSheet({ foreign, onClose }: { foreign: Foreign | null; on
 
 function Preview({ foreign, onBusy, onClose }: { foreign: Foreign; onBusy: (busy: boolean) => void; onClose: () => void }) {
   const store = useStore();
-  const { me: self, people, categories, settings } = useApp((s) => s);
+  const { me: self, people, categories, settings, expenses, splits } = useApp((s) => s);
   const said = useMemo(() => store.desk.log.get<Record<string, string>>(WHO_KEY) ?? {}, [store]);
   const first = useMemo(() => guessed(foreign, people, self.name, said), [foreign]); // eslint-disable-line react-hooks/exhaustive-deps
   // The cat shown next to a new friend is the one that stays theirs.
@@ -86,16 +86,26 @@ function Preview({ foreign, onBusy, onClose }: { foreign: Foreign; onBusy: (busy
   const [progress, setProgress] = useState<number | null>(null);
   const chips = useRef<HTMLDivElement>(null);
 
+  /** What a name says where the file is silent: what the user filed before, and the words everyone uses. The file is gone over again whenever something is said of it: a name is asked about once. */
+  const byName = useMemo(() => {
+    const past = pastWith(expenses, splits, categories);
+    const asked = new Map<string, Guess | null>();
+    return (title: string) => {
+      if (!asked.has(title)) asked.set(title, calledBy(title, past) ?? guess(title));
+      return asked.get(title)!;
+    };
+  }, [foreign]); // eslint-disable-line react-hooks/exhaustive-deps
   const plan = useMemo(() => {
     const kindOf = (entry: ForeignEntry) => {
       // What the other app filed it under says the category; what it is called says the picture, where the two agree: a flight is transport, with a plane.
-      const byName = guess(entry.title);
-      const category = categoryFor(entry.category) ?? byName?.category ?? GENERAL;
-      return { category, emoji: picture(entry.emoji) ?? (byName?.category === category ? byName.emoji : categoryOf(categories, category).emoji) };
+      const theirs = categoryFor(entry.category);
+      const named = theirs === null ? byName(entry.title) : guess(entry.title);
+      const category = theirs ?? named?.category ?? GENERAL;
+      return { category, emoji: picture(entry.emoji) ?? (named?.category === category ? named.emoji : categoryOf(categories, category).emoji) };
     };
     const ids = foreign.people.map((_, index) => (index === me ? self.id : who[index] ?? fresh[index]!));
     return planImport(foreign, { who: ids, me: self.id, currency, kindOf, handed: x.handed, now: Math.floor(Date.now() / 1000) });
-  }, [foreign, me, who, currency, categories, self.id, fresh]);
+  }, [foreign, me, who, currency, categories, self.id, fresh, byName]);
 
   /** Who a name of the file is here, in a word: a friend called otherwise is named. */
   const here = (index: number) => {

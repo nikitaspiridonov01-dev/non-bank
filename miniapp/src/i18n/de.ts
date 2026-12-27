@@ -345,7 +345,11 @@ const de: Strings = {
     confirm: "Bestätigen",
     people: {
       title: "Mit wem teilst du?",
-      note: "Daraus berechnen wir, wer wie viel schuldet.",
+      note: {
+        equal: "Daraus berechnen wir, wer wie viel schuldet.",
+        items: "Danach sagst du, wer was hatte.",
+        amounts: "Danach legst du die Anteile fest.",
+      },
       add: "Neue Person",
       newName: "Name der Person",
       all: "Alle auswählen",
@@ -397,6 +401,7 @@ const de: Strings = {
       none: "Auswahl aufheben",
       skip: "Person überspringen",
       orphans: (n) => `${itemsOf(n)} noch ohne Person`,
+      rest: (n) => (n === 1 ? "Den letzten auswählen" : `Die übrigen ${n} auswählen`),
       share: (line) => `Aufteilung: ${line}`,
       byParts: "nach Teilen",
       byPercent: "nach Prozent",
@@ -445,6 +450,10 @@ const de: Strings = {
     removed: "Beleg entfernt",
     charges: "Anteilig auf alle verteilt",
     mismatch: (lines, total) => `Die Zeilen ergeben ${lines}, auf dem Beleg steht ${total}. Prüfe die Preise.`,
+    next: {
+      own: { stay: "Nur meins", split: "Nach Posten teilen" },
+      equal: { stay: "Gleichmäßig", split: "Nach Posten" },
+    },
     line: {
       name: "Name", item: "Posten", new: "Neue Zeile",
       kind: "Art der Zeile",

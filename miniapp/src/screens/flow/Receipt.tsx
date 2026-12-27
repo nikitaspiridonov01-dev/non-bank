@@ -38,7 +38,7 @@ export function ScanSheet({ onScanned, onType, onBusy, given }: {
  * What was read from the receipt, to check before it is used: a tap on a
  * line changes its name, its price or what kind of line it is.
  */
-export function ReceiptStep({ lines, currency, printed, next, needed, byItems, onChange, onNext }: {
+export function ReceiptStep({ lines, currency, printed, next, needed, byItems, onChange, onNext, split }: {
   lines: readonly SplitLine[]; currency: string;
   /** The receipt is shared line by line: service, tips and discounts follow what each person had. */
   byItems: boolean;
@@ -49,6 +49,11 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
   /** Without a line there is no way forward. */
   needed: boolean;
   onChange: (lines: SplitLine[]) => void; onNext: () => void;
+  /**
+   * It isn't said yet whether the receipt is shared by its items: that is asked under it. `next` then says what the expense stays,
+   * and this is the other answer. Without an item there is nothing to ask.
+   */
+  split?: { label: string; onSplit: () => void } | undefined;
 }) {
   const [editing, setEditing] = useState<LineAsked>(null);
   const sum = linesTotal(lines);
@@ -64,7 +69,12 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
   return (
     <Step className="receipt" title={t.receipt.title} note={lines.length > 0 ? t.receipt.items(items.length) : undefined}
       actions={lines.length > 0 && <IconButton icon="trash" label={t.receipt.remove} onClick={remove} />}
-      footer={<Button disabled={needed && items.length === 0} onClick={onNext}>{next}</Button>}>
+      footer={split && items.length > 0 ? (
+        <div className="step-fork">
+          <Button kind="quiet" onClick={onNext}>{next}</Button>
+          <Button onClick={split.onSplit}>{split.label}</Button>
+        </div>
+      ) : <Button disabled={needed && items.length === 0} onClick={onNext}>{split ? t.done : next}</Button>}>
       {printed !== null && lines.length > 0 && Math.abs(printed - read) > 2 && (
         <p className="receipt-mismatch">{t.receipt.mismatch(money(read, currency), money(printed, currency))}</p>
       )}

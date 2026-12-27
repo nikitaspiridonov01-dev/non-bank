@@ -52,11 +52,15 @@ export function ItemsStep({ lines, people, at, currency, onChange, onNext, onSha
     <Step className="items" top={t.flow.step(at + 1, people.length)}
       title={<><span className="items-cat"><Cat id={person} size={60} /></span>{you ? t.flow.items.whichYou : t.flow.items.which(nameOf(state, person))}</>}
       note={you ? t.flow.items.noteYou : t.flow.items.note}
-      // What keeps the walk from going on is said by the button that would go on, in its own place: a line over it that came and went
-      // made the list under the finger taller and shorter by itself.
-      footer={<Button disabled={orphans.length > 0} onClick={onNext}>{orphans.length > 0 ? t.flow.items.orphans(orphans.length) : mine.length === 0 ? t.flow.items.skip : t.flow.next}</Button>}>
+      // What nobody has had so far keeps the walk from going on: the button that would go on gives it to the last one asked, all at once.
+      // When two share a receipt, that is all there is to do for the second.
+      footer={orphans.length > 0
+        ? <Button onClick={() => give(new Set(orphans.map((line) => line.id)), true)}>{t.flow.items.rest(orphans.length)}</Button>
+        : <Button onClick={onNext}>{mine.length === 0 ? t.flow.items.skip : t.flow.next}</Button>}>
       <div className="step-tools">
-        <span>{t.flow.items.count(mine.length, items.length)}</span>
+        {/* Why it doesn't go on is said where the count stands, in its place: a line that came and went would make the list under the finger
+            taller and shorter by itself. */}
+        <span className={orphans.length > 0 ? "warn" : undefined}>{orphans.length > 0 ? t.flow.items.orphans(orphans.length) : t.flow.items.count(mine.length, items.length)}</span>
         <Tap className="link" feel="select" onClick={() => give(new Set(items.map((line) => line.id)), !all)}>{all ? t.flow.items.none : t.flow.items.all}</Tap>
       </div>
       <div className="picks">

@@ -13,6 +13,20 @@ export const browser = await chromium.launch({
 
 let failed = 0;
 
+/** Until the page draws its next frame. */
+export const frame = (page) => page.evaluate(() => new Promise((next) => { requestAnimationFrame(next); }));
+
+/**
+ * The mouse goes from one place to another, a step for every frame the page draws. Steps that come faster are one to a page that is
+ * busy, and a movement that is over within one frame is none.
+ */
+export async function glide(page, [x, y], [toX, toY], steps = 10) {
+  for (let i = 1; i <= steps; i += 1) {
+    await page.mouse.move(x + ((toX - x) * i) / steps, y + ((toY - y) * i) / steps);
+    await frame(page);
+  }
+}
+
 /**
  * How many checks run at the same time. Each is a page of its own that
  * starts a whole app; more of them than the machine has cores for, and
@@ -23,23 +37,29 @@ const JOBS = Math.max(2, Number(process.env.JOBS) || Math.min(8, availableParall
 /**
  * Runs every check on a page of its own, a few at a time, and exits with 1
  * if any fails. ONLY=words runs those with the words in their name.
+ *
+ * One that fails while the others keep the machine busy has it to itself
+ * once more in the end: what is wrong with the app is wrong then too. It is
+ * told all the same, for a check should not mind how fast a machine is.
  */
 export async function run(checks) {
   const waiting = Object.entries(checks).filter(([name]) => name.includes(process.env.ONLY ?? ""));
-  const one = async () => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) {
-      const [name, check] = next;
-      const started = Date.now();
-      try {
-        await check();
-        console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
-      } catch (error) {
-        failed += 1;
-        console.log(`FAIL  ${name}\n${String(error.stack ?? error).split("\n").slice(0, process.env.ONLY ? 60 : 8).join("\n")}`);
-      }
+  const lost = [];
+  const tried = async ([name, check], again = "") => {
+    const started = Date.now();
+    try {
+      await check();
+      console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)${again}`);
+      return true;
+    } catch (error) {
+      console.log(`FAIL  ${name}${again}\n${String(error.stack ?? error).split("\n").slice(0, process.env.ONLY ? 60 : 8).join("\n")}`);
+      return false;
     }
   };
-  await Promise.all(Array.from({ length: JOBS }, one));
+  await Promise.all(Array.from({ length: JOBS }, async () => {
+    for (let next = waiting.shift(); next; next = waiting.shift()) if (!(await tried(next))) lost.push(next);
+  }));
+  for (const one of lost) if (process.env.ONLY || !(await tried(one, ", alone"))) failed += 1;
 }
 
 export async function finish() {

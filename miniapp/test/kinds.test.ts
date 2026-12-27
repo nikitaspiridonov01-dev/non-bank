@@ -4,7 +4,7 @@ import { LANGUAGES, kinds, setLanguage } from "../src/i18n/index.ts";
 import { emojiNames, grouped, lookUp, named, picturesFor } from "../src/lib/emoji.ts";
 import { NAMES } from "../src/lib/emoji-names.en.ts";
 import { plain } from "../src/lib/find.ts";
-import { type Kind, guess } from "../src/lib/guess.ts";
+import { BESIDE, type Kind, SMALL, guess, pastOf, told } from "../src/lib/guess.ts";
 import { PICTURES } from "../src/lib/pictures.ts";
 
 const bare = (emoji: string) => emoji.replaceAll("\uFE0F", "");
@@ -40,6 +40,17 @@ const CALLED: Readonly<Record<string, readonly [title: string, category: string 
     ["Électricité", "utilities", "💡"], ["Croquettes du chat", "pet"], ["Livres", "education", "📚"], ["Livraison", null], ["Salaire", "salary"], ["Lave-linge", "electronics"],
     ["Divers", null],
   ],
+};
+
+/** What a name is after another one was filed by the user, somewhere everyone else wouldn't. */
+const AFTER: Readonly<Record<string, readonly [before: string, title: string, there: boolean][]>> = {
+  ru: [
+    ["Лидл", "LIDL SRBIJA KD", true], ["Maxi", "МАКСИ, Београд", true], ["Кофе с Даней", "Кофе с Катей", true], ["Сауна", "Сауна в отеле", true], ["Садик за январь", "Садик, февраль", true],
+    ["Билеты", "Билет", false], ["Парикмахерская", "В парикмахерской у Лены", true], ["Химчистка", "За химчистку", true], ["Прачечная у дома", "Прачечной", true], ["Марина", "Мария", false], ["Уборка", "Оплата уборки", true], ["Такси в Сочи", "Такси домой", false], ["Кино с Милой", "Ужин с Милой", false],
+  ],
+  es: [["Mercadona", "Mercadona Sol", true], ["Café con Ana", "Cafés", true], ["Guardería de enero", "Guardería, febrero", true], ["Peluquería", "Pago de la peluquería", true], ["Cine con Mila", "Cena con Mila", false]],
+  de: [["Billa", "BILLA Wien", true], ["Kaffee mit Dan", "Kaffee", true], ["Kita Januar", "Kita für Februar", true], ["Friseur", "Beim Friseur", true], ["Kita", "Kittel", false], ["Kino mit Mila", "Abendessen mit Mila", false]],
+  fr: [["Boulangerie Paul", "Paul", true], ["Café avec Dan", "Cafés", true], ["Crèche de janvier", "Crèche, février", true], ["Coiffeur", "Chez le coiffeur", true], ["Cinéma avec Mila", "Dîner avec Mila", false]],
 };
 
 /** Words that emoji are looked up by, and one that has to be among the first found. */
@@ -100,6 +111,17 @@ describe.each(Object.keys(LANGUAGES).filter((code) => code !== "en"))("the words
     const found = guess(title);
     expect(found?.category ?? null).toBe(category);
     if (emoji) expect(bare(found?.emoji ?? "")).toBe(bare(emoji));
+  });
+
+  it("have none that is passed over as one that says nothing", () => {
+    const words = table.flatMap(([line]) => line.split(" ").map((word) => plain(word)));
+    expect([...SMALL, ...BESIDE].filter((small) => words.some((word) => word === small || (word.endsWith("*") && small.startsWith(word.slice(0, -1)))))).toEqual([]);
+  });
+
+  it.each(AFTER[code] ?? [])("after %s: %s", (before, title, there) => {
+    const pictures = new Map([...DEFAULT_CATEGORIES.map(({ id, emoji }) => [id, emoji] as const), ["mine", "🧩"]]);
+    const kind = told(title, pastOf([{ title: before, category: "mine", date: 0 }], pictures));
+    expect(kind?.category === "mine").toBe(there);
   });
 
   it("don't hide the English ones", () => {

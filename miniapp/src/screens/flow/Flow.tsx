@@ -8,7 +8,8 @@ import { useBack } from "../../lib/back.ts";
 import { type Draft, type Way, draftPayers, draftTotal, paidEvenly, payingFor, withLines, withPeople } from "../../lib/draft.ts";
 import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isLow, isSheet, payerSteps, standing, stepKey } from "../../lib/flow.ts";
 import { list } from "../../lib/format.ts";
-import { type Guess, filedBefore, guess, remembered } from "../../lib/guess.ts";
+import { type Guess, filedAs, guess, pastWith } from "../../lib/guess.ts";
+import { READY_MS } from "../../lib/later.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
@@ -71,7 +72,7 @@ const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
  * rises from there with what was read. `onSheet` hears which of the two it
  * is, so the expense under a sheet stays as it is.
  */
-export function Flow({ draft, way, start, photo, printed: firstPrinted, still = false, chosen = false, onPreview, onSheet, onReceipt, onDone, onClose }: {
+export function Flow({ draft, way, start, photo, printed: firstPrinted, still = false, chosen = false, byItems, onPreview, onSheet, onReceipt, onDone, onClose }: {
   draft: Draft;
   /** The way in the middle of the expense. While nobody is in it, the draft alone doesn't tell which one it is. */
   way: Way;
@@ -90,7 +91,10 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   onPreview: (draft: Draft | null, asking: boolean) => void;
   /** The step in front is a sheet over the expense, which shows whole around it, or a step that covers it. */
   onSheet?: (sheet: boolean) => void;
-  onReceipt: (changes: Partial<Draft>, printed: Minor | null) => void;
+  /** A receipt was read and checked, and the expense has it. `on`: the run goes on from there to who had what, whatever way the expense is shared so far. */
+  onReceipt: (changes: Partial<Draft>, printed: Minor | null, on: boolean) => void;
+  /** The expense shared by the items of its receipt, whatever its way is: with the company it has, or with nobody yet. */
+  byItems: (draft: Draft) => Draft;
   onDone: (draft: Draft) => void;
   onClose: () => void;
 }) {
@@ -205,32 +209,40 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
 
   /**
    * What a receipt from this shop is filed under. Where the user filed the
-   * last one from there, if there was one. Or what the scanner made of it:
+   * last one from there, if there was one, however the shop is called on
+   * it: "ЛИДЛ СРБИЈА КД" is Lidl. Or what the scanner made of it:
    * it has seen what was bought, which the name of a shop doesn't always
    * say. Or, when the scanner has nothing to say, what the name says by its
    * words. Nothing at all leaves the expense as it is.
    */
-  const filedAs = (shop: string, read: Category | null): Partial<Guess> => {
-    const pictures = new Map(state.categories.map((category) => [category.id, category.emoji]));
-    const before = remembered(shop, filedBefore(state.expenses, state.splits), pictures);
+  const kindFrom = (shop: string, read: Category | null): Partial<Guess> => {
+    const past = pastWith(state.expenses, state.splits, state.categories);
+    const before = filedAs(shop, past);
     if (before) return before;
     const worded = guess(shop);
     // Where the words agree with the scanner, theirs is the picture that says more: a pizza, not a plate.
     if (read && read.id !== GENERAL) return { category: read.id, emoji: worded?.category === read.id ? worded.emoji : read.emoji };
-    return worded && pictures.has(worded.category) ? worded : {};
+    return worded && past.pictures.has(worded.category) ? worded : {};
   };
+  // The past it asks is put in order while the photo is taken and read, not as the screens turn.
+  useEffect(() => {
+    if (!sheeted || chosen) return;
+    const soon = setTimeout(() => pastWith(state.expenses, state.splits, state.categories).ready(), READY_MS);
+    return () => clearTimeout(soon);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once each time a receipt is asked for
+  }, [sheeted]);
 
   const keepReceipt = (then: "split" | "done") => {
     // Without a receipt there is nothing to share by items.
     const receipt: Draft = work.lines.length === 0 && work.mode === "items" ? { ...work, mode: "equal" } : work;
     const shop = scanned?.store ?? "";
     // A receipt names the expense unless the user already has, and with the name says what it is: unless the user has said that too.
-    const named: Partial<Draft> = receipt.title || !scanned ? {} : { title: shop, ...(chosen ? {} : filedAs(shop, scanned.category)) };
+    const named: Partial<Draft> = receipt.title || !scanned ? {} : { title: shop, ...(chosen ? {} : kindFrom(shop, scanned.category)) };
     const changes: Partial<Draft> = { lines: receipt.lines, currency: receipt.currency, total: receipt.total, mode: receipt.mode, ...named };
     beforeScan.current = null;
-    onReceipt(changes, printed);
-    const next = { ...receipt, ...named };
-    if (then === "done") return done(next);
+    onReceipt(changes, printed, then === "split");
+    if (then === "done") return done({ ...receipt, ...named });
+    const next = byItems({ ...receipt, ...named });
     setWork(next);
     // With the people already known the walk through them starts at once; they stay one step back.
     jump([{ name: "people" }, ...(next.people.length > 0 ? afterPeople(next, draftTotal(next)) : [])]);
@@ -257,15 +269,18 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
       // On a sheet of its own, see below.
       case "scan":
         return null;
-      case "receipt":
+      case "receipt": {
+        // Asked whose it is, the expense stays what it is by one answer, and is handed out by the other.
+        const asked = place.then === "ask" ? t.receipt.next[way === "equal" ? "equal" : "own"] : null;
         return (
           <ReceiptStep lines={work.lines} currency={currency} printed={printed} needed={place.then === "split"} byItems={place.then === "split" || work.mode === "items"}
-            next={place.then === "split" ? t.flow.next : t.done}
-            onChange={(lines) => setWork(withLines(work, lines))} onNext={() => keepReceipt(place.then)} />
+            next={asked ? asked.stay : place.then === "split" ? t.flow.next : t.done} split={asked ? { label: asked.split, onSplit: () => keepReceipt("split") } : undefined}
+            onChange={(lines) => setWork(withLines(work, lines))} onNext={() => keepReceipt(place.then === "split" ? "split" : "done")} />
         );
+      }
       case "people":
         return (
-          <People title={t.flow.people.title} note={t.flow.people.note} hint={t.flow.people.hint} recent
+          <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent
             // Nobody is in it yet: the user is, unless they say otherwise.
             first={work.people.length > 0 ? work.people : [me]} onTicked={live ? setTicked : undefined}
             onNext={(people) => {

@@ -304,47 +304,57 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "what each side of the seesaw comes to is written on one even tone of the cloud, and is easy to read in the light and in the dark": async () => {
+  "what each side of the seesaw comes to is written over the cloud, and is easy to read in the light and in the dark": async () => {
     for (const [locale, colorScheme, width] of [["en-US", "light", 390], ["ru-RU", "dark", 390], ["de-DE", "light", 320], ["es-ES", "dark", 390], ["fr-FR", "dark", 320]]) {
       const page = await open(url, { where: { locale, colorScheme, timezoneId: "UTC", viewport: { width, height: 780 } } });
       await page.locator(".seesaw-side.owe").waitFor();
+      // The cats have dropped onto the beam, and it has come to rest.
+      await page.waitForTimeout(1500);
       // The letters of the machine these checks run on may be wider than those of any phone: the words are set in the ones the app brings with it.
-      await page.addStyleTag({ content: ":root { --text: Rubik; }" });
-      const read = await page.evaluate(async () => {
+      await page.addStyleTag({ content: ":root { --text: Rubik; } .seesaw-side > * { color: transparent !important; } .home .cloud, .home .sky i { display: none !important; }" });
+      const words = await page.evaluate(async () => {
         await document.fonts.ready;
-        const cloud = document.querySelector(".seesaw-cloud");
-        const { left, top, width } = cloud.getBoundingClientRect();
-        const square = width / cloud.viewBox.baseVal.width;
-        const tones = new Map();
-        for (const path of cloud.children) {
-          for (const [, x, y, run] of path.getAttribute("d").matchAll(/M(\d+) (\d+)h(\d+)/g)) for (let i = 0; i < Number(run); i += 1) tones.set(`${Number(x) + i} ${y}`, path);
-        }
-        const paint = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-        /** How bright a colour is, as the rules for readable text count it. */
-        const bright = (colour) => {
-          paint.fillStyle = colour;
-          paint.fillRect(0, 0, 1, 1);
-          const [r, g, b] = [...paint.getImageData(0, 0, 1, 1).data].map((part) => (part / 255 <= 0.04045 ? part / 255 / 12.92 : ((part / 255 + 0.055) / 1.055) ** 2.4));
-          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        };
-        const under = new Set();
-        const against = [];
-        for (const words of document.querySelectorAll(".seesaw-side > *")) {
+        // The colour they have when they aren't hidden, and where their letters are.
+        return [...document.querySelectorAll(".seesaw-side > *")].map((words) => {
           const range = document.createRange();
           range.selectNodeContents(words);
-          const box = range.getBoundingClientRect();
-          // Over the tallest of its letters a line has two pixels and more of nothing.
-          for (let y = Math.floor((box.top + 2 - top) / square); y * square < box.bottom - top; y += 1) {
-            for (let x = Math.floor((box.left - left) / square); x * square < box.right - left; x += 1) under.add(tones.get(`${x} ${y}`) ?? "the sky");
-          }
-          const [a, b] = [bright(getComputedStyle(words).color), bright(getComputedStyle([...under][0]).fill)].sort((a, b) => b - a);
-          against.push((a + 0.05) / (b + 0.05));
-        }
-        return { words: against.length, tones: under.size, body: [...under][0] === cloud.children[1], least: Math.min(...against) };
+          const { left, top, right, bottom } = range.getBoundingClientRect();
+          words.style.setProperty("color", "");
+          const sheet = [...document.styleSheets].flatMap((one) => [...one.cssRules]).filter((rule) => rule.selectorText && words.matches(rule.selectorText) && rule.style.color && !rule.style.color.includes("transparent"));
+          return { colour: sheet.at(-1).style.color, box: { x: left, y: top, width: right - left, height: bottom - top } };
+        });
       });
-      same([read.words, read.tones, read.body], [4, 1, true], `${locale}, ${width} wide: the two sums and their words, all on the body of the cloud`);
-      // 4.5 to 1 is what small letters need to be read with ease.
-      same(read.least >= 5.5, true, `${locale}, ${colorScheme}: ${read.least.toFixed(1)} to 1`);
+      same(words.length, 4, `${locale}, ${width} wide: two sums and their words`);
+      for (const { colour, box } of words) {
+        const picture = (await page.screenshot({ clip: box })).toString("base64");
+        /** How far the letters are from the nearest tone there is behind them, as the rules for readable text count it. */
+        const least = await page.evaluate(async ({ picture, colour }) => {
+          const image = new Image();
+          image.src = `data:image/png;base64,${picture}`;
+          await image.decode();
+          const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+          const paint = canvas.getContext("2d", { willReadFrequently: true });
+          const bright = ([r, g, b]) => {
+            const part = (v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+            return 0.2126 * part(r) + 0.7152 * part(g) + 0.0722 * part(b);
+          };
+          const said = Object.assign(document.querySelector(".seesaw").appendChild(document.createElement("i")), { style: `color: ${colour}` });
+          paint.fillStyle = getComputedStyle(said).color;
+          said.remove();
+          paint.fillRect(0, 0, 1, 1);
+          const ink = bright(paint.getImageData(0, 0, 1, 1).data);
+          paint.drawImage(image, 0, 0);
+          const { data } = paint.getImageData(0, 0, image.width, image.height);
+          let least = 99;
+          for (let i = 0; i < data.length; i += 4) {
+            const ground = bright(data.subarray(i, i + 3));
+            least = Math.min(least, (Math.max(ink, ground) + 0.05) / (Math.min(ink, ground) + 0.05));
+          }
+          return least;
+        }, { picture, colour });
+        // 4.5 to 1 is what small letters need to be read with ease.
+        same(least >= 5.5, true, `${locale}, ${colorScheme}: ${least.toFixed(1)} to 1`);
+      }
       same(page.errors, [], "errors");
     }
   },
@@ -369,16 +379,19 @@ await run({
           whole: seat.querySelector("b").scrollWidth <= seat.querySelector("b").clientWidth, up: seat.classList.contains("up") };
       });
       const [owed, owe] = [box(document.querySelector(".seesaw-side.owed")), box(document.querySelector(".seesaw-side.owe"))];
-      const [behind, before] = [...document.querySelectorAll(".seesaw-cloud")].map((cloud) => {
-        const parts = [...cloud.children].map(box).filter(({ width }) => width > 0);
-        return { left: Math.min(...parts.map((p) => p.left)), right: Math.max(...parts.map((p) => p.right)), top: Math.min(...parts.map((p) => p.top)), bottom: Math.max(...parts.map((p) => p.bottom)) };
+      // The two layers of cloud: how wide they are, and which rows of squares they fill, from the foot of the seesaw down.
+      const layers = ["::before", "::after"].map((layer) => {
+        const style = getComputedStyle(document.querySelector(".seesaw"), layer);
+        const rows = [...decodeURIComponent(style.maskImage).matchAll(/M(\d+) (\d+)h(\d+)v(\d+)/g)].flatMap(([, , y, run, high]) => Array.from({ length: Number(high) }, (_, i) => [Number(y) + i, Number(run)]));
+        const filled = new Map();
+        for (const [y, run] of rows) filled.set(y, (filled.get(y) ?? 0) + run);
+        return { wide: parseFloat(style.width), top: Math.min(...filled.keys()) * 4 - 28, whole: [...filled].some(([, run]) => run === 98) };
       });
       return {
         seats,
-        // The user's cat stands in a cloud that both sums are written on. The foremost puff of it is before the cat, no higher than its paws.
-        cloud: [owed, owe].every((sum) => sum.left >= behind.left && sum.right <= behind.right && sum.top >= behind.top && sum.bottom <= behind.bottom)
-          && before.left <= me.left && before.right >= me.right && before.top < me.bottom && before.top > me.bottom - me.height / 9
-          && Boolean(document.querySelector(".seesaw-me").compareDocumentPosition(document.querySelectorAll(".seesaw-cloud")[1]) & Node.DOCUMENT_POSITION_FOLLOWING),
+        // The user's cat stands on a bank of cloud from one side of the screen to the other. The nearer layer is before its paws, no higher than those, and under both sums.
+        cloud: layers.every(({ wide, whole }) => wide >= innerWidth && whole) && layers[1].top <= 0 && -layers[1].top <= me.height / 9
+          && [owed, owe].every((sum) => sum.bottom <= me.bottom + layers[1].top),
         // No tag runs into another, or off the screen.
         apart: seats.every((a, i) => seats.every((b, j) => i >= j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)),
         within: seats.every((seat) => seat.left >= 0 && seat.right <= innerWidth),
@@ -390,7 +403,7 @@ await run({
     const first = await drawn();
     same([first.seats.map((seat) => seat.over), first.seats.map((seat) => seat.whole), first.apart, first.within, first.sides],
       [[true, true, true, true], [true, true, true, true], true, true, true], "every name whole over its cat, the sides under the plank by the user's cat");
-    same(first.cloud, true, "a cloud under that cat, with its paws in it and the sums on it");
+    same(first.cloud, true, "a cloud under that cat, with its paws in it and the sums over it");
     same(first.seats.map((seat) => seat.up), [false, false, false, false], "short names stand in one row");
     // A long name: its first word, whole, a row over its neighbour instead of cut to its place.
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Dan" }).click();
@@ -1832,6 +1845,9 @@ await run({
     await Promise.all(languages.map(async ([locale, edit]) => {
       const page = await open(url, { where: { locale, timezoneId: "UTC", viewport: { width: 320, height: 568 } } });
       const app = page.locator(".app");
+      // Set in the letters the app brings with it, which are wider than a phone's: what fits in these fits there, and on any machine that checks it.
+      const letters = () => page.addStyleTag({ content: ":root { --text: Rubik; }" });
+      await letters();
       await app.locator(".home-page .row").first().waitFor();
       await page.waitForTimeout(700);
       /** Each way in turn, by its dot: where the amount is, and whether what stands under it is whole and clear of the row of the kind. */
@@ -1863,6 +1879,7 @@ await run({
       await page.waitForTimeout(300);
       await ways("the same on a wider phone");
       await page.reload();
+      await letters();
       await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
       await app.getByRole("button", { name: edit }).click();
       await app.locator(".compose .way-tick").waitFor();

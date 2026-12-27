@@ -19,13 +19,27 @@
 .seesaw-side { position: absolute; bottom: 7px; display: grid; gap: 1px; max-width: calc(50% - 40px); }
 .seesaw-side.owed { right: calc(50% + 40px); justify-items: end; text-align: right; }
 .seesaw-side.owe { left: calc(50% + 40px); justify-items: start; text-align: left; }
-/* The words are small: firmer than what is said in passing elsewhere, and as large as the cloud has room for. */
+/* The words are small: firmer than what is said in passing elsewhere. */
 .seesaw-side span { font: 550 12px/1.2 var(--text); color: color-mix(in srgb, var(--on-field) 62%, var(--on-field-2)); white-space: nowrap; }
 .seesaw-side b { font: 650 14px/1.2 var(--display); color: var(--on-field); white-space: nowrap; }
 .seesaw-me { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
-/* Its cloud, in squares of four pixels, reaches a little into the page. In the night it is the moon that shines on it. Its tones are near to each other, and all of them far from the words on it. */
-.seesaw-cloud { --cloud-light: #f4edff; --cloud-body: #e6dcfc; --cloud-shade: #dacef9; position: absolute; left: calc(50% - 168px); bottom: -20px; width: 336px; height: 72px; pointer-events: none; }
-:root[data-shade="dark"] .seesaw-cloud { --cloud-light: #614f98; --cloud-body: #4f3d80; --cloud-shade: #473675; }
+/* The user's cat stands on a bank of cloud, in squares of four pixels, as long as the sky is wide and hardly paler than that: one layer
+   before its paws, and hills of a second behind it, fainter still. It keeps under the words, which have the clear sky to themselves, and
+   reaches a little into the page. The strip is 98 squares long, and goes on without a seam where the screen is wider. */
+.seesaw::before, .seesaw::after {
+  content: ""; position: absolute; inset: auto -14px -20px; height: 48px; background: var(--bank); pointer-events: none;
+  -webkit-mask: var(--squares) 50% 0 / 392px 48px repeat-x; mask: var(--squares) 50% 0 / 392px 48px repeat-x;
+}
+.seesaw::before {
+  --bank: #d2c3f6;
+  --squares: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 12' shape-rendering='crispEdges'%3E%3Cpath d='M0 2h10v1H0zM0 3h14v1H0zM45 3h8v1h-8zM92 3h6v1h-6zM0 4h16v1H0zM37 4h24v1H37zM88 4h10v1H88zM0 5h19v1H0zM34 5h30v1H34zM86 5h12v1H86zM0 6h24v1H0zM29 6h48v1H29zM85 6h13v1H85zM0 7h98v2H0z'/%3E%3C/svg%3E");
+}
+.seesaw::after {
+  --bank: #e1d5fb;
+  --squares: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 12' shape-rendering='crispEdges'%3E%3Cpath d='M14 6h10v1H14zM48 6h12v1H48zM8 7h26v1H8zM40 7h30v1H40zM76 7h16v1H76zM0 8h98v2H0zM4 10h40v1H4zM52 10h38v1H52zM10 11h18v1H10zM60 11h20v1H60z'/%3E%3C/svg%3E");
+}
+:root[data-shade="dark"] .seesaw::before { --bank: #4a3878; }
+:root[data-shade="dark"] .seesaw::after { --bank: #534285; }
 .seesaw-sleep { position: absolute; left: calc(50% + 34px); bottom: 38px; font: 600 14px/1 var(--display); color: var(--on-field-2); }
 .seesaw-sleep i { position: absolute; font-style: normal; opacity: 0; animation: sleep 3s ease-out infinite; }
 .seesaw-sleep i:nth-child(2) { animation-delay: 1s; }

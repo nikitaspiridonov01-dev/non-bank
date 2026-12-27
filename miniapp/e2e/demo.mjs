@@ -1105,23 +1105,30 @@ await run({
     await page.setViewportSize({ width: 390, height: 600 });
     await list().evaluate((box) => { box.scrollTop = 150; });
     same(await scrolled(), 150, "the items are scrolled down a little");
+    /** To how a line is shared. A click by its name may scroll the list to it first, on a slow machine: where the list is left is where it is as the click comes. */
+    const toShare = async (name) => {
+      await list().evaluate((box) => box.addEventListener("pointerdown", () => { window.leftAt = Math.round(box.scrollTop); }, { capture: true }));
+      await pick(name).getByRole("button", { name: `How ${name} spritz is shared` }).click();
+      await becomes(text(step(app).locator(".step-title")), `${name} spritz ×2`, "the line");
+      const at = await page.evaluate(() => window.leftAt);
+      same(at > 40, true, "it was left scrolled down");
+      return at;
+    };
     // What the step says at its top is in the middle of the screen, whatever stands at its sides: here the way back, and nothing.
     const off = () => step(app).locator(".step-head").evaluate((head) => {
       const [row, words] = [head.getBoundingClientRect(), head.querySelector("p").getBoundingClientRect()];
       return Math.round((words.left + words.right - row.left - row.right) / 2);
     });
     same([await text(step(app).locator(".step-head p"))(), await off()], ["Step 2 of 3", 0], "which step it is stands in the middle of its head");
-    await pick("Aperol").getByRole("button", { name: "How Aperol spritz is shared" }).click();
-    await becomes(text(step(app).locator(".step-title")), "Aperol spritz ×2", "the line");
+    let left = await toShare("Aperol");
     same([await text(step(app).locator(".step-head p"))(), await off()], ["€15", 0], "and what it costs, in the middle too");
     // Back from it by the way back, the list is where it was left: not at its top.
     await page.keyboard.press("Escape");
     await becomes(text(step(app).locator(".step-title")), "Which items did Mila have?", "back on her items");
-    await becomes(scrolled, 150, "scrolled as they were left");
+    await becomes(scrolled, left, "scrolled as they were left");
     await page.waitForTimeout(500);
-    same(await scrolled(), 150, "and they stay there once the step has come to rest");
-    await pick("Aperol").getByRole("button", { name: "How Aperol spritz is shared" }).click();
-    await becomes(text(step(app).locator(".step-title")), "Aperol spritz ×2", "the line again");
+    same(await scrolled(), left, "and they stay there once the step has come to rest");
+    left = await toShare("Aperol");
     same(await step(app).locator(".segmented").getByRole("radio").allInnerTexts(), ["Equally", "Parts", "Percent"], "the ways to share an item");
     same(await rows(".share")(), ["You €7.50", "Mila €7.50", "Boris"], "equally between the two who have it");
     // Two glasses of which one person had... not quite: by parts, two of three are the user's.
@@ -1132,9 +1139,9 @@ await run({
     same(await text(step(app).locator(".parts-one"))(), "1 part is €5", "what a part is worth");
     await next(app);
     await becomes(text(step(app).locator(".step-title")), "Which items did Mila have?", "back where it was asked from");
-    await becomes(scrolled, 150, "and by its button too the list is where it was left");
+    await becomes(scrolled, left, "and by its button too the list is where it was left");
     await page.waitForTimeout(500);
-    same(await scrolled(), 150, "for good");
+    same(await scrolled(), left, "for good");
     await page.setViewportSize({ width: 390, height: 780 });
     // Not equally now: one word next to who else has it says how. What her part comes to was said on the step it was shared on.
     await becomes(async () => [await text(pick("Aperol").locator(".pick-main"))(), await text(pick("Aperol").locator(".pick-others"))()], ["Aperol spritz ×2 €15", "by parts"], "shared by parts, in a word");
@@ -4633,14 +4640,13 @@ await run({
     });
     await app.locator(".settings-name").click();
     same(await lift(), "298px", "as the field is taken, the sheet is told where the keys will be");
-    await rest(page, ".sheet");
-    const stood = await bottom();
-    same([stood, Math.max(...(await page.evaluate(() => window.seen))) <= stood + 24], [780 - 298, true], "it is drawn there from its first frame");
-    // The window gets lower a moment later, as Telegram makes it: nothing moves.
+    await becomes(() => page.evaluate(() => window.seen.length > 2), true, "it is drawn");
+    // The window gets lower a moment later, as Telegram makes it: nothing moves. The keys are only waited for so long (LATE_MS), and so this doesn't wait until the sheet has come to rest: on a slow machine that is longer.
     await page.setViewportSize({ width: 390, height: 480 });
     await page.waitForTimeout(300);
     await rest(page, ".sheet");
-    same([await bottom(), await lift()], [stood, "298px"], "the keys are where they were expected");
+    same([await bottom(), await lift()], [780 - 298, "298px"], "the keys are where they were expected");
+    same(Math.max(...(await page.evaluate(() => window.seen))) <= 780 - 298 + 24, true, "and the sheet was drawn there from its first frame");
     // The field is let go while the sheet stays: the sheet comes down with the keys.
     await page.evaluate(() => document.activeElement.blur());
     await page.setViewportSize({ width: 390, height: 780 });

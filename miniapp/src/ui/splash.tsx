@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { t } from "../i18n/index.ts";
 import { Cat } from "./Cat.tsx";
 
 // The app opens with a picture that stands in the page itself (index.html):
@@ -10,12 +11,20 @@ import { Cat } from "./Cat.tsx";
 const KEPT = "nb-splash";
 /** As large as the cat under the seesaw, which it turns into. */
 const SIZE = 60;
+/** With all else there, the letters of the app are waited for this long. */
+const LETTERS_MS = 1200;
 
 /** The picture, while it is on the screen. */
 const picture = () => document.querySelector<HTMLElement>("#splash:not([data-over])");
 
-/** Whose app this is, is known: their cat holds on to the balloon. After the first time it has been there from the start. */
+/**
+ * Whose app this is, is known: their cat holds on to the balloon. After the
+ * first time it has been there from the start. The letters of the headings
+ * are sent for as well: the browser itself does that only when there is a
+ * page to write with them, and that waits for the server.
+ */
 export function boards(id: string): void {
+  void document.fonts?.load("1em Rubik", `${t.home.getBack} 0`).catch(() => {});
   const seat = picture()?.querySelector(".splash-cat");
   if (seat && !seat.firstChild) createRoot(seat).render(<Cat id={id} size={SIZE} />);
 }
@@ -26,17 +35,22 @@ export function boards(id: string): void {
  * brings the cat to its place under the seesaw and flies off without it.
  * Over any other screen they fly on together.
  */
-export function lands(id = ""): void {
+export function lands(id = "", lettered = false): void {
   const splash = picture();
   if (!splash) return;
   // The screen the app opens with may have nothing on it yet: it says so.
   if (document.querySelector("[data-coming]")) return void setTimeout(lands, 60, id);
+  const above = splash.getBoundingClientRect().top;
+  // And it isn't there before its letters are. In others a heading may take two lines, and what stands under it would move just as the cat has
+  // come to its place. They have been on their way for a while (`boards`), and nobody waits long for looks.
+  if (!lettered && document.fonts?.status === "loading") {
+    return void Promise.race([document.fonts.ready, new Promise((enough) => setTimeout(enough, LETTERS_MS))]).then(() => lands(id, true));
+  }
   const [fly, swing, balloon] = ["fly", "swing", "balloon"].map((name) => splash.querySelector<HTMLElement>(`.splash-${name}`)!) as [HTMLElement, HTMLElement, HTMLElement];
   const were = [fly, swing, balloon].map((one) => getComputedStyle(one).transform);
   splash.dataset.over = "";
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) return splash.remove();
 
-  const above = splash.getBoundingClientRect().top;
   const feet = fly.getBoundingClientRect().top - above;
   const off = `translate(14px, ${-Math.round(feet) - 60}px) rotate(4deg)`;
   const gone = (from: string) => fly.animate([{ transform: from }, { transform: off }], { duration: 640, easing: "cubic-bezier(0.4, 0, 0.9, 0.7)", fill: "forwards" }).finished.then(() => splash.remove());

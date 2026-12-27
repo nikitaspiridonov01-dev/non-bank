@@ -925,12 +925,15 @@ await run({
   "the app opens with a picture: a balloon that brings the user's cat, and leaves once there is something to show": async () => {
     /** What is asked for waits here until the check lets it go. */
     const gate = () => { let open; const opened = new Promise((resolve) => { open = resolve; }); return { open, opened }; };
-    let [data, script] = [gate(), gate()];
+    let [data, script, letters] = [gate(), gate(), gate()];
     script.open();
     const page = await open(url, {
       before: async (page) => {
         await page.route("**/v2/**", async (route) => { await data.opened; await route.continue(); });
         await page.route("**/assets/index-*.js", async (route) => { await script.opened; await route.continue(); });
+        await page.route("**/*.woff2", async (route) => { await letters.opened; await route.continue(); });
+        // Whether the letters of the page are there as the picture leaves.
+        await page.addInitScript(() => new MutationObserver(() => { window.lettered ??= document.fonts.status; }).observe(document, { subtree: true, attributeFilter: ["data-over"] }));
         await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
         await page.route(/^https:\/\/currency-backend\./, (route) => route.abort());
         await page.addInitScript(standIn, signedIn(TOKEN, { id: 7010, first_name: "Olga", language_code: "ru" }));
@@ -942,19 +945,26 @@ await run({
     await cat.waitFor();
     same([(await asked("ready")).length > 0, (await asked("setHeaderColor"))[0], await page.locator(".home").count()], [true, ["setHeaderColor", "#cfbdf5"], 0], "the picture alone");
     data.open();
+    // The page is there before the letters it is written with: in others its heading may take two lines, and the cat would come to a place that isn't its own.
+    await page.locator(".home-page").waitFor({ state: "attached" });
+    letters.open();
     await page.locator("#splash").waitFor({ state: "detached" });
+    same(await page.evaluate(() => window.lettered), "loaded", "the letters were waited for");
     same([await page.locator(".seesaw-me").evaluate((me) => getComputedStyle(me).visibility), (await page.locator(".home-page").innerText()) !== ""], ["visible", true], "the cat stands under the seesaw, the page is there");
     const stands = await page.locator(".seesaw-me").boundingBox();
 
     // The next time the page knows the cat and its place before the app has come at all.
-    [data, script] = [gate(), gate()];
+    [data, script, letters] = [gate(), gate(), gate()];
     void page.reload({ waitUntil: "commit" });
     await page.waitForFunction(() => document.querySelector("#splash .splash-cat > svg") && document.querySelector("#root")?.childElementCount === 0);
     const place = await page.locator("#splash .splash-fly").evaluate((fly) => { fly.style.animation = "none"; return fly.getBoundingClientRect().top; });
     same(Math.abs(place - (stands.y + stands.height)) < 1, true, `over its own place: ${place} and ${stands.y + stands.height}`);
     script.open();
     data.open();
+    // This time the letters don't come at all. They are not worth more than a moment.
     await page.locator("#splash").waitFor({ state: "detached" });
+    same(await page.evaluate(() => window.lettered), "loading", "the app is there without them");
+    letters.open();
     same(page.errors, [], "errors");
   },
 

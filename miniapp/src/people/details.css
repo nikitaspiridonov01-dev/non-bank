@@ -6,6 +6,13 @@
 /* A name may be long, and the words with it too: two lines, before anything is cut. */
 .about-head b { flex: 1; min-width: 0; font: 600 16px/1.25 var(--display); overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .about-head .link { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; font-size: 15px; }
+/* On the narrowest phones the sign says it alone: the name of the card needs the room. */
+@media (max-width: 340px) { .about-head .link span { display: none; } }
+/* What can be done with the note, a sign each: a finger has more than the sign to hit. */
+.about-key { position: relative; flex: none; display: grid; place-items: center; width: 30px; height: 30px; color: var(--accent); }
+.about-key::after { content: ""; position: absolute; inset: -6px -4px; }
+.about-key:last-child { margin-right: -5px; }
+:root[data-shade="dark"] .about-key { color: var(--on-field-2); }
 .about-text { display: block; width: 100%; padding: 0; font-size: 16px; line-height: 23px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .about-card small { font-size: 13px; color: var(--ink-3); }
 /* A few lines to write, on a sheet. */

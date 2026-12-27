@@ -336,6 +336,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
    * only as far as it takes to mend it.
    */
   const missing: Start = set ? trouble ?? "focus" : "focus";
+  /** While there is no amount, a receipt can say it. By items the receipt is where the split begins: who had what comes right after it. */
+  const scannable = total === 0 && !locked && !income;
+  const scan = () => begin(way === "items" ? "focus" : "scan");
   /** The scene in the middle was tapped, or the line under it: on to who is in it, or to what is missing. */
   const share = () => {
     // With the kinds open a tap on anything else puts them away.
@@ -706,8 +709,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
               {wording ? <Button feel={null} onClick={() => closeWords()}>{t.done}</Button> : (
                 <>
                   {(expense || repeat || plan) && <IconButton icon="trash" label={t.delete} onClick={() => setOpen("delete")} />}
-                  {/* By items the receipt is where the split begins: who had what comes right after it. */}
-                  {total === 0 && !locked && !income && <IconButton icon="scan" label={t.compose.scan} onClick={() => begin(way === "items" ? "focus" : "scan")} />}
+                  {scannable && <IconButton icon="scan" label={t.compose.scan} onClick={scan} />}
                 </>
               )}
             </span>
@@ -786,7 +788,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
             </>
           ) : (
             <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={t.save} active={flow === null && open === null && !kinds}
-              ready={calc ? sumOf(calc, currency) !== null && total > 0 : problem === null && !busy} onOperator={onOperator} onPercent={onPercent} equals={calc !== null} />
+              ready={calc ? sumOf(calc, currency) !== null && total > 0 : problem === null && !busy} onOperator={onOperator} onPercent={onPercent} equals={calc !== null}
+              // With nothing typed there is nothing to save yet: the way to a receipt is on the last key as well, where the finger is.
+              first={scannable && draft.total === "" && calc === null ? { icon: "scan", label: t.compose.scan, onClick: scan } : undefined} />
           )}
         </motion.div>
       </div>

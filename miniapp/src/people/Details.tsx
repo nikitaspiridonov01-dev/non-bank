@@ -59,7 +59,9 @@ export function useNote(id: string): [note: string, save: (text: string) => Prom
  * On the page of a friend, under the keys: a row of chips, which are the
  * groups the friend is in, the way into another and, while there is no
  * note, the way to write one. Under them, where to pay the friend, if
- * they have said so, with the way to copy it, and the user's own note.
+ * they have said so, and the user's own note. Each can be copied whole by
+ * its key, or in part: both are plain text, which a finger held on it
+ * selects as anywhere on the phone (on a button it would not).
  */
 export function FriendPapers({ id }: { id: string }) {
   const state = useApp((s) => s);
@@ -78,7 +80,7 @@ export function FriendPapers({ id }: { id: string }) {
           <div className="about-head">
             <Pic emoji="💳" size={28} bare />
             <b>{t.friend.pay(name)}</b>
-            <Tap className="link" onClick={() => void copy(person.details!, t.friend.payCopied)}><Icon name="copy" size={17} />{f.copy}</Tap>
+            <Tap className="link" aria-label={f.copy} onClick={() => void copy(person.details!, t.friend.payCopied)}><Icon name="copy" size={17} /><span>{f.copy}</span></Tap>
           </div>
           <p className="about-text">{person.details}</p>
           {person.detailsAt ? <small>{f.checked(name, day(person.detailsAt))}</small> : null}
@@ -89,9 +91,10 @@ export function FriendPapers({ id }: { id: string }) {
           <div className="about-head">
             <Pic emoji="📝" size={28} bare />
             <b>{t.friend.note}</b>
-            <Tap className="link" onClick={() => setWriting(true)}><Icon name="edit" size={17} />{t.edit}</Tap>
+            <Tap className="about-key" aria-label={t.edit} onClick={() => setWriting(true)}><Icon name="edit" size={19} /></Tap>
+            <Tap className="about-key" aria-label={f.copy} onClick={() => void copy(note, t.friend.noteCopied)}><Icon name="copy" size={19} /></Tap>
           </div>
-          <Tap className="about-text" feel={null} aria-label={f.copy} onClick={() => void copy(note, t.friend.noteCopied)}>{note}</Tap>
+          <p className="about-text">{note}</p>
           <small>{f.noteOnly}</small>
         </div>
       ) : null}

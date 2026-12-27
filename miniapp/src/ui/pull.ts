@@ -23,12 +23,17 @@ export function take(pointer: number): void {
 }
 for (const gone of ["pointerup", "pointercancel"]) window.addEventListener(gone, (event) => taken.delete((event as PointerEvent).pointerId), true);
 
+/** What is selected on the page now. */
+const selected = () => String(getSelection() ?? "");
+
 /**
  * A screen that goes back when it is pulled to the right. With a finger
  * the pull starts anywhere on it, as soon as the finger clearly goes
  * sideways; from the strip at its left edge it starts at once, also with
  * a mouse. The screen is the element with `data-pull`: what is pulled
- * inside another such element is that one's business.
+ * inside another such element is that one's business. A finger that was
+ * held on a text and selected a word of it goes on along the line to take
+ * more: that one doesn't pull either.
  */
 export function usePull(screen: RefObject<HTMLElement | null>, pulling: Pulling): void {
   const latest = useRef(pulling);
@@ -36,7 +41,7 @@ export function usePull(screen: RefObject<HTMLElement | null>, pulling: Pulling)
   useEffect(() => {
     const element = screen.current;
     if (!element) return;
-    let touch: { id: number; x: number; y: number; edge: boolean; on: boolean; trail: { x: number; t: number }[] } | null = null;
+    let touch: { id: number; x: number; y: number; edge: boolean; on: boolean; text: string; trail: { x: number; t: number }[] } | null = null;
 
     const down = (event: PointerEvent) => {
       if (touch || !event.isPrimary || event.button > 0 || !(event.target instanceof Element)) return;
@@ -44,7 +49,7 @@ export function usePull(screen: RefObject<HTMLElement | null>, pulling: Pulling)
       const edge = event.target.classList.contains("edge");
       // A mouse selects text and drags things: it pulls only by the edge.
       if (!edge && (event.pointerType === "mouse" || event.target.closest(HOLDS))) return;
-      touch = { id: event.pointerId, x: event.clientX, y: event.clientY, edge, on: false, trail: [] };
+      touch = { id: event.pointerId, x: event.clientX, y: event.clientY, edge, on: false, text: selected(), trail: [] };
     };
 
     const move = (event: PointerEvent) => {
@@ -54,6 +59,8 @@ export function usePull(screen: RefObject<HTMLElement | null>, pulling: Pulling)
         const what = intent(event.clientX - touch.x, event.clientY - touch.y, touch.edge);
         if (what === "wait") return;
         if (what === "other") { touch = null; return; }
+        const text = selected();
+        if (text !== "" && text !== touch.text) { touch = null; return; }
         touch.on = true;
         // From here the screen follows the finger, wherever on the page it goes.
         touch.x = event.clientX;

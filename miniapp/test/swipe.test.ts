@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aside, dim, held, intent, leaves, remember, sideways, speed, turns } from "../src/lib/swipe.ts";
+import { along, aside, dim, held, intent, leaves, remember, sideways, speed, turns } from "../src/lib/swipe.ts";
 
 describe("what a finger means", () => {
   it("waits until the finger has gone somewhere", () => {
@@ -137,5 +137,33 @@ describe("a row of slides under a finger", () => {
     expect(held(100, -1376)).toBe(30);
     expect(held(-1476, -1376)).toBe(-1406);
     expect(held(0, -1376)).toBe(0);
+  });
+});
+
+describe("a finger held on the dots of a row of slides", () => {
+  it("is at the next slide halfway to it, and one further for every step", () => {
+    expect(along(1, 0, 6)).toEqual({ at: 1, over: 0 });
+    expect(along(1, 11, 6).at).toBe(1);
+    expect(along(1, 13, 6).at).toBe(2);
+    expect(along(1, 24 * 3, 6)).toEqual({ at: 4, over: 0 });
+    expect(along(4, -24 * 4, 6)).toEqual({ at: 0, over: 0 });
+  });
+
+  it("stops at either end, and says how far past it the finger went", () => {
+    expect(along(4, 24 * 3, 6)).toEqual({ at: 5, over: 48 });
+    expect(along(1, -24 * 4, 6)).toEqual({ at: 0, over: -72 });
+  });
+
+  it("so the way back answers at once, wherever the finger turns around", () => {
+    // The finger came down at 100 on the second slide of six, and has gone far past the last one.
+    let x = 100;
+    const at = (finger: number) => {
+      const { at, over } = along(1, finger - x, 6);
+      x += over;
+      return at;
+    };
+    expect(at(400)).toBe(5);
+    expect(at(385)).toBe(4);
+    expect(at(360)).toBe(3);
   });
 });

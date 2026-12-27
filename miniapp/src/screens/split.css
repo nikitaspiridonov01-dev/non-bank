@@ -59,7 +59,7 @@
 .split-part ul, .split-part-sum { padding-top: 10px; background: repeating-linear-gradient(90deg, var(--field-2) 0 4px, transparent 4px 8px) 0 0 / 100% 2px no-repeat; }
 /* What it comes to stands right under the head; the list of what they had follows it. */
 .split-part-sum:not(:last-child) { padding-bottom: 12px; }
-.split-part li { display: flex; align-items: baseline; gap: 6px; padding: 4px 0; }
+.split-part li { display: flex; align-items: baseline; gap: 6px; padding: 7px 0; }
 .split-part li > span { flex: 0 1 auto; overflow-wrap: anywhere; }
 /* Dots lead the eye from what it was to what it cost. */
 .split-part li > i { flex: 1; min-width: 10px; height: 2px; background: repeating-linear-gradient(90deg, var(--field-2) 0 2px, transparent 2px 6px); }

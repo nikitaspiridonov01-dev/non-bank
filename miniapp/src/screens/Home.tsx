@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { nameOf, overview, sentence, useApp, useStore } from "../data/view.ts";
@@ -115,25 +115,19 @@ export function Home() {
                 action={people.length > 1 ? <Tap className="link" onClick={() => nav.open({ name: "friends" })}>{t.home.groups}</Tap> : undefined}>
                 {people.length > 0 && (
                   <div className="list">
-                    {open.filter(({ id }) => near.open.includes(id)).map(({ id, sums }, i) => (
-                      <Appear key={id} order={i}>
-                        <Swipe label={t.friend.settle} icon="check" onSwipe={() => setSettling(id)}>
-                          <PersonRow id={id} sums={sums} onClick={() => nav.open({ name: "friend", id })} />
-                        </Swipe>
-                      </Appear>
+                    {/* The rows are there with the page. They used to come up one after another: while a phone was busy opening the app, those
+                        that had yet to come were empty places in the list. */}
+                    {open.filter(({ id }) => near.open.includes(id)).map(({ id, sums }) => (
+                      <Swipe key={id} label={t.friend.settle} icon="check" onSwipe={() => setSettling(id)}>
+                        <PersonRow id={id} sums={sums} onClick={() => nav.open({ name: "friend", id })} />
+                      </Swipe>
                     ))}
-                    {near.settled.map((id, i) => (
-                      <Appear key={id} order={near.open.length + i}>
-                        <PersonRow id={id} sums={debts.get(id) ?? {}} onClick={() => nav.open({ name: "friend", id })} />
-                      </Appear>
-                    ))}
+                    {near.settled.map((id) => <PersonRow key={id} id={id} sums={debts.get(id) ?? {}} onClick={() => nav.open({ name: "friend", id })} />)}
                     {/* Everyone else is a tap away, with a word about who they are: nobody the page left out is owed or owing unseen. */}
                     {near.rest.length > 0 && (
-                      <Appear key="all" order={near.open.length + near.settled.length}>
-                        <Row className="all-friends" left={<span className="tile all-friends-tile"><Icon name="people" /></span>} title={t.home.allFriends}
-                          note={t.home.restOfFriends(farDebts, near.rest.length - farDebts)} right={<Icon name="next" size={18} />}
-                          onClick={() => nav.open({ name: "friends" })} />
-                      </Appear>
+                      <Row className="all-friends" left={<span className="tile all-friends-tile"><Icon name="people" /></span>} title={t.home.allFriends}
+                        note={t.home.restOfFriends(farDebts, near.rest.length - farDebts)} right={<Icon name="next" size={18} />}
+                        onClick={() => nav.open({ name: "friends" })} />
                     )}
                   </div>
                 )}
@@ -151,14 +145,5 @@ export function Home() {
       </div>
       <SettleSheet person={settling} onClose={() => setSettling(null)} />
     </div>
-  );
-}
-
-/** The first rows come in one after another. */
-function Appear({ order, children }: { order: number; children: React.ReactNode }) {
-  return (
-    <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, delay: Math.min(order, 8) * 0.04 }}>
-      {children}
-    </motion.div>
   );
 }

@@ -861,7 +861,7 @@ await run({
     const picture = { name: "receipt.png", mimeType: "image/png", buffer: PICTURE };
     await page.route("**/v1/parse-receipt", (route) => route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"no_provider"}' }));
     await page.locator(".fab").click();
-    await page.locator(".compose").getByRole("button", { name: "Scan a receipt", exact: true }).click();
+    await page.locator(".compose .compose-tools").getByRole("button", { name: "Scan a receipt", exact: true }).click();
     await scanner(page).locator("#scan-gallery").setInputFiles(picture);
     await becomes(text(scanner(page).locator(".scan-failed b")), "No connection", "no reading without the reader");
     cut = false;

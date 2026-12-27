@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "re
 import type { Room } from "../lib/bench.ts";
 import type { Way } from "../lib/draft.ts";
 import { ARM, CAT, GROUND, LEVEL, PAN, SCENES, STRINGS, type SceneCoin, TILT, WIDE, firstPlace, lean, lift } from "../lib/scenes.ts";
-import { TURN_SLOP, held, remember, sideways, speed, turns } from "../lib/swipe.ts";
+import { HELD_MS, TURN_SLOP, along, held, remember, sideways, speed, turns } from "../lib/swipe.ts";
 import { haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
 import { settle } from "../ui/kit.tsx";
@@ -305,6 +305,60 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
     };
   }, [x]);
 
+  // A finger held on the dots turns the scenes one after another as it goes along them, as the dots of the phone's own pages do. The dots
+  // grow under it, so that it has something to go along: each next one is as far from the finger as the finger has to go for it.
+  const dots = useRef<HTMLDivElement>(null);
+  const heldAt = useRef(-1000);
+  useEffect(() => {
+    const element = dots.current;
+    if (!element) return;
+    let touch: { id: number; x: number; from: number; on: boolean; wait: number } | null = null;
+    const hold = () => {
+      if (!touch || touch.on) return;
+      touch.on = true;
+      try { element.setPointerCapture(touch.id); } catch { /* The finger is already gone. */ }
+      element.style.setProperty("--finger", `${touch.x - element.getBoundingClientRect().left}px`);
+      element.dataset.held = "";
+      if (touch.from === latest.current.at) haptic.tap();
+      bringing.current(touch.from);
+    };
+    const down = (event: PointerEvent) => {
+      if (touch || latest.current.still || !event.isPrimary || event.button > 0) return;
+      // From the dot it came down on, or from the one that is lit if it came down next to them.
+      const dot = event.target instanceof Element ? event.target.closest("[role=tab]") : null;
+      const from = dot ? [...element.children].indexOf(dot) : latest.current.at;
+      touch = { id: event.pointerId, x: event.clientX, from, on: false, wait: window.setTimeout(hold, HELD_MS) };
+    };
+    const move = (event: PointerEvent) => {
+      if (!touch || event.pointerId !== touch.id) return;
+      if (!touch.on) {
+        if (Math.abs(event.clientX - touch.x) < TURN_SLOP) return;
+        hold();
+      }
+      const { at, over } = along(touch.from, event.clientX - touch.x, latest.current.count);
+      touch.x += over;
+      if (at !== latest.current.at) bringing.current(at);
+    };
+    const up = (event: PointerEvent) => {
+      if (!touch || event.pointerId !== touch.id) return;
+      clearTimeout(touch.wait);
+      if (touch.on) heldAt.current = event.timeStamp;
+      delete element.dataset.held;
+      touch = null;
+    };
+    element.addEventListener("pointerdown", down);
+    element.addEventListener("pointermove", move);
+    element.addEventListener("pointerup", up);
+    element.addEventListener("pointercancel", up);
+    return () => {
+      clearTimeout(touch?.wait);
+      element.removeEventListener("pointerdown", down);
+      element.removeEventListener("pointermove", move);
+      element.removeEventListener("pointerup", up);
+      element.removeEventListener("pointercancel", up);
+    };
+  }, []);
+
   return (
     <>
       {/* A browser that would scroll the row to something in it that got the focus is put back: the row moves only by the app. */}
@@ -320,7 +374,9 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
         <span className="scenes-ground" />
         {children}
       </div>
-      <div className="scenes-dots" role="tablist">
+      <div className="scenes-dots" role="tablist" ref={dots} data-holds=""
+        // The finger that was held on them has said what it wanted: letting go is not a tap on what is under it by then.
+        onClickCapture={(event) => { if (event.timeStamp - heldAt.current < 120) { event.stopPropagation(); event.preventDefault(); } }}>
         {slides.map((slide, i) => (
           <button key={slide.key} type="button" role="tab" aria-selected={i === at} aria-label={slide.label} className={i === at ? "on" : ""} disabled={still && i !== at}
             onClick={() => bring(i)} />

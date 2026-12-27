@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { explain, useStore } from "../data/view.ts";
+import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { STAR } from "../lib/star.ts";
 import { haptic } from "../telegram.ts";
@@ -13,8 +13,6 @@ import "./tip.css";
 
 /** How many Stars a thank-you can be: a small one, the usual, a big one. Each has a pile of one, two and three stars. */
 const SIZES = [50, 150, 500] as const;
-/** The cat of the house: the same one for everybody. */
-const HOUSE_CAT = "u-non-bank";
 const GOLD = ["#ffe07a", "#ffc233", "#f09a1e", "#fff3c4"];
 
 /**
@@ -31,6 +29,7 @@ export function TipSheet({ open, onClose }: { open: boolean; onClose: () => void
 
 function Tip({ onClose }: { onClose: () => void }) {
   const store = useStore();
+  const me = useApp((state) => state.me.id);
   /** The size whose form is being made or is open. */
   const [asked, setAsked] = useState<number | null>(null);
   const [thanked, setThanked] = useState<number | null>(null);
@@ -62,7 +61,7 @@ function Tip({ onClose }: { onClose: () => void }) {
   const pile = (stars: number, side: number) => SIZES.filter((size) => size <= stars).map((one) => <Drawn key={one} art={STAR} size={side} />);
   return (
     <div className="tip">
-      <div className="tip-cat" ref={cat}><Cat id={HOUSE_CAT} size={90} /></div>
+      <div className="tip-cat" ref={cat}><Cat id={me} size={90} /></div>
       {/* The thanks take the place of the question, in the room the question took: the sheet stays as tall as it was. */}
       <div className="tip-states">
         <div className={thanked === null ? "tip-state" : "tip-state away"}>

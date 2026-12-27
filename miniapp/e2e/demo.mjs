@@ -21,7 +21,8 @@ async function alex({ framed = false, keys = 0 } = {}) {
 /**
  * The app as Alex on a phone that is touched, and the finger. `pull` puts it
  * down at (x, y) and moves it by (dx, dy), a step every 16 ms; with `hold`
- * it stays down until `lift`.
+ * it stays down until `lift`. `resting` is what happens under it before it
+ * moves.
  */
 async function touched() {
   const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", hasTouch: true } });
@@ -31,8 +32,9 @@ async function touched() {
   const wire = await page.context().newCDPSession(page);
   const touch = (type, x, y) => wire.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
   const lift = () => touch("touchEnd");
-  const pull = async (x, y, dx, dy = 0, { steps = 14, hold = false } = {}) => {
+  const pull = async (x, y, dx, dy = 0, { steps = 14, hold = false, resting } = {}) => {
     await touch("touchStart", x, y);
+    await resting?.();
     for (let i = 1; i <= steps; i += 1) {
       await page.waitForTimeout(16);
       await touch("touchMove", x + (dx * i) / steps, y + (dy * i) / steps);
@@ -95,6 +97,8 @@ const title = async (app, text) => {
   await app.locator("#expense-title").fill(text);
   await app.getByRole("button", { name: "Done" }).click();
 };
+/** The way to a receipt in the corner of a new expense. While nothing is typed its last key is one as well. */
+const scan = (app) => app.locator('.compose-tools [aria-label="Scan a receipt"]').click();
 /** The day of an expense as its leaf of the calendar is read out; the leaf itself shows the month and the number, and a word next to them. */
 const dayOf = (app) => () => app.locator(".compose-date").getAttribute("aria-label");
 /** The amount as it is set in the place in front, without the digits on their way out. */
@@ -1544,7 +1548,7 @@ await run({
     await save(app);
     await becomes(text(app.locator(".feed .row", { hasText: "Refund" })), "💰 Refund +€500", "it came in");
     await add(app);
-    await app.getByRole("button", { name: "Scan a receipt" }).click();
+    await scan(app);
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
     await app.locator(".paper-line").first().waitFor();
     await app.locator(".paper-line", { hasText: "Lemonade" }).click();
@@ -1569,7 +1573,7 @@ await run({
   "a receipt stays with what it was read for, one's own or shared without its lines": async () => {
     const { page, app } = await alex();
     await add(app);
-    await app.getByRole("button", { name: "Scan a receipt" }).click();
+    await scan(app);
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
     await app.locator(".paper-line").first().waitFor();
     await next(app);
@@ -2025,7 +2029,7 @@ await run({
       const [sheet, app] = [document.querySelector(".sheet").getBoundingClientRect(), document.querySelector(".app").getBoundingClientRect()];
       return { top: Math.round(sheet.top - app.top), bottom: Math.round(app.bottom - sheet.bottom), tall: Math.round(app.height) };
     });
-    await app.getByRole("button", { name: "Scan a receipt" }).click();
+    await scan(app);
     await scanner.locator(".scan-choose").waitFor();
     await page.waitForTimeout(700);
     await rest(page, ".sheet");
@@ -2043,7 +2047,7 @@ await run({
     // A receipt is offered while there is no amount: it brings its own.
     await page.keyboard.press("Backspace");
     // While a photo is read the sheet says so in place of its buttons, and grows to that without a jump.
-    await app.getByRole("button", { name: "Scan a receipt" }).click();
+    await scan(app);
     await scanner.locator(".scan-choose").waitFor();
     await page.waitForTimeout(700);
     await page.evaluate(() => {
@@ -2103,7 +2107,7 @@ await run({
     await app.locator(".home-page .row").first().waitFor();
     await page.waitForTimeout(900);
     await add(app);
-    await app.getByRole("button", { name: "Scan a receipt" }).click();
+    await scan(app);
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
     const reading = app.locator(".reading");
     await reading.locator(".things").waitFor();
@@ -2451,7 +2455,7 @@ await run({
     same(asked >= plank && asked <= plank + 24, true, `the question of a sheet begins under the plank: ${asked}, the plank ends at ${plank}`);
     // A step that takes the whole screen begins under the buttons like any screen. The scanner is not one: it is a sheet at the bottom, and what it reads is.
     await back();
-    await app.getByRole("button", { name: "Scan a receipt" }).click();
+    await scan(app);
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
     await under(".step-head .icon-button", 12, "the bin of a whole step");
     // What a step says at its top stands in the row of Telegram's buttons, between the two, in the middle of the screen: not above
@@ -2903,6 +2907,8 @@ await run({
     await sheet.locator(".tip-note").waitFor();
     await becomes(async () => (await sheet.evaluate((node) => node.getAnimations().length)), 0, "the sheet has come up");
     const tall = Math.round((await sheet.boundingBox()).height);
+    const drawn = (cat) => cat.locator("path").evaluateAll((all) => all.map((path) => path.outerHTML).join(""));
+    same(await drawn(sheet.locator(".tip-state:not(.away) .cat")) === await drawn(page.locator(".stage").getByRole("button", { name: "Alex" }).locator(".cat")), true, "it is Alex's own cat that asks");
 
     // Telegram's form asks for a yes. Closed without one, nothing is sent and nothing is said.
     await sheet.getByRole("button", { name: "Send 150 Stars" }).click();
@@ -5214,7 +5220,7 @@ await run({
     const { page, app } = await alex();
     const kind = () => app.locator(".compose-kind").getAttribute("aria-label");
     const scan = async () => {
-      await app.getByRole("button", { name: "Scan a receipt" }).click();
+      await scan(app);
       await app.getByRole("button", { name: "Try a sample receipt" }).click();
       await app.locator(".paper-line").first().waitFor();
       await next(app);
@@ -5687,6 +5693,132 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a part of what a friend wrote about where to pay can be selected with a finger: the page isn't pulled away from under it": async () => {
+    const { page, app, pull, lift } = await touched();
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Boris" }).click();
+    await arrived(app, "[data-pull]:has(.hero.friend)");
+    await app.locator(".about-add").click();
+    await app.locator("#friend-note").fill("Card 0000 0000, in the name of Boris");
+    await app.locator(".sheet").getByRole("button", { name: "Save", exact: true }).click();
+    await becomes(() => app.locator(".sheet").count(), 0, "the note is written");
+    const chosen = () => page.evaluate(() => String(getSelection()));
+    const aside = () => app.locator("[data-pull]:has(.hero.friend)").evaluate((screen) => Math.round(screen.getBoundingClientRect().left - screen.closest(".app").getBoundingClientRect().left));
+    for (const [what, where, word] of [["where to pay", ".about-card:not(.mine) .about-text", "IBAN"], ["the note", ".about-card.mine .about-text", "Card"]]) {
+      const words = app.locator(where);
+      same(await words.evaluate((element) => [element.tagName, getComputedStyle(element).userSelect]), ["P", "text"], `${what} is plain text that can be selected`);
+      const at = await words.evaluate((element, word) => {
+        const range = document.createRange();
+        range.setStart(element.firstChild, element.firstChild.data.indexOf(word));
+        range.setEnd(element.firstChild, element.firstChild.data.indexOf(word) + word.length);
+        const box = range.getBoundingClientRect();
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      }, word);
+      // A phone selects the word under a finger that is held on it. The browser of these checks doesn't, so it is done here in its place, with the finger down.
+      await pull(at.x, at.y, 140, 0, { hold: true, resting: () => words.evaluate((element, word) => {
+        const text = element.firstChild;
+        getSelection().setBaseAndExtent(text, text.data.indexOf(word), text, text.data.indexOf(word) + word.length);
+      }, word) });
+      same([await aside(), await chosen()], [0, word], `${what}: the finger went on to the right, and the page stayed where it was`);
+      await lift();
+      same([await app.locator(".hero.friend").count(), await chosen()], [1, word], `${what}: the word is still selected`);
+      await page.evaluate(() => getSelection().removeAllRanges());
+    }
+    // With nothing selected the same finger pulls the page: it is a way back from anywhere on it.
+    const words = await app.locator(".about-card:not(.mine) .about-text").boundingBox();
+    await pull(words.x + 60, words.y + 12, 240);
+    await app.locator(".hero.friend").waitFor({ state: "detached" });
+    same(page.errors, [], "errors");
+  },
+
+  "every friend is on the page from the first frame it is seen in": async () => {
+    const page = await open(url, { before: (page) => page.addInitScript(() => {
+      // Frame by frame from the first row on: how much of the least visible one is seen.
+      window.rows = [];
+      const look = () => {
+        const rows = [...document.querySelectorAll(".home-page .list .row")];
+        if (rows.length > 0) window.rows.push(Math.min(...rows.map((row) => {
+          let seen = 1;
+          for (let element = row; element; element = element.parentElement) seen *= Number(getComputedStyle(element).opacity);
+          return seen;
+        })));
+        if (window.rows.length < 30) requestAnimationFrame(look);
+      };
+      requestAnimationFrame(look);
+    }) });
+    await becomes(() => page.evaluate(() => window.rows.length), 30, "thirty frames");
+    same([...new Set(await page.evaluate(() => window.rows))], [1], "no row was seen fading in, or as an empty place");
+    same(page.errors, [], "errors");
+  },
+
+  "the last key of a new expense leads to a receipt while nothing is typed, and saves or counts from then on": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    const key = app.locator(".compose .keypad-done");
+    const says = () => key.getAttribute("aria-label");
+    const press = (name) => app.locator(".compose .keypad").getByRole("button", { name, exact: true }).click();
+    await becomes(says, "Scan a receipt", "nothing is typed: there is nothing to save yet");
+    same(await key.isDisabled(), false, "and the key can be pressed");
+    // The return key of a keyboard is not that key: it saves, and there is nothing to save.
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    same(await app.locator(".scan-sheet").count(), 0, "the return key doesn't open the scanner");
+    await press("1");
+    await becomes(says, "Save", "a digit makes it the key that saves");
+    await press("Plus");
+    await press("2");
+    await becomes(says, "Equals", "in a sum it is the one that counts");
+    await key.click();
+    await becomes(says, "Save", "counted, it saves again");
+    await app.locator(".compose .erase").click();
+    await becomes(says, "Scan a receipt", "and with everything erased it leads to a receipt again");
+    // Money that comes in has no receipt.
+    await turn(app, "Income");
+    await becomes(says, "Save", "for income there is nothing to scan");
+    await turn(app, "Split evenly");
+    await key.click();
+    await becomes(text(app.locator(".sheet:has(.scan-sheet) h2")), "Scan a receipt", "a tap on it opens the scanner");
+    same(page.errors, [], "errors");
+  },
+
+  "a finger held on the dots under the scenes turns them one after another as it goes along": async () => {
+    const { page, app, pull, lift } = await touched();
+    await add(app);
+    await arrived(app, ".compose");
+    await rest(page, ".compose .scenes-dots");
+    const lit = async () => {
+      const box = await app.locator(".scenes-dots .on").boundingBox();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    };
+    // The ways that take the middle, in the order they do.
+    const went = async (act) => {
+      await page.evaluate(() => {
+        const name = document.querySelector(".compose .way-name");
+        window.ways = [name.textContent];
+        window.watching?.disconnect();
+        window.watching = new MutationObserver(() => { if (window.ways.at(-1) !== name.textContent) window.ways.push(name.textContent); });
+        window.watching.observe(name, { characterData: true, childList: true, subtree: true });
+      });
+      await act();
+      return page.evaluate(() => window.ways);
+    };
+    same(await went(async () => pull(...await lit(), 24 * 3, 0, { steps: 18, hold: true })), ["Your own expense", "Split evenly", "Split by items in receipt", "Split unevenly"], "to the right, one way after another");
+    same(await app.locator(".scenes-dots").getAttribute("data-held"), "", "the dots have grown under the finger");
+    await lift();
+    await becomes(() => app.locator(".scenes-dots").getAttribute("data-held"), null, "and are small again without it");
+    same([await middle(app)(), await app.locator(".compose").count()], ["Split unevenly", 1], "letting go changes nothing");
+    // Far past the end of the row the last one stays, and the way back begins where the finger turns around.
+    same(await went(async () => pull(...await lit(), 150, 0, { hold: true })), ["Split unevenly", "Pay for someone"], "the last one");
+    await lift();
+    same(await went(async () => pull(...await lit(), -24 * 5, 0, { steps: 30 })), ["Pay for someone", "Split unevenly", "Split by items in receipt", "Split evenly", "Your own expense", "Income"], "and all the way back");
+    // Neither the screen nor the row of scenes went anywhere else.
+    await rest(page, ".compose .scenes-track");
+    same([await app.locator(".compose").evaluate((screen) => Math.round(screen.getBoundingClientRect().left)), await app.locator(".compose .scenes-track").evaluate((track) => new DOMMatrix(getComputedStyle(track).transform).m41)], [0, 0].map((zero) => zero + 0), "the screen stands still, and the scene of the first way is in the middle");
+    // A tap on a dot is a tap, as before.
+    await app.locator(".scenes-dots").getByRole("tab", { name: "Split evenly" }).tap();
+    await becomes(middle(app), "Split evenly", "a tap on a dot brings its way");
+    same(page.errors, [], "errors");
+  },
+
   "a note about a friend is the user's own: it is written on the friend's page, and what is known about where to pay is one tap from the clipboard where a debt is settled": async () => {
     const { page, app } = await alex();
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
@@ -5707,7 +5839,10 @@ await run({
     await page.keyboard.press("Enter");
     await page.keyboard.type("Card 0000 0000 0000 0000");
     await app.locator(".sheet").getByRole("button", { name: "Save", exact: true }).click();
-    await becomes(text(about), "Group Your note Edit Cash only. Card 0000 0000 0000 0000 Only you see it", "the note on her page, in place of its chip");
+    await becomes(text(about), "Group Your note Cash only. Card 0000 0000 0000 0000 Only you see it", "the note on her page, in place of its chip");
+    await about.getByRole("button", { name: "Copy" }).click();
+    await becomes(clipboard, "Cash only.\nCard 0000 0000 0000 0000", "a key next to it copies all of it");
+    await page.evaluate(() => navigator.clipboard.writeText("nothing yet"));
     // Where the debt to her is settled it is a row, and a tap copies all of it.
     await app.locator(".settle-key").click();
     const where = app.locator(".sheet .settle-where");

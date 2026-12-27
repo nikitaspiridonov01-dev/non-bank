@@ -363,10 +363,16 @@ window.addEventListener("keydown", (event) => {
  * it ends the typing. Where a sum can be by a percent (`onPercent`), the
  * keys that add and take off carry a small percent sign in their corner:
  * the offer itself comes under the sum once it is typed.
+ *
+ * While nothing is typed there is nothing to end, and the last key can be
+ * for something else (`first`): on a new expense, for the receipt that says
+ * the amount by itself. Enter on a computer is never that: it isn't what
+ * the key has on it.
  */
-export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.done, active = true, onOperator, onPercent, equals = false }: {
+export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.done, active = true, onOperator, onPercent, equals = false, first }: {
   onKey: (key: Key) => void; decimals?: boolean; onDone: () => void; ready?: boolean; done?: string; active?: boolean;
   onOperator?: ((op: Operator) => void) | undefined; onPercent?: (() => void) | undefined; equals?: boolean;
+  first?: { icon: IconName; label: string; onClick: () => void } | undefined;
 }) {
   const latest = useRef({ onKey, onDone, active, onOperator, onPercent });
   latest.current = { onKey, onDone, active, onOperator, onPercent };
@@ -394,9 +400,13 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
           {face(onPercent && (op === "+" || op === "-") ? <>{OPERATOR_SIGN[op]}<small className="key-also" aria-hidden="true">%</small></> : OPERATOR_SIGN[op])}
         </Tap>
       ))}
-      <Tap key="done" className={`keypad-done${ready ? " ready" : ""}${equals ? " equals" : ""}`} aria-label={equals ? t.calc.equals : done} feel={null} whileTap="down" onClick={onDone}>
-        {face(equals ? "=" : <Icon name="check" size={28} />)}
-      </Tap>
+      {first ? (
+        <Tap key="done" className="keypad-done first" aria-label={first.label} whileTap="down" onClick={first.onClick}>{face(<Icon key="first" name={first.icon} size={26} />)}</Tap>
+      ) : (
+        <Tap key="done" className={`keypad-done${ready ? " ready" : ""}${equals ? " equals" : ""}`} aria-label={equals ? t.calc.equals : done} feel={null} whileTap="down" onClick={onDone}>
+          {face(equals ? "=" : <Icon key="done" name="check" size={28} />)}
+        </Tap>
+      )}
     </div>
   );
 }

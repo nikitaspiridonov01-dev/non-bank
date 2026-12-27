@@ -10,8 +10,15 @@
 .scenes .bench-row { padding: 0 10px; }
 .scene-tap { display: grid; justify-items: center; align-items: end; padding: 0; }
 
-/* Which one is in the middle, under the plank. A tap on a dot brings its scene over. */
-.scenes-dots { flex: none; display: flex; justify-content: center; gap: 6px; padding: 10px 0 0; }
+/* Which one is in the middle, under the plank. A tap on a dot brings its scene over; a finger held on them turns the scenes as it goes
+   along, and the dots grow around it. What answers the finger is larger than what is seen: a strip around the dots. */
+.scenes-dots {
+  position: relative; z-index: 1; flex: none; display: flex; justify-content: center; gap: 6px; padding: 10px 0 0;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  transform-origin: var(--finger, 50%) calc(100% - 4px); transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+.scenes-dots::before { content: ""; position: absolute; inset: -4px calc(50% - 100px) -14px; }
+.scenes-dots[data-held] { transform: scale(1.7); }
 .scenes-dots button { position: relative; width: 8px; height: 8px; padding: 0; background: var(--press); transition: width 0.2s, background 0.2s; }
 /* A finger needs more than eight pixels. */
 .scenes-dots button::after { content: ""; position: absolute; inset: -12px -3px; }

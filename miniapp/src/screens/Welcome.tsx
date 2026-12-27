@@ -68,19 +68,17 @@ export function Tryout({ amount, currency, onPaid, onEnd }: {
 export function Starts() {
   const nav = useNav();
   const own = useApp((s) => s.expenses.length === 0 && s.repeats.length === 0);
-  const start = (icon: IconName, kind: string, [title, note]: readonly string[], order: number, onClick: () => void) => (
-    <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, delay: 0.08 + order * 0.06 }}>
-      <Row left={<span className={`tile start ${kind}`}><Icon name={icon} /></span>} title={title} note={note}
-        right={<Icon name="next" size={18} />} onClick={onClick} />
-    </motion.div>
+  const start = (icon: IconName, kind: string, [title, note]: readonly string[], onClick: () => void) => (
+    <Row left={<span className={`tile start ${kind}`}><Icon name={icon} /></span>} title={title} note={note}
+      right={<Icon name="next" size={18} />} onClick={onClick} />
   );
   return (
     <Section title={t.welcome.start}>
       <div className="list starts">
-        {start("scan", "scan", t.welcome.scan, 0, () => nav.open({ name: "compose", scan: true }))}
-        {start("people", "split", t.welcome.split, 1, () => nav.open({ name: "compose", flow: true }))}
+        {start("scan", "scan", t.welcome.scan, () => nav.open({ name: "compose", scan: true }))}
+        {start("people", "split", t.welcome.split, () => nav.open({ name: "compose", flow: true }))}
         {/* Someone who keeps their own expenses here already knows where they are. */}
-        {own && start("wallet", "own", t.welcome.own, 2, () => nav.open({ name: "compose" }))}
+        {own && start("wallet", "own", t.welcome.own, () => nav.open({ name: "compose" }))}
       </div>
       <p className="starts-tip"><Icon name="camera" size={18} /><span>{t.welcome.tip}</span></p>
     </Section>

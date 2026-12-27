@@ -92,3 +92,21 @@ export function held(to: number, low: number): number {
   if (to < low) return low + (to - low) * 0.3;
   return to;
 }
+
+/** How long a finger rests on the dots of a row of slides before it holds them. One that moves along them holds them at once. */
+export const HELD_MS = 220;
+/** How far a finger that holds them goes from one slide to the next: as far as the dots stand apart once they have grown under it (`scenes.css`). */
+export const DOT_STEP = 24;
+
+/**
+ * The slide a finger has got to along the dots: `by` pixels from where it
+ * was at the slide `from`, one slide for every step, to the right for the
+ * next ones. The finger may go on past either end of the row; `over` is by
+ * how much it did, so that its way back begins where it turns around and
+ * not where the row ended.
+ */
+export function along(from: number, by: number, count: number): { at: number; over: number } {
+  const to = from + by / DOT_STEP;
+  const within = Math.max(0, Math.min(count - 1, to));
+  return { at: Math.round(within), over: (to - within) * DOT_STEP };
+}

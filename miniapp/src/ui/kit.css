@@ -98,6 +98,10 @@
 .keypad > button:focus-visible { outline: none; }
 .keypad > button:focus-visible .key-face { background: var(--accent-soft); }
 .keypad > .keypad-done .key-face { color: var(--ink-3); }
+.keypad > .keypad-done.first .key-face { color: var(--ink); }
+/* What the last key is for changes with what is typed: its new picture comes up on it. */
+.keypad-done .key-face > svg { animation: key-says 0.18s ease-out; }
+@keyframes key-says { from { transform: scale(0.55); } }
 .keypad > .keypad-done.ready { background: color-mix(in srgb, var(--accent) 62%, #000); }
 .keypad > .keypad-done.ready .key-face { background: var(--accent); color: var(--on-accent); }
 /* Keys that work a sum out: a narrow column at the right of the digits, as wide as the key over it that takes a digit back.

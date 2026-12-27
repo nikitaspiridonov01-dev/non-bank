@@ -41,7 +41,7 @@ function Tip({ onClose }: { onClose: () => void }) {
     try {
       const came = await store.tip(stars);
       if (came === "paid" || came === "pending") {
-        haptic.success();
+        haptic.success("magic");
         setThanked(stars);
         const box = cat.current?.getBoundingClientRect();
         if (box) burst(box.left + box.width / 2, box.top + box.height / 2, GOLD);

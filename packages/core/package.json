@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "description": "Pure logic shared by the Mini App and the server: money, splits, debts, receipts, repeat rules, import. No DOM, no Node, no dependencies.",
   "exports": {
     ".": "./src/index.ts",
@@ -11,7 +12,8 @@
     "./receipt/quantity": "./src/receipt/quantity.ts",
     "./coins": "./src/coins.ts",
     "./chains": "./src/chains/index.ts",
-    "./exchange": "./src/exchange/index.ts"
+    "./exchange": "./src/exchange/index.ts",
+    "./ios": "./src/ios.ts"
   },
   "scripts": {
     "test": "vitest run",

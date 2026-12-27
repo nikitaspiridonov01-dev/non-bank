@@ -3388,6 +3388,77 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a few moments are heard: a category picked, an expense saved, a debt settled, an expense deleted; with sounds off, nothing": async () => {
+    const { page, app } = await alex();
+    // Nobody listens to a test: what the page asks its speaker for is written down, each voice by its wave and its pitch.
+    await page.evaluate(() => {
+      window.heard = [];
+      const Real = window.AudioContext;
+      window.AudioContext = class extends Real {
+        createOscillator() {
+          const voice = super.createOscillator();
+          const set = voice.frequency.setValueAtTime.bind(voice.frequency);
+          voice.frequency.setValueAtTime = (hz, at) => { window.heard.push(`${voice.type} ${Math.round(hz)}`); return set(hz, at); };
+          return voice;
+        }
+      };
+    });
+    const heard = () => page.evaluate(() => window.heard.splice(0));
+    // The part that makes the sounds comes a moment after the app has opened.
+    await page.waitForTimeout(900);
+
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await app.locator(".keypad button", { hasText: "7" }).click();
+    await title(app, "Sound check");
+    same(await heard(), [], "keys and typing are silent");
+    await app.locator(".compose-kind .kind-bubble").click();
+    await app.locator('.bubbles .category[aria-label="Food"]').click();
+    await becomes(heard, ["sine 330"], "a category pops");
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    await save(app);
+    await becomes(heard, ["triangle 659", "triangle 988"], "saved: two notes, the second higher");
+    await app.locator(".compose").waitFor({ state: "detached" });
+
+    // The coin that settles a debt rings as it lands.
+    await drag(page, app.locator(".home-page .row", { hasText: "Mila" }), -190);
+    await app.locator(".coin").waitFor();
+    await page.waitForTimeout(1400);
+    await drag(page, app.locator(".coin"), 260);
+    await becomes(heard, ["square 880", "square 1319", "square 1760", "triangle 3520"], "the coin: three steps up and a glint");
+    await becomes(debt(app, "Mila"), "Mila settled up", "and the debt is closed");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await heard();
+
+    // What is deleted falls.
+    const row = app.locator(".feed .row", { hasText: "Sound check" });
+    await row.click();
+    await app.locator(".expense").getByRole("button", { name: "Delete" }).click();
+    await yes(app, "Delete this expense?");
+    await becomes(heard, ["triangle 587"], "deleted: a note that falls");
+    await app.locator(".expense").waitFor({ state: "detached" });
+
+    // The switch: off, and the same things are silent; on again, it is heard at once.
+    await app.getByRole("button", { name: "Settings" }).click();
+    const sounds = app.getByRole("switch", { name: "Sounds" });
+    same(await sounds.getAttribute("aria-checked"), "true", "sounds are on to begin with");
+    await sounds.click();
+    await becomes(() => sounds.getAttribute("aria-checked"), "false", "turned off");
+    await page.keyboard.press("Escape");
+    await app.locator(".settings").waitFor({ state: "detached" });
+    await add(app);
+    await app.locator(".compose .keypad").waitFor();
+    await app.locator(".keypad button", { hasText: "3" }).click();
+    await save(app);
+    await app.locator(".compose").waitFor({ state: "detached" });
+    await page.waitForTimeout(400);
+    same(await heard(), [], "nothing is heard");
+    await app.getByRole("button", { name: "Settings" }).click();
+    await sounds.click();
+    await becomes(heard, ["triangle 659", "triangle 988"], "turned on, it says so");
+    same(page.errors, [], "errors");
+  },
+
   "someone new is shown how it works with a coin of their own to roll, and where to begin": async () => {
     // A phone in Belgrade, in Russian: the place says what money, not the language.
     const page = await open(url, { where: { locale: "ru-RU", timezoneId: "Europe/Belgrade" } });
@@ -4105,6 +4176,9 @@ await run({
     await app.getByRole("button", { name: "Settings" }).click();
     await app.locator(".settings").waitFor();
     await page.waitForTimeout(500);
+    // Where the two rows are is measured once the lower one is all on the screen: a click on a row that is half under its edge moves the list first.
+    await setting(app, "Export").scrollIntoViewIfNeeded();
+    await page.waitForTimeout(200);
     const [categories, sending] = [await middle(setting(app, "Categories")), await middle(setting(app, "Export"))];
     await setting(app, "Export").click();
     await app.locator(".sheet").waitFor();

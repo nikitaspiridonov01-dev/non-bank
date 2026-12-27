@@ -6,6 +6,7 @@ import { t } from "./i18n/index.ts";
 import { walletsPart } from "./lib/chain.ts";
 import { peoplePart } from "./lib/people.ts";
 import { onSky, skyNow } from "./lib/sky.ts";
+import { setSounds } from "./lib/sound.ts";
 import { type Later, bringTheRest, later, usePart } from "./lib/later.ts";
 import { Header, Navigation, type Route, useNav } from "./nav.tsx";
 import { Compose } from "./screens/Compose.tsx";
@@ -109,6 +110,8 @@ function Ready({ children }: { children: React.ReactNode }) {
   const isReady = useApp((state) => state.ready);
   const gone = useApp((state) => state.gone);
   const me = useApp((state) => state.me.id);
+  const sounds = useApp((state) => state.settings.sounds);
+  useEffect(() => setSounds(sounds), [sounds]);
   useEffect(() => {
     if (!isReady) return;
     ready();

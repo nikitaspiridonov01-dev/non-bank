@@ -2,6 +2,7 @@
 // promises and with a fallback for a plain browser.
 
 import type { CloudStore, LocalStore } from "@nonbank/core";
+import { type Sound, sound } from "./lib/sound.ts";
 
 type Done<T = unknown> = (error: string | null, value?: T) => void;
 
@@ -182,15 +183,28 @@ export function confirmClosing(on: boolean): void {
   since("6.2", (tg) => (on ? tg.enableClosingConfirmation() : tg.disableClosingConfirmation()));
 }
 
+/**
+ * What a moment feels like under the finger and, for a few of them, what it
+ * sounds like: `heard` names the sound, see lib/sound.ts.
+ */
 export const haptic = {
   /** Something was pressed or put down. */
   tap: () => since("6.1", (tg) => tg.HapticFeedback.impactOccurred("light")),
   /** Something was picked up, or landed with weight. */
-  thud: () => since("6.1", (tg) => tg.HapticFeedback.impactOccurred("medium")),
+  thud: (heard?: Sound) => {
+    since("6.1", (tg) => tg.HapticFeedback.impactOccurred("medium"));
+    if (heard) sound(heard);
+  },
   /** A choice moved to another value. */
   select: () => since("6.1", (tg) => tg.HapticFeedback.selectionChanged()),
-  success: () => since("6.1", (tg) => tg.HapticFeedback.notificationOccurred("success")),
-  warning: () => since("6.1", (tg) => tg.HapticFeedback.notificationOccurred("warning")),
+  success: (heard: Sound = "done") => {
+    since("6.1", (tg) => tg.HapticFeedback.notificationOccurred("success"));
+    sound(heard);
+  },
+  warning: (heard?: Sound) => {
+    since("6.1", (tg) => tg.HapticFeedback.notificationOccurred("warning"));
+    if (heard) sound(heard);
+  },
   error: () => since("6.1", (tg) => tg.HapticFeedback.notificationOccurred("error")),
 };
 

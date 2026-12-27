@@ -35,7 +35,7 @@ import "./details.css";
 async function copy(text: string, what: string): Promise<void> {
   try {
     await copyText(text);
-    haptic.success();
+    haptic.success("tick");
     toast(t.copied(what));
   } catch {
     // No clipboard here: the text is on the screen to be read.

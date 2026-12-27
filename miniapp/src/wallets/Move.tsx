@@ -164,7 +164,7 @@ export function MoveScreen({ id }: { id: string }) {
               )}
               {move.comment && <Row className="move-comment" title={w.comment} right={move.comment} />}
               <Row className="move-hash" title={w.hash} right={<>{`${move.hash.slice(0, 6)}…${move.hash.slice(-4)}`}<Icon name="link" size={16} /></>}
-                onClick={() => { void copyText(move.hash); haptic.success(); toast(t.copied(w.hashCopied)); }} />
+                onClick={() => { void copyText(move.hash); haptic.success("tick"); toast(t.copied(w.hashCopied)); }} />
             </div>
           </Section>
         </div>
@@ -206,7 +206,7 @@ function Toss({ from, to, coin }: { from: End; to: End; coin: string }) {
   const again = () => {
     haptic.tap();
     clearTimeout(landing.current);
-    landing.current = setTimeout(() => haptic.thud(), 660);
+    landing.current = setTimeout(() => haptic.thud("coin"), 660);
     setRun((n) => n + 1);
   };
   return (

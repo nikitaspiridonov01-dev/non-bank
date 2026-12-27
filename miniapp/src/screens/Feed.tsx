@@ -67,7 +67,7 @@ export function Feed() {
   const days = byDay(shown.slice(0, pages * FIRST_PAGE));
 
   const remove = (expense: Expense) => {
-    haptic.warning();
+    haptic.warning("drop");
     void store.deleteExpense(expense.id);
     toast(t.expenses.deleted, { label: t.undo, run: () => void store.saveExpense(expense) });
   };

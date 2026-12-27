@@ -492,6 +492,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     void saveOwn();
   };
   const remove = () => {
+    haptic.warning("drop");
     nav.close();
     if (card) nav.close();
     if (repeat) void store.deleteRepeat(repeat.id);

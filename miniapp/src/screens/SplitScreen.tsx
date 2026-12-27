@@ -176,7 +176,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
     nav.close();
     try {
       await store.deleteSplit(id);
-      haptic.success();
+      haptic.success("drop");
       // What was never sent is gone for good: there is no server to bring it back from.
       if (unsent !== undefined) toast(t.split.deleted);
       else toast(t.split.deleted, { label: t.undo, run: () => void store.restoreSplit(id, split.version + 1).catch((error) => toast(explain(error))) });
@@ -584,7 +584,7 @@ function Handover({ from, to, name }: { from: string; to: string; name: (id: str
   const again = () => {
     haptic.tap();
     clearTimeout(landing.current);
-    landing.current = setTimeout(() => haptic.thud(), 660);
+    landing.current = setTimeout(() => haptic.thud("coin"), 660);
     setRun((n) => n + 1);
   };
   return (

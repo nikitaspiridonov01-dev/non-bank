@@ -57,7 +57,7 @@ export function ExpenseScreen({ id }: { id: string }) {
   const text = money(amount, currency, income ? "always" : "auto");
 
   const remove = () => {
-    haptic.warning();
+    haptic.warning("drop");
     nav.close();
     void store.deleteExpense(id);
     toast(t.expenses.deleted, { label: t.undo, run: () => void store.saveExpense(expense) });

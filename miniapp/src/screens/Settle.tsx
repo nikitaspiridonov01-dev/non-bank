@@ -298,7 +298,7 @@ export function CoinTrack({ from, to, disabled, hint, onPaid, onDone }: {
 
   const land = async () => {
     setLanded(true);
-    haptic.success();
+    haptic.success("coin");
     await animate(x, length, { type: "spring", stiffness: 500, damping: 40 });
     const box = track.current?.getBoundingClientRect();
     if (box) burst(box.right + 10, box.top);

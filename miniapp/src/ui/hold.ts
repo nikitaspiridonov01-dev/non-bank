@@ -33,7 +33,7 @@ export function useCopyOnHold(root: RefObject<HTMLElement | null>): void {
       next.timer = window.setTimeout(() => {
         next.armed = true;
         target.classList.add("held");
-        haptic.thud();
+        haptic.thud("tick");
       }, HOLD_MS);
       hold = next;
     };

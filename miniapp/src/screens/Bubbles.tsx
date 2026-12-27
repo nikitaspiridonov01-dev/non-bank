@@ -278,7 +278,7 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
     popped.current = { index, since: performance.now() };
     // The others make way for it.
     leaving.current = performance.now();
-    haptic.thud();
+    haptic.thud("pop");
     const node = nodes.current[index]?.getBoundingClientRect();
     if (node) burst(node.left + node.width / 2, node.top + node.height / 2, undefined, 18);
     run();

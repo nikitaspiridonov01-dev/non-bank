@@ -79,9 +79,11 @@ export interface Settings {
   remind: boolean;
   /** Whether a split still hints at saying where friends can pay the user: until they do, or put the hint away. */
   payTip: boolean;
+  /** Whether saving, paying and the like can be heard. */
+  sounds: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true };
+export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true };
 
 /** Everything personal, on top of the synced log. */
 export class Book {

@@ -66,6 +66,7 @@ export function GroupScreen({ id, first = [] }: { id?: string; first?: readonly 
     if (!was) return;
     try {
       await store.note([], [GROUP_KEY + was.id]);
+      haptic.success("drop");
       toast(f.groupDeleted(was.name));
       nav.close();
     } catch (error) {

@@ -674,6 +674,7 @@ export const en = {
     messages: "Messages from the bot",
     messagesNote: "New splits, changes, paybacks and reminders",
     remind: "Remind me of planned expenses",
+    sounds: "Sounds",
     export: "Export",
     exportNote: "A file with your data, in your chat with the bot",
     exportHow: "The bot sends the file to your chat with it. On its way the file passes through our server, which doesn’t keep it.",

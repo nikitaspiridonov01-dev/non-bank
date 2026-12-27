@@ -97,7 +97,7 @@ export function Scanner({ onScanned, onBusy, more, given }: {
         setReading(null);
         return setFailed({ why: "empty" });
       }
-      haptic.success();
+      haptic.success("magic");
       setFound(result);
       await new Promise((resolve) => setTimeout(resolve, FOUND_MS));
       if (open.current) onScanned(result);

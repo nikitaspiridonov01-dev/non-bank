@@ -195,6 +195,7 @@ function Rename({ open, id, name, onClose, onRemoved }: { open: boolean; id: str
   const remove = async () => {
     try {
       await store.removePerson(id);
+      haptic.success("drop");
       onClose();
       onRemoved();
       toast(t.friend.removed(name));

@@ -84,11 +84,11 @@ export function WalletScreen({ id }: { id: string }) {
 
   const copy = async () => {
     await copyText(written(wallet));
-    haptic.success();
+    haptic.success("tick");
     toast(t.copied(w.addressCopied));
   };
   const stop = async () => {
-    haptic.warning();
+    haptic.warning("drop");
     nav.close();
     try {
       const undo = await watcher.remove(id);

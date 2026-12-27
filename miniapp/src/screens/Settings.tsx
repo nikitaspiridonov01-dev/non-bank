@@ -1,4 +1,6 @@
-import { BACKUP_APP, type Backup, type IosImport, NotABackup, NotAnIosBackup, importIos, readBackup } from "@nonbank/core";
+import { BACKUP_APP, type Backup, type IosImport, NotABackup, readBackup } from "@nonbank/core";
+// By its own door: through the common one it would come with the start of the app, where nothing needs it.
+import { NotAnIosBackup, importIos } from "@nonbank/core/ios";
 import type { Foreign } from "@nonbank/core/exchange";
 import { classifyKind } from "@nonbank/core/receipt";
 import { useRef, useState } from "react";
@@ -10,6 +12,7 @@ import { x } from "../exchange/words.ts";
 import { feed, table } from "../lib/feed.ts";
 import { fullDate, percent } from "../lib/format.ts";
 import { later, useLater } from "../lib/later.ts";
+import { setSounds, sound } from "../lib/sound.ts";
 import { STAR } from "../lib/star.ts";
 import { Header, useNav } from "../nav.tsx";
 import { closeApp, haptic, openPage, requestWriteAccess } from "../telegram.ts";
@@ -78,6 +81,13 @@ export function Settings() {
             <Row left={<span className="tile"><Icon name="bell" /></span>} title={t.settings.remind}
               right={<Switch on={settings.remind && messages} label={t.settings.remind}
                 onChange={(on) => change(() => Promise.all([store.saveSettings({ remind: on }), on && !messages ? setMessages(true) : null]))} />} />
+            <Row left={<span className="tile"><Icon name="sound" /></span>} title={t.settings.sounds}
+              right={<Switch on={settings.sounds} label={t.settings.sounds} onChange={(on) => {
+                // Heard at once, turned on: what the switch is for.
+                setSounds(on);
+                sound("done");
+                change(() => store.saveSettings({ sounds: on }));
+              }} />} />
           </div>
         </Section>
         <Section>
@@ -157,7 +167,7 @@ function DeleteSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
     setBusy(true);
     try {
       await store.deleteAccount();
-      haptic.success();
+      haptic.success("drop");
       // Telegram closes the app; in a browser the last screen says what happened.
       closeApp();
     } catch (error) {

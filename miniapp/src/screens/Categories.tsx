@@ -246,7 +246,7 @@ export function CategoryScreen({ id, onSaved }: { id?: string | undefined; onSav
   const remove = async () => {
     if (!category) return;
     nav.close();
-    haptic.thud();
+    haptic.thud("drop");
     toast(t.category.deleted(categoryTitle(category)), { label: t.undo, run: () => void store.saveCategory(category) });
     await store.deleteCategory(category.id).catch((error) => toast(explain(error)));
   };

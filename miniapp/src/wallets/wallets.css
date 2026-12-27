@@ -2,7 +2,7 @@
 
 /* The list */
 .wallets { padding-bottom: calc(var(--bottom) + 24px); }
-.wallets-total { padding: 6px 20px 18px; }
+.wallets-total { padding: 10px 20px 18px; }
 .wallets-total h2 { font: 650 38px/1.15 var(--display); letter-spacing: -0.02em; }
 .wallets-total p { font-size: 14px; color: var(--ink-2); }
 .wallets-note { margin: 18px 28px 0; text-align: center; font-size: 13px; line-height: 1.4; color: var(--ink-3); }

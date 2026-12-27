@@ -36,7 +36,7 @@ export interface Draft {
 }
 
 export type Problem =
-  | "amount" | "people" | "unassigned"
+  | "amount" | "people" | "no_receipt" | "unassigned"
   | "owed_unset" | "owed_left" | "owed_over"
   | "paid_left" | "paid_over";
 
@@ -150,6 +150,8 @@ export function draftLeft(draft: Draft, side: "owed" | "paid"): Minor {
 export function draftProblem(draft: Draft): Problem | null {
   if (draftTotal(draft) <= 0) return "amount";
   if (draft.people.length === 0) return "people";
+  // By the items of a receipt that isn't there yet, nobody owes anything.
+  if (draft.mode === "items" && draft.lines.length === 0) return "no_receipt";
   if (draft.mode === "items" && unassigned(draft.lines, draft.people).length > 0) return "unassigned";
   // Nobody has typed a share yet: equal ones would not be "by amount".
   if (draft.mode === "amounts" && (draft.weights ? weightsUnset(draft.weights, draft.people) : draft.people.every((id) => !draft.owed[id]))) return "owed_unset";

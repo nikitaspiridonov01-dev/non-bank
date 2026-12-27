@@ -96,11 +96,7 @@ export interface Words {
     label: string;
     outdated: string;
     thanks: (stars: number) => string;
-    support: (days: number, link: string) => string;
-    nothing: (days: number) => string;
-    already: string;
-    failed: (link: string) => string;
-    returned: (stars: number) => string;
+    support: (link: string) => string;
   };
 
   /** Under a file the bot sends. */
@@ -178,17 +174,11 @@ const en: Words = {
 
   tip: {
     title: "Support Non Bank",
-    description: "A thank-you to the people who make Non Bank. It unlocks nothing: the app stays free for everyone.",
+    description: "A donation to the people who make Non Bank, with nothing in return. The app stays free for everyone.",
     label: "Thank you",
     outdated: "This payment form is out of date. Open Non Bank and try once more.",
-    thanks: (n) => `⭐ Thank you! ${stars(n)} received: it helps keep Non Bank free for everyone.\n\nSent by mistake? /paysupport`,
-    support: (days, link) =>
-      "Stars sent to Non Bank are a thank-you: they unlock nothing, and you can have them back. Send /refund, and I’ll return " +
-      `your last payment, if it’s from the last ${days} days.\n\nAnything else about a payment: ${link}`,
-    nothing: (days) => `Nothing to return: no Stars from you in the last ${days} days.`,
-    already: "One moment: I’m already returning them.",
-    failed: (link) => `I couldn’t return them just now. Try again in a while, or write to us: ${link}`,
-    returned: (n) => `Done: ${stars(n)} ${n === 1 ? "is" : "are"} on the way back to you.`,
+    thanks: (n) => `⭐ Thank you! ${stars(n)} received: it helps keep Non Bank free for everyone.`,
+    support: (link) => `Stars sent to Non Bank are a donation, with nothing in return. If something went wrong with a payment, write to us: ${link}`,
   },
 
   files: {

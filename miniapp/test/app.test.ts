@@ -1044,7 +1044,7 @@ describe("a thank-you in Telegram Stars", () => {
   it("goes through Telegram's payment form to the bot, which says its thanks", async () => {
     const alex = await open("alex");
     expect(await alex.tip(150)).toBe("paid");
-    expect(thanks()).toEqual([["alex", "⭐ Thank you! 150 Stars received: it helps keep Non Bank free for everyone.\n\nSent by mistake? /paysupport"]]);
+    expect(thanks()).toEqual([["alex", "⭐ Thank you! 150 Stars received: it helps keep Non Bank free for everyone."]]);
   });
 
   it("is nothing when the form is closed without a yes, and nothing where there is no Telegram to show a form", async () => {

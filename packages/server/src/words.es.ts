@@ -83,17 +83,11 @@ export const es: Words = {
 
   tip: {
     title: "Apoya a Non Bank",
-    description: "Un gracias a quienes hacen Non Bank. No desbloquea nada: la app sigue siendo gratis para todos.",
+    description: "Una donación a quienes hacen Non Bank, sin nada a cambio. La app sigue siendo gratis para todos.",
     label: "Gracias",
     outdated: "Este formulario de pago ya no es válido. Abre Non Bank e inténtalo otra vez.",
-    thanks: (n) => `⭐ ¡Gracias! Recibimos ${estrellas(n)}: eso ayuda a que Non Bank siga siendo gratis para todos.\n\n¿Fue un error? /paysupport`,
-    support: (days, link) =>
-      "Las Estrellas enviadas a Non Bank son un agradecimiento: no desbloquean nada y puedes recuperarlas. Envía /refund y te devolveré " +
-      `tu último pago, si es de los últimos ${days} días.\n\nPara cualquier otra cosa sobre un pago: ${link}`,
-    nothing: (days) => `No hay nada que devolver: no enviaste Estrellas en los últimos ${days} días.`,
-    already: "Un momento: ya las estoy devolviendo.",
-    failed: (link) => `Ahora no pude devolverlas. Inténtalo más tarde o escríbenos: ${link}`,
-    returned: (n) => `Listo: te devolví ${estrellas(n)}.`,
+    thanks: (n) => `⭐ ¡Gracias! Recibimos ${estrellas(n)}: eso ayuda a que Non Bank siga siendo gratis para todos.`,
+    support: (link) => `Las Estrellas enviadas a Non Bank son una donación, sin nada a cambio. Si algo salió mal con un pago, escríbenos: ${link}`,
   },
 
   files: {

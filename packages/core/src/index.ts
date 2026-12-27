@@ -8,6 +8,7 @@ export * from "./recent.ts";
 export * from "./categories.ts";
 export * from "./book.ts";
 export * from "./backup.ts";
+export * from "./keys.ts";
 export * from "./friends.ts";
 export * from "./log.ts";
 export * from "./cc.ts";

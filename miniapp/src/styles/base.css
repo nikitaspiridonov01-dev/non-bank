@@ -245,13 +245,20 @@ input:focus { outline: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
-.header { flex: none; display: flex; align-items: center; min-height: 52px; padding: var(--top) 8px 0; }
+/* As tall under Telegram's buttons with nothing but a title as with a button of its own beside it: the title stands clear of them, and at one height on every screen. */
+.header { flex: none; display: flex; align-items: center; min-height: max(52px, calc(var(--top) + 44px)); padding: var(--top) 8px 0; }
 /* Under Telegram's own buttons a header that has nothing to show is only the room they need. */
 .header.bare, .header.step-head.bare { min-height: 0; }
 .header h1 { flex: 1; padding: 0 4px; font: 600 19px/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 340px) { .header h1 { font-size: 17px; } }
 .header > span:first-child { width: 12px; }
 .header-actions { display: flex; }
+/* What is scrolled goes under a title that stays softly, as under everything else that stays: over the air there is above a list. */
+.header:not(.plain, .step-head, .bare) { position: relative; z-index: 2; }
+.header:not(.plain, .step-head, .bare)::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 10px; background: var(--page); pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent);
+}
 /* The button at the bottom of the screen that is typed into stands on the keyboard (--keyboard is said to that screen alone, see ui/frame.ts). */
 .footer { flex: none; padding: 10px 16px max(calc(var(--bottom) + 8px), calc(var(--keyboard, 0px) + 10px)); }
 /* On a card the button comes right after what the card says, not across an empty page from it. When there is more than the screen holds, it stays at the bottom and the rest scrolls under it. */
@@ -266,7 +273,7 @@ input:focus { outline: none; }
 .scroll + .footer::before { height: 24px; }
 
 /* Small phones: under Telegram's header about 590 pixels are left, a little under 700 on the first ones without a button (see SHORT in lib/frame.ts). */
-:where(:root[data-short]) .header { min-height: 46px; }
+:where(:root[data-short]) .header { min-height: max(46px, calc(var(--top) + 40px)); }
 :where(:root[data-short]) .keypad { gap: 5px; }
 :where(:root[data-short]) .keypad > button { height: 41px; border-radius: 13px; font-size: 21px; }
 :where(:root[data-short]) .button { min-height: 46px; }
@@ -288,11 +295,10 @@ input:focus { outline: none; }
 :where(:root[data-short]) .scenes-dots { padding-top: 6px; }
 /* Under the plank there is little room left: a sheet there says what it asks, not why. */
 :where(:root[data-short]) .layer.low .step-note { display: none; }
-:where(:root[data-short]) .way-words { padding-top: 4px; }
-:where(:root[data-short]) .way-name { font-size: 15px; }
-:where(:root[data-short]) .way-line { min-height: 26px; font-size: 14px; }
-/* A low screen has the room of one line there: a longer one ends in dots, not under what stands below it. */
-:where(:root[data-short]) .way-line > span { -webkit-line-clamp: 1; }
+:where(:root[data-short]) .way-name { padding-top: 4px; font-size: 15px; }
+:where(:root[data-short]) .way-line { padding-block: 3px; }
+/* The amount is drawn smaller than its line is there: what stands under it keeps a little away from it all the same. */
+:where(:root[data-short]) .compose-amount { --plate: 26px; gap: 4px; }
 :where(:root[data-short]) .compose-bottom, :where(:root[data-short]) .compose-keys { gap: 8px; }
 :where(:root[data-short]) .compose-bottom { padding-top: 4px; }
 :where(:root[data-short]) .compose .keypad > button { height: 41px; }

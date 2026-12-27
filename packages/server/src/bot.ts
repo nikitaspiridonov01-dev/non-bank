@@ -7,7 +7,7 @@ import { queueReminders } from "./reminders.ts";
 import { setDeleted } from "./splits.ts";
 import { unlinkPerson } from "./invites.ts";
 import { visit } from "./sync.ts";
-import { type Checkout, type Payment, answerCheckout, keepTip, paySupport, refund } from "./tips.ts";
+import { type Checkout, type Payment, answerCheckout, keepTip, paySupport } from "./tips.ts";
 import { type Words, wordsFor } from "./words.ts";
 
 /** A Bot API method call. Throws `BotError` when Telegram refuses. */
@@ -198,8 +198,6 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
     await say(w.help);
   } else if (command === "/paysupport") {
     await say(paySupport(w), []);
-  } else if (command === "/refund") {
-    await say(await refund(platform, bot, message.from.id, w), []);
   } else if (command === "/stats" && bot.owners.includes(message.from.id)) {
     await say(await stats(platform), []);
   }

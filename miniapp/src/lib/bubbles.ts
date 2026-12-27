@@ -1,9 +1,10 @@
 // The field of bubbles a category is picked from. A bubble is as large as
 // what it stands for is used often; the one used most is in the middle, and
-// the others close up around it. They are seen through a lens: towards the
-// edges they get a little smaller and move together, so that all of them
-// are in sight at once, and whatever is brought to the middle grows until
-// it can be read, and makes the others give way.
+// the others fill the view around it, all of them in sight at once and as
+// large as there is room for. Once the field is moved it is seen through a
+// lens: towards the edges the bubbles get a little smaller and move
+// together, and whatever is brought to the middle grows until it can be
+// read, and makes the others give way.
 
 export interface Place {
   /** In units of the distance between two neighbours. */
@@ -55,15 +56,21 @@ export function byUse<T extends { id: string }>(items: readonly T[], used: Reado
   return items.map((item, at) => ({ item, at })).sort((a, b) => (used.get(b.item.id) ?? 0) - (used.get(a.item.id) ?? 0) || a.at - b.at).map(({ item }) => item);
 }
 
-/** The width of a bubble nobody ever needs next to that of the one needed most; and what it may become where the view has no room for such a difference. */
-const [LEAST, EVENER] = [0.44, 0.62];
+/** The width of a bubble nobody ever needs next to that of the one needed most. */
+const LEAST = 0.36;
+/** And next to the width they would all have if they were used equally often: with most of them needed about as much, the few that aren't would be the only ones too small to be read. */
+const EVEN = 0.8;
 /** So many uses are taken for granted: with one expense written down there is hardly a difference yet, with fifty there is. */
 const EARLY = 1;
 
 /** How wide the bubble of each is, next to the widest: its surface goes by how often it is used. */
-export function weigh(uses: readonly number[], least = LEAST): number[] {
+export function weigh(uses: readonly number[]): number[] {
   const most = Math.max(0, ...uses);
-  return uses.map((times) => least + (1 - least) * Math.sqrt((times + EARLY) / (most + EARLY)));
+  for (let least = LEAST; ; least += 0.02) {
+    const parts = uses.map((times) => least + (1 - least) * Math.sqrt((times + EARLY) / (most + EARLY)));
+    const equal = Math.sqrt(parts.reduce((sum, part) => sum + part * part, 0) / parts.length);
+    if (least > 0.9 || Math.min(...parts) >= EVEN * equal) return parts;
+  }
 }
 
 export interface Lens {
@@ -72,57 +79,32 @@ export interface Lens {
   ry: number;
 }
 
-/** The size of a bubble at the rim, as a part of its size in the middle. */
-export const SMALLEST = 0.66;
+/** The size of a bubble at the rim of a field that is moved, as a part of its size in the middle. */
+export const SMALLEST = 0.7;
 /** As far as this from the middle, in parts of the way to the rim, a bubble is still at its full size. */
 const FULL = 0.1;
 /** From here on outwards it is at its smallest. */
 const RIM = 1.12;
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
-/** How far out a point is: 0 in the middle, 1 at the rim of the view. */
-const out = (x: number, y: number, { rx, ry }: Lens) => Math.hypot(x / rx, y / ry);
-
-/** How large a bubble is that far out, as a part of its full size. */
-function sizeAt(d: number): number {
-  if (d <= FULL) return 1;
-  if (d >= RIM) return SMALLEST;
-  return SMALLEST + (1 - SMALLEST) * (1 - smooth((d - FULL) / (RIM - FULL)));
-}
-
-/**
- * The way from the middle out to `d`, measured in bubbles: each stretch of
- * it counts by the size bubbles have there. Drawn at that distance, a
- * bubble still touches the one before it on the way, however small both
- * have become.
- */
-function shrunk(d: number): number {
-  if (d <= FULL) return d;
-  const span = RIM - FULL;
-  const t = Math.min((d - FULL) / span, 1);
-  const within = FULL + SMALLEST * span * t + (1 - SMALLEST) * span * (t - (t ** 3 - t ** 4 / 2));
-  return d <= RIM ? within : within + (d - RIM) * SMALLEST;
-}
-
-/** The way back: how far out in the field a point is that is drawn that far out. */
-function unshrunk(drawn: number): number {
-  let [low, high] = [0, drawn / SMALLEST];
-  for (let i = 0; i < 24; i += 1) {
-    const middle = (low + high) / 2;
-    if (shrunk(middle) < drawn) low = middle; else high = middle;
-  }
-  return (low + high) / 2;
-}
 
 /**
  * Where a bubble is drawn and how large, for its place relative to the
- * middle of the view, both in pixels. In the very middle nothing changes.
+ * middle of the view, both in pixels, through a lens that makes those at
+ * the rim that small. In the very middle nothing changes. The way out to
+ * a place is measured in bubbles: each stretch of it counts by the size
+ * bubbles have there, so that one still touches the one before it on the
+ * way, however small both have become.
  */
-export function fisheye(x: number, y: number, lens: Lens): { x: number; y: number; scale: number } {
-  const d = out(x, y, lens);
-  if (d === 0) return { x: 0, y: 0, scale: 1 };
-  const pull = shrunk(d) / d;
-  return { x: x * pull, y: y * pull, scale: sizeAt(d) };
+export function fisheye(x: number, y: number, { rx, ry }: Lens, smallest = SMALLEST): { x: number; y: number; scale: number } {
+  // How far out it is: 0 in the middle, 1 at the rim of the view.
+  const d = Math.hypot(x / rx, y / ry);
+  if (d <= FULL) return { x, y, scale: 1 };
+  const span = RIM - FULL;
+  const t = Math.min((d - FULL) / span, 1);
+  const within = FULL + smallest * span * t + (1 - smallest) * span * (t - (t ** 3 - t ** 4 / 2));
+  const pull = (within + Math.max(0, d - RIM) * smallest) / d;
+  return { x: x * pull, y: y * pull, scale: 1 - (1 - smallest) * smooth(t) };
 }
 
 /** A bubble of the field: where its middle is, and half of its width at full size, in pixels. */
@@ -136,165 +118,111 @@ export interface Field {
   /** How wide the widest of them is. */
   wide: number;
   spots: readonly Spot[];
-  /** How far out each stands, in rings of the honeycomb: the order they come in. */
-  rings: readonly number[];
   lens: Lens;
+  /** There are more of them than the view holds: the lens is over them from the start. */
+  over: boolean;
 }
 
-/** The air between two neighbours, as a part of the widest bubble. */
-const AIR = 0.08;
-/** No bubble is wider than this, in pixels, however much room there is; and none is made so small that a finger misses it. */
-const [WIDEST, TOUCH] = [128, 40];
-/** How wide the way to a new one is where it stands, in pixels. */
-const NEW = 46;
-/** The air between the bubbles and the sides of the view; the way to a new one keeps a little further away from its corner, which on a phone is round. */
-const [SIDE, CORNER] = [4, 14];
-/** Between straight to the right and straight down: from here to here the way to a new one is under a thumb. What is off the middle of that counts as so many pixels further away. */
-const [FLAT, STEEP, OFF] = [Math.PI / 7, (Math.PI * 5) / 14, 60];
+/** The air between two bubbles and between them and the sides of the view, in pixels; and how wide the way to a new one is. */
+const [AIR, SIDE, NEW] = [6, 6, 48];
+/** No bubble is wider than this, in pixels, however much room there is. */
+const WIDEST = 128;
+/** Used equally often, they are all in sight for as long as each is at least that wide, in pixels. Where there are more of them than that they are as wide as `ROOMY`, and the ones furthest out wait outside. */
+const [TIGHT, ROOMY] = [44, 62];
+/** The part of a view that bubbles cover when they fill it. */
+const COVER = 0.55;
 
 /**
- * Where the way to a new one closes up to the others, down and to the
- * right of the middle: as near to it as it gets without touching any,
- * most often into the gap between two of the outer ones. No further out
- * than the corner of the view, and nowhere when it isn't clear of them
- * before that.
+ * Moves bubbles apart where it is tightest, round after round, and tells
+ * how wide the widest can be then with none of them touching another or
+ * reaching past the sides. `parts` are their widths next to that one; one
+ * that is 0 has a width of its own, that of the way to a new one. The
+ * first keeps the middle. What they are pushed by is a size a little
+ * larger than fits, `more` of it at first and hardly any in the end. Once
+ * they are as large as they may be they close up around the first.
  */
-function besides(spots: readonly Spot[], air: number, view: Lens, lens: Lens): Spot | null {
-  let best: Spot | null = null;
-  let least = Infinity;
-  for (let turn = FLAT; turn <= STEEP; turn += Math.PI / 180) {
-    const [across, down] = [Math.cos(turn), Math.sin(turn)];
-    let [far, r] = [0, 0];
-    // The further out, the larger it has to be to be seen at its size, and the larger it is, the further out it is clear: a few turns, and both hold.
-    for (let i = 0; i < 6; i += 1) {
-      r = NEW / 2 / sizeAt(out(far * across, far * down, lens));
-      // Along this line it is clear of a bubble from the far side of it on.
-      far = Math.max(0, ...spots.map((one) => {
-        const along = one.x * across + one.y * down;
-        const need = one.r + r + air;
-        const rest = need * need - (one.x * one.x + one.y * one.y - along * along);
-        return rest > 0 ? along + Math.sqrt(rest) : 0;
-      }));
-    }
-    const seen = fisheye(far * across, far * down, lens);
-    const cost = Math.hypot(seen.x, seen.y) + OFF * Math.abs(turn - TO_THUMB);
-    if (seen.x + NEW / 2 > view.rx - CORNER || seen.y + NEW / 2 > view.ry - CORNER || cost >= least) continue;
-    least = cost;
-    best = { x: far * across, y: far * down, r };
-  }
-  return best;
-}
-
-/** Pushes apart whatever is closer than it should be. The first stays where it is, and so does the last where it is said to; the others go around them. */
-function apart(spots: Spot[], air: number, strength: number, last = false): void {
-  const end = last ? spots.length - 1 : -1;
-  for (let i = 0; i < spots.length; i += 1) {
-    const a = spots[i]!;
-    for (let j = i + 1; j < spots.length; j += 1) {
-      const b = spots[j]!;
-      const dx = b.x - a.x;
-      const dy = b.y - a.y;
-      const need = a.r + b.r + air;
-      const square = dx * dx + dy * dy;
-      if (square >= need * need || (i === 0 && j === end)) continue;
-      const far = Math.sqrt(square) || 1e-6;
-      const push = ((need - far) / far) * strength;
-      // The lighter of the two gives way more.
-      const mine = i === 0 ? 0 : j === end ? 1 : b.r / (a.r + b.r);
-      a.x -= dx * push * mine;
-      a.y -= dy * push * mine;
-      b.x += dx * push * (1 - mine);
-      b.y += dy * push * (1 - mine);
-    }
-  }
-}
-
-/** Bubbles of these widths, first in the middle, closed up around it: all in widths of the widest. */
-function pack(parts: readonly number[], places: readonly Place[], lens: Lens): Spot[] {
-  const spots: Spot[] = parts.map((part, i) => ({ x: places[i]!.x * 1.15, y: places[i]!.y * 1.15, r: part / 2 }));
-  // The view is not round: the way out to its nearer side is the shorter one.
-  const [acrossPull, downPull] = [Math.min(1, lens.ry / lens.rx), Math.min(1, lens.rx / lens.ry)];
-  for (let turn = 0; turn < 140; turn += 1) {
-    const pull = 0.03 * (1 - turn / 175);
-    spots.forEach((spot, i) => {
-      if (i === 0) return;
-      spot.x *= 1 - pull * acrossPull;
-      spot.y *= 1 - pull * downPull;
+function spread(spots: Spot[], parts: readonly number[], { rx, ry }: Lens, rounds: number, more: number): number {
+  const own = parts.map((part) => (part === 0 ? NEW / 2 : 0));
+  let [best, wide, kept] = [0, 0, spots.map((spot) => ({ ...spot }))];
+  for (let round = 0; round <= rounds; round += 1) {
+    let now = WIDEST;
+    spots.forEach((a, i) => {
+      if (parts[i]! > 0) now = Math.min(now, (2 * Math.min(rx - Math.abs(a.x), ry - Math.abs(a.y))) / parts[i]!);
+      for (let j = i + 1; j < spots.length; j += 1) {
+        const b = spots[j]!;
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        now = Math.min(now, (2 * (Math.sqrt(dx * dx + dy * dy) - AIR - own[i]! - own[j]!)) / (parts[i]! + parts[j]!));
+      }
     });
-    apart(spots, AIR, 0.5);
-    apart(spots, AIR, 0.5);
+    if (now >= best) { best = now; kept = spots.map((spot) => ({ ...spot })); }
+    const left = 1 - round / rounds;
+    wide = Math.max(20, wide + (Math.max(now, best * 0.97) - wide) * (round === 0 ? 1 : 0.3));
+    const pushed = Math.min(WIDEST, wide * (1 + more * left));
+    const inwards = pushed === WIDEST ? 1 - 0.03 * left : 1;
+    spots.forEach((spot, i) => { spot.r = (parts[i]! * pushed) / 2 + own[i]!; spot.x *= inwards; spot.y *= inwards; });
+    spots.forEach((a, i) => {
+      for (let j = i + 1; j < spots.length; j += 1) {
+        const b = spots[j]!;
+        const [dx, dy] = [b.x - a.x, b.y - a.y];
+        // A hair more than the air there has to be: what comes ever closer to it would never be there.
+        const [need, far] = [a.r + b.r + AIR + 0.4, Math.sqrt(dx * dx + dy * dy) || 1e-6];
+        if (far >= need) continue;
+        const push = (need - far) / far / 2;
+        // The lighter of the two gives way more.
+        const mine = i === 0 ? 0 : b.r / (a.r + b.r);
+        a.x -= dx * push * mine;
+        a.y -= dy * push * mine;
+        b.x += dx * push * (1 - mine);
+        b.y += dy * push * (1 - mine);
+      }
+      const [w, h] = [rx - a.r, ry - a.r];
+      a.x = Math.max(-w, Math.min(w, a.x));
+      a.y = Math.max(-h, Math.min(h, a.y));
+    });
   }
-  for (let turn = 0; turn < 40; turn += 1) apart(spots, AIR, 0.6);
-  return spots;
+  kept.forEach((spot, i) => Object.assign(spots[i]!, spot, { r: (parts[i]! * best) / 2 + own[i]! }));
+  return best;
 }
 
 /**
  * The field for things used that often, most first, in a view of that
- * size. They start on the places of a honeycomb and close up around the
- * first: each is drawn to the middle and pushed off by its neighbours. A
- * little more use makes a bubble a little larger and moves the others a
- * little, so nobody has to look for theirs anew. All are as large as they
- * can be with every one of them in sight, and where some would be too
- * small for a finger then, the largest give way to them. Only where there
- * are too many for that as well the ones furthest out wait outside. After
- * them comes the way to a new one: it closes up to them like any other,
- * always on the side where a thumb is. In the corner of the view it stood
- * all by itself wherever they didn't fill it.
+ * size: the first in the middle, the others around it, and after them the
+ * way to a new one, always down and to the right, where a thumb is.
+ *
+ * They take their places first and their sizes after that. The places
+ * come from a honeycomb whose bubbles grow until they fill the view, with
+ * the sizes such a field usually has: for as many bubbles they are the
+ * same whatever has been used. From there they only make room for each
+ * other. So one more use makes a bubble a little larger and moves the
+ * others by a few pixels, and nobody has to look for theirs anew.
  */
 export function arrange(uses: readonly number[], view: Lens): Field {
   // A view much taller than wide would leave the bubbles above and below as large as the one in the middle.
   const lens = { rx: view.rx, ry: Math.min(view.ry, view.rx * 1.5) };
-  const places = honeycomb(uses.length, Math.max(1, lens.ry / lens.rx));
-  const seen = (spot: Spot) => { const { x, y, scale } = fisheye(spot.x, spot.y, lens); return { x, y, r: spot.r * scale }; };
-  /** The bubbles with that difference between them: where each is, how wide the widest can be with all of them in sight, and how wide the smallest is then. */
-  const fill = (least: number) => {
-    const parts = weigh(uses, least);
-    const packed = pack(parts, places, lens);
-    const sized = (wide: number): Spot[] => packed.map(({ x, y, r }) => ({ x: x * wide, y: y * wide, r: r * wide }));
-    let [low, high] = [0, WIDEST];
-    for (let i = 0; i < 12; i += 1) {
-      const wide = (low + high) / 2;
-      if (sized(wide).map(seen).every(({ x, y, r }) => Math.abs(x) + r <= view.rx - SIDE && Math.abs(y) + r <= view.ry - SIDE)) low = wide; else high = wide;
-    }
-    return { parts, sized, wide: low, smallest: Math.min(...sized(low).map((spot) => 2 * seen(spot).r)) };
-  };
-  let filled = fill(LEAST);
-  if (filled.smallest < TOUCH) {
-    // The view holds about the same surface of bubbles whatever their sizes are: that says how much less they may differ, without trying.
-    const surface = (parts: readonly number[]) => Math.sqrt(parts.reduce((sum, part) => sum + part * part, 0));
-    const [full, small] = [surface(filled.parts), filled.smallest / Math.min(...filled.parts)];
-    const enough = (least: number) => { const parts = weigh(uses, least); return ((small * full) / surface(parts)) * Math.min(...parts) >= TOUCH * 1.03; };
-    let [less, more] = [LEAST, EVENER];
-    for (let i = 0; i < 12; i += 1) {
-      const least = (less + more) / 2;
-      if (enough(least)) more = least; else less = least;
-    }
-    filled = fill(more);
-  }
-  const { sized } = filled;
-  const wide = Math.min(WIDEST, Number.isFinite(filled.smallest) ? filled.wide * Math.max(1, TOUCH / filled.smallest) : WIDEST);
+  if (uses.length === 0) return { wide: WIDEST, spots: [{ x: 0, y: 0, r: 35 }], lens, over: false };
+  const count = uses.length + 1;
+  const equal = Math.sqrt((16 * (view.rx - SIDE) * (view.ry - SIDE) * COVER) / (count * Math.PI));
+  const more = equal < TIGHT ? ROOMY / equal : 1;
+  const box = { rx: (view.rx - SIDE) * more, ry: (view.ry - SIDE) * more };
 
-  if (uses.length === 0) return { wide, spots: [{ x: 0, y: 0, r: NEW / 2 / SMALLEST }], rings: [0], lens };
-  const spots = sized(wide);
-  const near = besides(spots, AIR * wide, view, lens);
-  if (near) spots.push(near);
-  else {
-    // They fill the view: it takes its corner then, and they make room. The corner is a place in the view, and so is the size of what stands there: where that is in the field is worked back from it.
-    const [x, y] = [view.rx - CORNER - NEW / 2, view.ry - CORNER - NEW / 2];
-    const far = unshrunk(out(x, y, lens));
-    const back = far / out(x, y, lens);
-    spots.push({ x: x * back, y: y * back, r: NEW / 2 / sizeAt(far) });
-    for (let turn = 0; turn < 60; turn += 1) apart(spots, AIR * wide, 0.6, true);
-  }
-  // It comes in with the last of the others.
-  const rings = places.map(({ ring }) => ring);
-  return { wide, spots, rings: [...rings, Math.max(...rings)], lens };
+  const comb = honeycomb(count, Math.max(1, box.ry / box.rx));
+  const [across, down] = [Math.max(1, ...comb.map(({ x }) => Math.abs(x))), Math.max(1, ...comb.map(({ y }) => Math.abs(y)))];
+  // The way to a new one has the place furthest down and to the right, of those in sight.
+  const last = comb.reduce((far, { x, y }, i) => (x + y > comb[far]!.x + comb[far]!.y + 1e-6 && x * more < 1.01 * across && y * more < 1.01 * down ? i : far), 0);
+  const places = [...comb.filter((_, i) => i !== last), comb[last]!];
+  // Bubbles in a straight row would only press on each other and never give way: each begins a little off its place.
+  const spots = places.map(({ x, y }, i): Spot => ({ x: (0.7 * box.rx * x) / across + (i && 3 * Math.cos(2.4 * i)), y: (0.7 * box.ry * y) / down + (i && 3 * Math.sin(2.4 * i)), r: 0 }));
+  spread(spots, [...uses.map((_, i) => 0.6 + 0.4 / Math.sqrt(1 + i)), 0], box, 160, 0.25);
+  const wide = spread(spots, [...weigh(uses), 0], box, 90, 0.04);
+  return { wide, spots, lens, over: more > 1 };
 }
 
-/** What is in the middle is at least this wide, next to the widest: wide enough for its name. */
-const READ = 0.74;
+/** What is in the middle is at least this wide, next to the widest and in pixels: wide enough for its name. */
+const [READ, ENOUGH] = [0.84, 92];
 /** Up to this far from the middle, in widths of the widest, a bubble grows for being near it. */
 const NEAR = 0.62;
+/** Moved this far, in pixels, the field has the whole of the lens over it. */
+const BEND = 60;
 
 /**
  * Where each bubble is drawn and how large, with that point of the field
@@ -302,10 +230,11 @@ const NEAR = 0.62;
  * other one steps back from it by as much as it has grown: two that
  * didn't overlap still don't.
  */
-export function look({ spots, wide, lens }: Field, at: { x: number; y: number }): Spot[] {
+export function look({ spots, wide, lens, over }: Field, at: { x: number; y: number }): Spot[] {
+  const smallest = 1 - (1 - SMALLEST) * (over ? 1 : Math.min(1, Math.hypot(at.x, at.y) / BEND));
   const grown: { i: number; by: number }[] = [];
   spots.forEach(({ x, y, r }, i) => {
-    const more = (READ * wide) / 2 - r;
+    const more = Math.min(READ * wide, ENOUGH) / 2 - r;
     const near = Math.hypot(x - at.x, y - at.y) / (NEAR * wide);
     if (more > 0 && near < 1) grown.push({ i, by: more * (1 - smooth(near)) });
   });
@@ -318,7 +247,7 @@ export function look({ spots, wide, lens }: Field, at: { x: number; y: number })
       x += (dx / far) * by;
       y += (dy / far) * by;
     }
-    const drawn = fisheye(x - at.x, y - at.y, lens);
+    const drawn = fisheye(x - at.x, y - at.y, lens, smallest);
     return { x: drawn.x, y: drawn.y, r: r * drawn.scale };
   });
 }

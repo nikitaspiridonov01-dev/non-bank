@@ -38,6 +38,9 @@ export function boards(id: string): void {
 export function lands(id = "", lettered = false): void {
   const splash = picture();
   if (!splash) return;
+  // It is a pity to miss it: with everything there at once it would be a flash. The page says how long it is looked at (index.html).
+  const seen = performance.now() - Number(splash.dataset.since ??= String(performance.now()));
+  if (seen < Number(splash.dataset.least)) return void setTimeout(lands, Number(splash.dataset.least) - seen, id);
   // The screen the app opens with may have nothing on it yet: it says so.
   if (document.querySelector("[data-coming]")) return void setTimeout(lands, 60, id);
   const above = splash.getBoundingClientRect().top;

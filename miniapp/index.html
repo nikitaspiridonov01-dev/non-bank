@@ -40,7 +40,8 @@
     </style>
   </head>
   <body>
-    <div id="splash">
+    <!-- It is looked at for this many milliseconds, even where everything is there sooner. -->
+    <div id="splash" data-least="1700">
       <div class="splash-sky" aria-hidden="true">
         <i></i>
         <svg style="left: 7%; --in: 11s; --from: 0.2" width="96" viewBox="0 0 12 3"><path d="M3 0h4v1h-4zM1 1h9v1h-9zM0 2h12v1h-12z" /></svg>
@@ -78,9 +79,12 @@
           const [top, bottom] = dark ? ["#35265b", "#2a1e48"] : ["#cfbdf5", "#d6c8f8"];
           if (app.isVersionAtLeast("6.9")) { app.setHeaderColor(top); app.setBackgroundColor(bottom); }
           if (app.isVersionAtLeast("7.10")) app.setBottomBarColor(bottom);
-          // What Telegram itself shows while the app opens goes once this is on the screen.
-          requestAnimationFrame(() => setTimeout(() => { app.ready(); app.expand(); }));
         }
+        // Once this is on the screen, what Telegram itself shows while the app opens goes. From then on it is seen.
+        requestAnimationFrame(() => setTimeout(() => {
+          splash.dataset.since = performance.now();
+          if (inside) { app.ready(); app.expand(); }
+        }));
         // The app can't be fetched, or can't begin. An error that it gets over is not worth a word: it has a moment for that.
         const says = {
           en: ["No connection", "Try again"], de: ["Keine Verbindung", "Erneut versuchen"], es: ["Sin conexión", "Reintentar"],

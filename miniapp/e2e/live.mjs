@@ -3,7 +3,7 @@
 // dependencies of backend/ as well.
 
 import { execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -60,6 +60,10 @@ const documents = (chat) => botCalls.filter(({ method, params }) => method === "
 // The Worker
 
 const folder = mkdtempSync(join(tmpdir(), "nonbank-e2e-"));
+// The app as it was built, but for the time its opening picture is there to be looked at: every one of these checks opens the app, some more than once.
+cpSync(DIST, join(folder, "site"), { recursive: true });
+const first = join(folder, "site/app/index.html");
+writeFileSync(first, readFileSync(first, "utf8").replace(/data-least="\d+"/, 'data-least="0"'));
 const config = join(folder, "wrangler.toml");
 writeFileSync(config, `
 name = "nonbank-e2e"
@@ -72,7 +76,7 @@ database_name = "e2e"
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "${BACKEND}migrations"
 [assets]
-directory = "${DIST}"
+directory = "${join(folder, "site")}"
 [vars]
 ENV = "e2e"
 PER_DEVICE_DAILY_LIMIT = "60"
@@ -623,15 +627,11 @@ await run({
     same(asked("answerPreCheckoutQuery").map(({ pre_checkout_query_id, ok }) => [pre_checkout_query_id, ok]), [["q-1", true], ["q-2", false]], "yes to a thank-you, no to anything else");
     const paid = { message: { message_id: 90, from, chat, successful_payment: { ...about, telegram_payment_charge_id: "charge-1" } } };
     same([await tell(paid), await tell(paid)], [200, 200], "Telegram says the Stars are taken, and says it again");
-    same(said().slice(before), ["⭐ Thank you! 500 Stars received: it helps keep Non Bank free for everyone.\n\nSent by mistake? /paysupport"], "the bot's thanks, once");
+    same(said().slice(before), ["⭐ Thank you! 500 Stars received: it helps keep Non Bank free for everyone."], "the bot's thanks, once");
 
-    // They can be had back for the asking, once.
+    // Telegram wants a bot that is paid to answer this.
     await tell({ message: { message_id: 91, from, chat, text: "/paysupport" } });
-    same(said().at(-1).startsWith("Stars sent to Non Bank are a thank-you: they unlock nothing, and you can have them back. Send /refund"), true, `how to have them back: ${said().at(-1)}`);
-    await tell({ message: { message_id: 92, from, chat, text: "/refund" } });
-    same([asked("refundStarPayment"), said().at(-1)], [[{ user_id: 5801, telegram_payment_charge_id: "charge-1" }], "Done: 500 Stars are on the way back to you."], "Telegram is asked to return them");
-    await tell({ message: { message_id: 93, from, chat, text: "/refund" } });
-    same([asked("refundStarPayment").length, said().at(-1)], [1, "Nothing to return: no Stars from you in the last 21 days."], "never twice");
+    same(said().at(-1), "Stars sent to Non Bank are a donation, with nothing in return. If something went wrong with a payment, write to us: https://non-bank.app/support", "where to write about a payment");
     same(zoe.errors, [], "errors");
   },
 
@@ -914,7 +914,7 @@ await run({
     await page.locator(".compose .keypad").getByRole("button", { name: "7", exact: true }).click();
     await way(page, "Split evenly");
     await becomes(text(page.locator(".toast")), "No connection Try again", "no steps without their file");
-    same([await page.locator(".flow").count(), await page.locator(".compose .keypad").count(), (await text(page.locator(".compose-amount"))()).replace(" ", "")], [0, 1, "$7"], "the expense is as it was");
+    same([await page.locator(".flow").count(), await page.locator(".compose .keypad").count(), (await text(page.locator(".compose-sum"))()).replace(" ", "")], [0, 1, "$7"], "the expense is as it was");
     cut = false;
     await page.locator(".toast").getByRole("button", { name: "Try again" }).click();
     await becomes(text(step(page).locator(".step-title")), "Who to split with", "the steps, once their file could be fetched");

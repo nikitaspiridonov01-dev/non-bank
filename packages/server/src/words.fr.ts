@@ -85,19 +85,11 @@ export const fr: Words = {
 
   tip: {
     title: "Soutenir Non Bank",
-    description: "Un merci à l’équipe qui fait Non Bank. Il ne débloque rien\u00a0: l’appli reste gratuite pour tout le monde.",
+    description: "Un don à l’équipe qui fait Non Bank, sans contrepartie. L’appli reste gratuite pour tout le monde.",
     label: "Merci",
     outdated: "Ce formulaire de paiement n’est plus à jour. Ouvrez Non Bank et réessayez.",
-    thanks: (n) =>
-      `⭐ Merci\u00a0! ${many(n, { one: "# Étoile bien reçue", other: "# Étoiles bien reçues" })}\u00a0: cela aide Non Bank à rester gratuit pour tout le monde.\n\n` +
-      "Envoyé par erreur\u00a0? /paysupport",
-    support: (days, link) =>
-      "Les Étoiles envoyées à Non Bank sont un merci\u00a0: elles ne débloquent rien, et vous pouvez les récupérer. Envoyez /refund, et je vous rends " +
-      `celles de votre dernier envoi, s’il date de moins de ${many(days, { one: "# jour", other: "# jours" })}.\n\nPour toute autre question sur un paiement\u00a0: ${link}`,
-    nothing: (days) => `Rien à rendre\u00a0: aucune Étoile de votre part ${many(days, { one: "au cours du dernier jour", other: "au cours des # derniers jours" })}.`,
-    already: "Un instant\u00a0: je suis déjà en train de vous les rendre.",
-    failed: (link) => `Impossible de vous les rendre pour l’instant. Réessayez un peu plus tard, ou écrivez-nous\u00a0: ${link}`,
-    returned: (n) => `C’est fait\u00a0: ${many(n, { one: "# Étoile vous revient", other: "# Étoiles vous reviennent" })}.`,
+    thanks: (n) => `⭐ Merci\u00a0! ${many(n, { one: "# Étoile bien reçue", other: "# Étoiles bien reçues" })}\u00a0: cela aide Non Bank à rester gratuit pour tout le monde.`,
+    support: (link) => `Les Étoiles envoyées à Non Bank sont un don, sans contrepartie. Si un paiement s’est mal passé, écrivez-nous\u00a0: ${link}`,
   },
 
   files: {

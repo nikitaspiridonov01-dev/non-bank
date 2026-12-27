@@ -25,7 +25,7 @@ import { endedTitle, MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.ts";
 import { restKeys } from "../ui/frame.ts";
-import { Icon, Pad, Scanning, Slip } from "../ui/Icon.tsx";
+import { Icon, Pad, Scanning, Slip, Tick } from "../ui/Icon.tsx";
 import { Button, Confirm, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -121,6 +121,34 @@ function own(me: string, currency: string, from?: ExpenseTemplate, date: number 
 }
 
 const short = (name: string) => (name.length > 12 ? `${name.slice(0, 11)}…` : name);
+
+/** How small the words on the plate may be set to stay on one line, in pixels: where there is room for two, and where there isn't. */
+const [READABLE, SMALLEST] = [12, 10];
+/**
+ * What the plate under the amount says. It is one line, a little smaller
+ * where the words are longer than their room; so long that they would be
+ * hard to read then, they take a second line, but on a short phone, where
+ * that has no room.
+ */
+function Words({ children }: { children: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const words = ref.current!;
+    const fit = () => {
+      words.style.cssText = "display: block; white-space: nowrap";
+      const size = Math.floor((10 * parseFloat(getComputedStyle(words).fontSize) * words.clientWidth) / words.scrollWidth) / 10;
+      if (words.scrollWidth <= words.clientWidth) return;
+      if (size >= READABLE || document.documentElement.dataset.short !== undefined) words.style.fontSize = `${Math.max(SMALLEST, size)}px`;
+      else words.style.cssText = "";
+    };
+    fit();
+    // The phone is turned, or Telegram makes the app taller.
+    const watch = new ResizeObserver(fit);
+    watch.observe(words.closest(".compose-amount")!);
+    return () => watch.disconnect();
+  }, [children]);
+  return <span ref={ref}>{children}</span>;
+}
 
 /** What money that comes in is filed under until the user says otherwise. */
 const SALARY = "salary";
@@ -308,6 +336,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const sharable = mine && locked && !income;
   const problem: Problem | null = total <= 0 ? "amount" : mine ? null : draftProblem(draft);
   const trouble = problem !== null && problem !== "amount" ? problem : null;
+  /**
+   * What an expense that is saved already was when it was opened, if it
+   * stands at another way now: saved, it becomes that. The user's own that
+   * is opened to be shared is to become something else anyway.
+   */
+  const opening = useRef(asking ? null : slide);
+  const was = (before || saved || plan) && opening.current !== null && slide !== opening.current ? opening.current : null;
   // A category that is gone, or a friend's own one, reads as "General".
   const kind = categoryOf(state.categories, draft.category);
   const now = () => Math.floor(Date.now() / 1000);
@@ -360,7 +395,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
    * through them all; otherwise at the one that is missing something, and
    * only as far as it takes to mend it.
    */
-  const missing: Start = set ? trouble ?? "focus" : "focus";
+  const missing: Start = set && trouble !== null && trouble !== "no_receipt" ? trouble : "focus";
   /** While there is no amount, a receipt can say it. By items the receipt is where the split begins: who had what comes right after it. */
   const scannable = total === 0 && !locked && !income;
   const scan = () => begin(way === "items" ? "focus" : "scan");
@@ -540,18 +575,30 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const paid = [...draftPaid(draft).keys()];
   const paidBy = paid.length === 1 ? t.split.paid(name(paid[0]!)) : paidEvenly(draft) ? t.split.severalPaidEvenly(paid.length) : t.split.severalPaid(paid.length);
   const pair = payingFor(draft);
-  /** The line under the name of the way: what it is waiting for, what is missing, or how it is shared. */
+  /** The lines of the receipt that are nobody's yet. */
+  const orphans = way === "items" ? unassigned(draft.lines, draft.people).length : 0;
+  /** By items there is nothing to hand out before there is a receipt. */
+  const unread = way === "items" && !locked;
+  /** What this way asks hasn't been said at all: who is in it, what each of them had, or how large a share each has. */
+  const untold = !mine && (!set || unread || trouble === "owed_unset" || (trouble === "unassigned" && orphans === draft.lines.filter((line) => line.kind === "item").length));
+  /**
+   * How the expense stands with its way. It asks for what makes it one,
+   * the way a button does; something in it doesn't add up; an expense
+   * that is saved becomes another one by it; or it is set, which has a
+   * tick. The user's own has nothing to set: its line only says so.
+   */
+  const stand = untold ? "call" : trouble ? "warn" : was ? "turned" : mine ? "plain" : "set";
+  /** What stands under the amount: what the way is waiting for, what is missing, or how the amount is shared. */
   const sentence = (): string => {
-    // By items there is nothing to hand out before there is a receipt.
-    if (way === "items" && !locked) return t.compose.itemsScan;
-    if (way === "own" || !set) return t.compose.slides[slide].line;
+    if (unread) return t.compose.itemsScan;
+    if (untold) return set && way === "amounts" ? t.compose.problems.owedUnset : t.compose.slides[slide].line;
     switch (trouble) {
-      case "people": return t.compose.problems.people;
-      case "unassigned": return t.compose.problems.unassigned(unassigned(draft.lines, draft.people).length);
-      case "owed_unset": return t.compose.problems.owedUnset;
+      case "unassigned": return t.compose.problems.unassigned(orphans);
       case "owed_left": case "owed_over": return t.compose.problems.owed(draft.weights?.unit === "percent" ? typedPercent("100", t.locale) : money(total, currency));
       case "paid_left": case "paid_over": return t.compose.problems.paid(money(total, currency));
     }
+    if (was) return t.compose.change(t.compose.as[was], t.compose.as[slide]);
+    if (way === "own") return t.compose.slides[slide].line;
     if (way === "for") return pair ? t.compose.paidFor(name(pair.payer), pair.other === me ? t.toYou : name(pair.other)) : t.compose.slides.for.line;
     // Shares given as percent or as parts are named that way until the split is saved with its amounts.
     return t.compose.ways[way === "amounts" ? shareWay(draft.weights?.unit ?? way) : way](paidBy, t.people(draft.people.length));
@@ -729,12 +776,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     // Everyone's share in coins, whole where they paid for it themselves, an outline where they owe it.
     const sums = draftPaid(shown);
     const settled = total > 0 && draftProblem(shown) === null;
+    // The receipt on the plank has its lines in the colours of those who had them, as far as that is said: the thing is about this very receipt.
+    const whose = as === "items" ? shown.lines.filter((line) => line.kind === "item").slice(0, 3).map((line) => line.assignees[0] ?? null) : [];
     return (
-      <Bench people={involved(shown, me)} piles={piles(total, typed, settled ? draftShares(shown) : null, sums)} payers={[...sums.keys()]} beat={middle ? beat : 0}
+      <Bench way={as} plays={middle && quiet} whose={whose} people={involved(shown, me)} piles={piles(total, typed, settled ? draftShares(shown) : null, sums)} payers={[...sums.keys()]} beat={middle ? beat : 0}
         free={asking && "seat"} label={t.compose.who} room={room} onClick={share} />
     );
   };
-  const slides = SLIDES.map((of) => ({ key: of, label: t.compose.slides[of].name, node: (room: Room) => scene(of, room) }));
+  const slides = SLIDES.map((of) => ({ key: of, label: t.compose.slides[of].name, kept: of !== "own" && of !== "in" && book.kept[of] !== undefined, node: (room: Room) => scene(of, room) }));
   const Flow = stepsPart.now()?.Flow;
 
   return (
@@ -782,20 +831,15 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       </Scenes>
 
       <div className={calc && asPercent !== null && !kinds ? "compose-top offering" : "compose-top"}>
-        {/* Which way is in the middle, and under its name what it comes to or what it still needs. The two are one key, and lead where a tap
-            on the scene does. Money that came in is nobody else's: there they lead nowhere. */}
-        <div className="compose-way">
-          <Tap className="way-words" aria-disabled={income || undefined} feel={income ? null : "tap"} whileTap={income ? {} : { scale: 0.97 }} onClick={share}>
-            <b className="way-name">{t.compose.slides[slide].name}</b>
-            <span className={mine ? "way-line plain" : !set || (way === "items" && !locked) ? "way-line call" : trouble ? "way-line warn" : "way-line"}>
-              <span>{sentence()}</span>{!mine && <Icon name="next" size={14} />}
-            </span>
-          </Tap>
-        </div>
+        {/* Which way is in the middle. Its name leads where a tap on the scene does, and so does what stands under the amount. Money that came
+            in is nobody else's: there they lead nowhere. */}
+        <Tap className="way-name" aria-disabled={income || undefined} feel={income ? null : "tap"} whileTap={income ? {} : { scale: 0.97 }} onClick={share}>{t.compose.slides[slide].name}</Tap>
 
-        {/* What it came to stands alone in the middle of the room between the ways and the keys. With the kinds open, a tap on it brings the keys back. */}
+        {/* What it came to stands in the middle of the room between the ways and the keys, and right under it how that is shared: a finger that has
+            typed it has not far to go. With the kinds open, a tap on it brings the keys back. */}
         <div className="compose-middle" onClick={kinds ? (event) => { if (!(event.target as Element).closest("button")) closeKinds(); } : undefined}>
           <motion.div ref={sum} className="compose-amount" style={{ y: sumY }}>
+            <div className="compose-sum">
             {/* After the sign of a sum nothing stands until a digit is typed: a nought there would read as one. */}
             <TypedAmount parts={calc ? { ...parts, typed: calc.right === "" ? "" : parts.typed } : parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income} lead={lead} />
             {/* Something is added or taken off: the second number may be meant as a percent of the first. That is asked under the sum, in a bubble that says the
@@ -809,6 +853,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
                 </motion.span>
               )}
             </AnimatePresence>
+            </div>
+            {/* The expense as it stands: the way is set, with a tick; it asks for something, as a button does; or, saved, it becomes another one. */}
+            <Tap key={slide} className={`way-line ${stand}`} aria-disabled={income || undefined} feel={income ? null : "tap"} whileTap={income ? {} : { scale: 0.97 }} onClick={share}>
+              {/* Shares and items are shares of something: without an amount, only an even split is all said. */}
+              {stand === "set" ? (total > 0 || draft.mode === "equal") && <Tick /> : stand === "turned" && <Icon name="swap" size={16} />}
+              <Words>{sentence()}</Words>{!mine && <Icon name="next" size={14} />}
+            </Tap>
           </motion.div>
         </div>
       </div>
@@ -849,13 +900,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
                 </span>
                 <Icon name="next" size={18} />
               </Tap>
-              {/* What it is saved as. The amount stands in the middle of the screen; it is said again only where it is what gets divided. */}
-              <Button busy={busy} feel={null} onClick={save}>
-                {before || saved || plan ? t.save : income ? t.compose.addIncome : mine ? t.compose.addOwn : t.compose.split(money(total, currency))}
+              {/* What it is saved as. The amount stands in the middle of the screen; it is said again only where it is what gets divided. While
+                  something is missing it is not what comes next: the plate under the amount is, and this leads to the same. */}
+              <Button kind={trouble ? "quiet" : "main"} busy={busy} feel={null} onClick={save}>
+                {was ? t.compose.saveAs[slide] : before || saved || plan ? t.save : income ? t.compose.addIncome : mine ? t.compose.addOwn : t.compose.split(money(total, currency))}
               </Button>
             </>
           ) : (
-            <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={t.save} active={flow === null && open === null && !kinds}
+            <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={was ? t.compose.saveAs[slide] : t.save} active={flow === null && open === null && !kinds}
               ready={calc ? sumOf(calc, currency) !== null && total > 0 : problem === null && !busy} onOperator={onOperator} onPercent={onPercent} equals={calc !== null}
               // With nothing typed there is nothing to save yet: the way to a receipt is on the last key as well, where the finger is.
               first={scannable && draft.total === "" && calc === null ? { face: <Scanning />, label: t.compose.scan, onClick: scan } : undefined} />

@@ -1,4 +1,3 @@
-import { pixelCat } from "@nonbank/core";
 import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Room } from "../lib/bench.ts";
@@ -6,11 +5,11 @@ import type { Way } from "../lib/draft.ts";
 import { ARM, CAT, GROUND, LEVEL, PAN, SCENES, STRINGS, type SceneCoin, TILT, WIDE, firstPlace, lean, lift } from "../lib/scenes.ts";
 import { HELD_MS, KEY_SLOP, TURN_SLOP, along, downwards, held, pulledDown, remember, sideways, speed, turns } from "../lib/swipe.ts";
 import { haptic } from "../telegram.ts";
-import { Cat, isGrey } from "../ui/Cat.tsx";
+import { Cat } from "../ui/Cat.tsx";
 import { settle } from "../ui/kit.tsx";
 import { take } from "../ui/pull.ts";
 import { Sky } from "../ui/Sky.tsx";
-import { Coin } from "./Bench.tsx";
+import { Coin, Receipt } from "./Thing.tsx";
 import "./scenes.css";
 
 /** How far a coin stands above the one under it, in squares. */
@@ -128,14 +127,8 @@ export function Stage({ way, cats, playing, unit }: {
     <span className={`scene ${way}`} style={{ width: px(WIDE), height: px(GROUND) }}>
       {scene.receipt !== undefined && (
         // No taller than a cat with its ears up: over it, in the corner of the sky, something else may hang.
-        <svg className="scene-receipt" viewBox="0 0 10 10" width={px(20)} height={px(20)} shapeRendering="crispEdges" style={{ left: px(scene.receipt), top: px(GROUND - 20) }}>
-          <path className="scene-paper" d="M0 0h10v9h-1v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1h-1v1h-1v-1h-1v1h-1z" />
-          {["M2 2h6v1h-6z", "M2 4h4v1h-4z", "M2 6h5v1h-5z"].map((line, i) => {
-            const taker = frame.lines?.[i] ?? null;
-            // A line taken is in the colour of the cat that took it.
-            return <path key={line} className="scene-line" d={line} style={taker === null ? undefined : { fill: pixelCat(who[taker]!, isGrey(who[taker]!)).fur, opacity: 1 }} />;
-          })}
-        </svg>
+        <Receipt className="scene-receipt" side={px(2)} whose={(frame.lines ?? []).map((taker) => (taker === null ? null : who[taker]!))}
+          style={{ left: px(scene.receipt), top: px(GROUND - 20) }} />
       )}
       {scene.scales !== undefined && <Scales post={scene.scales} side={lean(frame)} unit={unit} />}
       {who.map((id, i) => (
@@ -173,6 +166,8 @@ export interface SceneSlide {
   key: string;
   /** What it is called, for whoever can't see it. */
   label: string;
+  /** The user has set this way up: its dot says so while another one is in the middle. */
+  kept?: boolean;
   /** What stands on the plank, for the room there is on it. */
   node: (room: Room) => ReactNode;
 }
@@ -420,7 +415,7 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
         // The finger that was held on them has said what it wanted: letting go is not a tap on what is under it by then.
         onClickCapture={(event) => { if (event.timeStamp - heldAt.current < 120) { event.stopPropagation(); event.preventDefault(); } }}>
         {slides.map((slide, i) => (
-          <button key={slide.key} type="button" role="tab" aria-selected={i === at} aria-label={slide.label} className={i === at ? "on" : ""} disabled={still && i !== at}
+          <button key={slide.key} type="button" role="tab" aria-selected={i === at} aria-label={slide.label} className={i === at ? "on" : slide.kept ? "kept" : ""} disabled={still && i !== at}
             onClick={() => bring(i)} />
         ))}
       </div>

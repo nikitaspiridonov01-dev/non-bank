@@ -125,18 +125,20 @@ const POP_MS = 280;
 /** How long the bubbles take to go when the field closes. */
 export const LEAVE_MS = 150;
 /**
- * The names on the bubbles, in pixels as they are seen. A bubble has its name from `NAMED` wide on. The letters are set
- * at `SET`; on a bubble that is drawn small they are drawn larger for it, so that they stay at `READ`. A name has `ROOM`
- * of the bubble's width, between the sides of the circle: one that is long grows only as far as it still fits, and one
- * too long for its bubble even as it is set is drawn smaller, down to `LEAST`. Past that a bubble as wide as `LARGE` of
- * the widest cuts it, and a smaller one goes without: its picture says it, larger, in the room of both. Words are not
- * equally long in every language, and not every alphabet is as wide: «Развлечения» is one word, and has to be read whole.
+ * The names on the bubbles, in pixels as they are seen. A bubble has its name from `NAMED` wide on, which all of them are
+ * but on the smallest phones; one that is pushed out to the rim gets smaller than that, and then its picture says it,
+ * larger, in the room of both. The letters are set at `SET`; on a bubble that is drawn small they are drawn larger for it,
+ * so that they stay at `READ`. A name has `ROOM` of the bubble's width, between the sides of the circle: a long one is
+ * drawn smaller to fit, down to `LEAST`, and is cut past that. Words are not equally long in every language, and not every
+ * alphabet is as wide.
  */
-const [NAMED, SET, READ, LEAST, ROOM, LARGE] = [51, 12.5, 11, 8.6, 0.82, 0.7];
+const [NAMED, SET, READ, LEAST, ROOM] = [40, 12.5, 11, 9, 0.82];
 /** How tall a name is as it is set, in pixels, and the room there is from under the picture down to where names stand, in parts of the bubble. A name grown taller than that makes the picture go up. */
 const [TALL, UNDER] = [14.4, 0.2];
 /** What a name that is there is spared before it goes: at the very size where it comes, it would come and go under the finger. */
 const SPARED = 0.95;
+/** How much of its radius a bubble at the upper edge has inside when it is gone, and when it is whole all the same: what is cut off it there is its rim, under a veil. */
+const [GONE, WHOLE] = [0.3, 0.7];
 /** The name on a bubble and the picture above it: found once for each. */
 const parts = new WeakMap<HTMLElement, { label: HTMLElement; pic: HTMLElement | null }>();
 const partsOf = (node: HTMLElement) => {
@@ -144,25 +146,25 @@ const partsOf = (node: HTMLElement) => {
   if (known) return known;
   const label = node.querySelector<HTMLElement>(".bubble-name");
   if (!label) return null;
-  const found = { label, pic: node.querySelector<HTMLElement>(".pic") };
+  const found = { label, pic: node.querySelector<HTMLElement>(".pic, .bubble-plus") };
   parts.set(node, found);
   return found;
 };
 /** A finger that moved less than this, in pixels, has tapped. */
 const TAP = 8;
-/** How much later a bubble of the next ring comes in when the field opens, and how long each takes. */
-const [RING_MS, GROW_MS] = [70, 340];
+/** How much later a bubble comes in when the field opens for every pixel it is away from the middle, and how long each takes. */
+const [RING_MS, GROW_MS] = [0.8, 340];
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 /** Out a little too far and back: how a bubble arrives at its size. */
 const overshoot = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 
 /**
  * The categories as a field of pixel bubbles, each as large as it is used
- * often: what is used most is in the middle, and the others crowd around
- * it. They are seen through a lens, the way the apps of a watch are:
- * towards the rim they get a little smaller, so all of them are in sight
- * at once. The field follows the finger; a small bubble that comes to the
- * middle grows until its name can be read, and whatever is let go of near
+ * often: what is used most is in the middle, and the others fill the view
+ * around it, each with its picture and its name. The field follows the
+ * finger, seen through a lens then, the way the apps of a watch are:
+ * towards the rim they get smaller, a small one that comes to the middle
+ * grows until all of its name can be read, and whatever is let go of near
  * the middle is drawn into it, with a tick for every bubble that passes
  * through. A tap on any bubble is the choice: it swells, bursts into
  * pixels, and the others make way.
@@ -186,7 +188,7 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
   const box = useRef<HTMLDivElement>(null);
   const nodes = useRef<(HTMLButtonElement | null)[]>([]);
   /** Where every bubble stands and how large it is, for the view as it was measured; and half of the view's height. */
-  const field = useRef<Field & { ry: number }>({ wide: 104, spots: [], rings: [], lens: { rx: 188, ry: 188 }, ry: 188 });
+  const field = useRef<Field & { ry: number }>({ wide: 104, spots: [], over: false, lens: { rx: 188, ry: 188 }, ry: 188 });
   /** The point of the field that is in the middle of the view, in pixels. */
   const at = useRef({ x: 0, y: 0 });
   const middle = useRef(-1);
@@ -205,7 +207,7 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
 
   /** Everything is drawn here, straight onto the bubbles: many times a second, and nothing else on the screen has to hear of it. */
   const draw = (now: number): boolean => {
-    const { wide, rings, ry, spots } = field.current;
+    const { wide, ry, spots } = field.current;
     let moving = false;
     look(field.current, at.current).forEach((drawn, i) => {
       const node = nodes.current[i];
@@ -213,7 +215,7 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
       // How large it is seen, next to the widest.
       const whole = (2 * drawn.r) / wide;
       let size = whole;
-      const age = still() ? 1 : Math.min(1, Math.max(0, (now - born.current - rings[i]! * RING_MS) / GROW_MS));
+      const age = still() ? 1 : Math.min(1, Math.max(0, (now - born.current - Math.hypot(spots[i]!.x, spots[i]!.y) * RING_MS) / GROW_MS));
       if (age < 1) moving = true;
       size *= age <= 0 ? 0 : overshoot(age);
       const pop = popped.current?.index === i ? Math.min(1, (now - popped.current.since) / 180) : 0;
@@ -226,9 +228,10 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
       }
       node.style.transform = `translate(${drawn.x.toFixed(1)}px, ${drawn.y.toFixed(1)}px) scale(${size.toFixed(3)})`;
       // The field has no upper edge to be cut along. A bubble that goes over it fades as a whole, the more of it is over:
-      // whole while it only touches the edge, gone by the time half of it would be cut off.
+      // it is itself while no more than its rim is, which the field at rest may well leave there, and gone before half of it
+      // would be cut off.
       const inside = size > 0 ? (drawn.y + ry) / ((size * wide) / 2) : 1;
-      node.style.opacity = inside >= 1 ? "" : (Math.max(0, inside) ** 3).toFixed(2);
+      node.style.opacity = inside >= WHOLE ? "" : (Math.max(0, (inside - GONE) / (WHOLE - GONE)) ** 2).toFixed(2);
       node.style.zIndex = popped.current?.index === i ? "200" : String(Math.round(drawn.r));
       // A name is read only on a bubble large enough to hold it. On a small one its letters are drawn larger for the
       // bubble: to the eye they stay the size they can be read at.
@@ -244,12 +247,11 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
       const set = SET * whole;
       const fit = Math.min(fits, Math.max(1, READ / set));
       const grown = Math.max(fit, LEAST / set);
-      const spare = said.current[i] ? SPARED : 1;
-      const named = 2 * drawn.r >= NAMED * spare && (set * fit >= LEAST * spare || whole >= LARGE * spare);
+      const named = 2 * drawn.r >= NAMED * (said.current[i] ? SPARED : 1);
       // It has its name or it hasn't: where the field comes to rest, no name is left half way.
       if (said.current[i] !== named) { said.current[i] = named; node.classList.toggle("bare", !named); }
       label.style.transform = grown === 1 ? "" : `scale(${grown.toFixed(3)})`;
-      label.style.maxWidth = `${(100 / grown).toFixed(1)}%`;
+      label.style.maxWidth = `${((100 * ROOM) / grown).toFixed(1)}%`;
       const up = named ? Math.max(0, TALL * grown - UNDER * wide) : 0;
       if (pic) pic.style.translate = up === 0 ? "" : `0 ${-up.toFixed(1)}px`;
     });
@@ -291,7 +293,8 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
     const element = box.current;
     const { width = 0, height = 0 } = element?.getBoundingClientRect() ?? {};
     if (!element || width === 0 || height === 0) return false;
-    const view = { rx: width / 2, ry: height / 2 };
+    // The lowest of a phone's screen is round at the corners and has a bar of the phone's own: bubbles are moved through there, but none is at rest there.
+    const view = { rx: width / 2, ry: (height - (parseFloat(getComputedStyle(element).paddingBottom) || 0)) / 2 };
     field.current = { ...arrange(counts, view), ry: view.ry };
     element.style.setProperty("--d", `${field.current.wide.toFixed(1)}px`);
     return true;

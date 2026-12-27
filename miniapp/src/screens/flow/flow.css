@@ -208,6 +208,8 @@
 .scan-type { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; }
 
 :where(:root[data-short]) .step-title { font-size: 24px; }
-:where(:root[data-short]) .step { padding-top: 2px; }
+:where(:root[data-short]) .step { padding-top: 4px; }
+/* No taller than the air over the first line is there: at rest nothing of a title is dimmed. */
+:where(:root[data-short]) .step-head::after { height: 6px; }
 :where(:root[data-short]) .items-cat { height: 46px; margin-bottom: 8px; scale: 0.8; }
 :where(:root[data-short]) .share-row { min-height: 48px; }

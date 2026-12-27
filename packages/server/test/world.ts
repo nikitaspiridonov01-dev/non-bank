@@ -33,8 +33,6 @@ export class World {
   invoices: { title: string; payload: string; currency: string; token: unknown; stars: number }[] = [];
   /** What the bot said when Telegram asked before taking the Stars. */
   checkouts: { id: string; ok: boolean; error?: string }[] = [];
-  /** Payments the bot asked Telegram to give back. */
-  refunds: { user: number; charge: string }[] = [];
   /** Makes the bot fail the next time: an error to throw. */
   refuse: BotError | null = null;
   /** Without transactions, like Telegram Serverless; stops after this many statements. */
@@ -103,10 +101,6 @@ export class World {
         }
         if (method === "answerPreCheckoutQuery") {
           this.checkouts.push({ id: params.pre_checkout_query_id as string, ok: params.ok as boolean, ...(typeof params.error_message === "string" && { error: params.error_message }) });
-          return true;
-        }
-        if (method === "refundStarPayment") {
-          this.refunds.push({ user: params.user_id as number, charge: params.telegram_payment_charge_id as string });
           return true;
         }
         if (method === "setChatMenuButton") {

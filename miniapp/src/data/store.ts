@@ -1,10 +1,11 @@
 import {
   type Backup, Book, type ByCurrency, COPY_DAYS, type Category, type CloudStore, CloudLog, type Expense, type Fetch, type ImportedExpense,
   type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
-  DEFAULT_SETTINGS, NOTE_KEY, balances, fetchRates, makeBackup, mergeMembers, randomId, reminders, renamed, restoreBackup, toCsv, writeBackup,
+  DEFAULT_SETTINGS, NOTE_KEY, balances, fetchRates, mergeMembers, randomId, reminders, renamed,
 } from "@nonbank/core";
 import type { DebtLink, Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
+import { later } from "../lib/later.ts";
 import { titleKey } from "../lib/names.ts";
 import { moreMoments } from "../lib/plan.ts";
 import { type Device, likelyCurrency } from "../lib/where.ts";
@@ -57,6 +58,10 @@ export interface State {
   /** The example a newcomer can play with has been played, or put away, on this device. */
   welcomed: boolean;
 }
+
+/** Writing the user's data to a file, and reading it back: that comes when it is needed, and only without a connection it doesn't. */
+const part = later(() => import("../lib/copies.ts"));
+const copies = () => part.load().catch((): never => { throw new ApiFailure("offline"); });
 
 /** How long the kind of an expense is waited for from the server: whoever typed its name is not kept longer. */
 const KIND_MS = 7000;
@@ -972,7 +977,8 @@ export class Store {
   async sendCopy(kind: "export" | "copy" = "export"): Promise<void> {
     const now = seconds();
     const name = `${kind === "copy" ? "non-bank-copy" : "non-bank"}-${dayStamp(now)}.json`;
-    await this.#api("file_send", { name, kind, file: writeBackup(this.backup(now)) });
+    const { writeBackup } = await copies();
+    await this.#api("file_send", { name, kind, file: writeBackup(await this.#backup(now)) });
     // One is in the chat now, whoever asked for it: the next comes a month from here.
     // The file was sent whatever becomes of this note; the cloud gets it with the next change.
     await this.saveSettings({ backupAt: now }).catch(() => {});
@@ -980,11 +986,13 @@ export class Store {
 
   /** The user's spending as a table for a spreadsheet, sent the same way. */
   async sendTable(rows: readonly TableRow[]): Promise<void> {
+    const { toCsv } = await copies();
     await this.#api("file_send", { name: `non-bank-${dayStamp(seconds())}.csv`, kind: "export", file: toCsv(rows) });
   }
 
   /** What a copy holds: everything personal, and the splits with names, to read. */
-  backup(now = seconds()): Backup {
+  async #backup(now: number): Promise<Backup> {
+    const { makeBackup } = await copies();
     const { me, people, splits } = this.state;
     const names = new Map(people.map(({ id, name }) => [id, name]));
     names.set(me.id, me.name);
@@ -996,8 +1004,9 @@ export class Store {
   }
 
   /** Brings back what a copy holds. Repeating expenses then add what came due since the copy was made. */
-  restore(backup: Backup): Promise<void> {
-    return this.#personal(async (book) => {
+  async restore(backup: Backup): Promise<void> {
+    const { restoreBackup } = await copies();
+    await this.#personal(async (book) => {
       await restoreBackup(book, backup);
       await book.catchUp(seconds());
     }).then(() => this.#showPersonal());

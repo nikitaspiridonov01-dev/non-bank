@@ -1,7 +1,12 @@
-/* The categories as a field of pixel bubbles seen through a lens. A bubble is a circle drawn on twelve by twelve squares; where it is and how large is set by the field itself, many times a second. */
-.bubbles { --d: 104px; position: relative; isolation: isolate; flex: 1; min-height: 0; margin: 0 -16px calc(var(--bottom) * -1 - 8px); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+/* The categories as a field of pixel bubbles. A bubble is a circle drawn on twelve by twelve squares; where it is and how large is set by the field itself, many times a second.
+   The field goes down to the edge of the screen. What it keeps free there, where the screen of a phone is round at the corners, is its padding. */
+.bubbles { --d: 104px; --spare: max(0px, var(--bottom) - 14px); padding-bottom: var(--spare); position: relative; isolation: isolate; flex: 1; min-height: 0; margin: 0 -16px calc(var(--bottom) * -1 - 8px); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .bubbles:active { cursor: grabbing; }
-.category { position: absolute; left: 50%; top: 50%; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); padding: 0; color: var(--ink); transform: scale(0); will-change: transform; }
+/* The field has no upper edge. A bubble that goes over it fades as a whole, which the field itself sees to; what is left of the
+   line it would be cut along lies under a short veil in the colour of the page. A veil, not a mask over the field: the bubbles
+   under it are moved many times a second, and a mask over them would be drawn anew each time. */
+.bubbles::before { content: ""; position: absolute; z-index: 201; inset: 0 0 auto; height: 10px; background: linear-gradient(var(--page), transparent); pointer-events: none; }
+.category { position: absolute; left: 50%; top: calc(50% - var(--spare) / 2); width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); padding: 0; color: var(--ink); transform: scale(0); will-change: transform; }
 .bubble-face, .bubble-ring {
   position: absolute; inset: 0;
   clip-path: polygon(33.33% 0, 66.67% 0, 66.67% 8.33%, 83.33% 8.33%, 83.33% 16.67%, 91.67% 16.67%, 91.67% 33.33%, 100% 33.33%, 100% 66.67%, 91.67% 66.67%, 91.67% 83.33%, 83.33% 83.33%, 83.33% 91.67%, 66.67% 91.67%, 66.67% 100%, 33.33% 100%, 33.33% 91.67%, 16.67% 91.67%, 16.67% 83.33%, 8.33% 83.33%, 8.33% 66.67%, 0 66.67%, 0 33.33%, 8.33% 33.33%, 8.33% 16.67%, 16.67% 16.67%, 16.67% 8.33%, 33.33% 8.33%);

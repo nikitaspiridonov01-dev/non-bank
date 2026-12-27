@@ -20,8 +20,7 @@ const pays = (user: User, stars: number, charge: string, more: Record<string, un
 const asks = (user: User, stars: number, more: Record<string, unknown> = {}) => world.update({
   pre_checkout_query: { id: "q1", from: user.telegram, currency: "XTR", total_amount: stars, invoice_payload: "tip", ...more },
 });
-const tips = () => world.rows<{ charge: string; user_id: number; stars: number; refunded: number }>(
-  "SELECT charge, user_id, stars, refunded_at IS NOT NULL AS refunded FROM tips ORDER BY paid_at, charge");
+const tips = () => world.rows<{ charge: string; user_id: number; stars: number }>("SELECT charge, user_id, stars FROM tips ORDER BY paid_at, charge");
 const counted = () => Object.fromEntries(world.rows<{ event: string; n: number }>("SELECT event, n FROM stats WHERE event LIKE 'tips%'").map(({ event, n }) => [event, n]));
 
 describe("a tip in Telegram Stars", () => {
@@ -76,8 +75,8 @@ describe("before Telegram takes the Stars", () => {
 describe("Stars that came", () => {
   it("are kept once and thanked for, however many times Telegram tells of them", async () => {
     await pays(anna, 150, "charge-1");
-    expect(tips()).toEqual([{ charge: "charge-1", user_id: 1, stars: 150, refunded: 0 }]);
-    expect(world.sent).toEqual([{ to: 1, text: "⭐ Thank you! 150 Stars received: it helps keep Non Bank free for everyone.\n\nSent by mistake? /paysupport", buttons: [] }]);
+    expect(tips()).toEqual([{ charge: "charge-1", user_id: 1, stars: 150 }]);
+    expect(world.sent).toEqual([{ to: 1, text: "⭐ Thank you! 150 Stars received: it helps keep Non Bank free for everyone.", buttons: [] }]);
     expect(counted()).toEqual({ tips: 1, tips_stars: 150 });
     await pays(anna, 150, "charge-1");
     expect([tips().length, world.sent.length, counted()]).toEqual([1, 1, { tips: 1, tips_stars: 150 }]);
@@ -91,7 +90,7 @@ describe("Stars that came", () => {
     const shy = world.user(7, "Shy", { allows_write_to_pm: undefined });
     world.refuse = new BotError(403, "Forbidden: bot was blocked by the user");
     await pays(shy, 50, "charge-9");
-    expect(tips()).toEqual([{ charge: "charge-9", user_id: 7, stars: 50, refunded: 0 }]);
+    expect(tips()).toEqual([{ charge: "charge-9", user_id: 7, stars: 50 }]);
     expect(world.sent).toEqual([]);
   });
 
@@ -109,68 +108,19 @@ describe("Stars that came", () => {
   });
 });
 
-describe("Stars back", () => {
-  it("is what /paysupport tells how to get", async () => {
+describe("a question about a payment", () => {
+  it("is answered with what a donation is and where to write to", async () => {
     await write(anna, "/paysupport");
     expect(world.sent).toEqual([{
       to: 1, buttons: [],
-      text: "Stars sent to Non Bank are a thank-you: they unlock nothing, and you can have them back. Send /refund, and I’ll return your last payment, if it’s from the last 21 days.\n\n"
-        + "Anything else about a payment: https://non-bank.app/support",
+      text: "Stars sent to Non Bank are a donation, with nothing in return. If something went wrong with a payment, write to us: https://non-bank.app/support",
     }]);
   });
 
-  it("is one word to the bot: the latest tip first, each of them once", async () => {
-    await pays(anna, 50, "charge-1");
-    world.wait(60);
-    await pays(anna, 150, "charge-2");
-    await pays(world.user(2, "Boris"), 500, "charge-3");
-    world.sent = [];
-
-    await write(anna, "/refund");
-    expect(world.refunds).toEqual([{ user: 1, charge: "charge-2" }]);
-    expect(world.sent[0]).toEqual({ to: 1, text: "Done: 150 Stars are on the way back to you.", buttons: [] });
-    await write(anna, "/refund@test_bot");
-    expect(world.refunds[1]).toEqual({ user: 1, charge: "charge-1" });
-    await write(anna, "/refund");
-    expect(world.sent[2]!.text).toBe("Nothing to return: no Stars from you in the last 21 days.");
-    expect(world.refunds).toHaveLength(2);
-    // Boris's are Boris's.
-    expect(tips()).toEqual([
-      { charge: "charge-1", user_id: 1, stars: 50, refunded: 1 }, { charge: "charge-2", user_id: 1, stars: 150, refunded: 1 },
-      { charge: "charge-3", user_id: 2, stars: 500, refunded: 0 },
-    ]);
-    expect(counted()).toEqual({ tips: 3, tips_stars: 700, tips_returned: 2 });
-  });
-
-  it("says one Star as one", async () => {
-    await pays(anna, 1, "charge-1");
-    world.sent = [];
-    await write(anna, "/refund");
-    expect(world.sent[0]!.text).toBe("Done: 1 Star is on the way back to you.");
-  });
-
-  it("is for as long as Telegram keeps them with the bot for certain", async () => {
-    await pays(anna, 50, "charge-1");
-    world.wait(21 * 86_400 - 60);
-    world.sent = [];
-    await pays(anna, 150, "charge-2");
-    world.wait(120);
-    world.sent = [];
-    // The first is three weeks old by now: only the second can go back.
-    await write(anna, "/refund");
-    await write(anna, "/refund");
-    expect(world.refunds).toEqual([{ user: 1, charge: "charge-2" }]);
-    expect(world.sent.map(({ text }) => text)).toEqual(["Done: 150 Stars are on the way back to you.", "Nothing to return: no Stars from you in the last 21 days."]);
-  });
-
-  it("can be asked for again when Telegram refuses", async () => {
+  it("is no way to have them back: the bot has no word for that", async () => {
     await pays(anna, 50, "charge-1");
     world.sent = [];
-    world.refuse = new BotError(400, "Bad Request: CHARGE_NOT_FOUND");
     await write(anna, "/refund");
-    expect(world.sent[0]!.text).toBe("I couldn’t return them just now. Try again in a while, or write to us: https://non-bank.app/support");
-    expect([tips()[0]!.refunded, world.refunds, counted().tips_returned]).toEqual([0, [], undefined]);
-    await write(anna, "/refund");
-    expect([tips()[0]!.refunded, world.refunds]).toEqual([1, [{ user: 1, charge: "charge-1" }]]);
+    expect([world.sent, tips()]).toEqual([[], [{ charge: "charge-1", user_id: 1, stars: 50 }]]);
   });
 });

@@ -1,0 +1,32 @@
+/* The thing on the plank that says which way an expense is shared. It is alive while it is looked at, in the steps of a picture made of
+   squares: the pieces of the coin draw apart and close up, the scales lean now to one side and now to the other, the lines of the receipt
+   light up one after another, the coin is tossed over. Each is a change of a small picture, and nothing around it is drawn anew. */
+.bench-thing { display: block; }
+.bench-thing > * { display: block; }
+/* Small as they are, the scales are drawn brighter than the ones of the scene: the wood of the plank for what holds them, and the gold of the coins for what
+   they weigh. */
+.balance .scene-post, .balance .scene-beam { fill: var(--wood); }
+.balance .scene-strings { fill: var(--wood); opacity: 0.55; }
+.balance-pans { fill: #ffb547; }
+.balance-lean + .balance-lean { visibility: hidden; }
+.thing-plays .balance-lean { animation: lean 2.6s steps(1) infinite; }
+.thing-plays .balance-lean + .balance-lean { animation-delay: -1.3s; }
+@keyframes lean { 0% { visibility: visible; } 50% { visibility: hidden; } }
+/* Each piece is drawn as it lies at the lower right, and turned over to where it belongs: apart is further along for all of them. The lower ones stay on
+   the plank, and the upper ones go up as far as both would. */
+.quarters { overflow: visible; }
+.thing-plays .quarter { animation: draw-apart 2.6s steps(1) infinite; }
+.thing-plays .quarter.upper { animation-name: draw-up; }
+@keyframes draw-apart { 0% { transform: none; } 50% { transform: translate(0.5px, 0); } }
+@keyframes draw-up { 0% { transform: none; } 50% { transform: translate(0.5px, 1px); } }
+.thing-plays .scene-line { animation: line-lit 2.6s steps(1) infinite; }
+.thing-plays .scene-line:nth-of-type(3) { animation-delay: 0.3s; }
+.thing-plays .scene-line:nth-of-type(4) { animation-delay: 0.6s; }
+@keyframes line-lit { 0% { opacity: 0.3; } 12% { opacity: 1; } }
+.tossed > svg { display: block; }
+.thing-plays .tossed > svg { animation: tossed 2.6s infinite; }
+@keyframes tossed {
+  0%, 30% { transform: translate(-10px, 60%); animation-timing-function: cubic-bezier(0.2, 0.7, 0.5, 1); }
+  45% { transform: translate(0, -40%); animation-timing-function: cubic-bezier(0.5, 0, 0.8, 0.3); }
+  60%, 100% { transform: translate(10px, 60%); }
+}

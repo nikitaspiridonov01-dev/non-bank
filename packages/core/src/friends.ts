@@ -10,7 +10,7 @@
 // becomes an alias of theirs (the server's people.ts). So a line is looked
 // for under every id a friend has had, and written under the one of today.
 
-import { GROUP_KEY, MAX_GROUP_NAME, MAX_NOTE, NOTE_KEY } from "./backup.ts";
+import { GROUP_KEY, MAX_GROUP_NAME, MAX_NOTE, NOTE_KEY } from "./keys.ts";
 
 /** More than this is no longer a row of chips over a list. */
 export const MAX_GROUPS = 12;

@@ -46,27 +46,41 @@ textarea.compose-title::placeholder { color: var(--on-field-2); opacity: 1; }
 .compose-top, .compose-bottom { user-select: none; -webkit-user-select: none; }
 .compose-top { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0 16px; overflow: hidden; }
 
-/* The way in the middle by its name, and under it who is in it or what it still needs. Always two lines: turning the ways moves nothing below them. */
-.compose-way { flex: none; display: grid; justify-items: center; width: 100%; }
-/* The name and the line are one key, as wide as they are and a little more. */
-.way-words { display: grid; justify-items: center; max-width: 100%; padding: 8px 6px 0; text-align: center; }
-.way-words[aria-disabled] { cursor: default; }
-.way-name { max-width: 100%; font: 650 17px/1.3 var(--display); letter-spacing: -0.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.way-line { display: inline-flex; align-items: center; justify-content: center; gap: 3px; max-width: 100%; min-height: 30px; font-size: 14.5px; line-height: 1.25; color: var(--ink-2); text-align: center; }
-/* Two lines at most: in a longer language the sentence doesn't fit on one. */
-.way-line > span { text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.way-line svg { flex: none; opacity: 0.6; }
-.way-line.plain { color: var(--ink-3); }
-/* Something to do: who is in it hasn't been said yet. */
-.way-line.call { color: var(--accent); font-weight: 550; }
-:root[data-shade="dark"] .way-line.call { color: var(--on-field-2); }
-.way-line.warn { color: var(--wood-2); font-weight: 550; }
-:root[data-shade="dark"] .way-line.warn { color: var(--wood); }
+/* The way in the middle, by its name: a key a little wider than what it says. */
+.way-name { flex: none; max-width: 100%; padding: 8px 6px 0; font: 650 17px/1.3 var(--display); letter-spacing: -0.01em; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.way-name[aria-disabled] { cursor: default; }
 
-/* What it came to stands alone in the middle of the room between the ways and the keys. */
+/* What it came to stands in the middle of the room between the ways and the keys, with how it is shared right under it. */
 .compose-middle { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 0; }
 
-.compose-amount { position: relative; flex: none; width: 100%; padding: 0 8px; }
+/* The row under the sum is as tall as a plate of one line, whatever the plate says: one of two lines hangs lower, and the sum stays where it is. */
+.compose-amount { --plate: 32px; flex: none; display: grid; grid-template-rows: auto var(--plate); justify-items: center; align-items: start; width: 100%; }
+.compose-sum { position: relative; width: 100%; padding: 0 8px; }
+/* How the amount is shared: a plate with stepped corners, as wide as what it says. */
+.way-line { --px: 2px; display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: var(--plate); padding: 5px 9px; background: var(--fill); color: var(--ink-2); font: 500 clamp(12px, 3.6vw, 14px)/1.25 var(--text); text-align: center;
+  clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px))); }
+.way-line[aria-disabled] { cursor: default; }
+/* Two lines at most, where the words don't fit on one (Words in Compose.tsx). */
+.way-line > span { text-wrap: balance; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.way-line svg { flex: none; }
+@media (max-width: 359px) { .way-line { padding-inline: 7px; } }
+.way-line > svg:last-child { margin: 0 -2px; opacity: 0.6; }
+/* It says what there is to know, and there is nothing in it to set. */
+.way-line.plain { background: none; color: var(--ink-3); }
+/* With another way in the middle it is another plate, and comes up in its place. */
+.way-line { animation: plate-in 0.15s steps(3) both; }
+@keyframes plate-in { from { scale: 0.88; opacity: 0.4; } }
+/* Set: the tick drops in. */
+.way-tick { animation: tick-in 0.24s 0.05s steps(4) both; }
+@keyframes tick-in { from { scale: 0; } 70% { scale: 1.25; } }
+/* Something is still to be said: this is the button for it, and the key that saves is not one yet. */
+.way-line.call { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.way-line.warn { background: color-mix(in srgb, var(--wood) 16%, var(--page)); color: var(--wood-2); font-weight: 600; }
+:root[data-shade="dark"] .way-line.warn { color: var(--wood); }
+/* An expense that was saved one way becomes another. */
+.way-line.turned { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.way-line.turned > svg:first-child { color: var(--accent); }
+:root[data-shade="dark"] .way-line.turned > svg:first-child { color: var(--on-field-2); }
 /* Under a sum that adds or takes off: the same sum with its second number as a percent of the first, asked in a bubble with a corner that points up at the sum. It hangs
    under the line of the amount and takes no room there: nothing moves when it comes, changes or goes. Squares at its corners, as on everything that is set on a page here. */
 .percent-offer { position: absolute; z-index: 1; top: calc(100% + 2px); left: 0; right: 0; display: flex; justify-content: center; pointer-events: none; }
@@ -83,6 +97,8 @@ textarea.compose-title::placeholder { color: var(--on-field-2); opacity: 1; }
    the empty top of that row, and is a little smaller there, so that it ends before the name of the kind begins. Only while it is asked: nothing else leaves the block. */
 .compose-top.offering { overflow: visible; }
 .compose-top.offering .compose-amount { z-index: 2; }
+/* It is asked right where the way stands otherwise, which is back when it is answered. */
+.compose-top.offering .way-line { visibility: hidden; }
 @media (max-height: 580px) {
   .percent-offer { top: calc(100% + 1px); }
   .percent-offer > button { padding: calc(var(--tail) + 3px) 12px 4px; font-size: 14px; line-height: 18px; }
@@ -160,10 +176,6 @@ textarea.compose-title::placeholder { color: var(--on-field-2); opacity: 1; }
 .compose.kinds .compose-keys { position: absolute; left: 16px; right: 16px; bottom: calc(var(--bottom) + 8px); }
 .compose-kinds { position: relative; display: flex; min-height: 0; animation: kinds-in 0.2s ease-out 0.06s both; }
 @keyframes kinds-in { from { opacity: 0; } }
-/* The field has no upper edge. A bubble that goes over it fades as a whole, which the field itself sees to; what is left of the
-   line it would be cut along lies under a short veil in the colour of the page. A veil, not a mask over the field: the bubbles
-   under it are moved many times a second, and a mask over them would be drawn anew each time. */
-.compose-kinds::before { content: ""; position: absolute; z-index: 1; inset: -6px -16px auto; height: 18px; background: linear-gradient(var(--page), transparent); pointer-events: none; }
 /* By how tall the app stands, not by its window: that one gets lower for a keyboard, and the keys would shrink under the sheet that is typed into and grow again when it is gone. */
 .compose .keypad > button { height: clamp(44px, calc(var(--tall, 100vh) * 0.072), 60px); }
 .compose-receipt { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 16px 10px 12px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }

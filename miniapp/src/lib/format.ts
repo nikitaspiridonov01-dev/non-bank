@@ -156,6 +156,15 @@ export function list(names: readonly string[]): string {
   return new Intl.ListFormat(t.locale, { type: "conjunction" }).format(names);
 }
 
+/** Longer than this, a list of names is no longer read at a glance: two lines of a small text on a phone. */
+const GLANCE = 48;
+
+/** Who it is about, by name as long as that is read at a glance, and else how many of them there are. */
+export function listOrCount(names: readonly string[]): string {
+  const said = list(names);
+  return names.length > 1 && said.length > GLANCE ? t.people(names.length) : said;
+}
+
 /**
  * How many of something a receipt line is, and what one costs: "2 × €8.50",
  * "0.385 × €12.99". Null for a line of one.

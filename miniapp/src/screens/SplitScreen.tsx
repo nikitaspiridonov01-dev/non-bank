@@ -6,7 +6,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { type Sum, day, dayAndTime, each, list, money, percent, plainAmount } from "../lib/format.ts";
+import { type Sum, day, dayAndTime, each, listOrCount, money, percent, plainAmount } from "../lib/format.ts";
 import { useLater } from "../lib/later.ts";
 import { lineWay, partOf as partOfLine, partText, percentNote } from "../lib/lines.ts";
 import { peoplePart } from "../lib/people.ts";
@@ -321,7 +321,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
                     it is the way for a friend without Telegram. It waits at the bottom with the button, wherever the card is read. */}
                 {grey.length > 0 && (
                   <p className="send-note">
-                    <span>{t.split.waiting(list(grey))}</span>
+                    <span>{t.split.waiting(listOrCount(grey))}</span>
                     <Tap className="link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={16} />{t.split.webLink}</Tap>
                   </p>
                 )}

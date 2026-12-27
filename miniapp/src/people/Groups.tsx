@@ -13,7 +13,7 @@
 
 import { type FriendGroup, GROUP_KEY, MAX_GROUPS, MAX_GROUP_NAME, cleanGroupName, groupLine, groupsWith, toggled } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { newId } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
@@ -124,9 +124,15 @@ export function GroupChips({ value, onChange }: { value: string | null; onChange
   const nav = useNav();
   const groups = useGroups();
   const on = groups.find((group) => group.id === value);
+  // The one that is picked is seen whole: at the edge of the row the pencil came over it.
+  const row = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const [bar, chip] = [row.current?.getBoundingClientRect(), row.current?.querySelector(".chip.on")?.getBoundingClientRect()];
+    if (bar && chip) row.current!.scrollBy({ left: chip.left + chip.width / 2 - bar.left - bar.width / 2, behavior: "smooth" });
+  }, [value]);
   return (
     <div className="group-bar">
-      <div className="chips group-chips" role="radiogroup" aria-label={f.groups}>
+      <div ref={row} className="chips group-chips" role="radiogroup" aria-label={f.groups}>
         {groups.length > 0 && <Tap className={on ? "chip" : "chip on"} role="radio" aria-checked={!on} feel="select" onClick={() => onChange(null)}>{f.groupAll}</Tap>}
         {groups.map((group) => (
           <Tap key={group.id} className={group.id === on?.id ? "chip on" : "chip"} role="radio" aria-checked={group.id === on?.id} aria-label={f.groupChip(group.name, group.people.length)}

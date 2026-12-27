@@ -12,11 +12,18 @@ import { Drawn, Pic } from "../ui/Pic.tsx";
 import { boards } from "../ui/splash.tsx";
 import { door } from "../wallets/door.ts";
 import { w } from "../wallets/words.ts";
+import { crowd } from "./crowd.ts";
 import { fill } from "./story.ts";
 import { type BotMessage, CAST, type Who, World } from "./world.ts";
 import "./stage.css";
 
 const PEOPLE: readonly Who[] = ["alex", "boris", "dan"];
+
+/** What the app can be looked at with: the story, the story with a year of everything on top of it, or nothing at all. `?data=crowd` opens the stage that way. */
+type Data = "story" | "crowd" | "none";
+const DATA: readonly (readonly [kind: Data, name: string])[] = [["story", "Пример"], ["crowd", "Много данных"], ["none", "С чистого листа"]];
+const FILLED: Record<Data, ((world: World) => Promise<void>) | undefined> = { story: async (world) => void (await fill(world)), crowd, none: undefined };
+const asked = DATA.find(([kind]) => kind === new URLSearchParams(location.search).get("data"))?.[0] ?? "story";
 
 /**
  * `?framed=sheet`: the app as Telegram opens it when it doesn't fill the
@@ -33,7 +40,8 @@ const sheet = framed && new URLSearchParams(location.search).get("framed") === "
 const tries = (): string[] => [
   "Листайте главную: ваш котик идёт следом по карточкам, а если листнуть сильно — падает или летит на шарике. Нажатие на него ведёт наверх.",
   "Кнопка «Заставка» ниже: что видно в Telegram, пока приложение открывается.",
-  "Кнопка «С чистого листа» ниже: первый экран новичка. Пример с монеткой в валюте вашей страны и три способа начать.",
+  "«Много данных» вверху: двадцать друзей, долги в двенадцати валютах, ужин на пятнадцать человек, длинные имена и названия, год трат. Для проверки крайних случаев.",
+  "«С чистого листа» вверху: первый экран новичка. Пример с монеткой в валюте вашей страны и три способа начать.",
   "Потяните друга влево и прокатите монету к его котику: долг закрыт, котик спрыгивает с качелей.",
   `Плюс → значок сканера в углу → «${t.scan.sample}»: под чек зайдут котики друзей. Нажмите на них и отметьте, кто что ел.`,
   `Плюс: введите сумму, пролистайте сцену до «${t.compose.slides.equal.name}» и нажмите на котиков — добавьте друзей.`,
@@ -68,7 +76,7 @@ export function Stage() {
   const [view, setView] = useState<{ who: Who; start: string | null; visit: number }>({ who: "alex", start: null, visit: 0 });
   const [notes, setNotes] = useState<Note[]>([]);
   const [help, setHelp] = useState(false);
-  const [empty, setEmpty] = useState(false);
+  const [data, setData] = useState<Data>(asked);
   const [form, setForm] = useState<PayForm | null>(null);
   const stores = useRef(new Map<Who, Store>());
   // The page opens with the picture the app opens with in Telegram (index.html). It is the phone on this stage that it belongs on.
@@ -86,22 +94,37 @@ export function Stage() {
     if (!picture.current) return;
     setHelp(false);
     setLooking(true);
-    phone.current!.append(picture.current.cloneNode(true));
+    const again = picture.current.cloneNode(true) as HTMLElement;
+    // It is looked at for as long as this takes, and not once more after it.
+    again.dataset.least = "0";
+    phone.current!.append(again);
     boards(`u${CAST[view.who].id}`);
     setTimeout(() => { setLooking(false); setView((now) => ({ ...now, visit: now.visit + 1 })); }, LOOK_MS);
   };
 
+  /** Other data on the stage. A great deal of it takes a moment to make up: the picture is over the phone meanwhile. */
+  const stageWith = (kind: Data) => {
+    setHelp(false);
+    if (kind === data) return;
+    setData(kind);
+    if (kind !== "crowd") return;
+    setWorld(null);
+    lookAtPicture();
+  };
+
   useEffect(() => {
     let current = true;
-    void World.create(empty ? undefined : async (w) => void (await fill(w))).then((w) => {
-      if (!current) return;
+    // The page stands still while it is made up: whatever is to be seen by then is drawn first.
+    const drawn = new Promise((resolve) => setTimeout(resolve, data === "crowd" ? 80 : 0));
+    void drawn.then(() => (current ? World.create(FILLED[data]) : null)).then((w) => {
+      if (!current || !w) return;
       stores.current.clear();
       setNotes([]);
       setView((now) => ({ who: "alex", start: null, visit: now.visit + 1 }));
       setWorld(w);
     });
     return () => { current = false; };
-  }, [empty]);
+  }, [data]);
   const add = useCallback((note: Note) => setNotes((now) => [...now.slice(-1), note]), []);
   useEffect(() => world?.messages.on(add), [world, add]);
   useEffect(() => {
@@ -187,11 +210,15 @@ export function Stage() {
   // The list names buttons of the app: it is told again when the app begins to speak another language.
   const [, retell] = useState(0);
   useEffect(() => onLanguage(() => retell((times) => times + 1)), []);
+  const filled = (
+    <div className="stage-people" role="radiogroup" aria-label="Какие данные показать">
+      {DATA.map(([kind, name]) => <button key={kind} type="button" role="radio" aria-checked={data === kind} onClick={() => stageWith(kind)}>{name}</button>)}
+    </div>
+  );
   const list = (
     <>
       <ol>{tries().map((text) => <li key={text}>{text}</li>)}</ol>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); void world?.sendPhoto(view.who); }}>Фото чека боту</button>
-      <button type="button" className="stage-reset" onClick={() => { setHelp(false); setEmpty(!empty); }}>{empty ? "Вернуть пример" : "С чистого листа"}</button>
       <button type="button" className="stage-reset" onClick={lookAtPicture}>Заставка</button>
     </>
   );
@@ -202,6 +229,8 @@ export function Stage() {
         <p>Черновик приложения на выдуманных данных. Серверный код настоящий, но работает прямо в браузере и никуда ничего не отправляет.</p>
         <h2>Чьими глазами смотреть</h2>
         {people}
+        <h2>Данные</h2>
+        {filled}
         <h2>Что попробовать</h2>
         {list}
       </aside>
@@ -210,7 +239,7 @@ export function Stage() {
         {sheet && <Chrome over={false} />}
         {shown && (sheet ? <div className="stage-view"><App key={view.visit} store={store} start={view.start} /></div> : <App key={view.visit} store={store} start={view.start} />)}
         {framed && !sheet && <Chrome over />}
-        {help && <div className="stage-help stage-text"><h2>Что попробовать</h2>{list}</div>}
+        {help && <div className="stage-help stage-text"><h2>Данные</h2>{filled}<h2>Что попробовать</h2>{list}</div>}
         <div className="notes" role="status">
           <AnimatePresence>
             {notes.map((note) => (

@@ -49,6 +49,9 @@ describe("shares of a draft", () => {
   it("say what is missing", () => {
     expect(draftProblem(draft({ total: "" }))).toBe("amount");
     expect(draftProblem(draft({ people: [] }))).toBe("people");
+    // By the items of a receipt, before there is one: nobody would owe anything.
+    expect(draftProblem(draft({ mode: "items", lines: [] }))).toBe("no_receipt");
+    expect(draftProblem(draft({ mode: "items", lines: [line("a", 1000, [])] }))).toBe("unassigned");
   });
 });
 

@@ -70,43 +70,55 @@ describe("how large a bubble is", () => {
     expect(half).toBeGreaterThan(never);
     // Half as often is not half as wide: that would look like a quarter.
     expect(half).toBeGreaterThan(0.8);
-    expect(never).toBeLessThan(0.5);
+    expect(weigh(YEAR)[18]!).toBeLessThan(0.6);
   });
 
-  it("is the same for all while none has been used, and hardly differs with the first expense", () => {
+  it("is never much less than what all of them would be if they were used equally often", () => {
+    const equal = (parts: readonly number[]) => Math.sqrt(parts.reduce((sum, part) => sum + part * part, 0) / parts.length);
+    for (const uses of [NEVER, BEGUN, YEAR, [500, ...NEVER], [...Array<number>(15).fill(80), 0, 0, 0, 0]]) {
+      const parts = weigh(uses);
+      expect(Math.min(...parts)).toBeGreaterThanOrEqual(0.8 * equal(parts));
+      expect(Math.max(...parts)).toBeCloseTo(1, 9);
+    }
+  });
+
+  it("is the same for all while none has been used, and differs a little with the first expense", () => {
     expect(weigh([0, 0, 0])).toEqual([1, 1, 1]);
     const [, other] = weigh([1, 0]) as [number, number];
-    expect(other).toBeGreaterThan(0.8);
+    expect(other).toBeGreaterThan(0.75);
     expect(weigh([])).toEqual([]);
   });
 });
 
 describe("the field", () => {
-  it("lets the largest give way where some would be too small for a finger, and only then", () => {
-    const [tall, low] = [arrange(YEAR, view([393, 384])), arrange(YEAR, view([375, 294]))];
-    const part = ({ spots, wide }: typeof tall) => (2 * spots[18]!.r) / wide;
-    expect(part(tall)).toBeCloseTo(weigh(YEAR)[18]!, 6);
-    expect(part(low)).toBeGreaterThan(part(tall));
-    // They still differ as much as anyone can see.
-    expect(part(low)).toBeLessThan(0.66);
-  });
+  const drawn = (uses: readonly number[], size: readonly [number, number]) => look(arrange(uses, view(size)), { x: 0, y: 0 });
 
-  it("shows every one of the kinds an account begins with, whatever they are used for and on any phone", () => {
+  it("shows every one of the kinds an account begins with, whatever they are used for and on any phone, and fills the view with them", () => {
     for (const size of VIEWS) {
       const { rx, ry } = view(size);
       for (const uses of [NEVER, BEGUN, YEAR]) {
         const field = arrange(uses, view(size));
         expect(field.spots).toHaveLength(uses.length + 1);
-        // On the smallest phone, some that are hardly used may stand at the edge, in sight with about half of them.
-        const cut = size[0] < 340 ? 1 : 0;
-        for (const { x, y, r } of look(field, { x: 0, y: 0 })) {
-          expect(Math.abs(x) + r * (1 - cut), `${size} across`).toBeLessThanOrEqual(rx + 3 * cut);
-          expect(Math.abs(y) + r * (1 - cut), `${size} down`).toBeLessThanOrEqual(ry + 3 * cut);
-          // Large enough for a finger, all of them.
-          expect(2 * r, `${size} wide`).toBeGreaterThanOrEqual(39);
+        const seen = look(field, { x: 0, y: 0 });
+        for (const { x, y, r } of seen) {
+          // Whole, with air to the sides of the view.
+          expect(Math.abs(x) + r, `${size} across`).toBeLessThanOrEqual(rx - 5.9);
+          expect(Math.abs(y) + r, `${size} down`).toBeLessThanOrEqual(ry - 5.9);
         }
+        // They touch nobody, and cover as much of the view as circles of such sizes can in a turn or two.
+        expect(closest(seen), `${size}`).toBeGreaterThan(5.9);
+        const covered = seen.reduce((sum, { r }) => sum + Math.PI * r * r, 0) / (4 * rx * ry);
+        expect(covered, `${uses[0]} in ${size}`).toBeGreaterThan(size[0] < 340 ? 0.45 : 0.49);
       }
     }
+  });
+
+  it("has none too small for at least a part of its name, on a phone of a usual size", () => {
+    for (const size of [[393, 333], [393, 364], [393, 384], [430, 380], [376, 508]] as const) {
+      for (const uses of [NEVER, BEGUN, YEAR]) expect(2 * Math.min(...drawn(uses, size).slice(0, -1).map(({ r }) => r)), `${uses[0]} in ${size}`).toBeGreaterThan(54);
+    }
+    // On small ones they still take a finger.
+    for (const size of [[375, 294], [320, 250]] as const) for (const uses of [NEVER, BEGUN, YEAR]) expect(2 * Math.min(...drawn(uses, size).map(({ r }) => r))).toBeGreaterThan(38.5);
   });
 
   it("has what is used most in the middle, as the largest, and the others by their use", () => {
@@ -118,31 +130,54 @@ describe("the field", () => {
       if (times === next) expect(spots[i]!.r).toBeCloseTo(spots[i + 1]!.r, 9);
       else expect(spots[i]!.r).toBeGreaterThan(spots[i + 1]!.r);
     });
-    // Seen, not only measured: the first is more than twice as wide as one that is never used.
-    const seen = look(arrange(YEAR, view([393, 333])), { x: 0, y: 0 });
-    expect(seen[0]!.r / seen[18]!.r).toBeGreaterThan(2);
+    // Seen, not only measured: the first is nearly twice as wide as one that is never used, which is more than three times the surface.
+    expect(spots[0]!.r / spots[18]!.r).toBeGreaterThan(1.75);
   });
 
-  it("lets the way to a new one close up to the others, on the side of a thumb and at its size, whatever they do", () => {
+  it("lets the way to a new one stand next to the others, on the side of a thumb and at its size, whatever they do", () => {
     // The field has no keys to share a wide window with, on a computer: there the corner of it is far from the bubbles.
-    for (const size of [...VIEWS, [600, 380], [740, 420]] as const) {
+    for (const size of [...VIEWS, [393, 230], [600, 380], [740, 420]] as const) {
       const { rx, ry } = view(size);
-      for (const uses of [[], [4], NEVER, BEGUN, YEAR, [...YEAR, ...NEVER]]) {
-        const drawn = look(arrange(uses, view(size)), { x: 0, y: 0 });
-        const plus = drawn.at(-1)!;
+      for (const uses of [[], [4], [5, 1], [30, 12, 5, 2, 1], NEVER, BEGUN, YEAR, [...YEAR, ...Array<number>(9).fill(0)], [...YEAR, ...Array<number>(41).fill(0)]]) {
+        const all = drawn(uses, size);
+        const plus = all.at(-1)!;
         // With nothing else it is what the view is about, in the middle of it, and as large as a name needs.
-        if (uses.length === 0) { expect([plus.x, plus.y]).toEqual([0, 0]); continue; }
+        if (uses.length === 0) { expect(plus).toEqual({ x: 0, y: 0, r: 46 }); continue; }
         const told = `${uses.length} kinds in ${size}`;
-        expect(2 * plus.r, told).toBeCloseTo(46, 0);
-        // Down and to the right, in sight, and no further from its corner than from the ones next to it.
+        // Where there are more than the view holds, the lens is over it as well.
+        if (arrange(uses, view(size)).over) expect(2 * plus.r, told).toBeGreaterThan(33);
+        else expect(2 * plus.r, told).toBe(48);
         const steep = (Math.atan2(plus.y, plus.x) * 180) / Math.PI;
-        expect(steep > 24 && steep < 66, `${told}: at ${steep}`).toBe(true);
-        expect(Math.min(rx - plus.x - plus.r, ry - plus.y - plus.r), told).toBeGreaterThan(13.9);
-        const gap = Math.min(...drawn.slice(0, -1).map((one) => Math.hypot(one.x - plus.x, one.y - plus.y) - one.r - plus.r));
-        expect(gap, told).toBeGreaterThan(0);
-        expect(gap, told).toBeLessThan(24);
+        expect(steep > 18 && steep < 80, `${told}: at ${steep}`).toBe(true);
+        expect(Math.min(rx - plus.x - plus.r, ry - plus.y - plus.r), told).toBeGreaterThan(5.9);
+        const gap = Math.min(...all.slice(0, -1).map((one) => Math.hypot(one.x - plus.x, one.y - plus.y) - one.r - plus.r));
+        expect(gap, told).toBeGreaterThan(2.5);
+        expect(gap, told).toBeLessThan(16);
       }
     }
+  });
+
+  it("keeps a few close to each other, not spread over the view", () => {
+    for (const uses of [[4], [5, 1], [30, 12, 5, 2, 1]]) {
+      const all = drawn(uses, [393, 384]);
+      expect(all[0]!.r).toBe(64);
+      all.forEach((one, i) => {
+        const gap = Math.min(...all.filter((_, j) => j !== i).map((other) => Math.hypot(one.x - other.x, one.y - other.y) - one.r - other.r));
+        expect(gap, `${i} of ${uses.length}`).toBeLessThan(10);
+      });
+    }
+  });
+
+  it("doesn't shrink them without end: where there are too many for the view, some wait outside", () => {
+    const uses = [...YEAR.slice(0, 16), ...Array<number>(44).fill(1)];
+    const field = arrange(uses, view([393, 333]));
+    expect(field.over).toBe(true);
+    const seen = look(field, { x: 0, y: 0 });
+    expect(2 * Math.min(...seen.map(({ r }) => r))).toBeGreaterThan(32);
+    expect(seen.some(({ x, r }) => Math.abs(x) - r > 196)).toBe(true);
+    // Brought to the middle, any of them is as large as a name needs.
+    expect(2 * look(field, field.spots[40]!)[40]!.r).toBeGreaterThan(80);
+    expect(arrange(YEAR, view([393, 333])).over).toBe(false);
   });
 
   it("never lets two of them overlap, wherever it has been moved to", () => {
@@ -158,17 +193,39 @@ describe("the field", () => {
   });
 
   it("moves nobody far for one more expense: what is found by its place is still there", () => {
-    const [before, after] = [YEAR, YEAR.map((times, i) => (i === 4 ? times + 1 : times))].map((uses) => arrange(uses, view([393, 333])).spots) as [readonly Spot[], readonly Spot[]];
-    before.forEach((spot, i) => expect(Math.hypot(spot.x - after[i]!.x, spot.y - after[i]!.y)).toBeLessThan(8));
+    const far: number[] = [];
+    for (const size of [[393, 333], [393, 384], [375, 294]] as const) {
+      for (const uses of [BEGUN, YEAR]) {
+        const before = arrange(uses, view(size)).spots;
+        uses.forEach((times, i) => {
+          // One that overtakes another takes its place.
+          if (i > 0 && times + 1 > uses[i - 1]!) return;
+          const after = arrange(uses.map((each, j) => (j === i ? each + 1 : each)), view(size)).spots;
+          far.push(Math.max(...before.map((spot, j) => Math.hypot(spot.x - after[j]!.x, spot.y - after[j]!.y))));
+        });
+      }
+    }
+    far.sort((a, b) => a - b);
+    expect(far[Math.floor(far.length * 0.9)]!).toBeLessThan(6);
+    expect(far.at(-1)!).toBeLessThan(20);
   });
 
-  it("makes a small one that is brought to the middle large enough to be read", () => {
+  it("makes a small one that is brought to the middle large enough to be read whole", () => {
     const field = arrange(YEAR, view([393, 333]));
     const last = field.spots[18]!;
     const [rest, brought] = [look(field, { x: 0, y: 0 })[18]!, look(field, last)[18]!];
     expect(Math.hypot(brought.x, brought.y)).toBeLessThan(1);
-    expect(brought.r).toBeGreaterThan(rest.r * 1.5);
-    expect(2 * brought.r).toBeCloseTo(0.74 * field.wide, 6);
+    expect(brought.r).toBeGreaterThan(rest.r * 1.4);
+    expect(2 * brought.r).toBeCloseTo(0.84 * field.wide, 6);
+  });
+
+  it("is seen as it is until it is moved, and through the lens then", () => {
+    const field = arrange(YEAR, view([393, 333]));
+    const whole = (spots: readonly Spot[]) => spots.map(({ x, y, r }) => [x, y, r].map((value) => Math.round(value * 1e6)));
+    expect(whole(look(field, { x: 0, y: 0 }))).toEqual(whole(field.spots));
+    // Moved away from, what was in the middle gets smaller, and the more so the further it goes.
+    const [a, b, c] = [20, 90, 190].map((x) => look(field, { x, y: 0 })[0]!.r);
+    expect([a! > b!, b! > c!]).toEqual([true, true]);
   });
 });
 

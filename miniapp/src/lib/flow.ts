@@ -29,7 +29,7 @@ export type Step =
  * a receipt alone, at a photo of one that came from the bot's chat
  * ("photo"), or at what keeps the expense from being saved.
  */
-export type Start = "focus" | "scan" | "photo" | "receipt" | Exclude<Problem, "amount">;
+export type Start = "focus" | "scan" | "photo" | "receipt" | Exclude<Problem, "amount" | "no_receipt">;
 
 /**
  * Whether a run is over as soon as what the way asks is answered. It is

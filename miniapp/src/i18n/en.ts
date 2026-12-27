@@ -298,12 +298,19 @@ export const en = {
     itemsScan: "Scan a receipt to assign items",
     /** Under the name of the way, once someone is in it: the name says how it is split, this says between whom. */
     ways: {
-      equal: (paid: string, people: string) => `${paid}, split between ${people}`,
+      equal: (paid: string, people: string) => `${paid}, split evenly between ${people}`,
       amounts: (paid: string, people: string) => `${paid}, split by amount between ${people}`,
       percent: (paid: string, people: string) => `${paid}, split by percent between ${people}`,
       parts: (paid: string, people: string) => `${paid}, split by parts between ${people}`,
       time: (paid: string, people: string) => `${paid}, split by time between ${people}`,
-      items: (paid: string, people: string) => `${paid}, split between ${people}`,
+      items: (paid: string, people: string) => `${paid}, split by items between ${people}`,
+    },
+    /** An expense that was saved one way and is turned to another: what it was and what it becomes. The words for each way are for this alone. */
+    change: (was: string, now: string) => `Was ${was}, now ${now}`,
+    as: { in: "income", own: "your own", equal: "evenly", items: "by items", amounts: "unevenly", for: "paid for someone" },
+    /** The button that saves it as that. */
+    saveAs: {
+      in: "Save as income", own: "Save as my own expense", equal: "Save as split evenly", items: "Save as split by items", amounts: "Save as split unevenly", for: "Save as paid for someone",
     },
     /** What is still missing, in place of the sentence above. */
     problems: {
@@ -664,7 +671,7 @@ export const en = {
     title: "Like Non Bank?",
     text: "It’s free and has no ads. If it saves you some arguing over bills, you can thank its makers with Telegram Stars.",
     send: (stars: number) => `Send ${stars} Stars`,
-    note: "Stars unlock nothing here. Changed your mind? Send /paysupport to the bot.",
+    note: "It’s a donation, with nothing in return.",
     thanks: "Thank you!",
     came: (stars: number) => `${stars} Stars help keep Non Bank free for everyone.`,
     failed: "Telegram didn’t take the payment. Nothing was sent.",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PILE, catSize, catSizeIn, coinUnit, piles, rowWidth } from "../src/lib/bench.ts";
+import { PILE, THING, catSize, catSizeIn, coinUnit, fitted, piles, rowWidth, standing } from "../src/lib/bench.ts";
 
 const map = (entries: Record<string, number>) => new Map(Object.entries(entries));
 const pile = (coins: number, whole = coins) => ({ coins, whole });
@@ -46,6 +46,59 @@ describe("the cats of an expense on their plank", () => {
 
   it("gives a coin squares half as large as the cat's", () => {
     expect([30, 40, 50, 60, 70, 80, 90].map(coinUnit)).toEqual([2, 2, 3, 3, 3, 4, 4]);
+  });
+});
+
+describe("a crowd on the plank", () => {
+  it("is six at the most, or five and the number of the others", () => {
+    expect([1, 5, 6, 7, 19].map((people) => standing(people))).toEqual([1, 5, 6, 5, 5]);
+    expect([1, 5, 6, 7, 19].map((people) => standing(people, { wide: 393, tall: 152 }))).toEqual([1, 5, 6, 5, 5]);
+  });
+
+  it("is as many as fit a narrow phone whole, with their coins and that number", () => {
+    // Six with their coins are 348 pixels wide.
+    expect([5, 6, 7, 19].map((people) => standing(people, { wide: 320, tall: 108 }))).toEqual([5, 4, 4, 4]);
+    for (const wide of [300, 320, 340, 344, 360, 375, 393, 430]) {
+      for (const people of [2, 3, 4, 5, 6, 7, 15, 50]) {
+        const shown = standing(people, { wide, tall: 152 });
+        expect(rowWidth(shown, 30) + (shown < people ? 40 : 0), `${people} in ${wide}`).toBeLessThanOrEqual(wide);
+      }
+    }
+  });
+});
+
+describe("what says which way an expense is shared, on the plank with its cats", () => {
+  const ROOMS = [[393, 152], [430, 160], [375, 110], [360, 152], [320, 108], [393, 70]] as const;
+
+  it("takes nothing from the cats as long as there is any way to", () => {
+    for (const [wide, tall] of ROOMS) {
+      for (const count of [2, 3, 4, 5, 6]) {
+        const { cat, coin, thing, gap } = fitted(count, { wide, tall }, true);
+        const told = `${count} in ${wide} by ${tall}`;
+        const alone = catSizeIn(count, { wide, tall });
+        // A size smaller at the most, and only in a crowd: two or three have room for it.
+        expect(alone - cat, told).toBeLessThanOrEqual(count > 3 ? 10 : 0);
+        if (thing === 0) { expect(cat, told).toBe(alone); continue; }
+        // All of it is on the plank, with air to the edges of the screen.
+        expect(count * (cat + 3 + coin * 10 + gap) + thing * THING.wide, told).toBeLessThanOrEqual(wide - 12);
+        // It is a sign: seen well, and clearly smaller than those it is about.
+        expect(thing, told).toBeGreaterThanOrEqual(2);
+        expect(thing * THING.tall, told).toBeLessThanOrEqual(cat * 0.8);
+      }
+    }
+  });
+
+  it("is there on any phone of a usual size, whoever shares the expense", () => {
+    for (const [wide, tall] of [[393, 152], [430, 160], [375, 110], [360, 152]] as const) {
+      for (const count of [2, 3, 4, 5, 6]) expect(fitted(count, { wide, tall }, true).thing, `${count} in ${wide}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("changes nothing where there is none: an expense of one's own", () => {
+    for (const [wide, tall] of ROOMS) {
+      const cat = catSizeIn(1, { wide, tall });
+      expect(fitted(1, { wide, tall }, false)).toEqual({ cat, coin: coinUnit(cat), thing: 0, gap: 6 });
+    }
   });
 });
 

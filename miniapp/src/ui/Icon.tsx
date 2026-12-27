@@ -70,10 +70,16 @@ export function Scanning() {
   );
 }
 
-/**
- * The keys with numbers, as ten squares: three by three and the nought under them. It stands for them where there is
- * no room for a word, drawn on whole pixels like the keys themselves.
- */
+/** What is set has a tick: a square of the app's colour with its corners off, and the tick in it, all of squares. */
+export function Tick() {
+  return (
+    <svg className="way-tick" width="18" height="18" viewBox="0 0 9 9" shapeRendering="crispEdges" aria-hidden="true">
+      <path fill="var(--accent)" d="M1 0h7v1h1v7h-1v1h-7v-1h-1v-7h1z" />
+      <path fill="var(--on-accent)" d="M6 2h1v2h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h1v1h1v1h1v-1h1v-1h1z" />
+    </svg>
+  );
+}
+
 /** A slip of paper with a few lines written on it, made of squares: a note. */
 export function Slip() {
   return (
@@ -84,6 +90,10 @@ export function Slip() {
   );
 }
 
+/**
+ * The keys with numbers, as ten squares: three by three and the nought under them. It stands for them where there is
+ * no room for a word, drawn on whole pixels like the keys themselves.
+ */
 export function Pad() {
   const squares = [0, 5, 10, 15].flatMap((y) => (y === 15 ? [5] : [0, 5, 10]).map((x) => <rect key={`${x} ${y}`} x={x} y={y} width="3" height="3" />));
   return <svg width="13" height="18" viewBox="0 0 13 18" fill="currentColor" shapeRendering="crispEdges" aria-hidden="true">{squares}</svg>;

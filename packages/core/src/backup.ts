@@ -4,6 +4,7 @@
 import { type Book, type Expense, type ExpenseTemplate, type Repeat, type Settings, receiptOf } from "./book.ts";
 import { type Category, DEFAULT_CATEGORIES } from "./categories.ts";
 import { isCurrency } from "./currency.ts";
+import { GROUP_KEY, MAX_GROUP_NAME, MAX_NOTE, NOTE_KEY } from "./keys.ts";
 import { type Minor, plainMajor } from "./money.ts";
 import { isRepeatRule } from "./repeat.ts";
 import type { Member, SplitKind, SplitMode } from "./split.ts";
@@ -58,12 +59,6 @@ export interface Backup {
 export const WALLET_LINES: readonly string[] = ["w:", "a:", "x:"];
 const WALLET_LINE = /^[wax]:[\w:-]{1,90}$/;
 
-/** A note about a friend is kept under this and their id; a group of friends under the other and an id of its own. */
-export const NOTE_KEY = "n:";
-export const GROUP_KEY = "g:";
-/** A note is a few lines: an account, a phone number, what they like to be paid in. */
-export const MAX_NOTE = 500;
-export const MAX_GROUP_NAME = 24;
 const PERSON = /^(u[1-9]\d{0,15}|p[0-9A-Za-z]{8,32})$/;
 const GROUP = /^g:[0-9A-Za-z]{6,24}$/;
 
@@ -74,9 +69,6 @@ export class NotABackup extends Error {
     this.name = "NotABackup";
   }
 }
-
-/** Days between two copies sent to the chat. */
-export const COPY_DAYS = 30;
 
 /** Everything personal, and the splits as they are known on this device. */
 export function makeBackup(book: Book, me: Backup["me"], splits: readonly BackupSplit[], now: number): Backup {

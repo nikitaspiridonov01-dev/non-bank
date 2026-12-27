@@ -2,7 +2,7 @@
 
 import type { Minor } from "@nonbank/core";
 
-/** The most cats that stand side by side: more of them are a number at the end. */
+/** The most cats that stand side by side: more of them are a number at the end (see `standing`). */
 export const MOST = 6;
 /** The tallest pile of coins. */
 export const PILE = 7;
@@ -37,9 +37,52 @@ export function rowWidth(count: number, cat: number): number {
   return count * (cat + 3 + coinUnit(cat) * 10) + (count - 1) * 6;
 }
 const SMALLEST = 30;
+/** How wide the number of the others is at its longest, "+46", and what keeps it from the last cat. */
+const NUMBER = 40;
+
+/** How many of so many people stand on a plank: all of them where they fit, and otherwise as many as leave room for the number of the others. */
+export function standing(people: number, room?: Room): number {
+  const fits = (cats: number, more: number) => !room || rowWidth(cats, SMALLEST) + more <= room.wide;
+  if (people <= MOST && fits(people, 0)) return people;
+  let shown = Math.min(people, MOST) - 1;
+  while (shown > 1 && !fits(shown, NUMBER)) shown -= 1;
+  return shown;
+}
 /** Under this much room there is no place for a word over a cat; from `HIGH` on the cats are large: as much as a scene drawn four pixels to a square needs, so that the cats of the people are large where the cats of a scene are. */
 export const LOW = 84;
 const HIGH = 120;
+
+/** How wide the widest of the things is that say which way it is shared (Thing.tsx), and how tall the tallest, in squares of their own. */
+export const THING = { wide: 13, tall: 11 } as const;
+/** How near those at the ends come to the edges of the screen. */
+const EDGE = 6;
+
+/** How large a plank is filled: the cats, a square of a coin, a square of the thing, and the gaps between them all. No thing has no size. */
+export interface Fit { cat: number; coin: number; thing: number; gap: number }
+
+/**
+ * Everything on a plank in its size, with a thing among the cats that says
+ * which way the expense is shared. The cats stay as large as they are
+ * without it as long as there is any way to: first the thing gets smaller,
+ * then the coins, then the gaps, and only then the cats. A thing is a good
+ * deal smaller than a cat: it is a sign, and they are who it is about. On
+ * the narrowest phones a crowd leaves no room for it, and it isn't there.
+ */
+export function fitted(count: number, room: Room, thing: boolean): Fit {
+  const most = catSizeIn(count, room);
+  const alone: Fit = { cat: most, coin: coinUnit(most), thing: 0, gap: 6 };
+  if (!thing) return alone;
+  for (let cat = most; cat >= SMALLEST; cat -= 10) {
+    for (const gap of [6, 3, 0]) {
+      for (const coin of coinUnit(cat) > 2 ? [coinUnit(cat), coinUnit(cat) - 1] : [2]) {
+        const left = room.wide - 2 * EDGE - count * (cat + 3 + coin * 10 + gap);
+        const side = Math.min(4, Math.floor((cat * 0.8) / THING.tall), Math.floor(left / THING.wide));
+        if (side >= (cat >= 50 ? 3 : 2)) return { cat, coin, thing: side, gap };
+      }
+    }
+  }
+  return alone;
+}
 
 /** A square of a coin is half a square of a cat, or as near to it as whole pixels get. */
 export function coinUnit(cat: number): number {

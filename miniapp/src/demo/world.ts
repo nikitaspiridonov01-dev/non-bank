@@ -122,7 +122,8 @@ export class World {
   static async create(fill?: (world: World) => Promise<void>): Promise<World> {
     const world = new World(await memoryDatabase());
     await fill?.(world);
-    await world.#deliver();
+    // All that was written about the past was read long ago.
+    await world.#deliver(1000);
     world.#shift = 0;
     world.#quiet = false;
     world.latency = LATENCY_MS;
@@ -213,9 +214,9 @@ export class World {
   }
 
   /** The real bot waits for quick edits to end; here messages come at once. */
-  async #deliver(): Promise<void> {
+  async #deliver(limit?: number): Promise<void> {
     await this.#speak();
-    await deliver({ ...this.#platform, now: () => this.#platform.now() + 60_000 }, this.#bot);
+    await deliver({ ...this.#platform, now: () => this.#platform.now() + 60_000 }, this.#bot, limit);
   }
 
   #show(params: Record<string, unknown>): void {

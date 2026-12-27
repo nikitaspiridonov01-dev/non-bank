@@ -467,13 +467,9 @@ describe("the bot", () => {
     await app.webhook({ message: { message_id: 5, from, chat, successful_payment: { ...about, telegram_payment_charge_id: "c-1" } } });
     expect(telegram.at(-1)!.params.text).toContain("150 Stars received");
     expect(app.raw.prepare("SELECT charge, user_id, stars, refunded_at FROM tips").all()).toEqual([{ charge: "c-1", user_id: 7, stars: 150, refunded_at: null }]);
-    // And gives them back for the asking.
+    // Telegram wants a bot that is paid to answer this.
     await app.webhook({ message: { from, chat, text: "/paysupport" } });
-    expect(telegram.at(-1)!.params.text).toContain("Send /refund");
-    await app.webhook({ message: { from, chat, text: "/refund" } });
-    expect(telegram.slice(-2).map(({ method, params }) => [method, params.telegram_payment_charge_id ?? params.text]))
-      .toEqual([["refundStarPayment", "c-1"], ["sendMessage", "Done: 150 Stars are on the way back to you."]]);
-    expect(app.raw.prepare("SELECT refunded_at FROM tips").all()).toEqual([{ refunded_at: NOW }]);
+    expect(telegram.at(-1)!.params.text).toContain("are a donation, with nothing in return");
   });
 
   it("ignores updates without the secret", async () => {

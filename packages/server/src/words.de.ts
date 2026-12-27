@@ -86,17 +86,11 @@ export const de: Words = {
 
   tip: {
     title: "Non Bank unterstützen",
-    description: "Ein Dankeschön an das Team von Non Bank. Es schaltet nichts frei: Die App bleibt für alle kostenlos.",
+    description: "Eine Spende an das Team von Non Bank, ohne Gegenleistung. Die App bleibt für alle kostenlos.",
     label: "Danke",
     outdated: "Dieses Zahlungsformular ist veraltet. Öffne Non Bank und versuch es noch mal.",
-    thanks: (n) => `⭐ Danke! ${sterne(n)} angekommen: Das hilft, Non Bank für alle kostenlos zu halten.\n\nAus Versehen gesendet? /paysupport`,
-    support: (days, link) =>
-      "Sterne für Non Bank sind ein Dankeschön: Sie schalten nichts frei, und du kannst sie zurückhaben. Schick /refund, und du bekommst zurück, " +
-      `was du zuletzt gesendet hast, wenn es höchstens ${manyDe(days, { one: "# Tag", other: "# Tage" })} her ist.\n\nAlles andere zu einer Zahlung: ${link}`,
-    nothing: (days) => `Nichts zurückzugeben: ${manyDe(days, { one: "Seit gestern", other: "In den letzten # Tagen" })} kamen keine Sterne von dir.`,
-    already: "Einen Moment: Ich gebe sie gerade zurück.",
-    failed: (link) => `Ich konnte sie gerade nicht zurückgeben. Versuch es später noch mal oder schreib uns: ${link}`,
-    returned: (n) => `Erledigt: ${manyDe(n, { one: "# Stern ist", other: "# Sterne sind" })} auf dem Weg zurück zu dir.`,
+    thanks: (n) => `⭐ Danke! ${sterne(n)} angekommen: Das hilft, Non Bank für alle kostenlos zu halten.`,
+    support: (link) => `Sterne für Non Bank sind eine Spende ohne Gegenleistung. Wenn bei einer Zahlung etwas schiefgegangen ist, schreib uns: ${link}`,
   },
 
   files: {

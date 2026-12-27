@@ -1,0 +1,42 @@
+/* Friends behind the button that keeps an expense as the user's own: their heads over its edge, and a bubble with what they ask (Peek.tsx). They go down behind the
+   button, which is painted over them. `--dot` is one pixel of a cat. */
+.peeked { display: grid; }
+.peeked > .button { position: relative; z-index: 1; }
+.peek { --dot: 5px; justify-self: center; display: flex; align-items: flex-end; gap: 2px; max-width: 100%; min-height: 44px; }
+/* The button begins under their collars. Its corners are round: more of them would stick out behind those. */
+.peek-cats { flex: none; display: flex; margin-bottom: calc(-3 * var(--dot)); clip-path: inset(-40px -12px calc(3 * var(--dot) - 3px)); }
+.peek-cats svg { width: calc(10 * var(--dot)); height: calc(9 * var(--dot)); }
+/* Between two heads there is the room of their whiskers. */
+.peek-cats > span + span { margin-left: calc(-2 * var(--dot)); }
+/* One after another they come up from behind the button; then now and again one after another hops, not to be overlooked. */
+.peek-cats > span { display: block; animation: peek-hop 5.2s ease-in-out calc(1.9s + var(--i) * 0.13s) infinite; }
+.peek-cats > span > span { display: block; animation: peek-up 0.42s cubic-bezier(0.34, 1.5, 0.64, 1) calc(0.26s + var(--i) * 0.11s) backwards; }
+@keyframes peek-up { from { transform: translateY(calc(9 * var(--dot))); } }
+@keyframes peek-hop { 0%, 10%, 100% { transform: none; } 5% { transform: translateY(-8px); } }
+
+/* What they ask: a bubble with squares at its corners, and a corner that points at the one next to it. */
+.peek-says { --px: 2px; --tail: calc(3 * var(--px)); --at: calc(100% - 13px); flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; margin-bottom: 7px; padding: 8px 10px 8px calc(var(--tail) + 12px);
+  background: var(--field); color: var(--on-field); font: 600 16px/20px var(--display); text-align: left; text-wrap: balance;
+  transform-origin: 0 75%; animation: peek-say 0.3s cubic-bezier(0.34, 1.45, 0.64, 1) calc(0.34s + var(--i) * 0.11s) backwards;
+  clip-path: polygon(calc(var(--tail) + 2 * var(--px)) 0,
+    calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)),
+    100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%,
+    calc(var(--tail) + 2 * var(--px)) 100%, calc(var(--tail) + 2 * var(--px)) calc(100% - var(--px)), calc(var(--tail) + var(--px)) calc(100% - var(--px)), calc(var(--tail) + var(--px)) calc(100% - 2 * var(--px)), var(--tail) calc(100% - 2 * var(--px)),
+    var(--tail) calc(var(--at) + 3 * var(--px)), calc(var(--tail) - var(--px)) calc(var(--at) + 3 * var(--px)), calc(var(--tail) - var(--px)) calc(var(--at) + 2 * var(--px)), calc(var(--tail) - 2 * var(--px)) calc(var(--at) + 2 * var(--px)),
+    calc(var(--tail) - 2 * var(--px)) calc(var(--at) + var(--px)), 0 calc(var(--at) + var(--px)), 0 calc(var(--at) - var(--px)), calc(var(--tail) - 2 * var(--px)) calc(var(--at) - var(--px)),
+    calc(var(--tail) - 2 * var(--px)) calc(var(--at) - 2 * var(--px)), calc(var(--tail) - var(--px)) calc(var(--at) - 2 * var(--px)), calc(var(--tail) - var(--px)) calc(var(--at) - 3 * var(--px)), var(--tail) calc(var(--at) - 3 * var(--px)),
+    var(--tail) calc(2 * var(--px)), calc(var(--tail) + var(--px)) calc(2 * var(--px)), calc(var(--tail) + var(--px)) var(--px), calc(var(--tail) + 2 * var(--px)) var(--px)); }
+.peek-says svg { flex: none; opacity: 0.6; }
+@keyframes peek-say { from { transform: scale(0.4); opacity: 0; } }
+/* A narrow screen has room for two of them next to what they ask, and the narrowest for two small ones. */
+@media (max-width: 385px) {
+  .peek-cats > span:nth-child(3) { display: none; }
+  .peek-says { padding-right: 7px; font-size: 15px; }
+}
+@media (max-width: 340px) {
+  .peek { --dot: 4px; }
+  .peek-says { padding-right: 12px; }
+  .peek-says svg { display: none; }
+}
+/* On the shortest screens the amount needs their room on the expense: there they only stand under the receipt itself. */
+@media (max-height: 580px) { .compose-keys .peek { display: none; } }

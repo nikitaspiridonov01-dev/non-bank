@@ -34,6 +34,7 @@ import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, DayLeaf, leafWord } from "./DateSheet.tsx";
 import { Bench } from "./Bench.tsx";
+import { Peek } from "./Peek.tsx";
 import "./flow/looks.ts";
 import { Rain, Scenes, Stage } from "./Scenes.tsx";
 import "./compose.css";
@@ -304,7 +305,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   /** Someone is in it. Until then a way only shows what it would be like, and asks who. */
   const set = isSet(draft);
   const locked = draft.lines.length > 0;
-  /** The user's own, with a receipt: what was bought can be handed out, and that is one tap away, not two turns. */
+  /** The user's own, with a receipt: friends ask to be let in right over the button that saves it, and what was bought is handed out. */
   const sharable = mine && locked && !income;
   const problem: Problem | null = total <= 0 ? "amount" : mine ? null : draftProblem(draft);
   const trouble = problem !== null && problem !== "amount" ? problem : null;
@@ -542,7 +543,6 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const pair = payingFor(draft);
   /** The line under the name of the way: what it is waiting for, what is missing, or how it is shared. */
   const sentence = (): string => {
-    if (sharable) return t.receipt.next.own.split;
     // By items there is nothing to hand out before there is a receipt.
     if (way === "items" && !locked) return t.compose.itemsScan;
     if (way === "own" || !set) return t.compose.slides[slide].line;
@@ -786,8 +786,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         {/* Which way is in the middle, and under its name what it comes to or what it still needs. */}
         <div className="compose-way">
           <b className="way-name">{t.compose.slides[slide].name}</b>
-          {mine && !sharable ? <p className="way-line plain"><span>{sentence()}</span></p> : (
-            <Tap className={sharable || !set || (way === "items" && !locked) ? "way-line call" : trouble ? "way-line warn" : "way-line"} onClick={share}>
+          {mine ? <p className="way-line plain"><span>{sentence()}</span></p> : (
+            <Tap className={!set || (way === "items" && !locked) ? "way-line call" : trouble ? "way-line warn" : "way-line"} onClick={share}>
               <span>{sentence()}</span><Icon name="next" size={14} />
             </Tap>
           )}
@@ -849,7 +849,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
                 </span>
                 <Icon name="next" size={18} />
               </Tap>
-              <Button busy={busy} feel={null} onClick={save}>{before || saved || plan ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
+              <Peek onClick={sharable ? share : undefined}>
+                <Button busy={busy} feel={null} onClick={save}>{before || saved || plan ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
+              </Peek>
             </>
           ) : (
             <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={t.save} active={flow === null && open === null && !kinds}
@@ -862,7 +864,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
       <AnimatePresence>
         {flow && Flow && (
-          <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
+          <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} own={mine && !income} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
             onPreview={onPreview} onSheet={setSheet} byItems={(read) => turn({ ...book, draft: read }, way, "items", me).draft}
             onReceipt={(changes, read, on) => {
               if (changes.category !== undefined) printedKind.current = true;

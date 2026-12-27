@@ -1,6 +1,7 @@
 // What the browser checks share. They use the Chrome of the machine, or the
 // one CHROMIUM points to.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { availableParallelism } from "node:os";
 import { chromium } from "playwright-core";
 
@@ -12,6 +13,9 @@ export const browser = await chromium.launch({
 });
 
 let failed = 0;
+
+/** What the check that is running has opened. */
+const opened = new AsyncLocalStorage();
 
 /** Until the page draws its next frame. */
 export const frame = (page) => page.evaluate(() => new Promise((next) => { requestAnimationFrame(next); }));
@@ -41,19 +45,26 @@ const JOBS = Math.max(2, Number(process.env.JOBS) || Math.min(8, availableParall
  * One that fails while the others keep the machine busy has it to itself
  * once more in the end: what is wrong with the app is wrong then too. It is
  * told all the same, for a check should not mind how fast a machine is.
+ *
+ * The pages of a check are closed with it. Left open they went on moving
+ * all of their cats and clouds, more and more of them, and the last checks
+ * hardly got a turn.
  */
 export async function run(checks) {
   const waiting = Object.entries(checks).filter(([name]) => name.includes(process.env.ONLY ?? ""));
   const lost = [];
   const tried = async ([name, check], again = "") => {
     const started = Date.now();
+    const pages = [];
     try {
-      await check();
+      await opened.run(pages, check);
       console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)${again}`);
       return true;
     } catch (error) {
       console.log(`FAIL  ${name}${again}\n${String(error.stack ?? error).split("\n").slice(0, process.env.ONLY ? 60 : 8).join("\n")}`);
       return false;
+    } finally {
+      await Promise.all(pages.map((page) => page.close()));
     }
   };
   await Promise.all(Array.from({ length: JOBS }, async () => {
@@ -76,6 +87,7 @@ export async function finish() {
  */
 export async function open(url, { before, where = { locale: "en-US", timezoneId: "UTC" } } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 780 }, reducedMotion: "no-preference", ...where });
+  opened.getStore()?.push(context);
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.errors = [];

@@ -401,7 +401,6 @@ const de: Strings = {
       none: "Auswahl aufheben",
       skip: "Person überspringen",
       orphans: (n) => `${itemsOf(n)} noch ohne Person`,
-      rest: (n) => (n === 1 ? "Den letzten auswählen" : `Die übrigen ${n} auswählen`),
       share: (line) => `Aufteilung: ${line}`,
       byParts: "nach Teilen",
       byPercent: "nach Prozent",
@@ -450,10 +449,7 @@ const de: Strings = {
     removed: "Beleg entfernt",
     charges: "Anteilig auf alle verteilt",
     mismatch: (lines, total) => `Die Zeilen ergeben ${lines}, auf dem Beleg steht ${total}. Prüfe die Preise.`,
-    next: {
-      own: { stay: "Nur meins", split: "Nach Posten teilen" },
-      equal: { stay: "Gleichmäßig", split: "Nach Posten" },
-    },
+    friends: "Mit Freunden teilen?",
     line: {
       name: "Name", item: "Posten", new: "Neue Zeile",
       kind: "Art der Zeile",

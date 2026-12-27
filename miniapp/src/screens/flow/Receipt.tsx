@@ -8,6 +8,7 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Button, Fit, IconButton, Money, Tap } from "../../ui/kit.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { type LineAsked, LineSheet } from "../LineSheet.tsx";
+import { Peek } from "../Peek.tsx";
 import { Scanner } from "../Scan.tsx";
 import { Step } from "./Step.tsx";
 import "../paper.css";
@@ -38,7 +39,7 @@ export function ScanSheet({ onScanned, onType, onBusy, given }: {
  * What was read from the receipt, to check before it is used: a tap on a
  * line changes its name, its price or what kind of line it is.
  */
-export function ReceiptStep({ lines, currency, printed, next, needed, byItems, onChange, onNext, split }: {
+export function ReceiptStep({ lines, currency, printed, next, needed, byItems, onChange, onNext, onFriends }: {
   lines: readonly SplitLine[]; currency: string;
   /** The receipt is shared line by line: service, tips and discounts follow what each person had. */
   byItems: boolean;
@@ -49,11 +50,8 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
   /** Without a line there is no way forward. */
   needed: boolean;
   onChange: (lines: SplitLine[]) => void; onNext: () => void;
-  /**
-   * It isn't said yet whether the receipt is shared by its items: that is asked under it. `next` then says what the expense stays,
-   * and this is the other answer. Without an item there is nothing to ask.
-   */
-  split?: { label: string; onSplit: () => void } | undefined;
+  /** The receipt is of the user's own expense: friends ask over the button whether it is to be shared, by what everyone had. Without an item there is nothing to share. */
+  onFriends?: (() => void) | undefined;
 }) {
   const [editing, setEditing] = useState<LineAsked>(null);
   const sum = linesTotal(lines);
@@ -69,12 +67,7 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
   return (
     <Step className="receipt" title={t.receipt.title} note={lines.length > 0 ? t.receipt.items(items.length) : undefined}
       actions={lines.length > 0 && <IconButton icon="trash" label={t.receipt.remove} onClick={remove} />}
-      footer={split && items.length > 0 ? (
-        <div className="step-fork">
-          <Button kind="quiet" onClick={onNext}>{next}</Button>
-          <Button onClick={split.onSplit}>{split.label}</Button>
-        </div>
-      ) : <Button disabled={needed && items.length === 0} onClick={onNext}>{split ? t.done : next}</Button>}>
+      footer={<Peek onClick={items.length > 0 ? onFriends : undefined}><Button disabled={needed && items.length === 0} onClick={onNext}>{next}</Button></Peek>}>
       {printed !== null && lines.length > 0 && Math.abs(printed - read) > 2 && (
         <p className="receipt-mismatch">{t.receipt.mismatch(money(read, currency), money(printed, currency))}</p>
       )}

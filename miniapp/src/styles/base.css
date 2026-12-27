@@ -216,7 +216,7 @@ input:focus { outline: none; }
 .compose ~ .edge { width: 24px; clip-path: polygon(0 0, 100% 0, 100% 50%, 16px 50%, 16px 100%, 0 100%); }
 
 /* What lies under another screen, or beside the one in the middle, is not looked at: its cats don't blink there and its stars don't twinkle. Each of those is a little work on every frame, and under a screen that slides it is the slide that pays for it. */
-[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .bench-free.seat .cat, .scan-beam) { animation-play-state: paused; }
+[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .bench-free.seat .cat, .scan-beam, .peek-cats > span) { animation-play-state: paused; }
 
 /* A cat comes to its place from the side it stands on. */
 @keyframes friend-in-left { from { transform: translateX(-70px); opacity: 0; } }

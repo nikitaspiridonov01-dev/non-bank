@@ -72,10 +72,12 @@ const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
  * rises from there with what was read. `onSheet` hears which of the two it
  * is, so the expense under a sheet stays as it is.
  */
-export function Flow({ draft, way, start, photo, printed: firstPrinted, still = false, chosen = false, byItems, onPreview, onSheet, onReceipt, onDone, onClose }: {
+export function Flow({ draft, way, own = false, start, photo, printed: firstPrinted, still = false, chosen = false, byItems, onPreview, onSheet, onReceipt, onDone, onClose }: {
   draft: Draft;
   /** The way in the middle of the expense. While nobody is in it, the draft alone doesn't tell which one it is. */
   way: Way;
+  /** Something the user spent on their own: under its receipt friends ask to be let in. */
+  own?: boolean;
   start: Start;
   /** With the start "photo": which one, by the id in the button under the bot's answer. */
   photo?: string | undefined;
@@ -269,15 +271,12 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
       // On a sheet of its own, see below.
       case "scan":
         return null;
-      case "receipt": {
-        // Asked whose it is, the expense stays what it is by one answer, and is handed out by the other.
-        const asked = place.then === "ask" ? t.receipt.next[way === "equal" ? "equal" : "own"] : null;
+      case "receipt":
         return (
           <ReceiptStep lines={work.lines} currency={currency} printed={printed} needed={place.then === "split"} byItems={place.then === "split" || work.mode === "items"}
-            next={asked ? asked.stay : place.then === "split" ? t.flow.next : t.done} split={asked ? { label: asked.split, onSplit: () => keepReceipt("split") } : undefined}
-            onChange={(lines) => setWork(withLines(work, lines))} onNext={() => keepReceipt(place.then === "split" ? "split" : "done")} />
+            next={place.then === "split" ? t.flow.next : t.done} onFriends={own && place.then === "done" ? () => keepReceipt("split") : undefined}
+            onChange={(lines) => setWork(withLines(work, lines))} onNext={() => keepReceipt(place.then)} />
         );
-      }
       case "people":
         return (
           <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent

@@ -7,12 +7,14 @@ const GO_MS = 7;
  * Does something long a little at a time, at moments when nothing else is
  * going on: `step` is called again and again until it says there is no
  * more. A screen that slides is something going on, although the browser
- * plays that by itself: what comes with it is to be drawn first.
+ * plays that by itself: what comes with it is to be drawn first. On a phone
+ * that is busy all the time there is never such a moment: then it takes its
+ * go now and again all the same, or there would be no end to it.
  */
 export function between(step: () => boolean): void {
   const go = (idle?: IdleDeadline) => {
     if (sliding()) return soon(go);
-    const until = performance.now() + Math.min(idle?.timeRemaining() ?? GO_MS, GO_MS);
+    const until = performance.now() + (idle && !idle.didTimeout ? Math.min(idle.timeRemaining(), GO_MS) : GO_MS);
     let more = true;
     do more = step(); while (more && performance.now() < until);
     if (more) soon(go);
@@ -20,8 +22,11 @@ export function between(step: () => boolean): void {
   soon(go);
 }
 
+/** How long a moment when nothing else is going on is waited for. */
+const BUSY_MS = 120;
+
 /** Some browsers have no word for "when nothing else is going on": a short wait does there. */
 const soon = (go: (idle?: IdleDeadline) => void): void => {
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(go, { timeout: 400 });
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(go, { timeout: BUSY_MS });
   else window.setTimeout(go, 24);
 };

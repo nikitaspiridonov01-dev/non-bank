@@ -123,16 +123,24 @@ describe("the field", () => {
     expect(seen[0]!.r / seen[18]!.r).toBeGreaterThan(2);
   });
 
-  it("keeps the way to a new one in its corner, at its size, whatever the others do", () => {
-    for (const size of VIEWS) {
+  it("lets the way to a new one close up to the others, on the side of a thumb and at its size, whatever they do", () => {
+    // The field has no keys to share a wide window with, on a computer: there the corner of it is far from the bubbles.
+    for (const size of [...VIEWS, [600, 380], [740, 420]] as const) {
       const { rx, ry } = view(size);
       for (const uses of [[], [4], NEVER, BEGUN, YEAR, [...YEAR, ...NEVER]]) {
-        const field = arrange(uses, view(size));
-        const plus = look(field, { x: 0, y: 0 }).at(-1)!;
+        const drawn = look(arrange(uses, view(size)), { x: 0, y: 0 });
+        const plus = drawn.at(-1)!;
         // With nothing else it is what the view is about, in the middle of it, and as large as a name needs.
         if (uses.length === 0) { expect([plus.x, plus.y]).toEqual([0, 0]); continue; }
-        expect(2 * plus.r).toBeCloseTo(46, 0);
-        expect([rx - plus.x - plus.r, ry - plus.y - plus.r].map(Math.round)).toEqual([14, 14]);
+        const told = `${uses.length} kinds in ${size}`;
+        expect(2 * plus.r, told).toBeCloseTo(46, 0);
+        // Down and to the right, in sight, and no further from its corner than from the ones next to it.
+        const steep = (Math.atan2(plus.y, plus.x) * 180) / Math.PI;
+        expect(steep > 24 && steep < 66, `${told}: at ${steep}`).toBe(true);
+        expect(Math.min(rx - plus.x - plus.r, ry - plus.y - plus.r), told).toBeGreaterThan(13.9);
+        const gap = Math.min(...drawn.slice(0, -1).map((one) => Math.hypot(one.x - plus.x, one.y - plus.y) - one.r - plus.r));
+        expect(gap, told).toBeGreaterThan(0);
+        expect(gap, told).toBeLessThan(24);
       }
     }
   });

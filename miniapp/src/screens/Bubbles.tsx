@@ -168,7 +168,7 @@ const overshoot = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
  * pixels, and the others make way.
  *
  * One bubble among them is not a category but the way to a new one: a
- * plus, always in the corner of the field that is under a thumb.
+ * plus, next to the others on the side where a thumb is.
  */
 export function CategoryField({ value, closing = false, onChoose, onNew }: {
   value: string;

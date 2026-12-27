@@ -393,8 +393,6 @@ export const en = {
       none: "Deselect all",
       skip: "Skip this person",
       orphans: (n: number) => many(n, { one: "# item still has no owner", other: "# items still have no owner" }),
-      /** The button under them: it ticks what still has no owner, for the last person asked. */
-      rest: (n: number) => (n === 1 ? "Select the one left" : `Select the other ${n}`),
       /** On what opens how a line is shared: who else has it stands there. */
       share: (line: string) => `How ${line} is shared`,
       /** Next to who else has a line, when it is not shared equally: one word for how. */
@@ -449,13 +447,8 @@ export const en = {
     removed: "Receipt removed",
     charges: "Shared by everyone in proportion",
     mismatch: (lines: string, total: string) => `The lines add up to ${lines}, the receipt says ${total}. Check the prices.`,
-    /** Under a receipt that was just read, on two buttons next to each other: the expense stays what it is, or is shared by what everyone had. */
-    next: {
-      /** The user's own. The second one stands under the name of an own expense with a receipt as well, for later. */
-      own: { stay: "Just mine", split: "Split by items" },
-      /** Shared already, evenly: only how is the question. */
-      equal: { stay: "Evenly", split: "By items" },
-    },
+    /** What the friends ask who look over the button under a receipt of the user's own: a bubble of a word or two, that is tapped for a yes. */
+    friends: "Split with friends?",
     line: {
       name: "Name", item: "Item", new: "New line",
       kind: "What the line is",

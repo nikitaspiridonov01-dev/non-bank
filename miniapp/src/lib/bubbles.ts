@@ -147,8 +147,43 @@ const AIR = 0.08;
 const [WIDEST, TOUCH] = [128, 40];
 /** How wide the way to a new one is where it stands, in pixels. */
 const NEW = 46;
-/** The air between the bubbles and the sides of the view; the way to a new one stands a little further from its corner, which on a phone is round. */
+/** The air between the bubbles and the sides of the view; the way to a new one keeps a little further away from its corner, which on a phone is round. */
 const [SIDE, CORNER] = [4, 14];
+/** Between straight to the right and straight down: from here to here the way to a new one is under a thumb. What is off the middle of that counts as so many pixels further away. */
+const [FLAT, STEEP, OFF] = [Math.PI / 7, (Math.PI * 5) / 14, 60];
+
+/**
+ * Where the way to a new one closes up to the others, down and to the
+ * right of the middle: as near to it as it gets without touching any,
+ * most often into the gap between two of the outer ones. No further out
+ * than the corner of the view, and nowhere when it isn't clear of them
+ * before that.
+ */
+function besides(spots: readonly Spot[], air: number, view: Lens, lens: Lens): Spot | null {
+  let best: Spot | null = null;
+  let least = Infinity;
+  for (let turn = FLAT; turn <= STEEP; turn += Math.PI / 180) {
+    const [across, down] = [Math.cos(turn), Math.sin(turn)];
+    let [far, r] = [0, 0];
+    // The further out, the larger it has to be to be seen at its size, and the larger it is, the further out it is clear: a few turns, and both hold.
+    for (let i = 0; i < 6; i += 1) {
+      r = NEW / 2 / sizeAt(out(far * across, far * down, lens));
+      // Along this line it is clear of a bubble from the far side of it on.
+      far = Math.max(0, ...spots.map((one) => {
+        const along = one.x * across + one.y * down;
+        const need = one.r + r + air;
+        const rest = need * need - (one.x * one.x + one.y * one.y - along * along);
+        return rest > 0 ? along + Math.sqrt(rest) : 0;
+      }));
+    }
+    const seen = fisheye(far * across, far * down, lens);
+    const cost = Math.hypot(seen.x, seen.y) + OFF * Math.abs(turn - TO_THUMB);
+    if (seen.x + NEW / 2 > view.rx - CORNER || seen.y + NEW / 2 > view.ry - CORNER || cost >= least) continue;
+    least = cost;
+    best = { x: far * across, y: far * down, r };
+  }
+  return best;
+}
 
 /** Pushes apart whatever is closer than it should be. The first stays where it is, and so does the last where it is said to; the others go around them. */
 function apart(spots: Spot[], air: number, strength: number, last = false): void {
@@ -202,8 +237,9 @@ function pack(parts: readonly number[], places: readonly Place[], lens: Lens): S
  * can be with every one of them in sight, and where some would be too
  * small for a finger then, the largest give way to them. Only where there
  * are too many for that as well the ones furthest out wait outside. After
- * them comes the way to a new one: it always is in the corner under a
- * thumb, whatever the others do.
+ * them comes the way to a new one: it closes up to them like any other,
+ * always on the side where a thumb is. In the corner of the view it stood
+ * all by itself wherever they didn't fill it.
  */
 export function arrange(uses: readonly number[], view: Lens): Field {
   // A view much taller than wide would leave the bubbles above and below as large as the one in the middle.
@@ -238,14 +274,18 @@ export function arrange(uses: readonly number[], view: Lens): Field {
   const { sized } = filled;
   const wide = Math.min(WIDEST, Number.isFinite(filled.smallest) ? filled.wide * Math.max(1, TOUCH / filled.smallest) : WIDEST);
 
-  // The corner is a place in the view, and so is the size of what stands there: where that is in the field is worked back from it.
-  const [x, y] = [view.rx - CORNER - NEW / 2, view.ry - CORNER - NEW / 2];
-  const far = unshrunk(out(x, y, lens));
-  const back = far / out(x, y, lens);
-  const corner: Spot = { x: x * back, y: y * back, r: NEW / 2 / sizeAt(far) };
-  if (uses.length === 0) return { wide, spots: [{ x: 0, y: 0, r: corner.r }], rings: [0], lens };
-  const spots = [...sized(wide), corner];
-  for (let turn = 0; turn < 60; turn += 1) apart(spots, AIR * wide, 0.6, true);
+  if (uses.length === 0) return { wide, spots: [{ x: 0, y: 0, r: NEW / 2 / SMALLEST }], rings: [0], lens };
+  const spots = sized(wide);
+  const near = besides(spots, AIR * wide, view, lens);
+  if (near) spots.push(near);
+  else {
+    // They fill the view: it takes its corner then, and they make room. The corner is a place in the view, and so is the size of what stands there: where that is in the field is worked back from it.
+    const [x, y] = [view.rx - CORNER - NEW / 2, view.ry - CORNER - NEW / 2];
+    const far = unshrunk(out(x, y, lens));
+    const back = far / out(x, y, lens);
+    spots.push({ x: x * back, y: y * back, r: NEW / 2 / sizeAt(far) });
+    for (let turn = 0; turn < 60; turn += 1) apart(spots, AIR * wide, 0.6, true);
+  }
   // It comes in with the last of the others.
   const rings = places.map(({ ring }) => ring);
   return { wide, spots, rings: [...rings, Math.max(...rings)], lens };

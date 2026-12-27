@@ -391,7 +391,6 @@ const es: Strings = {
       none: "Desmarcar todo",
       skip: "Omitir a esta persona",
       orphans: (n) => many(n, { one: "# producto sigue sin asignar", other: "# productos siguen sin asignar" }),
-      rest: (n) => (n === 1 ? "Marcar el que falta" : `Marcar los ${n} que faltan`),
       share: (line) => `Cómo se reparte «${line}»`,
       byParts: "por partes",
       byPercent: "por porcentaje",
@@ -440,10 +439,7 @@ const es: Strings = {
     removed: "Se quitó el recibo",
     charges: "Se reparte entre todos en proporción",
     mismatch: (lines, total) => `Las líneas suman ${lines}, pero el recibo dice ${total}. Revisa los precios.`,
-    next: {
-      own: { stay: "Solo mío", split: "Repartir por productos" },
-      equal: { stay: "Por igual", split: "Por productos" },
-    },
+    friends: "¿Repartir con amigos?",
     line: {
       // Five kinds stand in one row, too narrow for "Producto".
       name: "Nombre", item: "Ítem", new: "Nueva línea",

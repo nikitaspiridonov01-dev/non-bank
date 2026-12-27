@@ -393,7 +393,6 @@ const ru: Strings = {
       none: "Снять выбор",
       skip: "Пропустить",
       orphans: ownerless,
-      rest: (n) => (n === 1 ? "Выбрать оставшуюся" : `Выбрать остальные ${n}`),
       share: (line) => `Как делится: ${line}`,
       byParts: "по частям",
       byPercent: "в процентах",
@@ -442,10 +441,7 @@ const ru: Strings = {
     removed: "Чек убран",
     charges: "Делится между всеми пропорционально",
     mismatch: (lines, total) => `Строки в сумме дают ${lines}, а в чеке ${total}. Проверьте цены.`,
-    next: {
-      own: { stay: "Только моё", split: "Разделить чек" },
-      equal: { stay: "Поровну", split: "По позициям" },
-    },
+    friends: "Разделить с\u00a0друзьями?",
     line: {
       name: "Название", item: "Позиция", new: "Новая строка",
       kind: "Что это за строка",

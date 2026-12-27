@@ -1,40 +1,4 @@
-/* Every way to share an expense has a sky of its own colour, so that one is told from another at a glance: what came in is green,
-   one's own is the lavender of the app, and each way to share has one more. None is warm: the coins and the plank are, and stand out
-   against every one of them. Each is a pair for the sky from its top to its foot, the colour of its clouds, and two for what is written on it. */
-:root {
-  --sky-own: var(--field); --sky-own-2: var(--field-2); --sky-own-3: var(--field-3); --on-sky-own: var(--on-field); --on-sky-own-2: var(--on-field-2);
-  --sky-in: #c9e9b4; --sky-in-2: #b0dc98; --sky-in-3: #e2f4d6; --on-sky-in: #1c3d14; --on-sky-in-2: #45673a;
-  --sky-equal: #b9d6f8; --sky-equal-2: #a0c4f1; --sky-equal-3: #d9e9fc; --on-sky-equal: #12305a; --on-sky-equal-2: #3c5a85;
-  --sky-items: #f5c3dc; --sky-items-2: #eeabcd; --sky-items-3: #fbdfec; --on-sky-items: #521a3a; --on-sky-items-2: #7b4263;
-  --sky-amounts: #b1e3ea; --sky-amounts-2: #97d3dd; --sky-amounts-3: #d5f1f4; --on-sky-amounts: #0e3b44; --on-sky-amounts-2: #356470;
-  --sky-for: #dcedaa; --sky-for-2: #cbe38c; --sky-for-3: #edf6d2; --on-sky-for: #2c3d0c; --on-sky-for-2: #57692f;
-}
-:root[data-shade="dark"] {
-  --sky-in: #1d3b27; --sky-in-2: #285034; --sky-in-3: #16301f; --on-sky-in: #e8fbe5; --on-sky-in-2: #aed5ac;
-  --sky-equal: #1c305e; --sky-equal-2: #274278; --sky-equal-3: #16274c; --on-sky-equal: #e6f0ff; --on-sky-equal-2: #a9c1e6;
-  --sky-items: #4c2146; --sky-items-2: #62305b; --sky-items-3: #3d1a38; --on-sky-items: #ffe8f8; --on-sky-items-2: #e0b0d2;
-  --sky-amounts: #123b49; --sky-amounts-2: #1a5062; --sky-amounts-3: #0d2f3a; --on-sky-amounts: #e2f8fc; --on-sky-amounts-2: #a3d0da;
-  --sky-for: #2b3a16; --sky-for-2: #394c1e; --sky-for-3: #222e11; --on-sky-for: #f3fbdd; --on-sky-for-2: #c4d6a0;
-}
-/* What is written on the sky, and its clouds, are of the sky of the scene in the middle. */
-.scenes[data-sky="in"] { --field: var(--sky-in); --field-2: var(--sky-in-2); --field-3: var(--sky-in-3); --on-field: var(--on-sky-in); --on-field-2: var(--on-sky-in-2); }
-.scenes[data-sky="equal"] { --field: var(--sky-equal); --field-2: var(--sky-equal-2); --field-3: var(--sky-equal-3); --on-field: var(--on-sky-equal); --on-field-2: var(--on-sky-equal-2); }
-.scenes[data-sky="items"] { --field: var(--sky-items); --field-2: var(--sky-items-2); --field-3: var(--sky-items-3); --on-field: var(--on-sky-items); --on-field-2: var(--on-sky-items-2); }
-.scenes[data-sky="amounts"] { --field: var(--sky-amounts); --field-2: var(--sky-amounts-2); --field-3: var(--sky-amounts-3); --on-field: var(--on-sky-amounts); --on-field-2: var(--on-sky-amounts-2); }
-.scenes[data-sky="for"] { --field: var(--sky-for); --field-2: var(--sky-for-2); --field-3: var(--sky-for-3); --on-field: var(--on-sky-for); --on-field-2: var(--on-sky-for-2); }
-/* The skies themselves lie over one another, each in sight as far as the row has turned to its scene: see Tint. */
-.scenes-sky { position: absolute; inset: 0; pointer-events: none; }
-.scenes-sky[data-sky="own"] { background: linear-gradient(var(--sky-own), var(--sky-own-2)); }
-.scenes-sky[data-sky="in"] { background: linear-gradient(var(--sky-in), var(--sky-in-2)); }
-.scenes-sky[data-sky="equal"] { background: linear-gradient(var(--sky-equal), var(--sky-equal-2)); }
-.scenes-sky[data-sky="items"] { background: linear-gradient(var(--sky-items), var(--sky-items-2)); }
-.scenes-sky[data-sky="amounts"] { background: linear-gradient(var(--sky-amounts), var(--sky-amounts-2)); }
-.scenes-sky[data-sky="for"] { background: linear-gradient(var(--sky-for), var(--sky-for-2)); }
-/* What is written on it takes the colour of the next sky as softly as the sky came. */
-.scenes .cloud { transition: fill 0.3s; }
-.scenes :is(.compose-tools, .compose-title, .compose-day, .compose-note svg, .bench-free, .bench-more) { transition: color 0.3s, border-color 0.3s; }
-
-/* The top of an expense: a strip of sky with a plank across it. On the plank the ways to share it stand side by side, one in sight at a time; a finger turns them. */
+/* The top of an expense: a strip of sky with a plank across it. The sky is the app's own over every way: they are told apart by what stands on the plank. There the ways to share it stand side by side, one in sight at a time; a finger turns them. */
 .scenes { flex: none; height: var(--scene); padding: 0; overflow: hidden; overflow: clip; touch-action: none; user-select: none; -webkit-user-select: none; }
 .scenes-track { position: absolute; inset: 0; display: flex; }
 /* Each stands on the plank, in the middle, clear of what Telegram draws at the top. */

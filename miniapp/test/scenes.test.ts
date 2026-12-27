@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ARM, CAT, COIN, GROUND, LEVEL, PAN, SCENES, STRINGS, TILT, WIDE, firstPlace, lean, lift, sceneUnit, skyShows } from "../src/lib/scenes.ts";
+import { ARM, CAT, COIN, GROUND, LEVEL, PAN, SCENES, STRINGS, TILT, WIDE, firstPlace, lean, lift, sceneUnit } from "../src/lib/scenes.ts";
 
 const ways = Object.entries(SCENES);
 /** How many coins lie in each pile at a moment, and how many of them are paid. One in the air lies in none. */
@@ -65,16 +65,6 @@ describe("the scenes of the ways to share", () => {
     for (const [way, other] of Object.entries(SCENES)) {
       if (way !== "amounts") for (const frame of other.frames) expect(other.piles.map((_, pile) => lift(other, frame, pile))).toEqual(other.piles.map(() => 0));
     }
-  });
-
-  it("every scene has a sky of its own: the one under the scene in the middle is whole, and the next comes over it as the row is turned", () => {
-    // Standing at the third scene: its sky and those before it are whole, the rest not there.
-    expect([0, 1, 2, 3, 4, 5].map((at) => skyShows(2, at))).toEqual([1, 1, 1, 0, 0, 0]);
-    // A third of the way to the fourth: that much of its sky is over the third's.
-    expect([2, 3, 4].map((at) => skyShows(2 + 1 / 3, at))).toEqual([1, expect.closeTo(1 / 3, 9), 0]);
-    // Pulled past either end, nothing more comes and nothing goes.
-    expect([0, 1].map((at) => skyShows(-0.2, at))).toEqual([expect.closeTo(0.8, 9), 0]);
-    expect([4, 5].map((at) => skyShows(5.3, at))).toEqual([1, 1]);
   });
 
   it.each(ways)("%s: coins lie in piles without holes, no two in one place, and never change their number", (_, scene) => {

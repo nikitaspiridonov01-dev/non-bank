@@ -15,7 +15,6 @@ import { bareMoney, day, money } from "../lib/format.ts";
 import { type Guess, filedBefore, told } from "../lib/guess.ts";
 import { type Named, namedBefore, namesFor } from "../lib/names.ts";
 import { sceneUnit } from "../lib/scenes.ts";
-import { setSky } from "../lib/sky.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
 import { shareWay } from "../lib/weights.ts";
@@ -218,9 +217,6 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const stands = () => ({ about: standsAt(about.current, screen.current), sum: standsAt(sum.current, screen.current) });
   const going = useRef(0);
   useEffect(() => () => clearTimeout(going.current), []);
-  // What Telegram draws over the app is of the sky of the way in the middle.
-  useEffect(() => { setSky(slide); }, [slide]);
-  useEffect(() => () => setSky(null), []);
   /** Which run of working out the kind is the last one: an answer to an earlier one is not waited for any more. */
   const thought = useRef(0);
   const stopThinking = () => {

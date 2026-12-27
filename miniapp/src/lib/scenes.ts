@@ -160,16 +160,6 @@ const forSomeone: Scene = (() => {
 
 export const SCENES: Readonly<Record<Way, Scene>> = { own, equal, items, amounts, for: forSomeone };
 
-/**
- * Every scene has a sky of its own colour, and the skies lie over one
- * another in the order of the scenes. How much of the sky of the scene
- * `at` shows while the row stands at `turn`, which is a scene's number or
- * anything between two while it is turned: all of it from its own scene on,
- * and before that as much as the row has turned to it. So the one under the
- * scene in the middle is always whole, and the next comes over it.
- */
-export const skyShows = (turn: number, at: number): number => Math.max(0, Math.min(1, turn - at + 1));
-
 /** Where a coin that isn't in the picture yet will first lie: it comes down onto that place. */
 export function firstPlace(scene: Scene, coin: number): SceneCoin | null {
   for (const frame of scene.frames) {

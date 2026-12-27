@@ -5,7 +5,6 @@ import { StoreContext, useApp } from "./data/view.ts";
 import { languageFor, remember, setLanguage, spoken, t } from "./i18n/index.ts";
 import { walletsPart } from "./lib/chain.ts";
 import { peoplePart } from "./lib/people.ts";
-import { onSky, skyNow } from "./lib/sky.ts";
 import { setSounds } from "./lib/sound.ts";
 import { type Later, bringTheRest, later, usePart } from "./lib/later.ts";
 import { Header, Navigation, type Route, useNav } from "./nav.tsx";
@@ -55,16 +54,13 @@ function LaterScreen<T>({ part, children }: { part: Later<T>; children: (part: T
 /** `start` is what followed `?startapp=` in the link, see packages/server/src/bot.ts. */
 export function App({ store, start }: { store: Store; start: string | null }) {
   const shade = useSyncExternalStore(onTheme, theme);
-  // What Telegram draws over the app is of the sky under it: the pages of people have one of their own, see .garden,
-  // and so has each way of sharing a new expense, see scenes.css.
+  // What Telegram draws over the app is of the sky under it: the pages of people have one of their own, see .garden.
   const [top, setTop] = useState<Route["name"] | null>(null);
-  const garden = top === "friend" || top === "person" || top === "group";
-  const way = useSyncExternalStore(onSky, skyNow);
-  const sky = top === "compose" && way ? `--sky-${way}` : garden ? "--garden" : "--field";
+  const sky = top === "friend" || top === "person" || top === "group" ? "--garden" : "--field";
   useEffect(() => {
     document.documentElement.dataset.shade = shade;
     const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    paintBars(color(sky) || color("--field"), color("--card"));
+    paintBars(color(sky), color("--card"));
   }, [shade, sky]);
 
   useEffect(() => {

@@ -1,9 +1,9 @@
 import { pixelCat } from "@nonbank/core";
-import { type MotionValue, animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from "motion/react";
+import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Room } from "../lib/bench.ts";
 import type { Way } from "../lib/draft.ts";
-import { ARM, CAT, GROUND, LEVEL, PAN, SCENES, STRINGS, type SceneCoin, TILT, WIDE, firstPlace, lean, lift, skyShows } from "../lib/scenes.ts";
+import { ARM, CAT, GROUND, LEVEL, PAN, SCENES, STRINGS, type SceneCoin, TILT, WIDE, firstPlace, lean, lift } from "../lib/scenes.ts";
 import { TURN_SLOP, held, remember, sideways, speed, turns } from "../lib/swipe.ts";
 import { haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
@@ -157,17 +157,6 @@ export function Rain({ falling }: { falling: boolean }) {
   );
 }
 
-/**
- * The sky of one scene. Every scene has one of its own colour, and they lie
- * over one another in the order of the scenes: each is in sight as far as
- * the row has turned to its scene, so the sky goes from one colour to the
- * next under the finger that turns the row.
- */
-function Tint({ turn, at, of }: { turn: MotionValue<number>; at: number; of: string }) {
-  const opacity = useTransform(turn, (now) => skyShows(now, at));
-  return <motion.span className="scenes-sky" data-sky={of} style={{ opacity }} />;
-}
-
 export interface SceneSlide {
   key: string;
   /** What it is called, for whoever can't see it. */
@@ -202,9 +191,6 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
   const [room, setRoom] = useState<Room>({ wide: 360, tall: 120 });
   /** How far apart the scenes are, in pixels. */
   const pitch = useRef(1);
-  /** Which scene the row stands at, and how far it has turned to the next: the skies follow it. It is right before anything is measured. */
-  const turn = useMotionValue(at);
-  useMotionValueEvent(x, "change", (now) => turn.set(-now / pitch.current));
   /** When a finger last let go of the row after turning it: what follows at once is not a tap. */
   const turnedAt = useRef(-1000);
   const latest = useRef({ at, onAt, count: slides.length, still });
@@ -252,8 +238,6 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
     x.jump(to);
     const track = row.current?.querySelector<HTMLElement>(".scenes-track");
     if (track) track.style.transform = `translateX(${to}px)`;
-    // Its sky is there at once too.
-    row.current?.querySelectorAll<HTMLElement>(".scenes-sky").forEach((sky, i) => { sky.style.opacity = String(skyShows(at, i)); });
   }, [at, x]);
 
   useEffect(() => {
@@ -324,10 +308,9 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
   return (
     <>
       {/* A browser that would scroll the row to something in it that got the focus is put back: the row moves only by the app. */}
-      <div className="hero scenes" data-sky={slides[at]?.key} ref={row} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }}
+      <div className="hero scenes" ref={row} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }}
         // The finger that has just turned the row isn't tapping what it let go of.
         onClickCapture={(event) => { if (event.timeStamp - turnedAt.current < 120) { event.stopPropagation(); event.preventDefault(); } }}>
-        {slides.map((slide, i) => <Tint key={slide.key} turn={turn} at={i} of={slide.key} />)}
         <Sky />
         <motion.div className="scenes-track" style={{ x }}>
           {slides.map((slide, i) => (

@@ -2218,46 +2218,23 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "each way to share has a sky of its own colour, which comes as the plank is turned; and only the uneven one has scales, which lean to the heavier pile": async () => {
+  "every way to share stands under the one sky of the app; and only the uneven one has scales, which lean to the heavier pile": async () => {
     const { page, app } = await alex();
     const bar = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--bar"));
     const lavender = await bar();
     await add(app);
     await arrived(app, ".compose");
-    const scenes = app.locator(".compose .scenes");
-    const skies = () => scenes.locator(".scenes-sky").evaluateAll((all) => all.map((sky) => [sky.dataset.sky, getComputedStyle(sky).backgroundImage, Number(getComputedStyle(sky).opacity)]));
-    const shown = async () => (await skies()).map(([, , shows]) => shows);
-    const first = await skies();
-    same(first.map(([way]) => way), ["in", "own", "equal", "items", "amounts", "for"], "a sky for each scene, in their order");
-    same(new Set(first.map(([, paint]) => paint)).size, 6, "no two of them are of one colour");
-    same([await scenes.getAttribute("data-sky"), await shown()], ["own", [1, 1, 0, 0, 0, 0]], "the sky of the user's own expense is up, over the one before it");
-    same(await bar(), lavender, "it is the lavender of the app, and so is what Telegram draws over it");
-    const written = () => scenes.locator(".compose-title").evaluate((title) => getComputedStyle(title).color);
-    const ink = await written();
-
-    // Half turned, half of the next sky is over this one: it comes with the finger.
-    const wire = await page.context().newCDPSession(page);
-    const touch = (type, x, y) => wire.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
-    const box = await scenes.boundingBox();
-    const [x, y] = [box.x + box.width * 0.8, box.y + box.height - 40];
-    await touch("touchStart", x, y);
-    for (let i = 1; i <= 10; i += 1) {
-      await page.waitForTimeout(16);
-      await touch("touchMove", x - (box.width * 0.5 * i) / 10, y);
+    /** What the sky is painted with, what is written on it, and what Telegram draws over the app. */
+    const sky = async () => [...(await app.locator(".compose .scenes").evaluate((sky) => [getComputedStyle(sky).backgroundImage, getComputedStyle(sky.querySelector(".compose-title")).color])), await bar()];
+    const first = await sky();
+    same([first[0].startsWith("linear-gradient("), first[2]], [true, lavender], "it is the lavender of the app, and so is what Telegram draws over it");
+    for (const name of ["Income", "Your own expense", "Split evenly", "Split by items in receipt", "Split unevenly", "Pay for someone"]) {
+      await turn(app, name);
+      same(await sky(), first, `the same over "${name}"`);
     }
-    await page.waitForTimeout(120);
-    const half = await shown();
-    same([half[1], half[2] > 0.25 && half[2] < 0.75, half[3]], [1, true, 0], `under the finger the next sky is partly there (${half[2]})`);
-    await touch("touchEnd");
-    await becomes(middle(app), "Split evenly", "let go, the plank goes on to the next way");
-    await becomes(shown, [1, 1, 1, 0, 0, 0], "and its sky is whole");
-    same(await scenes.getAttribute("data-sky"), "equal", "the sky is that way's");
-    await becomes(async () => (await written()) !== ink, true, "what is written on it took its colour");
-    await becomes(async () => (await bar()) !== lavender, true, "and so did what Telegram draws over the app");
 
     // The uneven way has what no other has: a pair of scales between its two cats.
     await turn(app, "Split unevenly");
-    await becomes(shown, [1, 1, 1, 1, 1, 0], "every sky up to this one's is whole");
     same(await app.locator(".compose .scenes-slide").evaluateAll((all) => all.map((slide) => slide.querySelectorAll(".scene-scales").length)), [0, 0, 0, 0, 1, 0], "only this way has scales");
     const uneven = app.locator('.compose .scenes-slide[data-scene="amounts"]');
     const pans = () => uneven.locator(".scene-pan").evaluateAll((all) => all.map((pan) => Math.round(pan.getBoundingClientRect().top)));
@@ -2285,10 +2262,6 @@ await run({
     });
     same([still.map(({ coins }) => coins), still.map(({ gap }) => gap), still[0].top > still[1].top], [[3, 1], [0, 0], true], "three coins on the lower pan, one on the higher, each pile on its plate");
 
-    // Closed, the app has its own sky again.
-    await app.getByRole("button", { name: "Back", exact: true }).last().click();
-    await app.locator(".compose").waitFor({ state: "detached" });
-    await becomes(bar, lavender, "back on the first page, what Telegram draws is lavender again");
     same(page.errors, [], "errors");
   },
 
@@ -4253,7 +4226,6 @@ await run({
     });
     await app.locator(".settings-name").click();
     same(await lift(), "298px", "as the field is taken, the sheet is told where the keys will be");
-    await page.waitForTimeout(450);
     await rest(page, ".sheet");
     const stood = await bottom();
     same([stood, Math.max(...(await page.evaluate(() => window.seen))) <= stood + 24], [780 - 298, true], "it is drawn there from its first frame");
@@ -4627,8 +4599,6 @@ await run({
     await page.keyboard.type("84.15");
     await title(app, "Dinner at the new place by the river with everyone");
     await app.locator(".compose-paper").waitFor({ state: "detached" });
-    // What is written over the sky was white while the paper was open, and takes the sky's ink again over a third of a second.
-    await page.waitForTimeout(450);
     const long = await drawn();
     same([long.lines, long.cut, long.heading, long.apart, long.over, long.keys, long.across, long.down], [1, true, true, true, true, empty.keys, true, true], "one line of it, and the keys where they were");
     same([await text(app.locator(".compose-title"))(), await app.locator(".compose-title svg").count(), long.written, long.ink], ["Dinner at the new place by the river with everyone", 0, ["rgba(0, 0, 0, 0)", "none"], true], "it says what it is called in the sky's own ink, and no longer asks");
@@ -5363,30 +5333,35 @@ await run({
     const keys = async (up) => { await page.setViewportSize({ width: 390, height: up ? 480 : 780 }); await page.waitForTimeout(350); };
     await add(app);
     await app.locator(".compose-kind").click();
-    await app.locator(".category.new").click();
-    await becomes(typedInto, "category-title", "the name is typed at once");
-    // Looked at as soon as the screen has slid in: keys that don't come are waited for only so long. The list of pictures
-    // goes on growing meanwhile, group by group.
-    await rest(page, "#category-title, #category-emoji, .category-screen .header .button");
-    const stood = await look();
-    same([stood.keys, await app.locator(".sheet").count()], ["300px", 0], "a screen that makes room for the keys before they are there, and no sheet");
-    same(await page.evaluate(() => {
-      const bottom = (css) => document.querySelector(`.category-screen ${css}`).getBoundingClientRect().bottom;
-      return [bottom("#category-title"), bottom("#category-emoji"), bottom(".header .button"), bottom(".pictures-row")].map((at) => at <= innerHeight - 300);
-    }), [true, true, true, true], "the name, the search, the button that saves and the first pictures are above where the keys come");
-    // Every frame from here on is watched: wherever the name, the search and the list are drawn, it is one place.
+    await app.locator(".category.new").waitFor();
+    // Every frame of the screen is watched, from the first one on: wherever the name, the search and the list are drawn, it is one place.
+    // So is the room it makes for the keys, next to how tall the window is. The page tells it, not the check: keys that don't come are waited
+    // for only so long, and a slow machine may still be drawing the screen by then.
     await page.evaluate(() => {
       window.seen = new Set();
+      window.room = [];
       const watch = () => {
         const screen = document.querySelector(".category-screen");
-        if (!screen || screen.closest("[inert]")) return;
-        window.seen.add(["#category-title", "#category-emoji", ".pictures-all"].map((css) => Math.round(screen.querySelector(css).getBoundingClientRect().top)).join(" "));
+        if (window.room.length > 0 && (!screen || screen.closest("[inert]"))) return;
+        if (screen) {
+          window.seen.add(["#category-title", "#category-emoji", ".pictures-all"].map((css) => Math.round(screen.querySelector(css).getBoundingClientRect().top)).join(" "));
+          window.room.push([screen.style.getPropertyValue("--keyboard"), innerHeight]);
+        }
         requestAnimationFrame(watch);
       };
       watch();
     });
+    await app.locator(".category.new").click();
+    await becomes(typedInto, "category-title", "the name is typed at once");
     await keys(true);
-    same(await look(), stood, "the keys are there, and nothing has moved for them");
+    same(await page.evaluate(() => window.room[0]), ["300px", 780], "from its first frame the screen has room for the keys, before they are there");
+    await rest(page, "#category-title, #category-emoji, .category-screen .header .button");
+    const stood = await look();
+    same([stood.keys, await app.locator(".sheet").count()], ["300px", 0], "it stands on the keys, and is no sheet");
+    same(await page.evaluate(() => {
+      const bottom = (css) => document.querySelector(`.category-screen ${css}`).getBoundingClientRect().bottom;
+      return [bottom("#category-title"), bottom("#category-emoji"), bottom(".header .button"), bottom(".pictures-row")].map((at) => at <= innerHeight);
+    }), [true, true, true, true], "the name, the search, the button that saves and the first pictures are above the keys");
     // The name says what the picture is, and the bubble in the sky says the name as it will in the field.
     await app.locator("#category-title").pressSequentially("Coffee");
     await becomes(picture, "☕", "the name says what the picture is");
@@ -5427,7 +5402,7 @@ await run({
     await page.evaluate(() => { document.querySelector(".pictures-all").scrollTop = 0; });
     await keys(false);
     same([await look(), await page.evaluate(() => [...window.seen])], [{ ...stood, keys: "0px" }, [`${stood.name} ${stood.find} ${stood.list}`]],
-      "the keys are gone, and in all of this the name, the search and the list were drawn in one place");
+      "the keys are gone, and from the first frame on the name, the search and the list were drawn in one place");
     // Saved from over the keys: the category is chosen.
     await screen.getByRole("button", { name: "Save" }).click();
     await becomes(async () => [await screen.count(), await app.locator(".bubbles").count()], [0, 0], "the screen closes, and the field of categories with it");

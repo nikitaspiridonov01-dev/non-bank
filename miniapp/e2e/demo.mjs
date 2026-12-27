@@ -28,8 +28,8 @@ async function alex({ framed = false, keys = 0 } = {}) {
  * it stays down until `lift`. `resting` is what happens under it before it
  * moves.
  */
-async function touched() {
-  const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", hasTouch: true } });
+async function touched({ before } = {}) {
+  const page = await open(url, { before, where: { locale: "en-US", timezoneId: "UTC", hasTouch: true } });
   const app = page.locator(".app");
   await app.locator(".home-page .row").first().waitFor();
   await page.waitForTimeout(900);
@@ -2910,7 +2910,8 @@ await run({
     await becomes(line, "Mila paid for you", "two of them, one paid: it reads as paid for the other");
     await turn(app, "Your own expense");
     await becomes(cats, 1, "alone on the plank");
-    same([(await text(app.locator(".compose-sum"))()).replace(/\s+/g, ""), await app.locator(".compose .scenes-slide.on .bench-free").count()], ["€40", 1], "the amount stays, and there is a free place again");
+    // The nought that stood there before anything was typed is still seen leaving for a moment.
+    await becomes(async () => [(await text(app.locator(".compose-sum"))()).replace(/\s+/g, ""), await app.locator(".compose .scenes-slide.on .bench-free").count()], ["€40", 1], "the amount stays, and there is a free place again");
     await turn(app, "Split evenly");
     await becomes(line, "Mila paid, split evenly between 2 people", "as it was left");
     // What is in the middle is what the key saves.
@@ -5515,6 +5516,239 @@ await run({
     await page.waitForTimeout(400);
     same(await page.evaluate(() => Math.round(scrollY)), 60, "and while the page may still be coming to rest by itself");
     await becomes(() => page.evaluate(() => Math.round(scrollY)), 0, "put back once it is at rest");
+    same(page.errors, [], "errors");
+  },
+
+  "a sheet goes with the finger from any place of it, and once it is let go it only ever goes on the way it went": async () => {
+    const { page, app, pull, lift, tap } = await touched();
+    await tap(app.locator(".home-page .row", { hasText: "Boris" }).first());
+    await arrived(app, ".layer.over");
+    const settle = async () => {
+      await tap(app.getByRole("button", { name: "Settle up" }));
+      await app.locator(".sheet .coin").waitFor();
+      await rest(page, ".sheet, .sheet .coin");
+    };
+    /** Where the upper edge of the sheet is in every frame from now on, for as long as there is one. */
+    const watch = () => page.evaluate(() => {
+      cancelAnimationFrame(window.looking);
+      window.tops = [];
+      const look = () => {
+        const sheet = document.querySelector(".sheet");
+        if (!sheet) return;
+        window.tops.push(sheet.getBoundingClientRect().top);
+        window.looking = requestAnimationFrame(look);
+      };
+      look();
+    });
+    const tops = () => page.evaluate(() => window.tops);
+    const top = () => page.evaluate(() => document.querySelector(".sheet").getBoundingClientRect().top);
+    /** How far down the sheet has gone at the most, and how far it ever went up again between two frames. */
+    const way = async () => {
+      const all = await tops();
+      return { most: Math.max(...all) - all[0], up: Math.max(0, ...all.map((at, i) => (i === 0 ? 0 : all[i - 1] - at))) };
+    };
+    await settle();
+    const stands = await top();
+    const heading = await app.locator(".sheet h2").boundingBox();
+    const [x, y] = [heading.x + heading.width / 2, heading.y + heading.height / 2];
+
+    // By its heading, a little, and slowly: it comes along, and goes back to its place.
+    await pull(x, y, 0, 60, { hold: true });
+    await page.waitForTimeout(200);
+    const by = await top() - stands;
+    same(by > 40 && by < 56, true, `it follows the finger, ${by} px of 60`);
+    await watch();
+    await lift();
+    await becomes(async () => Math.round(await top() - stands), 0, "back in its place");
+    same([(await way()).most < 1, await app.locator(".sheet").count()], [true, 1], "it only went up, and is still there");
+
+    // Far: it goes, and never once turns back towards where it was.
+    await page.waitForTimeout(700);
+    await pull(x, y, 0, 260, { hold: true });
+    await page.waitForTimeout(200);
+    await watch();
+    await lift();
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    const gone = await way();
+    same([gone.up < 1, gone.most > 100], [true, true], `it went down all the way: ${JSON.stringify(gone)}`);
+
+    // A flick is enough, however short: it would have gone on far by itself.
+    await page.waitForTimeout(400);
+    await settle();
+    await pull(x, y, 0, 110, { steps: 4 });
+    await app.locator(".sheet").waitFor({ state: "detached" });
+
+    // A press that slips a little is that press still, and nothing is pulled by it.
+    await page.waitForTimeout(400);
+    await settle();
+    const dinars = app.locator(".sheet .chip", { hasText: "RSD" });
+    same(await dinars.getAttribute("aria-pressed"), "false", "one of the debts is still to be chosen");
+    const chip = await dinars.boundingBox();
+    await watch();
+    await pull(chip.x + chip.width / 2, chip.y + chip.height / 2, 0, 7, { steps: 3 });
+    await becomes(() => dinars.getAttribute("aria-pressed"), "true", "what was pressed is taken");
+    same((await way()).most < 1, true, "and the sheet stood");
+    same(page.errors, [], "errors");
+  },
+
+  "a list on a sheet is scrolled by the finger, and pulls the sheet along only from its top; a mouse pulls it by its handle alone": async () => {
+    const { page, app, pull, tap } = await touched();
+    await add(app);
+    await tap(app.locator(".compose .typed-currency"));
+    await app.locator(".currencies .row").first().waitFor();
+    await rest(page, ".sheet");
+    const place = () => page.evaluate(() => Math.round(document.querySelector(".sheet").getBoundingClientRect().top));
+    const scrolled = () => page.evaluate(() => Math.round(document.querySelector(".currencies").scrollTop));
+    const stands = await place();
+    await page.evaluate(() => {
+      document.querySelector(".currencies").scrollTop = 700;
+      window.lowest = 0;
+      const look = () => { const sheet = document.querySelector(".sheet"); if (sheet) { window.lowest = Math.max(window.lowest, sheet.getBoundingClientRect().top); requestAnimationFrame(look); } };
+      look();
+    });
+    await page.waitForTimeout(200);
+    await pull(195, 420, 0, 200);
+    await becomes(async () => (await scrolled()) < 600, true, "a finger going down brings back what was over the list");
+    await page.waitForTimeout(700);
+    same([await place(), Math.round(await page.evaluate(() => window.lowest))], [stands, stands], "and the sheet stands");
+    await pull(195, 600, 0, -240);
+    await becomes(async () => (await scrolled()) > 600, true, "up it goes on through the list");
+    same(await place(), stands, "and the sheet stands");
+    // At its top the list has nothing left to bring back: the finger takes the sheet. (Once the list has come to rest: a flick takes it on.)
+    await becomes(async () => { const at = await scrolled(); await page.waitForTimeout(250); return (await scrolled()) === at; }, true, "the list is at rest");
+    await page.evaluate(() => { document.querySelector(".currencies").scrollTop = 0; });
+    await page.waitForTimeout(300);
+    await pull(195, 420, 0, 260);
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    same(page.errors, [], "errors");
+
+    const desk = await alex();
+    await add(desk.app);
+    await desk.app.locator(".compose .typed-currency").click();
+    await desk.app.locator(".currencies .row").first().waitFor();
+    await rest(desk.page, ".sheet");
+    const grab = async (locator) => {
+      const box = await locator.boundingBox();
+      const from = [box.x + box.width / 2, box.y + box.height / 2];
+      await desk.page.mouse.move(...from);
+      await desk.page.mouse.down();
+      await glide(desk.page, from, [from[0], from[1] + 280]);
+      await desk.page.mouse.up();
+    };
+    await grab(desk.app.locator(".currencies .row").first());
+    await desk.page.waitForTimeout(500);
+    same(await desk.app.locator(".sheet").count(), 1, "a mouse on a row pulls nothing");
+    await grab(desk.app.locator(".sheet-grip"));
+    await desk.app.locator(".sheet").waitFor({ state: "detached" });
+    same(desk.page.errors, [], "errors");
+  },
+
+  "what moves by itself is moved by the browser, not by the page: sheets, screens, slides and the steps of a split": async () => {
+    const page = await open(url, { before: (page) => page.addInitScript(() => {
+      window.moved = [];
+      const play = Element.prototype.animate;
+      Element.prototype.animate = function (frames, how) {
+        const moves = JSON.stringify(frames).includes("translate");
+        if (moves) window.moved.push(this.className || this.tagName);
+        return play.call(this, frames, how);
+      };
+    }) });
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    await page.waitForTimeout(900);
+    /** Whether something with this word among its classes was handed over since the last time this was asked. */
+    const played = async (word, what) => {
+      await becomes(() => page.evaluate((word) => window.moved.some((one) => String(one).split(" ").includes(word)), word), true, what);
+      await page.waitForTimeout(700);
+      await page.evaluate(() => { window.moved = []; });
+    };
+    await page.evaluate(() => { window.moved = []; });
+    await app.locator(".home-page .row", { hasText: "Boris" }).first().click();
+    await played("layer", "a screen comes");
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await played("sheet", "a sheet comes");
+    await page.keyboard.press("Escape");
+    await played("sheet", "and goes");
+    await page.keyboard.press("Escape");
+    await played("layer", "the screen goes");
+    await add(app);
+    await played("layer", "a new expense comes");
+    await turn(app, "Split evenly");
+    await played("scenes-track", "a slide is turned to");
+    await who(app).click();
+    await played("flow", "the steps come up");
+    same(page.errors, [], "errors");
+  },
+
+  "what is read stays where it is when something comes in over it, on a phone that doesn't see to that itself too; and nothing comes in under a finger": async () => {
+    // Safari doesn't hold on to what is read, and says so. Here the browser is told not to either.
+    const { page, app, pull, lift, tap } = await touched({ before: (page) => page.addInitScript(() => {
+      const supports = CSS.supports.bind(CSS);
+      CSS.supports = (...words) => !String(words[0]).includes("overflow-anchor") && supports(...words);
+      document.addEventListener("DOMContentLoaded", () => document.head.append(Object.assign(document.createElement("style"), { textContent: "* { overflow-anchor: none !important }" })));
+    }) });
+    /** Where the first of the days on the screen stands, and how far the list is scrolled. (A card may give a little: the cat comes down on it.) */
+    const reading = () => page.evaluate(() => {
+      window.read ??= [...document.querySelectorAll(".home-page .day")].find((day) => day.getBoundingClientRect().top > 200);
+      return [Math.round(window.read.getBoundingClientRect().top), Math.round(document.querySelector(".scroll.home").scrollTop)];
+    });
+    const put = (tall) => page.evaluate(async (tall) => {
+      document.querySelector(".news")?.remove();
+      if (tall > 0) document.querySelector(".home-page").prepend(Object.assign(document.createElement("div"), { className: "news", style: `height: ${tall}px` }));
+      await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
+    }, tall);
+    await scrollHome(page, 900);
+    await page.waitForTimeout(400);
+    const [at, from] = await reading();
+    await put(100);
+    same(await reading(), [at, from + 100], "something came in over it, and what is read hasn't moved");
+    // Room that is made little by little, as most of it is.
+    const strayed = await page.evaluate(async () => {
+      const [news, was] = [document.querySelector(".news"), window.read.getBoundingClientRect().top];
+      let most = 0;
+      for (let tall = 100; tall <= 190; tall += 9) {
+        news.style.height = `${tall}px`;
+        await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
+        most = Math.max(most, Math.abs(window.read.getBoundingClientRect().top - was));
+      }
+      return most;
+    });
+    same([strayed < 1.5, await reading()], [true, [at, from + 190]], `nor does it while the room grows: ${strayed} px off`);
+    await put(0);
+    same(await reading(), [at, from], "and it stands when that is gone again");
+    // Where the list is taken to it stays.
+    await scrollHome(page, 500);
+    await page.waitForTimeout(400);
+    same((await reading())[1], 500, "it goes where it is scrolled to");
+    // At the top what is new is seen.
+    await scrollHome(page, 0);
+    await page.waitForTimeout(400);
+    await put(80);
+    same((await reading())[1], 0, "at the very top it is shown");
+    await put(0);
+
+    // Boris takes back what he was paid, while a finger holds the list: it is shown once the finger is gone.
+    await tap(app.locator(".home-page .row", { hasText: "Boris" }).first());
+    await arrived(app, ".layer.over");
+    await tap(app.getByRole("button", { name: "Settle up" }));
+    await app.locator(".sheet .coin").waitFor();
+    await rest(page, ".sheet, .sheet .coin");
+    await app.locator(".coin").focus();
+    await page.keyboard.press("Enter");
+    const note = page.locator(".note-card", { hasText: "paid you back €16.15" });
+    await note.waitFor();
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    // The message lies over the button that leads back.
+    await page.keyboard.press("Escape");
+    await app.locator(".layer.over").waitFor({ state: "detached" });
+    await becomes(debt(app, "Boris"), "Boris you owe RSD 1,200", "one of the two debts is paid");
+    await page.waitForTimeout(700);
+    await pull(195, 600, 0, -60, { hold: true });
+    await note.getByRole("button", { name: "That’s wrong" }).evaluate((button) => button.click());
+    await page.waitForTimeout(1500);
+    same(await debt(app, "Boris")(), "Boris you owe RSD 1,200", "nothing changes under the finger");
+    await lift();
+    await becomes(debt(app, "Boris"), "Boris you owe €16.15 RSD 1,200", "and there it is, once the finger is gone");
     same(page.errors, [], "errors");
   },
 

@@ -1,5 +1,4 @@
 import { type Category, GENERAL, MAX_CATEGORY_TITLE, categoryOf } from "@nonbank/core";
-import { motion, useAnimationControls } from "motion/react";
 import { type MouseEvent, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
@@ -12,6 +11,7 @@ import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Row, Rows, Tap, typedInto } from "../ui/kit.tsx";
 import { typing } from "../ui/frame.ts";
 import { between } from "../ui/idle.ts";
+import { swell } from "../ui/moves.ts";
 import { Pic, drawable, warm } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { underway } from "../ui/slide.ts";
@@ -209,13 +209,13 @@ export function CategoryScreen({ id, onSaved }: { id?: string | undefined; onSav
   }, [said, names, picked, taken, plain]);
 
   // The bubble shows that it has a new picture.
-  const pop = useAnimationControls();
+  const preview = useRef<HTMLSpanElement>(null);
   const shown = useRef(emoji);
   useEffect(() => {
     if (shown.current === emoji) return;
     shown.current = emoji;
-    void pop.start({ scale: [1, 1.16, 1], transition: { duration: 0.26, ease: "easeOut" } });
-  }, [emoji, pop]);
+    swell(preview.current);
+  }, [emoji]);
 
   const choose = useCallback((picture: string) => {
     setEmoji(picture);
@@ -285,13 +285,13 @@ export function CategoryScreen({ id, onSaved }: { id?: string | undefined; onSav
           <Button disabled={!ready} onClick={() => void save()}>{t.save}</Button>
         </Header>
         <div className="category-place">
-          <motion.span className="category-preview" animate={pop} style={{ "--hue": hue } as React.CSSProperties}>
+          <span ref={preview} className="category-preview" style={{ "--hue": hue } as React.CSSProperties}>
             <span className="bubble-face">
               <Pic emoji={emoji} size={48} />
               {/* The line of the name is there before the name is: the picture doesn't move for the first letter. */}
               <span className={`bubble-name${name.length > 11 ? " long" : ""}`}>{name || "\u00a0"}</span>
             </span>
-          </motion.span>
+          </span>
           {/* What stands in the way of saving is said in the sky, where there is room for it: the page below doesn't move for it. */}
           {(clash || taken.has(emoji)) && <p className="category-warn" role="alert">{clash ? t.category.taken : t.category.pictureTaken}</p>}
         </div>

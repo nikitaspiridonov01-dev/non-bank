@@ -33,11 +33,11 @@ beforeEach(async () => {
  * device hold is still there.
  */
 function phone() {
-  const network = { on: true, busy: 0, refuse: (_url: string): boolean => false, asked: [] as string[], waits: [] as number[] };
+  const network = { on: true, busy: 0, refuse: (_url: string): boolean => false, asked: [] as string[], waits: [] as number[], quiet: async () => {} };
   const { cloud, local } = world.storage("alex");
   const open = async () => {
     const store = new Store({
-      api: world.api(CAST.alex), user: CAST.alex, cloud, local, scan: async () => { throw new Error(); },
+      api: world.api(CAST.alex), user: CAST.alex, cloud, local, scan: async () => { throw new Error(); }, quiet: () => network.quiet(),
       fetch: async (url, body) => {
         const { host } = new URL(url);
         // The rates come the same way: they aren't what is counted here.
@@ -163,6 +163,20 @@ describe("what the user says", () => {
     await watcher.know(gift!.who!, {});
     expect(lines(store, KNOWN_KEY)).toEqual([KNOWN_KEY + pizza!.who!]);
     expect(titleOf(watcher.picture().byId.get(gift!.move.id)!)).toBe(titleOf(gift!));
+  });
+
+  it("shows what its networks tell once nothing is scrolled any more", async () => {
+    const { network, open } = phone();
+    const { watcher } = await open();
+    let still = () => {};
+    network.quiet = () => new Promise((go) => { still = go; });
+    await watcher.add(BTC.family, BTC.address, "");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect([watcher.picture().moves.length, watcher.picture().wallets[0]!.busy]).toEqual([0, true]);
+    network.quiet = async () => {};
+    still();
+    await watcher.settled();
+    expect([watcher.picture().moves.length > 0, watcher.picture().wallets[0]!.busy]).toEqual([true, false]);
   });
 
   it("makes the change of a payment in Bitcoin no part of what it cost", async () => {

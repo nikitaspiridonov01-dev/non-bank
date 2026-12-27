@@ -4,6 +4,7 @@
 // movement stands still. What is started here is handed over whole and
 // goes on evenly.
 
+import { type MotionValue, type Transition, animateMotionValue } from "motion/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Held, type Lingering, drawn, held, moved, nextEnd, settled } from "../lib/linger.ts";
 
@@ -100,6 +101,26 @@ export async function shut(row: HTMLElement, ms = 200): Promise<() => void> {
   );
   await closing.finished.catch(() => {});
   return () => closing.cancel();
+}
+
+/**
+ * Takes a value to where it is to be, or to a few places one after another,
+ * and says when it is there; one that is stopped on its way never does. The
+ * library has a word for it, `animate`, which brings along all it takes to
+ * play whole sequences: a good part of what the app starts with.
+ */
+export const run = (value: MotionValue<number>, to: number | number[], how: Transition): Promise<void> => value.start(animateMotionValue("", value, to, how));
+
+/** What can't be done like this says so: it shakes its head. */
+export function shakeHead(element: Element | null): void {
+  if (!element || calm.matches) return;
+  element.animate([0, -9, 8, -6, 4, 0].map((by) => ({ transform: `translateX(${by}px)`, easing: "ease-in-out" })), 350);
+}
+
+/** Larger for a moment: what is on it has just changed. */
+export function swell(element: Element | null): void {
+  if (!element || calm.matches) return;
+  element.animate([1, 1.16, 1].map((scale) => ({ transform: `scale(${scale})`, easing: "ease-out" })), 260);
 }
 
 /** A short hop up and back, for a cat that has something to be glad about. */

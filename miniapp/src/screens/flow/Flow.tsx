@@ -1,5 +1,5 @@
 import { type Category, GENERAL, type Minor, recentSetups } from "@nonbank/core";
-import { AnimatePresence, type MotionValue, motion, useIsPresent, useMotionValue, useTransform } from "motion/react";
+import { AnimatePresence, type MotionValue, motion, useIsPresent, useMotionValue, usePresence, useTransform } from "motion/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Scanned } from "../../data/store.ts";
 import { nameOf, useApp } from "../../data/view.ts";
@@ -10,12 +10,15 @@ import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isL
 import { list } from "../../lib/format.ts";
 import { type Guess, filedAs, guess, pastWith } from "../../lib/guess.ts";
 import { READY_MS } from "../../lib/later.ts";
+import { thrownMs } from "../../lib/swipe.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Button, Sheet, Tap, settle, spring, useLetGo } from "../../ui/kit.tsx";
 import { type Pulling, usePull } from "../../ui/pull.ts";
+import { COMES_MS } from "../../ui/rise.ts";
+import { Strip, underway } from "../../ui/slide.ts";
 import { useGroups } from "../../lib/groups.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
@@ -56,6 +59,9 @@ const slide = {
   exit: ({ forward, beside }: Turn) => ({ transform: aside(forward ? (beside ? "-100%" : "-26%") : "100%"), opacity: forward && !beside ? 0.4 : 1, zIndex: forward ? 0 : 1 }),
 };
 const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
+/** How long the whole run takes to go down again, and a sheet that was in front of it. */
+const LEAVES_MS = 340;
+const SHEET_GOES_MS = 450;
 
 /**
  * Who an expense is shared with, asked one step at a time. The run works on
@@ -109,12 +115,11 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   /** What the receipt was before a new photo or typed lines, in case the user turns back from them. */
   const beforeScan = useRef<Pick<Draft, "lines" | "currency"> | null>(null);
   const turn = useRef<Turn>({ forward: true, from: 0, beside: false });
-  const here = useIsPresent();
-  /** The whole run under the finger. On its first step there is no step before it to show: the expense under the run is. */
-  const runX = useMotionValue(0);
-  const runShadow = useTransform(runX, lifted);
-  /** Pulled all the way aside, the run leaves to that side. */
-  const [away, setAway] = useState<number | null>(null);
+  const [here, gone] = usePresence();
+  /** Where the whole run stands. On its first step a finger pulls all of it: there is no step before that one to show, the expense under the run is. */
+  const [stand] = useState(() => new Strip());
+  /** Pulled all the way aside, the run leaves to that side: how far that is, and in how many milliseconds it is there. */
+  const away = useRef<[x: number, thrown: number] | null>(null);
   /** How far the step on top has been pulled aside, of 1. The step before it shows under it, and comes closer by as much. */
   const pulled = useMotionValue(0);
   const peekX = useTransform(pulled, behind);
@@ -164,11 +169,12 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
     const list = run.current?.querySelector<HTMLElement>("[data-pull]:not([inert]) .scroll.step");
     if (list) scrolls.current.set(stepKey(place), list.scrollTop);
     for (const step of steps) scrolls.current.delete(stepKey(step));
-    if (sheeted) { setRise((count) => count + 1); setAway(null); runX.set(0); }
+    if (sheeted) { setRise((count) => count + 1); away.current = null; }
     fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath((now) => [...now, ...steps]);
   };
   const jump = (steps: Place[]) => { scrolls.current.clear(); fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath(steps); };
   const back = (from = 0) => {
+    pulls.current += 1;
     if (path.length === 1) return onClose();
     scrolls.current.delete(stepKey(place));
     fresh();
@@ -188,25 +194,47 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   const pulling = (x: MotionValue<number>): Pulling => (earlier && !isSheet(earlier) ? {
     start: () => { pulls.current += 1; setPeeked(stepKey(place)); },
     move: (by, width) => { x.set(by); pulled.set(by / width); },
-    end: (gone, by, width) => {
-      if (gone) {
-        // The step leaves from where the finger left it, and the one before goes on from where it showed.
-        pulled.set(0);
-        setPeeked(null);
-        return back(by / width);
-      }
+    end: (gone, by, width, pace) => {
       const mine = pulls.current;
-      void settle(x, 0);
-      void settle(pulled, 0).then(() => { if (pulls.current === mine) setPeeked(null); });
+      const thrown = thrownMs(gone ? width - by : by, pace);
+      void settle(x, gone ? width : 0, thrown);
+      // The step before is there under it, drawn already: only when that one has all of the screen does it take over, and nothing is seen of that.
+      void settle(pulled, gone ? 1 : 0, thrown).then(() => {
+        if (pulls.current !== mine) return;
+        setPeeked(null);
+        if (!gone) return;
+        pulled.set(0);
+        back(1);
+      });
     },
   } : {
-    move: (by) => runX.set(by),
-    end: (gone, _, width) => {
-      if (!gone) return void settle(runX, 0);
-      setAway(width);
-      back();
+    start: () => { pulls.current += 1; run.current?.toggleAttribute("data-pulled", true); },
+    move: (by) => stand.put(by),
+    end: (gone, by, width, pace) => {
+      const mine = pulls.current;
+      const thrown = thrownMs(gone ? width - by : by, pace);
+      if (!gone) return void stand.go(0, thrown).then(() => { if (pulls.current === mine) run.current?.toggleAttribute("data-pulled", false); });
+      away.current = [width, thrown];
+      void stand.go(width, thrown);
+      // It is on its way before the expense under it is told: what that takes to be drawn would be seen as a halt.
+      void underway().then(() => { if (pulls.current === mine) back(); });
     },
   });
+  /**
+   * The run comes from below, over the expense. Under a sheet it is out of sight there, or at the side it was pulled to; and so it
+   * goes away. It leaves the page a moment after it is told to while a sheet is in front of it: that one takes so long to go.
+   */
+  const risen = useRef(-1);
+  useLayoutEffect(() => {
+    if (risen.current !== rise) {
+      risen.current = rise;
+      stand.hold(run.current!);
+      stand.put(0, sheeted || !still || rise > 0 ? 100 : 0);
+    }
+    const [x, thrown] = away.current ?? [0, LEAVES_MS];
+    const there = here && !sheeted ? stand.go(0, COMES_MS) : stand.go(x, thrown, away.current ? 0 : 100);
+    if (!here) void (sheeted ? new Promise((end) => { setTimeout(end, SHEET_GOES_MS); }) : there).then(gone);
+  }, [rise, sheeted, here]); // eslint-disable-line react-hooks/exhaustive-deps
   const done = (final: Draft) => { haptic.thud(); onDone(final); };
 
   /**
@@ -387,11 +415,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
           }} />
       )}
     </Sheet>
-    {/* Under a sheet the run is out of sight below the screen, or gone to the side it was pulled to. It leaves the page a moment after it is
-        told to, though nothing of it is seen: the sheet takes that long to go. */}
-    <motion.div key={rise} ref={run} className={whole ? "layer clear flow whole" : "layer clear flow"} inert={!here || sheeted} style={{ x: runX, boxShadow: runShadow }}
-      initial={still && rise === 0 ? false : { y: "100%" }} animate={sheeted ? (away === null ? { y: "100%" } : { x: away }) : { y: "0%" }}
-      exit={sheeted ? { opacity: 0.99, transition: { duration: 0.45 } } : away === null ? { y: "100%" } : { x: away }} transition={spring.soft}
+    <div key={rise} ref={run} className={whole ? "layer clear flow whole" : "layer clear flow"} inert={!here || sheeted}
       // A field that is typed into brings the phone's keyboard: the sheet makes room for the list above it.
       onFocusCapture={(event) => { if (isLow(place) && (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) setRaised(true); }}>
       {shown && (
@@ -413,7 +437,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       </AnimatePresence>
       </>
       )}
-    </motion.div>
+    </div>
     </>
   );
 }

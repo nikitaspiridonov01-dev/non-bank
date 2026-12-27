@@ -1,16 +1,21 @@
 import type { Minor } from "@nonbank/core";
-import { AnimatePresence, type HTMLMotionProps, type MotionValue, animate, motion, useDragControls, useIsPresent, useMotionValue, useTransform } from "motion/react";
-import { type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { AnimatePresence, type HTMLMotionProps, type MotionValue, PresenceContext, motion, useMotionValue, usePresence, useTransform } from "motion/react";
+import { type ContextType, type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
 import { OPERATORS, OPERATOR_SIGN, type Operator } from "../lib/calc.ts";
 import { type Sum, amountsIn, moneyPieces, plainAmount } from "../lib/format.ts";
 import { type Key, pointOf } from "../lib/typed.ts";
+import { THROWN } from "../lib/swipe.ts";
 import { haptic } from "../telegram.ts";
 import { letGo, restKeys, typing } from "./frame.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Pic } from "./Pic.tsx";
+import { run, shakeHead } from "./moves.ts";
+import { keep } from "./pull.ts";
+import { Rise, pullable } from "./rise.ts";
+import { underway } from "./slide.ts";
 import "./kit.css";
 
 /** Springs of the app: `quick` for controls, `soft` for things that travel, `slide` for screens that come in from the side. */
@@ -25,18 +30,16 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** Whether the phone was asked for less movement. */
 export const isCalm = (): boolean => calm.matches;
 /**
- * Lets what a finger has let go of come to rest where it belongs: with the
- * spring of a sliding screen, or at once for whoever asked the phone for
+ * Lets what a finger has let go of come to rest where it belongs, in so many
+ * milliseconds (see `thrownMs`), or at once for whoever asked the phone for
  * less movement.
  */
-export function settle(value: MotionValue<number>, to: number): Promise<void>;
-export function settle(value: MotionValue<string>, to: string): Promise<void>;
-export function settle(value: MotionValue<number> | MotionValue<string>, to: number | string): Promise<void> {
+export function settle(value: MotionValue<number>, to: number, thrown: number): Promise<void> {
   if (calm.matches) {
-    (value as MotionValue<number | string>).jump(to);
+    value.jump(to);
     return Promise.resolve();
   }
-  return new Promise((done) => { void animate(value as MotionValue<number>, to as number, spring.slide).then(() => done()); });
+  return run(value, to, { duration: thrown / 1000, ease: [...THROWN] });
 }
 
 type TapProps = Omit<HTMLMotionProps<"button">, "type"> & { feel?: keyof typeof haptic | null; submit?: boolean };
@@ -260,7 +263,9 @@ export function Swipe({ label, icon, danger = false, onSwipe, children }: {
   const box = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0);
   const armed = useRef(false);
+  const aside = useRef(false);
   const reveal = useTransform(x, [-96, -24, 0], [1, 0.4, 0]);
+  useEffect(() => keep(box.current!, () => aside.current), []);
   return (
     <div ref={box} className="swipe">
       <motion.div className={danger ? "swipe-action danger" : "swipe-action"} style={{ opacity: reveal }} aria-hidden="true">
@@ -269,6 +274,7 @@ export function Swipe({ label, icon, danger = false, onSwipe, children }: {
       <motion.div
         className="swipe-front" style={{ x }} drag="x" dragDirectionLock dragConstraints={{ left: 0, right: 0 }}
         dragElastic={{ left: GIVES, right: 0 }} dragMomentum={false}
+        onDirectionLock={(axis) => { aside.current = axis === "x"; }}
         onDrag={() => {
           const now = x.get() < -SWIPED;
           if (now !== armed.current) haptic.select();
@@ -277,7 +283,7 @@ export function Swipe({ label, icon, danger = false, onSwipe, children }: {
         onDragEnd={(_, { offset }) => {
           // A quick finger on a busy phone is off the glass before the row has been drawn on its way.
           if ((armed.current || offset.x * GIVES < -SWIPED) && box.current) onSwipe(box.current);
-          armed.current = false;
+          armed.current = aside.current = false;
         }}
       >
         {children}
@@ -446,11 +452,6 @@ export function Erase({ disabled = false, onClick }: { disabled?: boolean; onCli
 }
 const PRESSED = { down: { y: 4 } };
 
-/** A panel from below: pull it down, tap outside or go back to close it. */
-/** How a sheet arrives. One that is typed into at once is there in a moment, in its place before the keyboard is: the two don't slide up side by side. */
-const rising = { initial: { y: "100%" }, animate: { y: "0%" }, exit: { y: "100%" }, transition: spring.soft };
-const atOnce = { initial: { y: 24, opacity: 0 }, animate: { y: 0, opacity: 1 }, exit: { y: 24, opacity: 0 }, transition: { duration: 0.16, ease: "easeOut" } } as const;
-
 /**
  * A field that is typed into as soon as it is there: `ref={typedInto}`. The
  * page isn't moved to bring it into view, it stands where it will be. What
@@ -515,15 +516,29 @@ export function useLetGo(holder: RefObject<HTMLElement | null>, away: boolean): 
 }
 
 /**
- * What a sheet stands in. On its way out it is no longer in the way: a tap
- * goes to what is under it, and the field in it is let go at once. A sheet
- * that comes without a field of its own lets go of the one typed into under
- * it: it would stand behind that field's keyboard otherwise.
+ * What stands on a sheet or a screen isn't told that it is leaving with it:
+ * every button on it would be drawn once more for that, in the very moment
+ * it is to start moving, and none of them has anything to do about it.
  */
-function SheetFrame({ onClose, held = false, children }: { onClose: () => void; held?: boolean; children: ReactNode }) {
-  const present = useIsPresent();
+export const THERE: NonNullable<ContextType<typeof PresenceContext>> = { id: "there", isPresent: true, register: () => () => {} };
+
+/**
+ * A sheet and what it stands in. On its way out it is no longer in the way:
+ * a tap goes to what is under it, and the field in it is let go at once. A
+ * sheet that comes without a field of its own lets go of the one typed into
+ * under it: it would stand behind that field's keyboard otherwise.
+ */
+function SheetFrame({ onClose, title, label, tall, typed, held, children }: {
+  onClose: () => void; title: string | undefined; label: string | undefined; tall: boolean; typed: boolean; held: boolean; children: ReactNode;
+}) {
+  const [present, gone] = usePresence();
   const frame = useRef<HTMLDivElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const shade = useRef<HTMLDivElement>(null);
+  const [rise] = useState(() => new Rise());
   const born = useRef(0);
+  const latest = useRef({ onClose, held, present });
+  latest.current = { onClose, held, present };
   // New on the page, a sheet is put where it belongs at once: one that is typed into is drawn on the keyboard from its first frame, not on its way there.
   const [fresh, setFresh] = useState(true);
   useLayoutEffect(() => {
@@ -533,16 +548,40 @@ function SheetFrame({ onClose, held = false, children }: { onClose: () => void; 
     return () => clearTimeout(timer);
   }, []);
   useLetGo(frame, !present);
+  useLayoutEffect(() => {
+    if (present) rise.come(sheet.current!, shade.current!, typed);
+    else void rise.leave(typed).then(gone);
+  }, [present]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => pullable(sheet.current!, rise, {
+    held: () => latest.current.held || !latest.current.present,
+    gone: (pace) => {
+      // It is on its way before anybody is asked: what the answer takes to be drawn would be seen as a halt.
+      void rise.leave(false, pace);
+      void underway().then(() => {
+        if (!latest.current.present) return;
+        flushSync(() => latest.current.onClose());
+        // Something may be going on that it has to stay for.
+        if (latest.current.present) rise.back();
+      });
+    },
+  }), [rise]);
   return (
     <div ref={frame} className={present ? "sheet-frame" : "sheet-frame leaving"} inert={!present} data-fresh={fresh ? "" : undefined}>
-      <motion.div className="sheet-shade" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+      <div ref={shade} className="sheet-shade"
         onMouseDown={(event) => { if (performance.now() - born.current <= FRESH_MS) event.preventDefault(); }}
         onClick={() => { if (!held && performance.now() - born.current > FRESH_MS) onClose(); }} />
-      {children}
+      <div ref={sheet} className={`sheet${tall ? " tall" : ""}${typed ? " typed-into" : ""}`} role="dialog" aria-modal="true" aria-label={title ?? label}>
+        <div className="sheet-grip">
+          <i />
+          {title && <h2>{title}</h2>}
+        </div>
+        <PresenceContext value={THERE}>{children}</PresenceContext>
+      </div>
     </div>
   );
 }
 
+/** A panel from below: pull it down, tap outside or go back to close it. */
 export function Sheet({ open, onClose, title, label, tall = false, typed = false, held = false, children }: {
   open: boolean; onClose: () => void; title?: string;
   /** What it is called when it has no title to show. */
@@ -554,30 +593,12 @@ export function Sheet({ open, onClose, title, label, tall = false, typed = false
   held?: boolean;
   children: ReactNode;
 }) {
-  const controls = useDragControls();
   useBack(open, onClose);
   const root = document.getElementById("sheets");
   if (!root) return null;
   return createPortal(
     <AnimatePresence>
-      {open && (
-        <SheetFrame key="sheet" onClose={onClose} held={held}>
-          <motion.div
-            className={`sheet${tall ? " tall" : ""}${typed ? " typed-into" : ""}`} role="dialog" aria-modal="true" aria-label={title ?? label}
-            {...(typed ? atOnce : rising)}
-            drag="y" dragControls={controls} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.05, bottom: 0.9 }}
-            onDragEnd={(_, { offset, velocity }) => {
-              if (offset.y > 110 || velocity.y > 600) onClose();
-            }}
-          >
-            <div className="sheet-grip" onPointerDown={(event) => { if (!held) controls.start(event); }}>
-              <i />
-              {title && <h2>{title}</h2>}
-            </div>
-            {children}
-          </motion.div>
-        </SheetFrame>
-      )}
+      {open && <SheetFrame key="sheet" {...{ onClose, title, label, tall, typed, held }}>{children}</SheetFrame>}
     </AnimatePresence>,
     root,
   );
@@ -597,20 +618,18 @@ export function Fit({ children }: { children: ReactNode }) {
     const box = inner.current;
     if (!box) return;
     let first = true;
-    let moving: { stop: () => void } | null = null;
     const measure = () => {
       const tall = box.offsetHeight;
-      moving?.stop();
-      moving = null;
+      height.stop();
       if (first || isCalm()) height.jump(tall);
-      else if (Math.abs(height.get() - tall) >= 1) moving = animate(height, tall, spring.soft);
+      else if (Math.abs(height.get() - tall) >= 1) void run(height, tall, spring.soft);
       if (first) setMeasured(true);
       first = false;
     };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(box);
-    return () => { watch.disconnect(); moving?.stop(); };
+    return () => { watch.disconnect(); height.stop(); };
   }, [height]);
   return (
     <motion.div className="fit" style={measured ? { height } : undefined}>
@@ -641,7 +660,7 @@ export function TypedAmount({ parts, currency, onCurrency, shaking = 0, plus = f
   const ref = useRef<HTMLDivElement>(null);
   const line = useRef<HTMLSpanElement>(null);
   useEffect(() => {
-    if (shaking > 0 && ref.current) animate(ref.current, { x: [0, -9, 8, -6, 4, 0] }, { duration: 0.35 });
+    if (shaking > 0) shakeHead(ref.current);
   }, [shaking]);
   // A long amount: the whole line, sign and digits alike, is set as small as its place needs.
   const fit = () => {

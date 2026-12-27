@@ -200,6 +200,7 @@ export class Watcher {
     await Promise.all(due.map(async (wallet) => {
       try {
         const seen = await look(this.#ask, wallet.family, wallet.address, Math.floor(Date.now() / 1000));
+        await this.#desk.quiet();
         // No longer watched by the time the answer came: nothing of it is kept.
         if (!this.#wallets.some(({ id }) => id === wallet.id)) return void this.#busy.delete(wallet.id);
         const before = this.#kept.get(wallet.id);

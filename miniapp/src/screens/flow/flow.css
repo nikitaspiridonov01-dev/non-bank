@@ -1,5 +1,6 @@
 /* The steps of sharing an expense lie over it, with their own way back. Where a step is only people to tap, it is a sheet under the plank of the expense: the cats on the plank stay in sight, and are the ones ticked so far. */
-.flow { z-index: 7; }
+.flow { z-index: 7; will-change: transform; }
+.flow[data-pulled] { box-shadow: 0 0 40px rgb(0 0 0 / 0.25); }
 /* The plank over a sheet: nothing there answers a finger. */
 .flow-sky { position: absolute; inset: 0 0 auto; height: var(--scene); }
 /* What the steps slide over: the page from the plank down. A step that takes the whole screen has all of it behind it, a moment after it has come: until then the plank shows beside it. */

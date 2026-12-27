@@ -159,6 +159,8 @@ const split = async (page, friend, amount, title) => {
   await page.getByRole("button", { name: "Done" }).click();
   await page.locator(".sheet").waitFor({ state: "detached" });
   await page.locator(".compose .keypad-done").click();
+  // It has slid away before anything else is done: the next expense opened would be a second one on the page.
+  await page.locator(".compose").waitFor({ state: "detached" });
 };
 
 /** How often the check of files has begun: each time it is two other people. */

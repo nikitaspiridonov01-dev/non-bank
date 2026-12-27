@@ -14,6 +14,7 @@ import { Home } from "./screens/Home.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { language, onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
 import { Cat } from "./ui/Cat.tsx";
+import "./ui/anchor.ts";
 import { stands } from "./ui/frame.ts";
 import { useCopyOnHold } from "./ui/hold.ts";
 import { Icon } from "./ui/Icon.tsx";

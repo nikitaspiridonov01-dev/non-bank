@@ -460,10 +460,17 @@ function home(): void {
 /** A field that looks things up in the list under it: `data-finds`. */
 const finds = (node: unknown): boolean => node instanceof HTMLElement && node.matches("[data-finds]");
 
+/** So long after it last moved, a list is at rest. */
+export const RESTS_MS = 140;
+let rolled = -Infinity;
+/** No finger is on the screen, and no list is on its way: nothing would move under someone's eyes if something came in now. */
+export const atRest = (): boolean => !touching && performance.now() - rolled > RESTS_MS;
+
 /** A flick is over before the list has moved: for so long after it the list is still the finger's. */
 const FLICK_MS = 150;
 document.addEventListener("scroll", (event) => {
   if (event.target === document || event.target === place?.parentElement) return home();
+  rolled = performance.now();
   // A list moved by a finger puts the keyboard of its search away, as the phone's own lists do. So does one that asks for it
   // (`data-rests-keys`), whatever is typed over it: it goes on under the keys, and is looked through with all of the screen.
   // But not under the finger: as the keys went the phone moved the page, and the list jerked in the hand. They go when it is up.

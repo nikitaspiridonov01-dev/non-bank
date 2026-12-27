@@ -1,14 +1,15 @@
 import { AnimatePresence, PresenceContext, usePresence } from "motion/react";
 import { type ContextType, type ReactNode, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { t } from "./i18n/index.ts";
 import { goBack, useBack } from "./lib/back.ts";
-import { ASIDE, aside } from "./lib/swipe.ts";
+import { ASIDE, aside, thrownMs } from "./lib/swipe.ts";
 import type { Category } from "@nonbank/core";
 import type { Composing } from "./screens/Compose.tsx";
 import { framed } from "./telegram.ts";
-import { IconButton, useLetGo } from "./ui/kit.tsx";
+import { IconButton, THERE, useLetGo } from "./ui/kit.tsx";
 import { usePull } from "./ui/pull.ts";
-import { OUT, Place } from "./ui/slide.ts";
+import { OUT, Place, underway } from "./ui/slide.ts";
 
 export type Route =
   | { name: "split"; id: string; fresh?: boolean }
@@ -50,10 +51,9 @@ type Told = NonNullable<ContextType<typeof PresenceContext>>;
 /** A screen of the pile, where it stands, and what the things on it are told about their coming and going: see `Inside`. */
 interface Entry { key: number; route: Route; place: Place; told: Told }
 let keys = 0;
-const there: Told = { id: "screen", isPresent: true, register: () => () => {} };
-const entry = (route: Route): Entry => ({ key: ++keys, route, place: new Place(OUT), told: there });
+const entry = (route: Route): Entry => ({ key: ++keys, route, place: new Place(OUT), told: THERE });
 /** The one the app opens with is there from the start, and so is what is on it: nothing comes in. */
-const opened = (route: Route): Entry => ({ ...entry(route), place: new Place(0), told: { ...there, initial: false } });
+const opened = (route: Route): Entry => ({ ...entry(route), place: new Place(0), told: { ...THERE, initial: false } });
 /** Where a screen stands under the next one. */
 const COVERED = -ASIDE;
 
@@ -140,13 +140,22 @@ function Layer({ depth, place, under, onBack, children }: {
       place.put((by / width) * 100);
       under.put(aside(1 - by / width));
     },
-    end: (far) => {
-      // Back is not always the way out: an expense with something typed asks first. Then the screen stays.
-      if (far) goBack();
-      requestAnimationFrame(() => {
+    end: (far, by, width, pace) => {
+      const thrown = thrownMs(far ? width - by : by, pace);
+      const stay = () => {
         if (!here.current) return;
-        void place.go(0).then(() => screen.current?.toggleAttribute("data-pulled", false));
-        void under.go(COVERED);
+        void place.go(0, thrown).then(() => screen.current?.toggleAttribute("data-pulled", false));
+        void under.go(COVERED, thrown);
+      };
+      if (!far) return stay();
+      // It goes on in the moment the finger lets go: what is asked and drawn for it takes a while.
+      void place.go(OUT, thrown);
+      void under.go(0, thrown);
+      void underway().then(() => {
+        if (!here.current) return;
+        flushSync(() => { goBack(); });
+        // Back is not always the way out: an expense with something typed asks first. Then the screen stays.
+        stay();
       });
     },
   });

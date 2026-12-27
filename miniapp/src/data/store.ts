@@ -91,6 +91,8 @@ export interface Services {
   device?: Device;
   /** Shows Telegram's payment form for a link of the bot's, and says what came of it. Left out where there is no Telegram to show it. */
   pay?: (link: string) => Promise<Paid>;
+  /** Waits for a moment when nothing is being scrolled or swiped: news don't come in under a finger. Left out, they are shown as they come. */
+  quiet?: () => Promise<void>;
 }
 
 /** What the parts that come after the start work with: the user's log, what this device remembers, the network, and the server. */
@@ -99,6 +101,7 @@ export interface Desk {
   log: CloudLog;
   local: LocalStore;
   fetch: Services["fetch"];
+  quiet: NonNullable<Services["quiet"]>;
   samples: readonly string[];
   files: NonNullable<Services["files"]>;
 }
@@ -224,6 +227,9 @@ export class Store {
   #sending: Promise<void> | null = null;
   #book!: Book;
   #syncing: Promise<void> | null = null;
+  /** Somebody waits for the sync under way, and not only the app itself: what it brings is shown right away. */
+  #asked = false;
+  #hurry = () => {};
   /** The sync under way is a light one. */
   #lightNow = false;
   /** A full sync was asked for while a light one was under way: it is made right after it. */
@@ -283,7 +289,7 @@ export class Store {
     }
     const fresh = this.refreshRates();
     // What was made without a connection goes now, next to the look for news: neither waits for the other.
-    await Promise.all([this.#sendQuietly(), this.sync(this.#knowsPeople()), this.#refreshPersonal()]);
+    await Promise.all([this.#sendQuietly(), this.#look(this.#knowsPeople()), this.#refreshPersonal()]);
     // Totals don't jump if the rates are here first, but another service isn't worth a long wait.
     await Promise.race([fresh, new Promise((resolve) => setTimeout(resolve, RATES_WAIT_MS))]);
     this.#set({ ready: true });
@@ -295,7 +301,7 @@ export class Store {
   async refresh(): Promise<void> {
     if (this.state.gone) return;
     this.#polls = 0;
-    await Promise.all([this.#sendQuietly(), this.sync(this.#knowsPeople()), this.#refreshPersonal(), this.refreshRates()]);
+    await Promise.all([this.#sendQuietly(), this.#look(this.#knowsPeople()), this.#refreshPersonal(), this.refreshRates()]);
     void this.#copy();
   }
 
@@ -306,6 +312,13 @@ export class Store {
    * to nothing when there is no news. People and plans come with a full one.
    */
   sync(light = false): Promise<void> {
+    this.#asked = true;
+    this.#hurry();
+    return this.#look(light);
+  }
+
+  /** The same without being asked: what it brings waits for a quiet moment. */
+  #look(light: boolean): Promise<void> {
     // After the account is deleted any request would start a new one.
     if (this.state.gone) return Promise.resolve();
     if (this.#syncing) {
@@ -313,7 +326,7 @@ export class Store {
       if (!light && this.#lightNow) this.#fullNext = true;
       return this.#syncing;
     }
-    this.#syncing = this.#syncAsAsked(light).finally(() => { this.#syncing = null; });
+    this.#syncing = this.#syncAsAsked(light).finally(() => { this.#syncing = null; this.#asked = false; });
     return this.#syncing;
   }
 
@@ -328,7 +341,7 @@ export class Store {
     // Something waits to be sent: every look is a try.
     const waiting = this.#unsent.some((each) => !each.refused);
     if (!waiting && this.#polls > QUIET_AFTER && this.#polls % 3 !== 0) return;
-    await Promise.all([waiting ? this.#sendQuietly() : null, this.sync(this.#knowsPeople())]);
+    await Promise.all([waiting ? this.#sendQuietly() : null, this.#look(this.#knowsPeople())]);
   }
 
   /** People and plans were asked for in full not long ago: a light look will do. */
@@ -365,6 +378,7 @@ export class Store {
       const same = light && !news && page.people === null && this.state.synced && this.state.trouble === null && sameMe(this.state.me, page.me);
       // Nothing new: the screen is left alone, and so is what this device keeps.
       if (same) return;
+      if (!this.#asked) await Promise.race([this.#services.quiet?.(), new Promise<void>((go) => { this.#hurry = go; })]);
       if (news) this.#polls = 0;
       if (page.people) this.#fullAt = Date.now();
       this.#heard(page.me);
@@ -901,6 +915,7 @@ export class Store {
       await this.#book.log.refresh();
       this.#cloudRead = true;
       await this.#book.catchUp(seconds());
+      await this.#services.quiet?.();
     } catch {
       // The cloud didn't answer: what this device remembers is on the screen.
     }
@@ -919,8 +934,8 @@ export class Store {
 
   /** For the part about wallets, which comes in a file of its own (wallets/). There once the app has started. */
   get desk(): Desk {
-    const { local, fetch, wallets = [], files = [] } = this.#services;
-    return { api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, samples: wallets, files };
+    const { local, fetch, quiet = async () => {}, wallets = [], files = [] } = this.#services;
+    return { api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, quiet, samples: wallets, files };
   }
 
   /** Writes lines of the user's log that a part of the app keeps there on its own, and takes others away. */

@@ -5,6 +5,7 @@ import { httpApi, httpPhoto } from "./data/api.ts";
 import { Store } from "./data/store.ts";
 import { remembered, setLanguage } from "./i18n/index.ts";
 import "./ui/frame.ts";
+import { rest } from "./ui/idle.ts";
 import { ReceiptReadError } from "@nonbank/core/receipt/failure";
 import { later } from "./lib/later.ts";
 import { thisDevice } from "./lib/where.ts";
@@ -42,6 +43,7 @@ void (async () => {
     fetch: (url, body) => fetch(url, { signal: within(10_000), ...(body === undefined ? {} : { method: "POST", body, headers: { "content-type": "application/json" } }) }),
     photo: httpPhoto(initData),
     pay: openInvoice,
+    quiet: rest,
     // Without a connection the reader can't be fetched, and couldn't read anything either.
     scan: async (photos, hints) => (await reader.load().catch((cause: unknown) => { throw new ReceiptReadError("network", { cause }); }))(photos, hints),
   });

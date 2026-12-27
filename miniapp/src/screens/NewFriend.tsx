@@ -1,4 +1,4 @@
-import { motion, useAnimationControls } from "motion/react";
+import { motion } from "motion/react";
 import { useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { newPersonId } from "../data/store.ts";
@@ -8,6 +8,7 @@ import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Button, spring, typedInto } from "../ui/kit.tsx";
+import { hop } from "../ui/moves.ts";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import "./newfriend.css";
@@ -30,13 +31,13 @@ export function NewFriend({ onAdded }: { onAdded?: ((id: string) => void) | unde
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const cat = useRef<HTMLDivElement>(null);
-  const hop = useAnimationControls();
+  const hops = useRef<HTMLDivElement>(null);
   const typed = name.trim();
 
   const type = (text: string) => {
     setName(text);
     // The cat hears every letter.
-    void hop.start({ y: [0, -9, 0], transition: { duration: 0.2 } });
+    hop(hops.current, 9);
   };
   const save = async () => {
     if (!typed || busy) return;
@@ -61,7 +62,7 @@ export function NewFriend({ onAdded }: { onAdded?: ((id: string) => void) | unde
         <Header plain />
         <div className="newfriend-place">
           <motion.div ref={cat} initial={{ y: -160, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring.bouncy, delay: 0.18 }}>
-            <motion.div animate={hop}><Cat id={id} size={140} /></motion.div>
+            <div ref={hops}><Cat id={id} size={140} /></div>
           </motion.div>
           <b className={typed ? "newfriend-block" : "newfriend-block empty"}>{typed || t.friend.noName}</b>
         </div>

@@ -1,12 +1,13 @@
 import type { Minor } from "@nonbank/core";
-import { animate, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { briefMoney, money, plainAmount } from "../lib/format.ts";
 import { paidMark, sumSize } from "../lib/podium.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
-import { isCalm, spring } from "../ui/kit.tsx";
+import { spring } from "../ui/kit.tsx";
+import { hop } from "../ui/moves.ts";
 import "./podium.css";
 
 export interface Place {
@@ -51,8 +52,7 @@ export function Podium({ places, currency, picked, onPick }: {
             aria-label={`${name}: ${sum}${paid > 0 ? `, ${t.split.part.paid(money(paid, currency))}` : ""}`}
             onClick={(event) => {
               haptic.select();
-              const cat = event.currentTarget.querySelector(".podium-hop");
-              if (cat && !isCalm()) animate(cat, { y: [0, -9, 0] }, { duration: 0.28, ease: "easeOut" });
+              hop(event.currentTarget.querySelector(".podium-hop"), 9, 280);
               onPick(id);
             }}>
             <motion.span className="podium-cat" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring.bouncy, delay: 0.1 + i * 0.06 }}>

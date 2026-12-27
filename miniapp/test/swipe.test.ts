@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { along, aside, dim, DOWN_FAR, downwards, gives, held, intent, leaves, pulledDown, remember, sideways, speed, turns } from "../src/lib/swipe.ts";
+import { along, aside, dim, dismissed, DOWN_FAR, downwards, gives, held, intent, leaves, pulledDown, pulls, remember, sideways, speed, thrownMs, turns } from "../src/lib/swipe.ts";
 
 describe("what a finger means", () => {
   it("waits until the finger has gone somewhere", () => {
@@ -51,6 +51,52 @@ describe("letting a screen go", () => {
   it("stays when the finger went back before it let go", () => {
     expect(leaves(200, -400, 390)).toBe(false);
     expect(leaves(200, -100, 390)).toBe(true);
+  });
+});
+
+describe("a sheet under a finger", () => {
+  it("is pulled by a finger that goes down, and before the phone would scroll what is under it", () => {
+    expect(pulls(0, 3)).toBe("wait");
+    expect(pulls(1, 5)).toBe("pull");
+    expect(pulls(4, 6)).toBe("pull");
+  });
+
+  it("is left alone by one that goes up or sideways", () => {
+    expect(pulls(0, -5)).toBe("other");
+    expect(pulls(6, 4)).toBe("other");
+    expect(pulls(-6, 6)).toBe("other");
+  });
+
+  it("goes when it was pulled a third of it down, and a low one sooner", () => {
+    expect(dismissed(130, 0, 600)).toBe(true);
+    expect(dismissed(110, 0, 600)).toBe(false);
+    expect(dismissed(90, 0, 240)).toBe(true);
+  });
+
+  it("goes with a quick finger that hardly pulled it, and not with a slow one", () => {
+    expect(dismissed(40, 900, 600)).toBe(true);
+    expect(dismissed(60, 350, 600)).toBe(true);
+    expect(dismissed(40, 200, 600)).toBe(false);
+  });
+
+  it("stays after a touch that slipped, however fast, and with a finger on its way up again", () => {
+    expect(dismissed(9, 2000, 600)).toBe(false);
+    expect(dismissed(300, -400, 600)).toBe(false);
+  });
+});
+
+describe("what a finger has let go of", () => {
+  it("goes on as fast as the finger went", () => {
+    // The curve sets off two and a quarter times as fast as it goes on the whole.
+    const ms = thrownMs(200, 1800);
+    expect((2.25 * 200) / (ms / 1000)).toBeCloseTo(1800, -1);
+  });
+
+  it("is there in a moment, whether it was thrown hard or only let go", () => {
+    expect(thrownMs(400, 9000)).toBe(200);
+    expect(thrownMs(400, 0)).toBe(340);
+    // To the left and up as well as to the right and down.
+    expect(thrownMs(-200, -1800)).toBe(thrownMs(200, 1800));
   });
 });
 

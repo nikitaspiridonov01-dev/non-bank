@@ -1,3 +1,6 @@
+// The library's own word, and not `instanceof SVGElement`: what the library fetches later (its dragging) needs it too,
+// and unless the first file has a use for it, the builder no longer makes one file of what the app starts with (vite.config.ts).
+import { isSVGElement } from "motion/react";
 import { type RefObject, useEffect, useRef } from "react";
 import { intent, leaves, remember, speed } from "../lib/swipe.ts";
 
@@ -6,12 +9,12 @@ export interface Pulling {
   start?: () => void;
   /** The screen is `by` pixels aside, of `width`. */
   move: (by: number, width: number) => void;
-  /** The finger is up. `gone` when the screen was pulled far enough or flicked. */
-  end: (gone: boolean, by: number, width: number) => void;
+  /** The finger is up. `gone` when the screen was pulled far enough or flicked; `pace` is how fast it was going, in pixels a second to the right. */
+  end: (gone: boolean, by: number, width: number, pace: number) => void;
 }
 
 /** What keeps a sideways movement for itself: a row that is swiped, a chart that is scrubbed, the keys. */
-const HOLDS = "[data-holds], .swipe-front, input, textarea, select";
+export const HOLDS = "[data-holds], .swipe-front, input, textarea, select";
 
 /**
  * Fingers that something inside a screen has taken for itself after they
@@ -28,7 +31,20 @@ export function take({ pointerId, pointerType, isPrimary }: PointerEvent): void 
 for (const gone of ["pointerup", "pointercancel"]) window.addEventListener(gone, (event) => taken.delete((event as PointerEvent).pointerId), true);
 
 /** What is selected on the page now. */
-const selected = () => String(getSelection() ?? "");
+export const selected = (): string => String(getSelection() ?? "");
+
+/**
+ * What a finger has begun to pull or to turn, it goes on with: `mine` says
+ * that it has. A finger that goes sideways and then a little down, as a
+ * thumb does, would have the phone scroll the list under it halfway, and
+ * what it was pulling would jump back. There is no way to say so with the
+ * pointer's own events.
+ */
+export function keep(element: HTMLElement, mine: () => boolean): () => void {
+  const move = (event: TouchEvent) => { if (mine() && event.cancelable) event.preventDefault(); };
+  element.addEventListener("touchmove", move, { passive: false });
+  return () => element.removeEventListener("touchmove", move);
+}
 
 /**
  * A screen that goes back when it is pulled to the right. With a finger
@@ -82,11 +98,13 @@ export function usePull(screen: RefObject<HTMLElement | null>, pulling: Pulling)
       if (was.on) {
         const by = Math.max(0, event.clientX - was.x);
         const width = element.offsetWidth;
-        latest.current.end(event.type === "pointerup" && leaves(by, speed(was.trail, event.timeStamp), width), by, width);
+        const pace = speed(was.trail, event.timeStamp);
+        latest.current.end(event.type === "pointerup" && leaves(by, pace, width), by, width, pace);
       } else if (was.edge && event.type === "pointerup") {
-        // A tap on the strip was meant for what is under it.
+        // A tap on the strip was meant for what is under it. A picture can't be pressed itself: what it stands in can.
         const under = document.elementsFromPoint(event.clientX, event.clientY).find((other) => !other.classList.contains("edge"));
-        if (under instanceof HTMLElement && element.contains(under)) under.click();
+        const pressed = isSVGElement(under) ? under.closest<HTMLElement>("button, a, label") : under;
+        if (pressed instanceof HTMLElement && element.contains(pressed)) pressed.click();
       }
     };
 
@@ -94,7 +112,9 @@ export function usePull(screen: RefObject<HTMLElement | null>, pulling: Pulling)
     element.addEventListener("pointermove", move);
     element.addEventListener("pointerup", up);
     element.addEventListener("pointercancel", up);
+    const kept = keep(element, () => touch?.on === true);
     return () => {
+      kept();
       element.removeEventListener("pointerdown", down);
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerup", up);

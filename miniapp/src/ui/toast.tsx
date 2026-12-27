@@ -28,8 +28,8 @@ export function Toasts() {
     <div className="toasts" role="status" style={keys > 0 ? { bottom: keys + 16 } : undefined}>
       <AnimatePresence>
         {current && (
-          <motion.div key={current.id} className="toast" initial={{ y: 40, opacity: 0, scale: 0.9 }} animate={{ y: 0, opacity: 1, scale: 1 }}
-            exit={{ y: 20, opacity: 0, scale: 0.95 }} transition={spring.quick}>
+          <motion.div key={current.id} className="toast" initial={{ transform: "translateY(40px) scale(0.9)", opacity: 0 }} animate={{ transform: "translateY(0px) scale(1)", opacity: 1 }}
+            exit={{ transform: "translateY(20px) scale(0.95)", opacity: 0 }} transition={spring.quick}>
             <span>{current.text}</span>
             {current.action && (
               <Tap onClick={() => { current.action!.run(); setCurrent(null); }}>{current.action.label}</Tap>

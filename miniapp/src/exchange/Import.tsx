@@ -4,7 +4,6 @@
 
 import { GENERAL, categoryOf } from "@nonbank/core";
 import { type Foreign, type ForeignEntry, type PlannedSplit, SERVICE_NAMES, categoryFor, nameKey, planImport } from "@nonbank/core/exchange";
-import { animate } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import { type Store, newPersonId } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
@@ -15,6 +14,7 @@ import { haptic } from "../telegram.ts";
 import { Avatar } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Row, Sheet, Tap } from "../ui/kit.tsx";
+import { shakeHead } from "../ui/moves.ts";
 import { toast } from "../ui/toast.tsx";
 import { ME, guessed } from "./who.ts";
 import { x } from "./words.ts";
@@ -121,7 +121,7 @@ function Preview({ foreign, onBusy, onClose }: { foreign: Foreign; onBusy: (busy
     if (busy) return;
     if (me === null) {
       haptic.error();
-      if (chips.current) void animate(chips.current, { x: [0, -9, 8, -6, 4, 0] }, { duration: 0.35 });
+      shakeHead(chips.current);
       return;
     }
     setProgress(0);

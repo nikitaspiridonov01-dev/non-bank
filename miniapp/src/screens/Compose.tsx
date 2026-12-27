@@ -1,7 +1,7 @@
 import {
   type Category, type Expense, type ExpenseLine, type ExpenseTemplate, type Repeat, type RepeatRule, GENERAL, ahead, categoryOf, minorDigits, nextOccurrence, unassigned,
 } from "@nonbank/core";
-import { AnimatePresence, animate, motion, useIsPresent, useMotionValue } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useMotionValue } from "motion/react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { type Plan, type SplitDetails, newId } from "../data/store.ts";
@@ -27,6 +27,7 @@ import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.
 import { restKeys } from "../ui/frame.ts";
 import { Icon, Pad, Scanning, Slip, Tick } from "../ui/Icon.tsx";
 import { Button, Confirm, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
+import { run } from "../ui/moves.ts";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CategoryField, KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
@@ -279,7 +280,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       if (isCalm()) y.jump(0);
       else {
         y.jump(y.get() + by);
-        void animate(y, 0, spring.slide);
+        void run(y, 0, spring.slide);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -683,7 +684,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     },
     end: (far: boolean) => {
       enough.current = false;
-      if (!far) return void animate(tug, 0, spring.quick);
+      if (!far) return void run(tug, 0, spring.quick);
       // What is typed into stands still from the start: a caret on something that moves shakes.
       tug.jump(0);
       openWords();
@@ -889,7 +890,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           </div>
         )}
         {/* The keys stay where they are under the kinds, out of sight and out of reach: they are back at once. */}
-        <motion.div className="compose-keys" inert={kinds} initial={false} animate={kinds ? { opacity: 0, y: 24 } : { opacity: 1, y: 0 }} transition={{ duration: 0.18, ease: "easeOut" }}>
+        <motion.div className="compose-keys" inert={kinds} initial={false} animate={kinds ? { opacity: 0, transform: "translateY(24px)" } : { opacity: 1, transform: "translateY(0px)" }} transition={{ duration: 0.18, ease: "easeOut" }}>
           {locked ? (
             <>
               <Tap className="compose-receipt" whileTap={{ scale: 0.985 }} onClick={() => begin("receipt")}>
@@ -1078,7 +1079,7 @@ function Paper({ note, field, names, onNote, onKeyDown, onAt, onPick, onDone }: 
       {/* Neither of them is something to pull the screen aside by. On their way out they are in nobody's way. */}
       <motion.div className="compose-hush" data-holds="" inert={!present} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} onClick={onDone} />
       <motion.div className={framed ? "compose-paper" : "compose-paper unframed"} data-holds="" inert={!present} role="group" aria-label={t.compose.titleEdit}
-        initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: "easeOut" }}
+        initial={{ opacity: 0, transform: "translateY(-8px)" }} animate={{ opacity: 1, transform: "translateY(0px)" }} exit={{ opacity: 0, transform: "translateY(-8px)" }} transition={{ duration: 0.16, ease: "easeOut" }}
         // A tap on the paper next to the text is a tap into the note.
         onClick={(event) => { if (event.target === event.currentTarget) field.current?.focus(); }}>
         <textarea id="expense-note" ref={field} value={note} maxLength={MAX_NOTE} placeholder={t.compose.noteHint} onFocus={onAt}

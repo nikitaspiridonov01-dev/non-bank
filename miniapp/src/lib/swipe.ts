@@ -62,6 +62,41 @@ export function dim(at: number): number {
   return at < 0 ? Math.min(1, -at / ASIDE) * 0.12 : 0;
 }
 
+/** How far a finger goes on a sheet before it is clear where to: short of the ten pixels after which the phone would scroll what is under it. */
+export const PULL_SLOP = 4;
+/** And how far it may slip on a button and still press it. */
+export const TAP_SLOP = 10;
+
+/** Whether a finger that has moved by (dx, dy) pulls a sheet down. */
+export function pulls(dx: number, dy: number): "wait" | "pull" | "other" {
+  if (Math.hypot(dx, dy) < PULL_SLOP) return "wait";
+  return dy > Math.abs(dx) ? "pull" : "other";
+}
+
+/**
+ * Whether a sheet of that height goes away when it is let go `by` pixels
+ * lower: it does when it would come to rest a third of it down, going on by
+ * itself from there. So a slow finger has to pull it far, and a quick one
+ * hardly at all. A finger on its way up again has changed its mind.
+ */
+export function dismissed(by: number, velocity: number, tall: number): boolean {
+  if (velocity < -150 || by < 12) return false;
+  return by + velocity * 0.2 > Math.min(120, tall / 3);
+}
+
+/** The way what a finger has thrown goes on: off at once, and slower and slower to its place. The way a sheet of the phone itself moves. */
+export const THROWN = [0.32, 0.72, 0, 1] as const;
+export const THROWN_EASING = `cubic-bezier(${THROWN.join(", ")})`;
+/**
+ * In how many milliseconds what was let go at `velocity` is where it goes,
+ * `far` pixels on: it goes on as fast as the finger did, and doesn't slow
+ * down in the moment it is let go. The curve it goes by sets off two and a
+ * quarter times as fast as it goes on the whole.
+ */
+export function thrownMs(far: number, velocity: number): number {
+  return Math.round(Math.max(200, Math.min(340, (2250 * Math.abs(far)) / Math.max(1, Math.abs(velocity)))));
+}
+
 /** How far a finger goes on a row of slides before it is clear that it turns them. */
 export const TURN_SLOP = 8;
 /** And how far where it came down on the keys: one that types fast slips a little, and that is still a key pressed. */

@@ -1,5 +1,5 @@
 import { type Minor, type TimeUnit, TIME_UNITS, isTimeUnit, minorDigits, splitEvenly } from "@nonbank/core";
-import { animate, useIsPresent } from "motion/react";
+import { useIsPresent } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
@@ -11,6 +11,7 @@ import { haptic } from "../../telegram.ts";
 import { Avatar } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
 import { Button, Erase, Keypad, Money, Said, Segmented, Sheet, Tap, useShake } from "../../ui/kit.tsx";
+import { shakeHead } from "../../ui/moves.ts";
 import { Step } from "./Step.tsx";
 
 /**
@@ -293,7 +294,7 @@ export function Share({ id, name, on, off, even, shaking, label, sum, under, onP
   const row = useRef<HTMLDivElement>(null);
   const was = useRef(on);
   useEffect(() => {
-    if (shaking > 0 && on && value.current) animate(value.current, { x: [0, -8, 7, -5, 3, 0] }, { duration: 0.32 });
+    if (shaking > 0 && on) shakeHead(value.current);
   }, [shaking, on]);
   // A row tapped at the edge of a long list comes into view whole, with the line under it that says what is left. One that is cut by no more than
   // the empty edge under its words (`SLACK`) is left where it is: all of it can be read, and a list that moves for a few pixels reads as a jump.

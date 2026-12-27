@@ -589,6 +589,31 @@ describe("the look for news while the app is open", () => {
     expect(asked).toEqual(["full"]);
   });
 
+  it("shows news once nothing is scrolled any more, and what the user does at once", async () => {
+    let still: (() => void) | null = null;
+    /** Whether a finger moves the page: whoever waits is told once it is gone. */
+    let scrolling = false;
+    const alex = world.store("alex", { quiet: () => (scrolling ? new Promise((go) => { still = go; }) : Promise.resolve()) });
+    await alex.start();
+    const boris = await open("boris");
+    scrolling = true;
+    await boris.payBack("u1001", "u1003", 1615, "EUR");
+    const look = alex.poll();
+    await settle();
+    expect([debts(alex).Boris, still === null]).toEqual([{ EUR: -1615, RSD: -120_000 }, false]);
+    still!();
+    await look;
+    expect(debts(alex).Boris).toEqual({ RSD: -120_000 });
+    // What the user does themselves doesn't wait, and takes along what was held back.
+    await boris.payBack("u1001", "u1003", 20_000, "RSD");
+    const next = alex.poll();
+    await settle();
+    expect(debts(alex).Boris).toEqual({ RSD: -120_000 });
+    await alex.renamePerson(alex.state.people.find(({ telegram }) => !telegram)!.id, "Somebody else");
+    expect(debts(alex).Boris).toEqual({ RSD: -100_000 });
+    await next;
+  });
+
   it("is made in full right after a light one that was under way when a full one was asked for", async () => {
     const { store, syncs } = await watched();
     await Promise.all([store.sync(true), store.sync()]);

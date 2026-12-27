@@ -1,14 +1,15 @@
-import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Room } from "../lib/bench.ts";
 import type { Way } from "../lib/draft.ts";
 import { ARM, CAT, GROUND, LEVEL, PAN, SCENES, STRINGS, type SceneCoin, TILT, WIDE, firstPlace, lean, lift } from "../lib/scenes.ts";
-import { HELD_MS, KEY_SLOP, TURN_SLOP, along, downwards, held, pulledDown, remember, sideways, speed, turns } from "../lib/swipe.ts";
+import { HELD_MS, KEY_SLOP, TURN_SLOP, along, downwards, held, pulledDown, remember, sideways, speed, thrownMs, turns } from "../lib/swipe.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
-import { settle } from "../ui/kit.tsx";
+import { hop } from "../ui/moves.ts";
 import { take } from "../ui/pull.ts";
 import { Sky } from "../ui/Sky.tsx";
+import { Strip } from "../ui/slide.ts";
 import { Coin, Receipt } from "./Thing.tsx";
 import "./scenes.css";
 
@@ -110,10 +111,7 @@ export function Stage({ way, cats, playing, unit }: {
   const seats = useRef<(HTMLSpanElement | null)[]>([]);
   useEffect(() => {
     if (!moving) return;
-    for (const cat of frame.hops) {
-      const seat = seats.current[cat];
-      if (seat) animate(seat, { y: [0, -3 * unit, 0] }, { duration: 0.3, ease: "easeOut" });
-    }
+    for (const cat of frame.hops) hop(seats.current[cat] ?? null, 3 * unit, 300);
   }, [moment, moving, frame, unit]);
 
   const who = scene.cats.map((_, i) => cats[i] ?? `p-somebody-${i}`);
@@ -204,7 +202,8 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
 }) {
   const row = useRef<HTMLDivElement>(null);
   const dots = useRef<HTMLDivElement>(null);
-  const x = useMotionValue(0);
+  const track = useRef<HTMLDivElement>(null);
+  const [strip] = useState(() => new Strip());
   const [room, setRoom] = useState<Room>({ wide: 360, tall: 120 });
   /** How far apart the scenes are, in pixels. */
   const pitch = useRef(1);
@@ -213,9 +212,9 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
   const latest = useRef({ at, onAt, down, count: slides.length, still });
   latest.current = { at, onAt, down, count: slides.length, still };
 
-  const bring = (to: number) => {
+  const bring = (to: number, thrown?: number) => {
     const next = Math.max(0, Math.min(latest.current.count - 1, to));
-    void settle(x, -next * pitch.current);
+    strip.go(-next * pitch.current, thrown);
     if (next === latest.current.at) return;
     haptic.select();
     latest.current.onAt(next);
@@ -227,6 +226,7 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
   useLayoutEffect(() => {
     const element = row.current;
     if (!element) return;
+    strip.hold(track.current!);
     const measure = () => {
       pitch.current = element.clientWidth || 1;
       const slide = element.querySelector<HTMLElement>(".scenes-slide");
@@ -235,13 +235,13 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
         const next = { wide: slide.clientWidth, tall: Math.round(slide.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0)) };
         setRoom((now) => (now.wide === next.wide && now.tall === next.tall ? now : next));
       }
-      x.jump(-latest.current.at * pitch.current);
+      strip.put(-latest.current.at * pitch.current);
     };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(element);
     return () => watch.disconnect();
-  }, [x]);
+  }, [strip]);
 
   // Another scene was put in the middle from outside: the row goes there. Before anything is drawn: a scene that is there at once
   // must not be seen for a moment where the row still stood.
@@ -251,11 +251,9 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
   useLayoutEffect(() => {
     if (first.current) { first.current = false; return; }
     const to = -at * pitch.current;
-    if (!jumps.current) return void settle(x, to);
-    x.jump(to);
-    const track = row.current?.querySelector<HTMLElement>(".scenes-track");
-    if (track) track.style.transform = `translateX(${to}px)`;
-  }, [at, x]);
+    if (jumps.current) strip.put(to);
+    else strip.go(to);
+  }, [at, strip]);
 
   useEffect(() => {
     const element = screen.current;
@@ -283,12 +281,11 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
         [touch.x, touch.y] = [event.clientX, event.clientY];
         take(event);
         try { element.setPointerCapture(touch.id); } catch { /* The finger is already gone. */ }
-        if (on === "aside") x.stop();
-        touch.from = x.get();
+        if (on === "aside") touch.from = strip.grab();
       }
       remember(touch.trail, touch.on === "down" ? event.clientY : event.clientX, event.timeStamp);
       if (touch.on === "down") latest.current.down.move(Math.max(0, event.clientY - touch.y));
-      else x.set(held(touch.from + event.clientX - touch.x, -(latest.current.count - 1) * pitch.current));
+      else strip.put(held(touch.from + event.clientX - touch.x, -(latest.current.count - 1) * pitch.current));
     };
     const up = (event: PointerEvent) => {
       if (!touch || event.pointerId !== touch.id) return;
@@ -306,8 +303,9 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
       }
       // From the scene the row was going to when the finger took it, one further if the finger asked for it. Not from where the row had got to
       // by then: a second turn made before the first has come to rest is a second turn, and a row only touched on its way goes on to where it was going.
-      const more = event.type === "pointerup" ? turns(event.clientX - was.x, speed(was.trail, event.timeStamp), pitch.current) : 0;
-      bringing.current(latest.current.at + more);
+      const pace = speed(was.trail, event.timeStamp);
+      const more = event.type === "pointerup" ? turns(event.clientX - was.x, pace, pitch.current) : 0;
+      bringing.current(latest.current.at + more, thrownMs(more === 0 ? event.clientX - was.x : pitch.current - Math.abs(event.clientX - was.x), pace));
     };
     // Two fingers on a trackpad, or a wheel that turns sideways.
     let rolled = 0;
@@ -342,7 +340,7 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
       element.removeEventListener("wheel", wheel);
       element.removeEventListener("click", click, true);
     };
-  }, [x, screen]);
+  }, [strip, screen]);
 
   // A finger held on the dots turns the scenes one after another as it goes along them, as the dots of the phone's own pages do. The dots
   // grow under it, so that it has something to go along: each next one is as far from the finger as the finger has to go for it.
@@ -403,11 +401,11 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
       {/* A browser that would scroll the row to something in it that got the focus is put back: the row moves only by the app. */}
       <div className="hero scenes" ref={row} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }}>
         <Sky />
-        <motion.div className="scenes-track" style={{ x }}>
+        <div className="scenes-track" ref={track}>
           {slides.map((slide, i) => (
             <div key={slide.key} className={i === at ? "scenes-slide on" : "scenes-slide"} data-scene={slide.key} inert={i !== at}>{slide.node(room)}</div>
           ))}
-        </motion.div>
+        </div>
         <span className="scenes-ground" />
         {children}
       </div>

@@ -8,6 +8,7 @@ import { thisDevice } from "../lib/where.ts";
 import { scanner } from "../receipt/scanner.ts";
 import { backButton, framed } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
+import { rest } from "../ui/idle.ts";
 import { Drawn, Pic } from "../ui/Pic.tsx";
 import { boards } from "../ui/splash.tsx";
 import { door } from "../wallets/door.ts";
@@ -152,6 +153,7 @@ export function Stage() {
     let store = stores.current.get(who);
     if (!store) {
       store = world.store(who, {
+        quiet: rest,
         onShare: (token) => add({ id: Date.now(), token }), device: thisDevice(),
         // Telegram's form asks for a yes before anything is paid: here a card of the draft does.
         pay: (link) => new Promise((answer) => setForm({ who, link, stars: world.invoice(link) ?? 0, answer })),
@@ -165,7 +167,7 @@ export function Stage() {
     setNotes((now) => now.filter(({ id }) => id !== message.id));
     if (button.callback_data) {
       await world!.press(message.to, button.callback_data);
-      await stores.current.get(view.who)?.sync();
+      await stores.current.get(view.who)?.refresh();
     } else if (button.url) {
       look(message.to, new URL(button.url).searchParams.get("startapp"));
     }

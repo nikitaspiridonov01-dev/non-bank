@@ -1,8 +1,9 @@
-import { animate, motion, useMotionValue, useTransform } from "motion/react";
+import { motion, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { haptic } from "../telegram.ts";
 import { burst } from "./burst.ts";
 import { Cat } from "./Cat.tsx";
+import { run } from "./moves.ts";
 import "./coin.css";
 
 /**
@@ -31,14 +32,14 @@ export function CoinTrack({ from, to, disabled, hint, onPaid, onDone }: {
     const observer = new ResizeObserver(measure);
     if (track.current) observer.observe(track.current);
     // A small push shows that the coin can be moved.
-    const hello = animate(x, [0, 16, 0], { duration: 0.7, delay: 0.5 });
-    return () => { observer.disconnect(); hello.stop(); };
+    void run(x, [0, 16, 0], { duration: 0.7, delay: 0.5 });
+    return () => { observer.disconnect(); x.stop(); };
   }, [x]);
 
   const land = async () => {
     setLanded(true);
     haptic.success("coin");
-    await animate(x, length, { type: "spring", stiffness: 500, damping: 40 });
+    await run(x, length, { type: "spring", stiffness: 500, damping: 40 });
     const box = track.current?.getBoundingClientRect();
     if (box) burst(box.right + 10, box.top);
     const saved = onPaid();
@@ -58,7 +59,7 @@ export function CoinTrack({ from, to, disabled, hint, onPaid, onDone }: {
           onDragStart={() => haptic.thud()}
           onDragEnd={() => {
             if (x.get() > length * 0.8) void land();
-            else animate(x, 0, { type: "spring", stiffness: 400, damping: 28 });
+            else void run(x, 0, { type: "spring", stiffness: 400, damping: 28 });
           }}
           onKeyDown={(event) => { if (event.key === "Enter") void land(); }}
         >

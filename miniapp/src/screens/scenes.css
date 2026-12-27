@@ -24,10 +24,11 @@
 /* A finger needs more than eight pixels. */
 .scenes-dots button::after { content: ""; position: absolute; inset: -18px -3px -5px; }
 .scenes-dots button.on { width: 22px; background: var(--accent); }
-/* A way that is set up already, while another is in the middle: that is where to turn back to. */
-.scenes-dots button.kept { background: color-mix(in srgb, var(--accent) 60%, var(--press)); }
+/* The way the expense is, while another one is in the middle. */
+.scenes-dots button.is { background: color-mix(in srgb, var(--accent) 60%, var(--press)); }
 /* The first is money that came in: it has the colour of a plus. */
 .scenes-dots button:first-child.on { background: var(--plus); }
+.scenes-dots button:first-child.is { background: color-mix(in srgb, var(--plus) 60%, var(--press)); }
 
 /* Money that came in: coins come down from the sky, one after another, in the steps of a picture made of squares. They come from under the line where the expense is called by its name. */
 .rain { --over: 32px; position: absolute; inset: calc(var(--top) + var(--over)) 0 var(--ground); overflow: hidden; pointer-events: none; }

@@ -1,7 +1,7 @@
 import type { SplitLine } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
 import { type Draft, draftProblem, draftWay } from "../src/lib/draft.ts";
-import { SLIDES, type Shared, crowdOf, fresh, isSet, opened, settle, sharingOf, turn, wayOf, withSharing } from "../src/lib/ways.ts";
+import { type Book, SLIDES, type Shared, type Slide, crowdOf, fresh, isSet, opened, settle, sharingOf, told, turn, wayOf, withSharing } from "../src/lib/ways.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
   title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", date: 1000, mode: "equal", total: "10",
@@ -182,6 +182,49 @@ describe("the steps of a way, done", () => {
     const done = settle(now, "for", { ...now.draft, people: ["bo"], paid: "me" }, "me");
     expect([done.way, Object.keys(done.kept).sort()]).toEqual(["for", ["equal", "for"]]);
     expect(turn(done, "for", "equal", "me").draft.people).toEqual(["me", "ana", "bo"]);
+  });
+});
+
+describe("the way an expense is", () => {
+  const book = (first: Draft, is: Slide | null): Book => { const { way, ...shared } = opened(first, "me"); return { ...shared, slide: way, is }; };
+  const to = (now: Book, slide: Slide): Book => ({ ...turn(now, wayOf(now.slide), wayOf(slide), "me"), slide });
+  const at = (now: Book) => [now.slide, now.is];
+
+  it("isn't moved by turning: only the steps of another way move it, and there is never more than one", () => {
+    let now = book(draft({ people: ["me", "ana", "bo"] }), "equal");
+    for (const slide of ["in", "own", "items", "amounts", "for"] as const) expect(at(to(now, slide))).toEqual([slide, "equal"]);
+    now = to(now, "amounts");
+    now = told(now, { ...now.draft, owed: { me: "4", ana: "3", bo: "3" } }, true, "me");
+    expect(at(now)).toEqual(["amounts", "amounts"]);
+    // Evenly was set up as well, and keeps its people; the expense is no longer that.
+    const back = to(now, "equal");
+    expect([...at(back), back.draft.people]).toEqual(["equal", "amounts", ["me", "ana", "bo"]]);
+    expect(at(told(back, back.draft, true, "me"))).toEqual(["equal", "equal"]);
+  });
+
+  it("of a new one is none until its steps say who shares it, or that nobody does", () => {
+    const now = to(book(draft(), null), "equal");
+    expect(at(now)).toEqual(["equal", null]);
+    expect(at(told(now, { ...now.draft, people: ["me", "ana"] }, true, "me"))).toEqual(["equal", "equal"]);
+    expect(at(told(now, { ...now.draft, people: ["me"] }, true, "me"))).toEqual(["own", "own"]);
+    // One who pays for another, whatever way the steps began at.
+    expect(at(told(now, { ...now.draft, people: ["ana"] }, true, "me"))).toEqual(["for", "for"]);
+  });
+
+  it("isn't changed by a receipt, which says nothing about who shares it", () => {
+    const lines = [line("a", 600, []), line("b", 400, [])];
+    // Read for an expense of one's own, for money that came in, or at a way that nobody is in yet: it stays there.
+    for (const slide of ["in", "own", "equal", "amounts", "for"] as const) {
+      const now = to(book(draft(), null), slide);
+      const read = told(now, { ...now.draft, lines }, false, "me");
+      expect([...at(read), read.draft.lines.length, read.kept]).toEqual([slide, null, 2, {}]);
+    }
+    // Without its receipt there is nothing to share by items: evenly is what is left, and that is still to be confirmed.
+    const byItems = book(draft({ mode: "items", people: ["me", "ana"], lines: [line("a", 600, ["me"]), line("b", 400, ["ana"])] }), "items");
+    const gone = told(byItems, { ...byItems.draft, mode: "equal", total: "10", lines: [] }, false, "me");
+    expect([...at(gone), gone.draft.people]).toEqual(["equal", "items", ["me", "ana"]]);
+    const again = to(gone, "items");
+    expect([...at(again), draftProblem(again.draft)]).toEqual(["items", "items", "no_receipt"]);
   });
 });
 

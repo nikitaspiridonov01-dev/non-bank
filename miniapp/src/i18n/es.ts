@@ -141,7 +141,7 @@ const es: Strings = {
     sending: (n) => many(n, { one: "Se está enviando # reparto al servidor.", other: "Se están enviando # repartos al servidor." }),
     refused: (n) => many(n, { one: "No se pudo enviar # reparto. Ábrelo para ver qué hacer.", other: "No se pudieron enviar # repartos. Ábrelos para ver qué hacer." }),
     notLoaded: "No se cargaron tus repartos",
-    toTop: "Volver arriba",
+    pet: "Acariciar a tu gato",
     began: "Aquí empezó todo",
   },
 
@@ -298,12 +298,13 @@ const es: Strings = {
     paidFor: (who, whom) => `${isYou(who) ? "Pagaste" : `${who} pagó`} por ${isYou(whom) ? TO_YOU : whom}`,
     slides: {
       in: { name: "Ingreso", line: "Dinero que entró" },
-      own: { name: "Gasto personal", line: "Desliza para repartirlo con amigos" },
+      own: { name: "Gasto personal", line: "Anota tu gasto o desliza para repartirlo" },
       equal: { name: "Partes iguales", line: "Elige quién participa" },
       items: { name: "Por productos", line: "Elige qué es de quién" },
       amounts: { name: "Partes desiguales", line: "Elige quién participa" },
       for: { name: "Pagar por alguien", line: "Elige quién pagó y por quién" },
     },
+    again: { equal: "Confirma quién participa", items: "Confirma qué es de quién", amounts: "Confirma la parte de cada uno", for: "Confirma quién pagó y por quién" },
     itemsScan: "Escanea un recibo para asignarlos",
     ways: {
       equal: (paid, people) => `${paid} · partes iguales · ${people}`,
@@ -313,8 +314,6 @@ const es: Strings = {
       time: (paid, people) => `${paid} · por tiempo · ${people}`,
       items: (paid, people) => `${paid} · por productos · ${people}`,
     },
-    change: (was, now) => `Antes ${was}, ahora ${now}`,
-    as: { in: "ingreso", own: "gasto personal", equal: "a partes iguales", items: "por productos", amounts: "a partes desiguales", for: "pago por alguien" },
     saveAs: {
       in: "Guardar como ingreso", own: "Guardar como gasto personal", equal: "Guardar a partes iguales", items: "Guardar por productos",
       amounts: "Guardar a partes desiguales", for: "Guardar pago por alguien",

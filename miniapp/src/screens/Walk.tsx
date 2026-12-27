@@ -82,7 +82,7 @@ export function End() {
  * The user's own cat goes along as the page is scrolled: from under the
  * seesaw it hops onto the first card, and on from card to card. When the
  * page rushes by, it falls through the air beside it, or a balloon takes it
- * up. A tap on it is the way back to the top.
+ * up. A tap on it pets it, and that is all: the page stays where it is.
  */
 export function Walk({ me }: { me: string }) {
   const [cat, air] = [useRef<HTMLButtonElement>(null), useRef<HTMLDivElement>(null)];
@@ -102,11 +102,19 @@ export function Walk({ me }: { me: string }) {
           <Cat id={me} size={WIDE} />
         </span>
       </div>
-      <button ref={cat} type="button" className="walk-cat" aria-label={t.home.toTop}>
+      <button ref={cat} type="button" className="walk-cat" aria-label={t.home.pet}>
         <span className="walk-lift">
           <span className="walk-dust"><i /><i /><i /><i /><i /><i /></span>
           <span className="walk-body"><span className="walk-turn"><Cat id={me} size={WIDE} /></span></span>
           <span className="seesaw-sleep" aria-hidden="true"><i>z</i><i>z</i><i>z</i></span>
+        </span>
+        <span className="walk-hearts" aria-hidden="true">
+          {[0, 1, 2].map((heart) => (
+            <svg key={heart} width="21" height="18" viewBox="0 0 7 6" shapeRendering="crispEdges">
+              <path fill="#ee5c8d" d="M1 0h2v1h1v-1h2v1h1v2h-1v1h-1v1h-1v1h-1v-1h-1v-1h-1v-1h-1v-2h1z" />
+              <path fill="#ffc4d6" d="M1 1h1v1h-1z" />
+            </svg>
+          ))}
         </span>
       </button>
     </>
@@ -148,7 +156,7 @@ function walk(cat: HTMLElement, air: HTMLElement): () => void {
   const page = cat.closest<HTMLElement>(".scroll")!;
   const hero = page.querySelector<HTMLElement>(".hero")!;
   const part = (name: string, of: HTMLElement = cat) => of.querySelector<HTMLElement>(`.walk-${name}`)!;
-  const [lift, body, turn, dust, flight, balloon] = [part("lift"), part("body"), part("turn"), part("dust"), part("flight", air), part("balloon", air)];
+  const [lift, body, turn, dust, hearts, flight, balloon] = [part("lift"), part("body"), part("turn"), part("dust"), part("hearts"), part("flight", air), part("balloon", air)];
   let state: State = { is: "beam" };
   let [speed, before, then, pulled] = [0, page.scrollTop, 0, false];
   let [still, sleepy, frame] = [0, 0, 0];
@@ -408,22 +416,39 @@ function walk(cat: HTMLElement, air: HTMLElement): () => void {
     }
     look();
   });
-  const tapped = () => {
+  /** How often it was petted. */
+  let pets = 0;
+  /** It hops where it sits, every third time right over, and a heart comes up from it. Asleep, it wakes up for that. */
+  const petted = () => {
+    if (state.is !== "sits") return;
     haptic.tap();
-    const { top, tall } = view();
-    if (state.is === "sits") fly("up", state.x, state.y - top);
-    // From far down it is taken up by leaps: nobody has to watch years go by.
-    if (top > tall * 3) page.scrollTop = tall * 3;
-    page.scrollTo({ top: 0, behavior: "smooth" });
+    clearTimeout(sleepy);
+    sleep(false);
+    if (state.on === ground()) sleepy = window.setTimeout(() => sleep(true), SLEEPY_MS * 2);
+    const heart = hearts.children[pets % hearts.children.length]!;
+    const aside = pets % 2 === 0 ? 1 : -1;
+    const at = (y: number, x: number, scale: number) => `translate(${x * aside}px, ${y}px) scale(${scale})`;
+    heart.animate([
+      { transform: at(6, 0, 0.4), opacity: 0 }, { transform: at(-10, 5, 1), opacity: 1, offset: 0.22 }, { transform: at(-26, 1, 1), opacity: 1, offset: 0.68 }, { transform: at(-38, 6, 1), opacity: 0 },
+    ], { duration: 1100, easing: "ease-out" });
+    pets += 1;
+    // Still in the air, or only just landed: the heart will do.
+    if (pressed?.playState === "running") return;
+    const ms = 560;
+    pressed = body.animate([
+      { transform: "none", easing: "ease-out" }, { transform: "scale(1.16, 0.78)", offset: 0.14, easing: RISING }, { transform: "translateY(-26px) scale(0.92, 1.1)", offset: 0.45, easing: FALLING },
+      { transform: "scale(1.2, 0.74)", offset: 0.76, easing: "ease-out" }, { transform: "scale(0.96, 1.05)", offset: 0.9, easing: "ease-out" }, { transform: "none" },
+    ], ms);
+    if (pets % 3 === 0) turn.animate([{ rotate: "0deg" }, { rotate: "0deg", offset: 0.14, easing: "ease-in-out" }, { rotate: "360deg", offset: 0.74 }, { rotate: "360deg" }], ms);
   };
 
   be(state);
   page.addEventListener("scroll", scrolled, { passive: true });
-  cat.addEventListener("click", tapped);
+  cat.addEventListener("click", petted);
   for (const node of [page, hero, page.querySelector(".home-page")!]) moved.observe(node);
   return () => {
     page.removeEventListener("scroll", scrolled);
-    cat.removeEventListener("click", tapped);
+    cat.removeEventListener("click", petted);
     page.removeAttribute("data-out");
     moved.disconnect();
     clearTimeout(still);

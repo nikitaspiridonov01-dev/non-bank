@@ -148,7 +148,7 @@ const fr: Strings = {
       other: "# partages n’ont pas pu être envoyés. Ouvrez-les pour voir quoi faire.",
     }),
     notLoaded: "Impossible de charger vos partages",
-    toTop: "Revenir en haut",
+    pet: "Caresser votre chat",
     began: "Tout a commencé ici",
   },
 
@@ -303,12 +303,13 @@ const fr: Strings = {
     paidFor: (who, whom) => `${has(who)} payé pour ${after(whom)}`,
     slides: {
       in: { name: "Revenu", line: "De l’argent reçu" },
-      own: { name: "Dépense perso", line: "Glissez pour la partager avec des amis" },
+      own: { name: "Dépense perso", line: "Notez la dépense ou glissez pour partager" },
       equal: { name: "À parts égales", line: "Choisissez qui participe" },
       items: { name: "Par article", line: "Choisissez qui a pris quoi" },
       amounts: { name: "À parts inégales", line: "Choisissez qui participe" },
       for: { name: "Payer pour un ami", line: "Choisissez qui a payé, et pour qui" },
     },
+    again: { equal: "Confirmez qui participe", items: "Confirmez qui a pris quoi", amounts: "Confirmez la part de chacun", for: "Confirmez qui a payé, et pour qui" },
     itemsScan: "Scannez d’abord un ticket",
     ways: {
       equal: (paid, people) => `${paid} · parts égales · ${people}`,
@@ -318,8 +319,6 @@ const fr: Strings = {
       time: (paid, people) => `${paid} · selon la durée · ${people}`,
       items: (paid, people) => `${paid} · par article · ${people}`,
     },
-    change: (was, now) => `Avant ${was}, maintenant ${now}`,
-    as: { in: "revenu", own: "dépense perso", equal: "à parts égales", items: "par article", amounts: "à parts inégales", for: "payé pour un ami" },
     saveAs: {
       in: "Enregistrer comme revenu", own: "Enregistrer comme dépense perso", equal: "Enregistrer à parts égales", items: "Enregistrer par article",
       amounts: "Enregistrer à parts inégales", for: "Enregistrer\u00a0: payé pour un ami",

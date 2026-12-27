@@ -154,7 +154,7 @@ const de: Strings = {
       other: "# Splits konnten nicht gesendet werden. Öffne sie, dann siehst du, was zu tun ist.",
     }),
     notLoaded: "Splits konnten nicht geladen werden",
-    toTop: "Nach oben",
+    pet: "Deine Katze streicheln",
     began: "Hier fing alles an",
   },
 
@@ -308,12 +308,13 @@ const de: Strings = {
     paidFor: (who, whom) => `${has(who)} für ${dich(whom)} bezahlt`,
     slides: {
       in: { name: "Einnahme", line: "Geld, das reinkommt" },
-      own: { name: "Eigene Ausgabe", line: "Wischen und mit Freunden teilen" },
+      own: { name: "Eigene Ausgabe", line: "Ausgabe notieren oder wischen und teilen" },
       equal: { name: "Gleichmäßig teilen", line: "Wähle, wer dabei ist" },
       items: { name: "Nach Posten teilen", line: "Wähle, wer was hatte" },
       amounts: { name: "Ungleich teilen", line: "Wähle, wer dabei ist" },
       for: { name: "Für andere zahlen", line: "Wähle, wer zahlt und für wen" },
     },
+    again: { equal: "Bestätige, wer dabei ist", items: "Bestätige, wer was hatte", amounts: "Bestätige alle Anteile", for: "Bestätige, wer zahlt und für wen" },
     itemsScan: "Beleg scannen, Posten zuordnen",
     ways: {
       equal: (paid, people) => `${paid} · gleichmäßig · ${people}`,
@@ -323,8 +324,6 @@ const de: Strings = {
       time: (paid, people) => `${paid} · nach Zeit · ${people}`,
       items: (paid, people) => `${paid} · nach Posten · ${people}`,
     },
-    change: (was, now) => `Bisher ${was}, jetzt ${now}`,
-    as: { in: "Einnahme", own: "eigene Ausgabe", equal: "gleichmäßig", items: "nach Posten", amounts: "ungleich", for: "für andere bezahlt" },
     saveAs: {
       in: "Als Einnahme speichern", own: "Als eigene Ausgabe speichern", equal: "Gleichmäßig geteilt speichern", items: "Nach Posten geteilt speichern",
       amounts: "Ungleich geteilt speichern", for: "Als Zahlung für andere speichern",

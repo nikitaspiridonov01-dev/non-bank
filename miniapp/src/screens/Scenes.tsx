@@ -164,8 +164,8 @@ export interface SceneSlide {
   key: string;
   /** What it is called, for whoever can't see it. */
   label: string;
-  /** The user has set this way up: its dot says so while another one is in the middle. */
-  kept?: boolean;
+  /** The expense is this way: its dot says so while another one is in the middle. There is one of these at most. */
+  is?: boolean;
   /** What stands on the plank, for the room there is on it. */
   node: (room: Room) => ReactNode;
 }
@@ -413,7 +413,7 @@ export function Scenes({ screen, slides, at, onAt, down, still = false, sudden =
         // The finger that was held on them has said what it wanted: letting go is not a tap on what is under it by then.
         onClickCapture={(event) => { if (event.timeStamp - heldAt.current < 120) { event.stopPropagation(); event.preventDefault(); } }}>
         {slides.map((slide, i) => (
-          <button key={slide.key} type="button" role="tab" aria-selected={i === at} aria-label={slide.label} className={i === at ? "on" : slide.kept ? "kept" : ""} disabled={still && i !== at}
+          <button key={slide.key} type="button" role="tab" aria-selected={i === at} aria-current={slide.is || undefined} aria-label={slide.label} className={i === at ? "on" : slide.is ? "is" : ""} disabled={still && i !== at}
             onClick={() => bring(i)} />
         ))}
       </div>

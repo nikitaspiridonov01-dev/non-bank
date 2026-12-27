@@ -103,7 +103,8 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   onReceipt: (changes: Partial<Draft>, printed: Minor | null, on: boolean) => void;
   /** The expense shared by the items of its receipt, whatever its way is: with the company it has, or with nobody yet. */
   byItems: (draft: Draft) => Draft;
-  onDone: (draft: Draft) => void;
+  /** What the steps came to. `said`: they asked who shares it and how. Otherwise they were about its receipt alone. */
+  onDone: (draft: Draft, said: boolean) => void;
   onClose: () => void;
 }) {
   const state = useApp((s) => s);
@@ -235,7 +236,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
     const there = here && !sheeted ? stand.go(0, COMES_MS) : stand.go(x, thrown, away.current ? 0 : 100);
     if (!here) void (sheeted ? new Promise((end) => { setTimeout(end, SHEET_GOES_MS); }) : there).then(gone);
   }, [rise, sheeted, here]); // eslint-disable-line react-hooks/exhaustive-deps
-  const done = (final: Draft) => { haptic.thud(); onDone(final); };
+  const done = (final: Draft, said = true) => { haptic.thud(); onDone(final, said); };
 
   /**
    * What a receipt from this shop is filed under. Where the user filed the
@@ -271,7 +272,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
     const changes: Partial<Draft> = { lines: receipt.lines, currency: receipt.currency, total: receipt.total, mode: receipt.mode, ...named };
     beforeScan.current = null;
     onReceipt(changes, printed, then === "split");
-    if (then === "done") return done({ ...receipt, ...named });
+    if (then === "done") return done({ ...receipt, ...named }, false);
     const next = byItems({ ...receipt, ...named });
     setWork(next);
     // With the people already known the walk through them starts at once; they stay one step back.
@@ -305,17 +306,21 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
             next={place.then === "split" ? t.flow.next : t.done} onFriends={own && place.then === "done" ? () => keepReceipt("split") : undefined}
             onChange={(lines) => setWork(withLines(work, lines))} onNext={() => keepReceipt(place.then)} />
         );
-      case "people":
+      case "people": {
+        // Only to be confirmed, with the people it was shared between so far that is all, where the way asks no more of them. With anybody else, who paid is asked again as well.
+        const sure = start === "confirm" && afterPeople(work, total)[0]?.name === "payer" ? draft.people : undefined;
         return (
-          <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent
+          <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent sure={sure}
             // Nobody is in it yet: the user is, unless they say otherwise.
             first={work.people.length > 0 ? work.people : [me]} onTicked={live ? setTicked : undefined}
             onNext={(people) => {
               const next = withPeople(work, people);
+              if (sure && alike(people, sure)) return done(next);
               setWork(next);
               go(...afterPeople(next, draftTotal(next)));
             }} />
         );
+      }
       case "shares":
         return (
           <AmountsStep title={t.flow.shares.title} people={work.people} total={total} currency={currency} date={work.date} first={work.owed} weights={work.weights ?? null}
@@ -478,12 +483,17 @@ function Front({ pulling, low, level = false, scrolled, children }: {
   );
 }
 
+/** The same people, in whatever order. */
+const alike = (some: readonly string[], others: readonly string[]) => some.length === others.length && some.every((id) => others.includes(id));
+
 /**
  * Several people to tick: who is in, or who paid. With `recent`, the
  * companies of the last weeks are one tap each.
  */
-function People({ title, note, hint, first, recent = false, listed = false, onTicked, onNext }: {
+function People({ title, note, hint, first, recent = false, listed = false, sure, onTicked, onNext }: {
   title: string; note: string; hint?: string; first: readonly string[]; recent?: boolean;
+  /** With these people ticked nothing more is asked: the button says so. */
+  sure?: readonly string[] | undefined;
   /** They stand as the list has them, whoever was ticked first: those who paid take no turns, and are asked what they paid in the order they are always seen in. */
   listed?: boolean;
   /** Who is ticked, told with every tick: the expense shows them at once. */
@@ -519,13 +529,14 @@ function People({ title, note, hint, first, recent = false, listed = false, onTi
     });
   }, [recent, state.splits, state.people, me]);
   const names = (people: readonly string[]) => list(people.filter((id) => id !== me).map((id) => nameOf(state, id)));
-  const same = (people: readonly string[]) => people.length === chosen.length && people.every((id) => picked.includes(id));
+  const same = (people: readonly string[]) => alike(people, chosen);
+  const next = sure && same(sure) ? t.flow.confirm : t.flow.next;
   // The groups the user sorts friends into: one tap is the user and everyone of the group. A company of lately that is one of them is said once.
   const saved = useGroups().filter((group) => group.people.length > 0).map((group) => ({ ...group, people: [me, ...group.people] }));
   const lately = groups.filter((people) => !saved.some((group) => group.people.length === people.length && people.every((id) => group.people.includes(id))));
   return (
     <Step title={title} note={note}
-      footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen)}>{chosen.length > 0 ? `${t.flow.next} · ${t.flow.people.selected(chosen.length)}` : t.flow.next}</Button>}>
+      footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen)}>{chosen.length > 0 ? `${next} · ${t.flow.people.selected(chosen.length)}` : next}</Button>}>
       {saved.length + lately.length > 0 && !search.typed && (
         <div className="step-recent" role="group" aria-label={t.flow.recent}>
           {saved.map((group) => (

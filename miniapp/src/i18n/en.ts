@@ -104,8 +104,8 @@ export const en = {
     sending: (n: number) => many(n, { one: "# split is on its way to the server.", other: "# splits are on their way to the server." }),
     refused: (n: number) => many(n, { one: "# split couldn’t be sent. Open it to see what to do.", other: "# splits couldn’t be sent. Open them to see what to do." }),
     notLoaded: "Couldn’t load your splits",
-    /** What the cat that walks along with the page is for: a tap on it goes back to the seesaw. */
-    toTop: "Back to the top",
+    /** What the cat that walks along with the page is for: petted, it hops, and a heart comes up from it. */
+    pet: "Pet your cat",
     /** On the sign at the very end of the page, over the day of the first expense there is. */
     began: "It all began",
   },
@@ -284,16 +284,20 @@ export const en = {
     paidFor: (who: string, whom: string) => `${who} paid for ${whom}`,
     /**
      * The ways side by side at the top of an expense: what each is called,
-     * and what stands under its name while nobody is in it yet.
+     * and what stands under the amount while nobody is in it yet. Under an
+     * expense of the user's own that is a word about the ways to share it,
+     * until the first of them has been turned to.
      */
     slides: {
       in: { name: "Income", line: "Money that came in" },
-      own: { name: "Your own expense", line: "Swipe to share it with friends" },
+      own: { name: "Your own expense", line: "Track your expense or swipe to split" },
       equal: { name: "Split evenly", line: "Choose who is in it" },
       items: { name: "Split by items in receipt", line: "Choose who had what" },
       amounts: { name: "Split unevenly", line: "Choose who is in it" },
       for: { name: "Pay for someone", line: "Choose who paid, and for whom" },
     },
+    /** The same with everything known already, from another way or from before: it only has to be confirmed that it is shared like this. */
+    again: { equal: "Confirm who is in it", items: "Confirm who had what", amounts: "Confirm each person’s share", for: "Confirm who paid, and for whom" },
     /** By items, before there is a receipt. */
     itemsScan: "Scan a receipt to assign items",
     /** Under the name of the way, once someone is in it: the name says how it is split, this says between whom. */
@@ -305,10 +309,7 @@ export const en = {
       time: (paid: string, people: string) => `${paid}, split by time between ${people}`,
       items: (paid: string, people: string) => `${paid}, split by items between ${people}`,
     },
-    /** An expense that was saved one way and is turned to another: what it was and what it becomes. The words for each way are for this alone. */
-    change: (was: string, now: string) => `Was ${was}, now ${now}`,
-    as: { in: "income", own: "your own", equal: "evenly", items: "by items", amounts: "unevenly", for: "paid for someone" },
-    /** The button that saves it as that. */
+    /** The button that saves an expense as something else than it was saved as before. */
     saveAs: {
       in: "Save as income", own: "Save as my own expense", equal: "Save as split evenly", items: "Save as split by items", amounts: "Save as split unevenly", for: "Save as paid for someone",
     },

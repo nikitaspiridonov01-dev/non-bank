@@ -1,8 +1,11 @@
 // The ways to share an expense stand side by side at the top of its
-// screen, and a finger turns from one to the next. The one in the middle is
-// what the expense is: turning is choosing. Nothing is lost by it: each way
-// keeps what it was set up with, and a way that was never set up starts
-// with the people who are already in.
+// screen, and a finger turns from one to the next. Nothing is lost by
+// turning: each way keeps what it was set up with, and a way that was never
+// set up starts with the people who are already in.
+//
+// Turning is looking, and not choosing yet: the expense goes on being what it
+// is (`Book.is`) until the steps of another way have been gone through. An
+// expense of the user's own has no steps: it is saved from where it stands.
 
 import { type SplitLine, type SplitMode, keepPeople, sharedLike } from "@nonbank/core";
 import { type Draft, type Typed, type Way, draftWay, involved, isOwn, payingFor } from "./draft.ts";
@@ -34,6 +37,18 @@ export interface Crowd { people: readonly string[]; paid: string | Typed }
 
 /** An expense with its ways: the one in the middle is in `draft`, the others wait in `kept`. */
 export interface Shared { draft: Draft; kept: Kept; crowd: Crowd | null }
+
+/** An expense as its screen holds it. */
+export interface Book extends Shared {
+  /** The way in the middle: the one that is looked at. */
+  slide: Slide;
+  /**
+   * The way the expense is: the one it was saved as, or the one whose steps
+   * have been gone through since. There is one of these at a time, whatever
+   * stands in the middle, and none while a new expense has been told nothing.
+   */
+  is: Slide | null;
+}
 
 export function sharingOf(draft: Draft): Sharing {
   return {
@@ -99,7 +114,7 @@ export function fresh(way: Way, me: string, crowd: Crowd | null): Sharing {
  * had, if the user has set it up; the one that comes is as it was left, or
  * begins with the company so far.
  */
-export function turn(now: Shared, from: Way, to: Way, me: string): Shared {
+export function turn<T extends Shared>(now: T, from: Way, to: Way, me: string): T {
   if (from === to) return now;
   const kept = now.kept[from] ? { ...now.kept, [from]: sharingOf(now.draft) } : now.kept;
   return { ...now, kept, draft: withSharing(now.draft, kept[to] ?? fresh(to, me, now.crowd)) };
@@ -115,6 +130,19 @@ export function settle(now: Shared, from: Way, draft: Draft, me: string): Shared
   const way = draftWay(draft, me);
   const { [from]: _, ...others } = now.kept;
   return { draft, way, kept: { ...others, [way]: sharingOf(draft) }, crowd: crowdOf(draft, me) };
+}
+
+/**
+ * The steps are over, and `draft` is what they came to. `said`: they asked
+ * who shares it and how, and the expense is that from here on. Steps that
+ * were about a receipt alone say nothing of the kind: the expense stays
+ * where it stood, and what it was. Only by items there is nothing to share
+ * once the receipt is gone: evenly is what is left then.
+ */
+export function told(now: Book, draft: Draft, said: boolean, me: string): Book {
+  if (!said) return { ...now, draft, slide: now.slide === "items" && draft.mode !== "items" ? "equal" : now.slide };
+  const { way, ...rest } = settle(now, wayOf(now.slide), draft, me);
+  return { ...rest, slide: way, is: way };
 }
 
 /** An expense as it is opened: the way it has is set up already, unless it is the user's own. */

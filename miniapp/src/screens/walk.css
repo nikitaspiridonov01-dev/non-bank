@@ -19,6 +19,8 @@
 .walk-dust i { position: absolute; left: 23px; bottom: 0; width: 4px; height: 4px; background: var(--field-3); opacity: 0; }
 :root[data-shade="dark"] .walk-dust i { background: var(--on-field-3); }
 .walk-dust i:nth-child(3n) { width: 6px; height: 6px; }
+/* What comes up from it when it is petted. */
+.walk-hearts svg { position: absolute; left: 14px; top: -14px; opacity: 0; pointer-events: none; }
 .walk-cat .seesaw-sleep { left: 54px; bottom: 30px; }
 .walk-cat:not([data-asleep]) .seesaw-sleep { display: none; }
 

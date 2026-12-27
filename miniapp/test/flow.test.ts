@@ -153,9 +153,17 @@ describe("the steps", () => {
     expect(path(draft(), "people")).toBe("people");
   });
 
-  it("end as soon as what the way asks is put right, unless who paid is what is wrong or everything is walked through", () => {
-    const starts: Start[] = ["people", "unassigned", "owed_unset", "owed_left", "owed_over", "paid_left", "paid_over", "focus", "scan", "photo", "receipt"];
-    expect(starts.filter(endsEarly)).toEqual(["people", "unassigned", "owed_unset", "owed_left", "owed_over"]);
+  it("end as soon as what the way asks is confirmed or put right, unless who paid is what is wrong or everything is walked through", () => {
+    const starts: Start[] = ["confirm", "people", "unassigned", "owed_unset", "owed_left", "owed_over", "paid_left", "paid_over", "focus", "scan", "photo", "receipt"];
+    expect(starts.filter(endsEarly)).toEqual(["confirm", "people", "unassigned", "owed_unset", "owed_left", "owed_over"]);
+  });
+
+  it("to be confirmed, open at the last thing the way asks, with the earlier ones behind", () => {
+    const given = [line("a", 600, ["me"]), line("b", 300, ["ana", "bo"])];
+    expect(path(draft(), "confirm")).toBe("people");
+    expect(path(draft({ mode: "amounts", owed: { me: "10" } }), "confirm")).toBe("people › shares");
+    expect(path(draft({ mode: "items", lines: given }), "confirm")).toBe("people › items0 › items1 › items2 › review");
+    expect(path(draft({ people: ["ana"] }), "confirm")).toBe("forPayer");
   });
 
   it("deal with a receipt alone when that is all that was asked", () => {

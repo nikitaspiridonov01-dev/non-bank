@@ -26,19 +26,21 @@ export type Step =
 
 /**
  * Where a run begins: at what the way in the middle is about ("focus"), at
- * a receipt alone, at a photo of one that came from the bot's chat
- * ("photo"), or at what keeps the expense from being saved.
+ * the same when it only has to be confirmed ("confirm": the people came from
+ * another way, or this one was set up before that other), at a receipt
+ * alone, at a photo of one that came from the bot's chat ("photo"), or at
+ * what keeps the expense from being saved.
  */
-export type Start = "focus" | "scan" | "photo" | "receipt" | Exclude<Problem, "amount" | "no_receipt">;
+export type Start = "focus" | "confirm" | "scan" | "photo" | "receipt" | Exclude<Problem, "amount" | "no_receipt">;
 
 /**
  * Whether a run is over as soon as what the way asks is answered. It is
- * when it was opened to put right the shares, the items or who is in it:
- * who paid was said already and isn't asked again. It isn't when it walks
- * through everything, or when who paid is what is wrong.
+ * when it was opened to confirm or to put right the shares, the items or who
+ * is in it: who paid was said already and isn't asked again. It isn't when
+ * it walks through everything, or when who paid is what is wrong.
  */
 export function endsEarly(start: Start): boolean {
-  return start === "people" || start === "unassigned" || start.startsWith("owed");
+  return start === "confirm" || start === "people" || start === "unassigned" || start.startsWith("owed");
 }
 
 /**

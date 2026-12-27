@@ -154,6 +154,8 @@ const de: Strings = {
       other: "# Splits konnten nicht gesendet werden. Öffne sie, dann siehst du, was zu tun ist.",
     }),
     notLoaded: "Splits konnten nicht geladen werden",
+    toTop: "Nach oben",
+    began: "Hier fing alles an",
   },
 
   welcome: {

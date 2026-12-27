@@ -29,6 +29,10 @@ on:
         description: "nothing | check | staging"
         required: false
         default: "nothing"
+      photo:
+        description: "Put the bot's picture up again (a bot without one gets it by itself)"
+        type: boolean
+        default: false
 
 concurrency:
   group: miniapp-${{ github.ref }}-${{ github.event_name }}
@@ -126,7 +130,7 @@ jobs:
           put TELEGRAM_BOT_USERNAME "$(node scripts/bot.mjs username)"
           put TELEGRAM_WEBHOOK_SECRET "$TELEGRAM_WEBHOOK_SECRET"
           if [ -n "$OWNER_IDS" ]; then put TELEGRAM_OWNER_IDS "$OWNER_IDS"; fi
-          node scripts/bot.mjs setup "$SITE"
+          node scripts/bot.mjs setup "$SITE" ${{ inputs.photo && '--photo' || '' }}
       - name: Is it alive
         if: inputs.deploy == 'staging'
         run: |

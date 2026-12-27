@@ -7,9 +7,44 @@
 .hero-head h1 { display: flex; align-items: center; min-height: 49px; font: 650 42px/1.15 var(--display); letter-spacing: -0.02em; }
 .hero-head h1.long { font-size: clamp(24px, 8.6vw, 34px); }
 
-/* The page starts on the ground the user's cat stands on. */
-.home-page { position: relative; margin-top: 0; padding: 22px 0 120px; border-radius: 0; background: var(--page); }
-.home-page::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: var(--field-3); }
+/* The sky over the seesaw is behind the whole page, and stays where it is while the page goes over it. */
+.home-sky { position: absolute; inset: 0; }
+.home-sky, .home-veil::before { background: linear-gradient(var(--field), var(--field-2) 46%, var(--low)); }
+.home { position: relative; z-index: 0; display: flex; flex-direction: column; overflow-x: hidden; }
+.home > * { flex: none; }
+/* The cards don't pass under what Telegram draws at the top, and not under the name of the day that stays there: they get lost in the sky.
+   It is the same sky once more, over the cards and under the names: nothing of it is seen until a card comes. And once more over the names,
+   as high as Telegram's buttons: a name that makes room for the next one gets lost there. The seesaw is over them all. */
+.home-veil { position: sticky; top: 0; z-index: 2; height: 0; pointer-events: none; }
+.home-veil.top { z-index: 4; }
+.home-veil::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: calc(var(--top) + 46px); background-size: 100% var(--tall, 100vh);
+  -webkit-mask: linear-gradient(#000 calc(100% - 20px), transparent); mask: linear-gradient(#000 calc(100% - 20px), transparent);
+}
+.home-veil.top::before { height: calc(var(--top) + 6px); }
+.home > .hero { z-index: 5; background: none; }
+/* Over the line the heading stands on: a long one would lie across it. */
+.home .moon { top: min(13%, calc(var(--top) * 0.45 + 3px)); }
+.home-page { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; padding: 26px 0 120px; color: var(--on-field); }
+/* The cat that holds the beam stands on a bank of cloud, drawn in squares of four pixels. */
+.home-page::before {
+  content: ""; position: absolute; inset: -8px 0 auto; height: 28px; background: var(--field-3); pointer-events: none;
+  -webkit-mask: var(--bank) 50% 0 / 392px 28px repeat-x; mask: var(--bank) 50% 0 / 392px 28px repeat-x;
+  --bank: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 7' shape-rendering='crispEdges'%3E%3Cpath d='M0 3h98v2H0zM8 2h26v1H8zM40 2h30v1H40zM76 2h16v1H76zM14 1h10v1H14zM48 1h12v1H48zM4 5h40v1H4zM52 5h38v1H52zM10 6h18v1H10zM60 6h20v1H60z'/%3E%3C/svg%3E");
+}
+/* What has no card of its own stands in the sky: its words are the sky's, its buttons light as a cloud. */
+.home .link, .home .add-friend { color: var(--on-field); }
+.home :is(.chip:not(.on), .filters > .icon-button) { background: var(--puff); color: var(--on-field-2); }
+.home .chip.on { background: var(--on-field); color: var(--low); }
+.home :is(.notice:not(.warn), .home-none, .starts-tip, .empty p) { color: var(--on-field-2); }
+.home .notice:not(.warn) { background: var(--puff); }
+.home .filters > input::placeholder { color: var(--on-field-2); }
+.home .day { z-index: 3; background: none; color: color-mix(in srgb, var(--on-field) 60%, var(--on-field-2)); }
+.home .day-group { clip-path: none; }
+.home .day::before { display: none; }
+/* While something is looked for, its field is at the top of the screen, over what the cards get lost in. */
+.home .filters { position: relative; }
+.home .filters.asked { z-index: 3; }
 /* A day stays at the top of the screen while what was spent on it passes under: scrolled far down, it is still plain which day is
    being looked at. It stands on a band of the page's own colour, from edge to edge, that reaches up under what Telegram draws at
    the top; rows don't show above it. The band is cut off at the top of its own day, so at rest there is nothing of it: over the
@@ -28,7 +63,7 @@ button.notice > span { flex: 1; }
 .home-add .add-friend { min-height: 40px; font-size: 15px; }
 .home-find { margin-bottom: 10px; }
 /* Sent to from the seesaw, a part of the page stops under what Telegram draws at the top, not behind it. */
-.home-page .section { scroll-margin-top: calc(var(--top) + 10px); }
+.home-page .section { scroll-margin-top: calc(var(--top) + 36px); }
 .home-none { padding: 18px 4px; text-align: center; color: var(--ink-3); }
 
 /* The plus floats over the page: one tap from anywhere on it to a new expense. */

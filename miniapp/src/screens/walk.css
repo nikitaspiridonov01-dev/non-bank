@@ -1,0 +1,46 @@
+/* What is behind the page over all of its height (Walk.tsx). It comes after the page: so softly that nobody sees it coming. */
+.air { animation: air 1.2s; }
+@keyframes air { from { opacity: 0; } }
+/* They stay where the page puts them, on their way of their own; and there are clouds in the night as well, dark ones. */
+.air .cloud { top: 0; animation: none; }
+:root[data-shade="dark"] .air .cloud { display: block; opacity: 0.6; }
+
+/* The user's cat on its way over the page. Everything of it is in pixels of the page, and scrolls with it. */
+.walk-cat { position: absolute; z-index: 6; width: 50px; height: 45px; }
+.walk-cat:not([data-is="sits"], [data-is="hops"]) { display: none; }
+.walk-cat span { display: block; }
+.walk-lift { transform-origin: 50% 100%; }
+.walk-body { transform-origin: 50% 100%; }
+.walk-turn { transform-origin: 50% 60%; }
+/* The one under the seesaw is out. */
+.home[data-out] :is(.seesaw-me, .seesaw > .seesaw-sleep) { visibility: hidden; }
+.walk-dust i { position: absolute; left: 23px; bottom: 0; width: 4px; height: 4px; background: var(--field-3); opacity: 0; }
+:root[data-shade="dark"] .walk-dust i { background: var(--on-field-3); }
+.walk-dust i:nth-child(3n) { width: 6px; height: 6px; }
+.walk-cat .seesaw-sleep { left: 54px; bottom: 30px; }
+.walk-cat:not([data-asleep]) .seesaw-sleep { display: none; }
+
+/* In the air it stays in one place of the screen while the page goes by. */
+.walk-air { position: sticky; top: 0; z-index: 6; height: 0; pointer-events: none; }
+.walk-air:is([data-is=""], :not([data-is])) { display: none; }
+.walk-flight { position: absolute; left: 0; top: 0; width: 50px; height: 45px; transform-origin: 50% 50%; }
+.walk-air[data-is="up"] .walk-flight { transform-origin: 50% -70px; }
+.walk-air[data-is="loose"] .walk-flight > .cat, .walk-air:not([data-is="down"]) .walk-wind, .walk-air[data-is="down"] .walk-balloon { display: none; }
+.walk-balloon { position: absolute; left: 1px; bottom: 38px; }
+/* The wind it falls through. */
+.walk-wind i { position: absolute; left: 0; top: -14px; width: 3px; height: 22px; background: var(--on-field-2); opacity: 0; animation: wind 0.34s linear infinite; }
+.walk-wind i:nth-child(2) { left: 12px; height: 14px; animation-delay: -0.21s; }
+.walk-wind i:nth-child(3) { left: 24px; animation-delay: -0.08s; }
+.walk-wind i:nth-child(4) { left: 36px; height: 14px; animation-delay: -0.27s; }
+.walk-wind i:nth-child(5) { left: 47px; animation-delay: -0.15s; }
+@keyframes wind { 0% { transform: translateY(34px); opacity: 0; } 30% { opacity: 0.55; } 100% { transform: translateY(-40px); opacity: 0; } }
+
+/* Where the page ends: grass, and a sign of two boards on a post. It stands in the room the page leaves under its list for the plus. */
+.home-end { position: relative; margin: auto 0 -120px; padding: 74px 0 0 24px; }
+.home-page:has(.feed.searching) .home-end { display: none; }
+.home-end.garden > .hero-ground { height: calc(var(--bottom) + 46px); margin-left: -24px; background: linear-gradient(var(--grass) 0 9px, var(--grass-2) 9px); }
+/* The post, behind the sign. */
+.home-end::before { content: ""; position: absolute; left: 70px; bottom: calc(var(--bottom) + 46px); width: 9px; height: 30px; background: linear-gradient(90deg, var(--wood) 6px, var(--wood-2) 6px); }
+.home-sign { --px: 3px; position: relative; display: inline-grid; gap: 2px; margin-bottom: 22px; padding: 8px 14px 9px; background: linear-gradient(var(--wood) 0 calc(100% - 5px), var(--wood-2) calc(100% - 5px)); color: #4a2208; font: 500 13px/1.25 var(--text);
+  clip-path: polygon(0 var(--px), var(--px) var(--px), var(--px) 0, calc(100% - var(--px)) 0, calc(100% - var(--px)) var(--px), 100% var(--px), 100% calc(100% - var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - var(--px)) 100%, var(--px) 100%, var(--px) calc(100% - var(--px)), 0 calc(100% - var(--px))); }
+.home-sign b { font: 600 15px/1.2 var(--display); }

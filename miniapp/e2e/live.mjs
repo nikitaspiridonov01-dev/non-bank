@@ -922,6 +922,77 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "the app opens with a picture: a balloon that brings the user's cat, and leaves once there is something to show": async () => {
+    /** What is asked for waits here until the check lets it go. */
+    const gate = () => { let open; const opened = new Promise((resolve) => { open = resolve; }); return { open, opened }; };
+    let [data, script] = [gate(), gate()];
+    script.open();
+    const page = await open(url, {
+      before: async (page) => {
+        await page.route("**/v2/**", async (route) => { await data.opened; await route.continue(); });
+        await page.route("**/assets/index-*.js", async (route) => { await script.opened; await route.continue(); });
+        await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+        await page.route(/^https:\/\/currency-backend\./, (route) => route.abort());
+        await page.addInitScript(standIn, signedIn(TOKEN, { id: 7010, first_name: "Olga", language_code: "ru" }));
+      },
+    });
+    const cat = page.locator("#splash .splash-cat > svg");
+    const asked = async (name) => (await calls(page)).filter(([each]) => each === name);
+    // While the server is waited for: the balloon with her cat on it, and Telegram was told to show that.
+    await cat.waitFor();
+    same([(await asked("ready")).length > 0, (await asked("setHeaderColor"))[0], await page.locator(".home").count()], [true, ["setHeaderColor", "#cfbdf5"], 0], "the picture alone");
+    data.open();
+    await page.locator("#splash").waitFor({ state: "detached" });
+    same([await page.locator(".seesaw-me").evaluate((me) => getComputedStyle(me).visibility), (await page.locator(".home-page").innerText()) !== ""], ["visible", true], "the cat stands under the seesaw, the page is there");
+    const stands = await page.locator(".seesaw-me").boundingBox();
+
+    // The next time the page knows the cat and its place before the app has come at all.
+    [data, script] = [gate(), gate()];
+    void page.reload({ waitUntil: "commit" });
+    await page.waitForFunction(() => document.querySelector("#splash .splash-cat > svg") && document.querySelector("#root")?.childElementCount === 0);
+    const place = await page.locator("#splash .splash-fly").evaluate((fly) => { fly.style.animation = "none"; return fly.getBoundingClientRect().top; });
+    same(Math.abs(place - (stands.y + stands.height)) < 1, true, `over its own place: ${place} and ${stands.y + stands.height}`);
+    script.open();
+    data.open();
+    await page.locator("#splash").waitFor({ state: "detached" });
+    same(page.errors, [], "errors");
+  },
+
+  "a link opens under the picture, which waits until there is something to see": async () => {
+    let open;
+    const opened = new Promise((resolve) => { open = resolve; });
+    const page = await enter(7011, "Pavel", "i_AAAAAAAAAAAAAAAAAAAAAAAA", async (route) => {
+      if (route.request().url().endsWith("invite_open")) await opened;
+      await route.continue();
+    });
+    // The app is there and asks who the link is from: an empty screen would be all there is to see.
+    await page.locator(".app .layer[data-coming]").waitFor({ state: "attached" });
+    await page.waitForTimeout(400);
+    same(await page.locator("#splash:not([data-over])").count(), 1, "the picture is still over it");
+    open();
+    await page.locator("#splash").waitFor({ state: "detached" });
+    await page.locator(".empty h2").waitFor();
+    same(page.errors, [], "errors");
+  },
+
+  "an app that can't be fetched says so in the picture it opens with, and tries again": async () => {
+    let cut = true;
+    const page = await open(url, {
+      before: async (page) => {
+        await page.route("**/assets/index-*.js", (route) => (cut ? route.abort() : route.continue()));
+        await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+        await page.route(/^https:\/\/currency-backend\./, (route) => route.abort());
+        await page.addInitScript(standIn, signedIn(TOKEN, { id: 7012, first_name: "Rosa", language_code: "es" }));
+      },
+    });
+    await becomes(text(page.locator(".splash-note")), "Sin conexión Reintentar", "in the language of her Telegram");
+    cut = false;
+    await page.locator(".splash-note button").click();
+    await page.locator(".app .hero-head h1").waitFor();
+    await page.locator("#splash").waitFor({ state: "detached" });
+    same(page.errors, [], "errors");
+  },
+
   "the app opens in full while the service with the rates is silent": async () => {
     const asked = [];
     const started = Date.now();
@@ -1062,6 +1133,16 @@ await run({
     same((await fetch(`${site}/app`, { redirect: "manual" })).status, 307, "/app leads to /app/");
     same(/<title>[^<]*Non Bank/.test(await (await fetch(site)).text()), true, "the landing page is where it was");
     same((await fetch(`${site}/app/nothing.js`)).status, 404, "no other files");
+
+    // Someone writes to the bot for the first time: Telegram finds the picture of its answer at the address it is given.
+    await fetch(`${site}/tg/webhook`, {
+      method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "a-secret-only-for-this-local-test-00" },
+      body: JSON.stringify({ message: { message_id: 1, from: { id: 5991, first_name: "Olja", language_code: "ru" }, chat: { id: 5991, type: "private" }, text: "/start" } }),
+    });
+    const [hello, button] = ["sendAnimation", "setChatMenuButton"].map((name) => botCalls.find(({ method, params }) => method === name && params.chat_id === 5991)?.params);
+    const picture = await fetch(hello.animation);
+    same([hello.caption.startsWith("Привет, Olja!"), picture.status, picture.headers.get("content-type"), (await picture.arrayBuffer()).byteLength > 100_000], [true, 200, "video/mp4", true], "hello, with a picture");
+    same(button.menu_button, { type: "web_app", text: "Открыть", web_app: { url } }, "the button next to the text field, in her language");
   },
 
   "nobody gets in without Telegram's signature": async () => {

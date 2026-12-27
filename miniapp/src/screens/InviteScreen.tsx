@@ -125,7 +125,7 @@ export function InviteScreen({ token }: { token: string }) {
       </div>
     );
   }
-  if (!invite) return <div className="layer"><Header /></div>;
+  if (!invite) return <div className="layer" data-coming=""><Header /></div>;
 
   const { split, people, from } = invite;
   if (gone && sure) {

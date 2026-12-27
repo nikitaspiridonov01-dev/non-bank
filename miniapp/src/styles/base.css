@@ -67,6 +67,9 @@
   --on-field: #2f1b56;
   --on-field-2: #57417f;
   --on-field-3: #6b5694;
+  /* The same sky at the lower edge of the first page, and the plate of what stands in it with no card of its own. */
+  --low: #d6c8f8;
+  --puff: rgb(255 255 255 / 0.5);
   /* Mint, for people: see .garden. */
   --garden: #bfe9dc;
   --garden-2: #a3dccb;
@@ -107,6 +110,8 @@
   --on-field: #f0e8ff;
   --on-field-2: #c3b2e6;
   --on-field-3: #9c8bc4;
+  --low: #2a1e48;
+  --puff: rgb(255 255 255 / 0.11);
   --garden: #12393b;
   --garden-2: #1a4d4f;
   --garden-3: #0d2c2e;

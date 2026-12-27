@@ -53,6 +53,15 @@ async function touched() {
   };
   return { page, app, pull, lift, tap };
 }
+const scrollHome = (page, top) => page.evaluate((top) => { document.querySelector(".scroll.home").scrollTop = top; }, top);
+/** What the user's cat is up to on the first page: "beam" while it holds the seesaw, and "on a card" when it sits on the upper edge of one that is in sight. */
+const walker = (page) => page.evaluate(() => {
+  const [cat, view] = [document.querySelector(".walk-cat"), document.querySelector(".scroll.home").getBoundingClientRect()];
+  if (cat.dataset.is !== "sits") return cat.dataset.is;
+  const feet = cat.getBoundingClientRect().bottom;
+  const off = Math.min(...[...document.querySelectorAll(".home-page :is(.list, .month)")].map((card) => Math.abs(card.getBoundingClientRect().top - feet)));
+  return off < 1.5 && feet > view.top + 45 && feet < view.bottom ? "on a card" : `${off} from a card, at ${feet - view.top}`;
+});
 /** Where the screens of the pile stand: each frame, and the screen inside it that a finger pulls. */
 const pile = (page) => page.evaluate(() => {
   const left = document.querySelector(".app").getBoundingClientRect().left;
@@ -3306,6 +3315,125 @@ await run({
     await file.waitFor({ state: "detached" });
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     same(await debt(app, "Alex")(), before, "between him and Alex nothing has changed");
+    same(page.errors, [], "errors");
+  },
+
+  "the app opens with a picture: a balloon brings the user's cat, lands it under the seesaw and flies off, and is in nobody's way": async () => {
+    const { page, app } = await alex();
+    const splash = page.locator("#splash");
+    const me = app.locator(".seesaw-me");
+    const [seen, looks] = [() => me.evaluate((cat) => getComputedStyle(cat).visibility), (cat) => cat.evaluate((svg) => svg.innerHTML)];
+    await splash.waitFor({ state: "detached" });
+    same([await seen(), await me.locator("svg").count()], ["visible", 1], "the cat it brought is the one under the seesaw");
+
+    // There is nothing to wait for on this stage: a button of its own shows the picture for a while, with the cat of whoever is looked at.
+    await as(page, app, "Boris");
+    const boris = await looks(me.locator("svg"));
+    await page.locator(".stage-bar button", { hasText: "?" }).click();
+    await page.locator(".stage-reset:visible", { hasText: "Заставка" }).click();
+    await splash.locator(".splash-cat > svg").waitFor();
+    same([await looks(splash.locator(".splash-cat > svg")), await app.count(), await splash.evaluate((node) => node.parentElement.tagName)], [boris, 0, "MAIN"], "his cat, on the phone of the stage, with no app yet");
+    // What is there can be used at once, with the balloon still over it.
+    await app.locator(".home-page .row", { hasText: "Alex" }).first().click();
+    await app.locator(".friend-head").waitFor();
+    await splash.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await app.locator(".friend-head").waitFor({ state: "detached" });
+    same([await seen(), page.errors], ["visible", []], "and it stands where it should");
+  },
+
+  "the user's cat comes along as the page is scrolled: down over the cards, up again on the way back, and a tap on it goes to the top": async () => {
+    const { page, app } = await alex();
+    await app.locator(".walk-cat").waitFor({ state: "attached" });
+    const own = () => app.locator(".seesaw-me").evaluate((cat) => getComputedStyle(cat).visibility);
+    same([await walker(page), await own()], ["beam", "visible"], "it holds the beam, as ever");
+    for (const top of [330, 720, 1100, 1480, 1300, 880, 420]) {
+      await scrollHome(page, top);
+      await becomes(() => walker(page), "on a card", `with the page at ${top}`);
+      same(await own(), "hidden", "there is only one of it");
+    }
+    // A friend's page and back: it waits where it was.
+    await rest(page, ".walk-cat");
+    const stood = await app.locator(".walk-cat").boundingBox();
+    await app.locator(".home-page .row", { hasText: "Vera" }).first().click();
+    await app.locator(".friend-head").waitFor();
+    await page.keyboard.press("Escape");
+    await app.locator(".friend-head").waitFor({ state: "detached" });
+    await becomes(() => app.locator(".walk-cat").boundingBox(), stood, "after another page");
+
+    await app.locator(".walk-cat").click();
+    await becomes(() => page.evaluate(() => document.querySelector(".scroll.home").scrollTop), 0, "the way back to the top");
+    await becomes(() => walker(page), "beam", "it holds the beam again");
+    same([await own(), page.errors], ["visible", []], "as the page draws it");
+  },
+
+  "while the page rushes by the cat falls beside it or hangs from a balloon, and lands on a card once it is slow again": async () => {
+    const { page, app } = await alex();
+    await app.locator(".walk-cat").waitFor({ state: "attached" });
+    /** The page goes on by itself as after a flick on a phone. Tells what became of the cat meanwhile, and the longest that nothing was drawn. */
+    const fling = (speed) => page.evaluate((speed) => new Promise((done) => {
+      const list = document.querySelector(".scroll.home");
+      const seen = new Set();
+      let [at, was, slowest] = [list.scrollTop, performance.now(), 0];
+      requestAnimationFrame(function step(now) {
+        const kept = 0.998 ** (now - was);
+        at += (speed * (1 - kept)) / -Math.log(0.998);
+        slowest = Math.max(slowest, now - was);
+        [speed, was] = [speed * kept, now];
+        list.scrollTop = at;
+        seen.add(document.querySelector(".walk-air").dataset.is);
+        if (Math.abs(speed) > 0.03) requestAnimationFrame(step); else done({ seen: [...seen], slowest: Math.round(slowest) });
+      });
+    }), speed);
+    const settled = () => becomes(async () => ["beam", "on a card"].includes(await walker(page)), true, "it has come to rest");
+    const flung = async (speed, way, what) => {
+      const from = await page.evaluate(() => document.querySelector(".scroll.home").scrollTop);
+      for (let tries = 1; ; tries++) {
+        const { seen, slowest } = await fling(speed);
+        if (seen.includes(way)) return;
+        // A machine too busy to draw the page as a phone does shows it in leaps, which are not a page rushing by: once more from the same place.
+        if (slowest < 60 || tries === 8) throw new Error(`${what}: it was "${seen}", with up to ${slowest} ms between two frames`);
+        await scrollHome(page, from);
+        await settled();
+      }
+    };
+    await flung(4, "down", "down the page it falls");
+    await becomes(() => walker(page), "on a card", "and lands");
+    await flung(-3, "up", "up the page a balloon takes it");
+    await becomes(() => walker(page), "on a card", "which lets go of it");
+    same(await page.evaluate(() => getComputedStyle(document.querySelector(".walk-air")).pointerEvents), "none", "nothing of it is in the way of a finger");
+    same(page.errors, [], "errors");
+  },
+
+  "the page ends on the ground with the day it all began, where the cat lies down": async () => {
+    const { page, app } = await alex({ framed: true });
+    const sign = app.locator(".home-sign");
+    await sign.waitFor({ state: "attached" });
+    await scrollHome(page, 1e6);
+    await becomes(() => app.locator(".walk-cat[data-asleep]").count(), 1, "it is asleep");
+    const [view, ground, cat, post] = await Promise.all([".scroll.home", ".home-end .hero-ground", ".walk-cat", ".home-sign"].map((part) => app.locator(part).boundingBox()));
+    same([Math.abs(cat.y + cat.height - ground.y) < 1.5, cat.x > post.x + post.width, Math.round(ground.y + ground.height) === Math.round(view.y + view.height)], [true, true, true], "on the grass next to the sign, at the very end");
+    // The last of the list is the first there was.
+    const last = (await app.locator(".feed .day").last().innerText()).replace(/^\w+, /, "");
+    const [month, date] = last.split(" ");
+    same(new RegExp(`^It all began ${month}\\w* ${date}, 20\\d\\d$`).test((await sign.innerText()).replace(/\s+/g, " ")), true, `the sign and "${last}"`);
+    // What is looked for has the page to itself.
+    await app.locator(".filters > .icon-button").click();
+    await becomes(() => app.locator(".home-end:visible, .walk-cat:visible").count(), 0, "neither while something is looked for");
+    await app.locator("#expense-search").fill("lunch");
+    await becomes(() => app.locator(".feed .row").count(), 2, "what is found");
+    same(page.errors, [], "errors");
+  },
+
+  "whoever asked their phone for less movement scrolls the page as it is": async () => {
+    const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", reducedMotion: "reduce" } });
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    same(await page.locator("#splash").count(), 0, "the picture it opened with went without a flight");
+    await app.locator(".home-sign").waitFor({ state: "attached" });
+    await scrollHome(page, 700);
+    await page.waitForTimeout(500);
+    same([await app.locator(".walk-cat, .walk-air").count(), await app.locator(".seesaw-me").evaluate((cat) => getComputedStyle(cat).visibility)], [0, "visible"], "the cat stays at its place");
     same(page.errors, [], "errors");
   },
 

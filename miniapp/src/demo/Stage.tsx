@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { App } from "../App.tsx";
 import type { Paid, Store } from "../data/store.ts";
 import { onLanguage, t } from "../i18n/index.ts";
@@ -9,6 +9,7 @@ import { scanner } from "../receipt/scanner.ts";
 import { backButton, framed } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Drawn, Pic } from "../ui/Pic.tsx";
+import { boards } from "../ui/splash.tsx";
 import { door } from "../wallets/door.ts";
 import { w } from "../wallets/words.ts";
 import { fill } from "./story.ts";
@@ -30,6 +31,8 @@ const sheet = framed && new URLSearchParams(location.search).get("framed") === "
  * speaks now.
  */
 const tries = (): string[] => [
+  "Листайте главную: ваш котик идёт следом по карточкам, а если листнуть сильно — падает или летит на шарике. Нажатие на него ведёт наверх.",
+  "Кнопка «Заставка» ниже: что видно в Telegram, пока приложение открывается.",
   "Кнопка «С чистого листа» ниже: первый экран новичка. Пример с монеткой в валюте вашей страны и три способа начать.",
   "Потяните друга влево и прокатите монету к его котику: долг закрыт, котик спрыгивает с качелей.",
   `Плюс → листайте сцену до «${t.compose.slides.items.name}» → нажмите на неё → «${t.scan.sample}»: по шагам отметьте, кто что ел.`,
@@ -50,6 +53,9 @@ const tries = (): string[] => [
   `«${t.settings.title}» → нажмите на имя и назовитесь иначе: Boris увидит новое имя. Внизу настроек можно удалить аккаунт и зайти заново.`,
 ];
 
+/** How long the picture the app opens with is looked at when it is asked for: here there is nothing to wait for. */
+const LOOK_MS = 2600;
+
 type Note = BotMessage | { id: number; token: string };
 /** A store that is not there yet has nothing to tell. */
 const nothing = () => () => {};
@@ -65,6 +71,25 @@ export function Stage() {
   const [empty, setEmpty] = useState(false);
   const [form, setForm] = useState<PayForm | null>(null);
   const stores = useRef(new Map<Who, Store>());
+  // The page opens with the picture the app opens with in Telegram (index.html). It is the phone on this stage that it belongs on.
+  const phone = useRef<HTMLElement>(null);
+  const picture = useRef<Node>(null);
+  const [looking, setLooking] = useState(false);
+  useLayoutEffect(() => {
+    const opening = document.getElementById("splash");
+    if (!opening) return;
+    picture.current = opening.cloneNode(true);
+    phone.current!.append(opening);
+    boards(`u${CAST.alex.id}`);
+  }, []);
+  const lookAtPicture = () => {
+    if (!picture.current) return;
+    setHelp(false);
+    setLooking(true);
+    phone.current!.append(picture.current.cloneNode(true));
+    boards(`u${CAST[view.who].id}`);
+    setTimeout(() => { setLooking(false); setView((now) => ({ ...now, visit: now.visit + 1 })); }, LOOK_MS);
+  };
 
   useEffect(() => {
     let current = true;
@@ -149,7 +174,7 @@ export function Stage() {
       setInLine(visit);
     }
   }, [store, theirs, inLine, view]);
-  const shown = store !== null && (inLine === view.visit || picked.current === "");
+  const shown = !looking && store !== null && (inLine === view.visit || picked.current === "");
   const people = (
     <div className="stage-people" role="radiogroup" aria-label="Чьими глазами">
       {PEOPLE.map((who) => (
@@ -167,6 +192,7 @@ export function Stage() {
       <ol>{tries().map((text) => <li key={text}>{text}</li>)}</ol>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); void world?.sendPhoto(view.who); }}>Фото чека боту</button>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); setEmpty(!empty); }}>{empty ? "Вернуть пример" : "С чистого листа"}</button>
+      <button type="button" className="stage-reset" onClick={lookAtPicture}>Заставка</button>
     </>
   );
   return (
@@ -180,7 +206,7 @@ export function Stage() {
         {list}
       </aside>
       <div className="stage-bar">{people}<button type="button" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? "✕" : "?"}</button></div>
-      <main>
+      <main ref={phone}>
         {sheet && <Chrome over={false} />}
         {shown && (sheet ? <div className="stage-view"><App key={view.visit} store={store} start={view.start} /></div> : <App key={view.visit} store={store} start={view.start} />)}
         {framed && !sheet && <Chrome over />}

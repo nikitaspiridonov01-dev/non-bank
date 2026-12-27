@@ -1,12 +1,15 @@
-// Tells Telegram about the bot: where its updates go, its commands, texts and
-// menu button. Safe to repeat.
+// Tells Telegram about the bot: where its updates go, its commands, texts,
+// menu button and picture. Safe to repeat.
 //
-//   TELEGRAM_BOT_TOKEN=… TELEGRAM_WEBHOOK_SECRET=… node scripts/bot.mjs setup https://staging.non-bank.app
+//   TELEGRAM_BOT_TOKEN=… TELEGRAM_WEBHOOK_SECRET=… node scripts/bot.mjs setup https://staging.non-bank.app [--photo]
 //   TELEGRAM_BOT_TOKEN=… node scripts/bot.mjs status
 //
-// What only @BotFather can do is in docs/telegram-bots.md.
+// The picture is put up when the bot has none; `--photo` puts it up again,
+// for when it has changed. What only @BotFather can do is in
+// docs/telegram-bots.md.
 
 import dns from "node:dns";
+import { readFileSync } from "node:fs";
 import net from "node:net";
 import { TEXTS } from "./bot-texts.mjs";
 
@@ -15,18 +18,21 @@ import { TEXTS } from "./bot-texts.mjs";
 dns.setDefaultResultOrder("ipv4first");
 net.setDefaultAutoSelectFamilyAttemptTimeout(5000);
 
-const [, , action, site] = process.argv;
+const [, , action, site, ...flags] = process.argv;
+/** Another address only for a test. */
+const api = process.env.TELEGRAM_API_URL || "https://api.telegram.org";
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
 // Pasted into a secret, it easily gets a line break at its end.
 const token = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
 
+/** `params` is a form when there is a file in it. */
 async function call(method, params = {}) {
   let response;
   let reason = "";
   for (let attempt = 1; attempt <= 3 && !response; attempt++) {
     try {
-      response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
-        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(params),
+      response = await fetch(`${api}/bot${token}/${method}`, {
+        method: "POST", ...(params instanceof FormData ? { body: params } : { headers: { "content-type": "application/json" }, body: JSON.stringify(params) }),
         signal: AbortSignal.timeout(20_000),
       });
     } catch (error) {
@@ -48,7 +54,21 @@ const SHAPE = `The value doesn't look like a token from @BotFather (digits, a co
   + `${token.length} characters, ${token.includes(":") ? "with" : "without"} a colon${/\s/.test(token) ? ", with spaces or line breaks inside" : ""}`;
 
 if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not set");
-const { username, has_main_web_app: hasApp } = await call("getMe");
+const { id, username, has_main_web_app: hasApp } = await call("getMe");
+
+/**
+ * The bot's picture is the icon of the iPhone app, drawn by
+ * miniapp/scripts/bot-pictures.mjs. Telegram keeps every one it was given,
+ * so it gets it once and not with each deploy.
+ */
+async function putPictureUp() {
+  if (!flags.includes("--photo") && (await call("getUserProfilePhotos", { user_id: id, limit: 1 })).total_count > 0) return;
+  const form = new FormData();
+  form.append("photo", JSON.stringify({ type: "static", photo: "attach://picture" }));
+  form.append("picture", new Blob([readFileSync(new URL("bot.jpg", import.meta.url))], { type: "image/jpeg" }), "bot.jpg");
+  await call("setMyProfilePhoto", form);
+  console.log(`@${username} has its picture`);
+}
 
 if (action === "setup") {
   if (!/^https:\/\/[\w.-]+$/.test(site ?? "") || !/^[\w-]{32,256}$/.test(secret ?? "")) {
@@ -65,6 +85,8 @@ if (action === "setup") {
   }
   // One for everyone: whoever writes /start gets it in their language (packages/server/src/bot.ts).
   await call("setChatMenuButton", { menu_button: { type: "web_app", text: "Open", web_app: { url: `${site}/app/` } } });
+  // The bot does its work without a picture as well: that it has none is worth a warning, not a stop.
+  await putPictureUp().catch((error) => console.log(`::warning::The bot's picture is not set. ${error.message}`));
   console.log(`@${username} is set up for ${site}`);
 } else if (action === "username") {
   // For the deploy, which passes it on to the Worker.

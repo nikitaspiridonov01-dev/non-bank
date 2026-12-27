@@ -1,5 +1,5 @@
 import { MotionConfig } from "motion/react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { languageFor, remember, setLanguage, spoken, t } from "./i18n/index.ts";
@@ -18,6 +18,7 @@ import { stands } from "./ui/frame.ts";
 import { useCopyOnHold } from "./ui/hold.ts";
 import { Icon } from "./ui/Icon.tsx";
 import { Button, Empty, Tap } from "./ui/kit.tsx";
+import { boards, lands } from "./ui/splash.tsx";
 import { Toasts, toast } from "./ui/toast.tsx";
 
 /** While the app is on the screen, news from others come in this often. */
@@ -34,14 +35,16 @@ const categories = later(() => import("./screens/Categories.tsx"), true);
 
 /**
  * A screen from a file of its own. Should that not be here yet, its place is
- * empty for the moment it takes; if it can't be fetched, that is said.
+ * empty for the moment it takes, or the picture the app opens with stays
+ * over it (`data-coming`, see ui/splash.tsx); if it can't be fetched, that
+ * is said.
  */
 function LaterScreen<T>({ part, children }: { part: Later<T>; children: (part: T) => React.ReactNode }) {
   const { here, failed, again } = usePart(part);
   const me = useApp((state) => state.me.id);
   if (here) return children(here);
   return (
-    <div className="layer">
+    <div className="layer" data-coming={failed ? undefined : ""}>
       <Header />
       {failed && (
         <Empty picture={<Cat id={me} size={80} asleep />} title={t.later.title} note={t.later.note}>
@@ -61,8 +64,10 @@ export function App({ store, start }: { store: Store; start: string | null }) {
   useEffect(() => {
     document.documentElement.dataset.shade = shade;
     const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    paintBars(color(sky), color("--card"));
-  }, [shade, sky]);
+    // The first page is sky down to its lower edge.
+    paintBars(color(sky), color(top === null ? "--low" : "--card"));
+  }, [shade, sky, top]);
+  useLayoutEffect(() => boards(store.state.me.id), [store]);
 
   useEffect(() => {
     void store.start();
@@ -126,13 +131,14 @@ export function App({ store, start }: { store: Store; start: string | null }) {
   );
 }
 
-/** Nothing for the first moment: an empty app would look like lost data. */
+/** Nothing until there is something to show: an empty app would look like lost data. The picture it opens with is over it until then. */
 function Ready({ children }: { children: React.ReactNode }) {
   const isReady = useApp((state) => state.ready);
   const gone = useApp((state) => state.gone);
   const me = useApp((state) => state.me.id);
   const sounds = useApp((state) => state.settings.sounds);
   useEffect(() => setSounds(sounds), [sounds]);
+  useLayoutEffect(() => { if (isReady || gone) lands(me); }, [isReady, gone, me]);
   useEffect(() => {
     if (!isReady) return;
     ready();

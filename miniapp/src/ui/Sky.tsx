@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import "./sky.css";
 
-const CLOUDS = [
+export const CLOUDS = [
   "M3 0h4v1h-4zM1 1h9v1h-9zM0 2h12v1h-12z",
   "M2 0h3v1h-3zM7 0h4v1h-4zM1 1h12v1h-12zM0 2h15v1h-15z",
 ];

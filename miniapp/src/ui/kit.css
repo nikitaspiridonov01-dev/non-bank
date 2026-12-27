@@ -175,3 +175,9 @@
 /* A question on a sheet: what it is about, and its two answers side by side. */
 .leave-note { padding: 0 4px 16px; color: var(--ink-2); }
 .leave-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+/* Choices in a row that goes on past the edge of the screen. */
+.chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; min-height: 38px; padding: 0 14px; border-radius: 13px; background: var(--fill); font: 500 15px/1 var(--display); color: var(--ink-2); }
+.chip.on { background: var(--ink); color: var(--page); }

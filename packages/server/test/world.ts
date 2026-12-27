@@ -8,7 +8,13 @@ const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "001
 /** A sync in full: nothing in it is left out as unchanged. */
 export type Full = Omit<Result<"sync">, "people" | "plans"> & { people: NonNullable<Result<"sync">["people"]>; plans: NonNullable<Result<"sync">["plans"]> };
 
-export interface Sent { to: number; text: string; buttons: { text: string; url?: string; callback_data?: string }[]; /** The message it answers. */ replyTo?: number }
+export interface Sent {
+  to: number; text: string; buttons: { text: string; url?: string; callback_data?: string }[];
+  /** The message it answers. */
+  replyTo?: number;
+  /** The address of the moving picture the text stands under. */
+  picture?: string;
+}
 export interface SentFile { to: number; name: string; type: string; text: string; caption: string }
 
 /** A whole server in memory: database, clock, bot, and people who use it. */
@@ -108,10 +114,13 @@ export class World {
           this.menus.set(params.chat_id as number, [text, web_app.url]);
           return true;
         }
-        if (method !== "sendMessage") return true;
+        if (method !== "sendMessage" && method !== "sendAnimation") return true;
         const markup = params.reply_markup as { inline_keyboard: Sent["buttons"][] } | undefined;
         const reply = (params.reply_parameters as { message_id: number } | undefined)?.message_id;
-        this.sent.push({ to: params.chat_id as number, text: params.text as string, buttons: markup?.inline_keyboard.flat() ?? [], ...(reply === undefined ? {} : { replyTo: reply }) });
+        this.sent.push({
+          to: params.chat_id as number, text: (params.text ?? params.caption) as string, buttons: markup?.inline_keyboard.flat() ?? [],
+          ...(reply === undefined ? {} : { replyTo: reply }), ...(typeof params.animation === "string" && { picture: params.animation }),
+        });
         return { message_id: this.sent.length };
       },
     };

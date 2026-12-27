@@ -141,6 +141,8 @@ const es: Strings = {
     sending: (n) => many(n, { one: "Se está enviando # reparto al servidor.", other: "Se están enviando # repartos al servidor." }),
     refused: (n) => many(n, { one: "No se pudo enviar # reparto. Ábrelo para ver qué hacer.", other: "No se pudieron enviar # repartos. Ábrelos para ver qué hacer." }),
     notLoaded: "No se cargaron tus repartos",
+    toTop: "Volver arriba",
+    began: "Aquí empezó todo",
   },
 
   welcome: {

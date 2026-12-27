@@ -5,9 +5,9 @@ import { t } from "../i18n/index.ts";
 import { useApp } from "../data/view.ts";
 import { money } from "../lib/format.ts";
 import { useNav } from "../nav.tsx";
+import { CoinTrack } from "../ui/Coin.tsx";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { IconButton, Row, Section } from "../ui/kit.tsx";
-import { CoinTrack } from "./Settle.tsx";
 import "./welcome.css";
 
 /** The friend of the example: nobody's real one, and nothing of theirs is kept anywhere. */

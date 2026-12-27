@@ -103,7 +103,7 @@ async function handleWebhook(req: Request, env: MiniAppEnv, ctx: ExecutionContex
   const update = await readJson(req);
   if (typeof update !== "object" || update === null) return json({ error: "bad_request" }, 400);
   try {
-    const platform = platformOf(env);
+    const platform = platformOf(env, new URL(req.url).origin);
     await handleUpdate(platform, bot(env, token), update as Update);
     ctx.waitUntil(send(env, token, platform));
   } catch (error) {
@@ -140,8 +140,8 @@ export const DB_CALLS_PER_RUN = 44;
 
 /**
  * One for each run of the Worker: it counts what the run has asked the
- * database. `site`: where the request came to, for links to web pages; not
- * needed to send messages.
+ * database. `site`: where the request came to, for links to web pages and
+ * for what the bot has from there; the messages of the cron need none.
  */
 export function platformOf(env: MiniAppEnv, site = ""): Platform {
   let asked = 0;

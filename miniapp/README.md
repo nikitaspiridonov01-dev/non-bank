@@ -14,6 +14,8 @@ npm run test -w miniapp
 - `npm run demo -w miniapp` собирает то же демо одним HTML-файлом в `dist-demo/`.
 - `npm run build -w miniapp` собирает приложение для `non-bank.app/app/`. Имя бота берётся из `VITE_BOT_USERNAME`.
 
+Картинки бота (аватарка, анимация над первым ответом, файлы для BotFather) рисует `node scripts/bot-pictures.mjs`: нужны Chrome и `ffmpeg`. Его запускают, только когда рисунок поменялся, готовые файлы лежат в репозитории.
+
 ## Проверки в браузере
 
 Нужен Chrome; путь к другому браузеру — в `CHROMIUM`.
@@ -29,6 +31,7 @@ npm run build -w miniapp && npm run e2e:live -w miniapp    # сборка + ло
 
 | | |
 |---|---|
+| `index.html` | заставка: она на экране раньше, чем код приложения (`src/ui/splash.tsx` её убирает) |
 | `src/telegram.ts` | всё, что берём у Telegram, с запасным вариантом для браузера |
 | `src/data/store.ts` | данные экранов: сплиты с сервера, личное из CloudStorage |
 | `src/i18n/en.ts` | все тексты; новый язык — файл с теми же ключами и строка в `index.ts` |

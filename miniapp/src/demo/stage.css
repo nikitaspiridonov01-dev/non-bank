@@ -14,6 +14,8 @@
 .stage-people button .cat { margin-bottom: 8px; }
 .stage-people button[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
 .stage-bar { display: none; }
+/* Under what Telegram draws. */
+.stage #splash { z-index: 30; }
 
 .notes { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 50; display: grid; gap: 8px; pointer-events: none; }
 .note-card { padding: 12px 14px; border-radius: 22px; background: color-mix(in srgb, var(--card) 96%, transparent); color: var(--ink); box-shadow: 0 10px 34px rgb(40 20 60 / 0.28); font-size: 15px; pointer-events: auto; touch-action: none; }

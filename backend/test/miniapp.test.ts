@@ -430,7 +430,11 @@ describe("the bot", () => {
   it("answers /start and remembers it may write", async () => {
     const app = setup();
     expect((await app.webhook(start)).status).toBe(200);
-    expect(telegram[0]).toMatchObject({ method: "sendMessage", params: { chat_id: 7 } });
+    // Both lead to the site Telegram brought the message to: the picture of the first answer, and the button next to the text field.
+    expect(telegram.slice(0, 2)).toMatchObject([
+      { method: "sendAnimation", params: { chat_id: 7, animation: "https://non-bank.app/app/bot/hello.mp4" } },
+      { method: "setChatMenuButton", params: { chat_id: 7, menu_button: { text: "Open", web_app: { url: "https://non-bank.app/app/" } } } },
+    ]);
     expect(app.raw.prepare("SELECT id, can_write FROM users").all()).toEqual([{ id: 7, can_write: 1 }]);
   });
 

@@ -148,6 +148,8 @@ const fr: Strings = {
       other: "# partages n’ont pas pu être envoyés. Ouvrez-les pour voir quoi faire.",
     }),
     notLoaded: "Impossible de charger vos partages",
+    toTop: "Revenir en haut",
+    began: "Tout a commencé ici",
   },
 
   welcome: {

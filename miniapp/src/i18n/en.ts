@@ -104,6 +104,10 @@ export const en = {
     sending: (n: number) => many(n, { one: "# split is on its way to the server.", other: "# splits are on their way to the server." }),
     refused: (n: number) => many(n, { one: "# split couldn’t be sent. Open it to see what to do.", other: "# splits couldn’t be sent. Open them to see what to do." }),
     notLoaded: "Couldn’t load your splits",
+    /** What the cat that walks along with the page is for: a tap on it goes back to the seesaw. */
+    toTop: "Back to the top",
+    /** On the sign at the very end of the page, over the day of the first expense there is. */
+    began: "It all began",
   },
 
   /** The first screen of someone new: an example to play with, and where to start. */

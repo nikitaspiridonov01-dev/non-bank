@@ -3,12 +3,14 @@ import { t } from "../i18n/index.ts";
 import { onTheme, theme } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Sky } from "../ui/Sky.tsx";
+import { lands } from "../ui/splash.tsx";
 import "./outside.css";
 
 /** What the app's address shows in an ordinary browser. */
 export function Outside() {
   const shade = useSyncExternalStore(onTheme, theme);
   useEffect(() => { document.documentElement.dataset.shade = shade; }, [shade]);
+  useEffect(() => lands(), []);
   return (
     <div className="outside">
       <Sky />

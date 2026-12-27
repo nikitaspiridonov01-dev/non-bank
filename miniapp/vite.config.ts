@@ -59,6 +59,8 @@ export default defineConfig(({ mode }) => ({
     // Motion loads its layout and drag code later; one file has no later.
     alias: mode === "demo" ? { "motion/react": "motion/react-sync" } : {},
   },
+  // Files with addresses of their own (public/), which the demo has no use for: it is one file.
+  publicDir: mode === "demo" ? false : "public",
   build: {
     target: "es2022",
     // dist/ is what Cloudflare serves from the root of the site.

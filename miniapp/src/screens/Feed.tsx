@@ -105,7 +105,8 @@ export function Feed() {
           <header>
             <div>
               <p>{t.expenses.spent(monthName(first.getTime() / 1000))}</p>
-              <h2 style={{ fontSize: fit(spent, 34) }}><Rolling text={spent} /></h2>
+              {/* Two buttons stand next to it: on a narrow phone it is set smaller by as much as the phone is narrower. */}
+              <h2 style={{ fontSize: `calc(${fit(spent, 34)} * min(1px, 100vw / 393))` }}><Rolling text={spent} /></h2>
             </div>
             <IconButton icon="back" label={monthName(first.getTime() / 1000 - 86_400)} onClick={() => turn(1)} />
             <IconButton icon="next" label={t.today} disabled={back === 0} onClick={() => turn(-1)} />
@@ -117,7 +118,8 @@ export function Feed() {
         </div>
       </Section>
 
-      {next.length > 0 && !searching && (
+      {/* It stays while something is looked for, though nobody sees it then: gone and back, it would move everything under it. */}
+      {next.length > 0 && (
         <Section title={t.expenses.planned}>
           <div className="planned">
             {next.map(({ id, date, expense, repeat, plan }) => {
@@ -153,7 +155,7 @@ export function Feed() {
       {items.length > 0 && (
         <Section>
           {/* The field of the search goes to the top of the screen as it is taken (ui/frame.ts): what is found has the room under it. */}
-          <div className="filters">
+          <div className={searching ? "filters asked" : "filters"}>
             <IconButton icon={searching ? "close" : "search"} label={searching ? t.close : t.expenses.search}
               onClick={() => { if (searching) restKeys(); setSearching(!searching); setSearch(""); }} />
             {searching ? (

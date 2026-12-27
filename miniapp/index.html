@@ -6,8 +6,99 @@
     <title>Non Bank</title>
     <meta name="color-scheme" content="light dark" />
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+      /* What is seen until the app has something to show: the balloon of the icon in the sky of the first page, and on it the cat of whoever
+         opens the app. All of it is in this page and waits for nothing. How it ends is in src/ui/splash.tsx. */
+      #splash { --sky: #cfbdf5, #bda7ee 46%, #d6c8f8; --cloud: #e1d5fb; --on: #2f1b56; --string: #57417f; position: absolute; inset: 0; z-index: 100; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+      [data-shade="dark"] #splash { --sky: #35265b, #45336f 46%, #2a1e48; --cloud: #4b3a78; --on: #f0e8ff; --string: #c3b2e6; }
+      .splash-sky { position: absolute; inset: 0; background: linear-gradient(var(--sky)); }
+      .splash-sky svg { position: absolute; top: 0; fill: var(--cloud); opacity: 0.8; animation: splash-by var(--in) linear calc(var(--in) * var(--from) * -1) infinite; }
+      @keyframes splash-by { from { transform: translateY(-10vh); } to { transform: translateY(110vh); } }
+      .splash-sky i { display: none; position: absolute; width: 3px; height: 3px; color: var(--on); opacity: 0.7; box-shadow: 9vw 7vh, 31vw 15vh, 88vw 12vh, 74vw 24vh, 16vw 33vh, 91vw 41vh, 8vw 56vh, 13vw 67vh, 85vw 71vh, 22vw 80vh, 58vw 90vh; }
+      [data-shade="dark"] .splash-sky i { display: block; }
+      .splash-sky .splash-name { top: auto; bottom: 15%; left: 50%; margin-left: -72px; stroke: var(--on); opacity: 1; animation: none; }
+      .splash-fly { position: absolute; left: 50%; top: var(--feet, 48%); width: 0; height: 0; animation: splash-up 1.7s ease-in-out infinite alternate; }
+      @keyframes splash-up { from { transform: translateY(5px); } to { transform: translateY(-6px); } }
+      .splash-fly svg { position: absolute; }
+      .splash-balloon { left: -56px; top: -202px; transform-origin: 50% 100%; animation: splash-sway 2.6s ease-in-out infinite alternate; }
+      @keyframes splash-sway { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
+      .splash-swing { position: absolute; transform-origin: 0 -90px; animation: splash-swing 2.6s ease-in-out -0.5s infinite alternate; }
+      @keyframes splash-swing { from { transform: rotate(5deg); } to { transform: rotate(-5deg); } }
+      .splash-string { left: -4px; top: -90px; fill: var(--string); }
+      .splash-cat { position: absolute; left: -30px; top: -54px; width: 60px; height: 54px; }
+      .splash-cat svg { animation: splash-in 0.3s ease-out; }
+      @keyframes splash-in { from { transform: translateY(16px); opacity: 0; } }
+      .splash-note:empty { display: none; }
+      .splash-note:not(:empty) { position: absolute; inset: auto 24px 24%; display: grid; justify-items: center; gap: 12px; margin: 0; color: var(--on); font: 16px/1.4 system-ui, -apple-system, sans-serif; text-align: center; }
+      .splash-note button { padding: 0 20px; border: 0; border-radius: 15px; background: var(--on); color: var(--cloud); font: 600 16px/46px system-ui, -apple-system, sans-serif; }
+      #splash[data-over] { pointer-events: none; }
+      #splash[data-over] :is(.splash-fly, .splash-balloon, .splash-swing) { animation: none; }
+      #splash[data-over] .splash-sky { opacity: 0; transition: opacity 0.28s; }
+      #splash[data-over] .splash-name { opacity: 0; transition: opacity 0.1s; }
+      #splash[data-over] .splash-note { display: none; }
+      @media (prefers-reduced-motion: reduce) { #splash * { animation-play-state: paused; } }
+    </style>
   </head>
   <body>
+    <div id="splash">
+      <div class="splash-sky" aria-hidden="true">
+        <i></i>
+        <svg style="left: 7%; --in: 11s; --from: 0.2" width="96" viewBox="0 0 12 3"><path d="M3 0h4v1h-4zM1 1h9v1h-9zM0 2h12v1h-12z" /></svg>
+        <svg style="left: 69%; --in: 15s; --from: 0.31" width="75" viewBox="0 0 15 3"><path d="M2 0h3v1h-3zM7 0h4v1h-4zM1 1h12v1h-12zM0 2h15v1h-15z" /></svg>
+        <svg style="left: 82%; --in: 19s; --from: 0.55" width="48" viewBox="0 0 12 3"><path d="M3 0h4v1h-4zM1 1h9v1h-9zM0 2h12v1h-12z" /></svg>
+        <svg style="left: -5%; --in: 13s; --from: 0.6" width="105" viewBox="0 0 15 3"><path d="M2 0h3v1h-3zM7 0h4v1h-4zM1 1h12v1h-12zM0 2h15v1h-15z" /></svg>
+        <svg style="left: 60%; --in: 10s; --from: 0.8" width="96" viewBox="0 0 12 3"><path d="M3 0h4v1h-4zM1 1h9v1h-9zM0 2h12v1h-12z" /></svg>
+        <svg class="splash-name" width="144" viewBox="0 0 36 5" shape-rendering="crispEdges"><path d="M.5 0v5m3 0v-5M1 1.5h1m0 1h1M6 .5h2m0 4h-2M5.5 1v3m3 0v-3M10.5 0v5m3 0v-5M11 1.5h1m0 1h1M17.5 0v5M18 .5h2m-2 2h2m-2 2h2M20.5 1v1m0 1v1M22.5 1v4m3 0v-4M23 .5h2m-2 2h2M27.5 0v5m3 0v-5M28 1.5h1m0 1h1M32.5 0v5M35 .5h1m-2 1h1m-2 1h1m0 1h1m0 1h1" /></svg>
+      </div>
+      <div class="splash-fly" aria-hidden="true">
+        <div class="splash-swing">
+          <svg class="splash-string" width="12" height="40" viewBox="0 0 3 10" shape-rendering="crispEdges"><path d="M1 0h1v3h-1zM2 3h1v3h-1zM1 6h1v3h-1z" /></svg>
+          <div class="splash-cat"></div>
+        </div>
+        <svg class="splash-balloon" width="112" height="112" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#f69d5f" d="M2 0h4v1h-4zM1 1h6v1h-6zM0 2h8v3h-8zM1 5h6v1h-6zM2 6h4v1h-4zM3 7h2v1h-2z" /><path fill="#ffc2a1" d="M2 1h1v1h-1zM1 2h1v1h-1z" /></svg>
+      </div>
+      <div class="splash-note" role="alert"></div>
+    </div>
+    <script>
+      // Which sky it is, whose cat, and where it stands on this phone: the last two are from the time before (src/ui/splash.tsx).
+      (() => {
+        const splash = document.getElementById("splash"), app = window.Telegram?.WebApp, inside = Boolean(app?.initData);
+        const page = document.documentElement.dataset;
+        const dark = (inside ? app.colorScheme : page.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches && "dark")) === "dark";
+        page.shade = dark ? "dark" : "light";
+        splash.dataset.tall = innerHeight;
+        try {
+          const kept = JSON.parse(localStorage.getItem("nb-splash"));
+          if (kept.id === `u${app.initDataUnsafe.user.id}`) {
+            splash.querySelector(".splash-cat").innerHTML = kept.cat;
+            if (kept.tall === innerHeight) splash.style.setProperty("--feet", `${kept.feet}px`);
+          }
+        } catch { /* the first time, or a browser that keeps nothing */ }
+        if (inside) {
+          const [top, bottom] = dark ? ["#35265b", "#2a1e48"] : ["#cfbdf5", "#d6c8f8"];
+          if (app.isVersionAtLeast("6.9")) { app.setHeaderColor(top); app.setBackgroundColor(bottom); }
+          if (app.isVersionAtLeast("7.10")) app.setBottomBarColor(bottom);
+          // What Telegram itself shows while the app opens goes once this is on the screen.
+          requestAnimationFrame(() => setTimeout(() => { app.ready(); app.expand(); }));
+        }
+        // The app can't be fetched, or can't begin. An error that it gets over is not worth a word: it has a moment for that.
+        const says = {
+          en: ["No connection", "Try again"], de: ["Keine Verbindung", "Erneut versuchen"], es: ["Sin conexión", "Reintentar"],
+          fr: ["Pas de connexion", "Réessayer"], ru: ["Нет связи", "Повторить"],
+        };
+        const failed = () => setTimeout(() => {
+          const note = splash.querySelector(".splash-note");
+          if (!splash.isConnected || splash.dataset.over === "" || note.firstChild) return;
+          const [what, again] = says[(app?.initDataUnsafe?.user?.language_code ?? navigator.language).slice(0, 2)] ?? says.en;
+          const button = document.createElement("button");
+          button.textContent = again;
+          button.onclick = () => location.reload();
+          note.append(what, button);
+        }, 1500);
+        addEventListener("error", failed, true);
+        addEventListener("unhandledrejection", failed);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

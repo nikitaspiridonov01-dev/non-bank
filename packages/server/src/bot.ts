@@ -45,6 +45,9 @@ export interface Bot {
   owners: readonly number[];
 }
 
+/** What stands over the bot's first message: cats on a seesaw who throw each other a coin (miniapp/scripts/bot-pictures.mjs). It is one of the app's files. */
+const HELLO = { path: "/app/bot/hello.mp4", width: 1280, height: 720, duration: 6 };
+
 const MAX_ATTEMPTS = 5;
 /** How many times the database is asked for one message: to take it, and to cross it off. */
 const MESSAGE_CALLS = 2;
@@ -179,14 +182,17 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
     return;
   }
   const [command = ""] = (message.text ?? "").split(/[\s@]/);
-  const say = (text: string, buttons: Button[] = [{ text: w.openApp, open: "home" }]) =>
-    bot.call("sendMessage", {
-      chat_id: message.chat.id, text, parse_mode: "HTML",
-      ...(buttons.length > 0 ? { reply_markup: keyboard(platform, buttons) } : {}),
-    });
+  const open: Button[] = [{ text: w.openApp, open: "home" }];
+  const under = (buttons: Button[]) => ({
+    chat_id: message.chat.id, parse_mode: "HTML", ...(buttons.length > 0 ? { reply_markup: keyboard(platform, buttons) } : {}),
+  });
+  const say = (text: string, buttons = open) => bot.call("sendMessage", { ...under(buttons), text });
 
   if (command === "/start") {
-    await say(w.start(escape(message.from.first_name)));
+    const hello = w.start(escape(message.from.first_name));
+    const { path, ...size } = HELLO;
+    // Telegram fetches the picture from our site by itself. If it can't, the words are said without it.
+    await (platform.site ? bot.call("sendAnimation", { ...under(open), animation: `${platform.site}${path}`, ...size, caption: hello }).catch(() => say(hello)) : say(hello));
     await openButton(platform, bot, message.chat.id, w);
   } else if (command === "/help") {
     await say(w.help);

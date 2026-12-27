@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { importIos as readIos, balances, mergeMembers } from "../../core/src/index.ts";
+import { BotError } from "../src/index.ts";
 import { type User, World, code, splitOf } from "./world.ts";
 
 let world: World;
@@ -329,13 +330,25 @@ describe("the bot", () => {
   it("greets, helps, and may write to whoever wrote first", async () => {
     const shy = world.user(5, "<Shy>", { allows_write_to_pm: undefined });
     await write(shy, "/start");
-    expect(world.sent[0]).toMatchObject({ to: 5, buttons: [{ text: "Open Non Bank", url: "https://t.me/test_bot?startapp=home" }] });
+    expect(world.sent[0]).toMatchObject({
+      to: 5, picture: "https://site.test/app/bot/hello.mp4", buttons: [{ text: "Open Non Bank", url: "https://t.me/test_bot?startapp=home" }],
+    });
     expect(world.sent[0]!.text).toMatch(/^Hi, &lt;Shy&gt;!/);
     expect((await shy.call("sync")).me.canWrite).toBe(true);
     world.sent = [];
     await write(shy, "/help@test_bot");
     await write(shy, "what?");
     expect(world.sent).toHaveLength(1);
+  });
+
+  it("greets in words alone when Telegram can't have the picture", async () => {
+    world.refuse = new BotError(400, "sendAnimation: Bad Request: failed to get HTTP URL content");
+    await write(boris, "/start");
+    expect(world.calls).toEqual(["sendAnimation", "sendMessage", "setChatMenuButton"]);
+    expect(world.sent).toHaveLength(1);
+    expect(world.sent[0]).toMatchObject({ to: 2, buttons: [{ text: "Open Non Bank" }] });
+    expect(world.sent[0]!.picture).toBeUndefined();
+    expect(world.sent[0]!.text).toMatch(/^Hi, Boris!/);
   });
 
   it("shows statistics to the owner only", async () => {

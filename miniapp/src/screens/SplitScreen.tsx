@@ -16,6 +16,7 @@ import { keptShare, shareWay } from "../lib/weights.ts";
 import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Avatar, Avatars, Cat, isGrey } from "../ui/Cat.tsx";
+import { Coin } from "../ui/Coin.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Confirm, Empty, IconButton, Money, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
@@ -24,7 +25,6 @@ import { toast } from "../ui/toast.tsx";
 import { CardHead } from "./CardHead.tsx";
 import { repeatLabel } from "./DateSheet.tsx";
 import { Podium } from "./Podium.tsx";
-import { Coin, PaybackSheet } from "./Settle.tsx";
 import { useShareSplit } from "./share.ts";
 import "./paper.css";
 import "./split.css";
@@ -50,8 +50,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const [trying, setTrying] = useState(false);
   const hero = useRef<HTMLDivElement>(null);
   const share = useShareSplit();
-  /** What the card says about where to pay comes with the pages of people, a moment after the app. */
-  const tips = useLater(peoplePart);
+  /** What the card says about where to pay comes with the pages of people, a moment after the app, and so does the sheet that changes a payment. */
+  const part = useLater(peoplePart);
   /** Made without a connection and not on the server yet: null while it waits, or why the server wouldn't take it. */
   const unsent = state.unsent.get(id);
   const version = split?.version;
@@ -309,7 +309,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           {/* Where friends can pay the one who looks: a hint to say so, or the question whether what they said is still right
               (people/Details.tsx). It waits at the bottom with the button: under a card as long as the screen it would not be seen.
               The hint waits for a card that has nothing else to say there. */}
-          {tips && <tips.DetailsTip split={split} quiet={unsent !== undefined || grey.length > 0} />}
+          {part && <part.DetailsTip split={split} quiet={unsent !== undefined || grey.length > 0} />}
           {payback
             ? <Button kind="danger" icon="undo" onClick={() => setDeleting(true)}>{t.split.cancelPayback}</Button>
             // It can be sent to friends once the server has it: until then the way there is to send it to the server.
@@ -341,7 +341,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           <Button kind="danger" onClick={() => void stop()}>{t.plan.card.stop}</Button>
         </div>
       </Sheet>
-      {payback && <PaybackSheet split={changing ? split : null} onClose={() => setChanging(false)} />}
+      {payback && part && <part.PaybackSheet split={changing ? split : null} onClose={() => setChanging(false)} />}
       <Confirm open={deleting} onClose={() => setDeleting(false)} onYes={() => void remove()} title={payback ? t.split.cancelAsk : t.split.deleteAsk}
         note={payback ? t.split.cancelNote : t.split.deleteFor} yes={payback ? t.split.cancelYes : t.delete} no={payback ? t.split.cancelNo : undefined}
         icon={payback ? "undo" : "trash"} />

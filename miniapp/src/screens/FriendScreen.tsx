@@ -8,6 +8,7 @@ import { day, money } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { copyLink, haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
+import { Coin } from "../ui/Coin.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, Tile, typedInto } from "../ui/kit.tsx";
 import { Long } from "../ui/Long.tsx";
@@ -16,7 +17,7 @@ import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { FriendPapers } from "../people/Details.tsx";
-import { Coin, SettleSheet } from "./Settle.tsx";
+import { SettleSheet } from "./Settle.tsx";
 import { useShareSplit } from "./share.ts";
 import "./friend.css";
 

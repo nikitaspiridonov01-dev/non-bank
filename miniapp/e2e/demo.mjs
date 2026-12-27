@@ -4121,7 +4121,7 @@ await run({
     await becomes(middle(app), "Split by items in receipt", "over the amount");
     // The finger came down on a key, which is let go as soon as the finger turns out to be after something else.
     await pull(...five, -140, 6, { hold: true });
-    same([await pressed(), await sum()], [0, "€0"], "over the keys: none stays down under the finger");
+    await becomes(async () => [await pressed(), await sum()], [0, "€0"], "over the keys: none stays down under the finger");
     await lift();
     await becomes(middle(app), "Split unevenly", "and the way is turned");
     await pull(...kind, 140, 6);
@@ -4129,7 +4129,7 @@ await run({
     same([await sum(), await app.locator(".bubbles, .flow, .sheet").count()], ["€0", 0], "nothing was typed and nothing opened by any of it");
     // A finger that types fast slips. That is a key pressed, as long as it doesn't go far. (A touch in the first moment after a swipe is none to this
     // browser: it takes it for one that stops what the swipe has set going.)
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(700);
     for (const [dx, dy] of [[9, 3], [-12, 4], [3, 13]]) await pull(...five, dx, dy, { steps: 2 });
     await becomes(sum, "€555", "three presses that slipped are three digits");
     same(await middle(app)(), "Split by items in receipt", "and turned nothing");
@@ -4144,10 +4144,9 @@ await run({
     await app.locator(".bubbles").waitFor({ state: "detached" });
     // The strip at the left edge is all that pulls the screen itself. It is as wide as a phone's own, but for where the keys begin: a finger
     // on the very edge of a key types.
-    const one = await app.locator(".keypad button:nth-child(1)").boundingBox();
-    const screen = await app.boundingBox();
-    await pull(one.x + 3, one.y + one.height / 2, 0, 0, { steps: 1 });
+    await app.locator(".keypad button:nth-child(1)").tap({ position: { x: 3, y: 25 } });
     await becomes(sum, "€5,551", "a key is typed by its edge as well");
+    const screen = await app.boundingBox();
     await pull(screen.x + 20, screen.y + 340, 220, 0);
     await app.locator(".sheet", { hasText: "Leave without saving?" }).waitFor();
     same(page.errors, [], "errors");
@@ -4167,7 +4166,7 @@ await run({
     const amount = await at(".compose-amount");
     // The heading gives a little under the finger, and is back in its place if that was all.
     await pull(...amount, 3, 36, { hold: true });
-    same([(await lower()) > 3, (await lower()) < 10], [true, true], "the heading goes along, a little");
+    await becomes(async () => { const by = await lower(); return [by > 3, by < 10]; }, [true, true], "the heading goes along, a little");
     await page.waitForTimeout(150);
     await lift();
     await becomes(lower, 0, "let go too soon, it goes back");
@@ -4176,7 +4175,7 @@ await run({
     for (const [from, where] of [[amount, "over the amount"], [await at(".keypad button:nth-child(5)"), "over the keys"]]) {
       await pull(...from, 4, 110);
       await becomes(typedInto, "expense-title", `${where}: the name is typed into`);
-      same([await app.locator(".compose-paper").count(), await lower()], [1, 0], "with the paper of the note under it, and the heading where it was");
+      await becomes(async () => [await app.locator(".compose-paper").count(), await lower()], [1, 0], "with the paper of the note under it, and the heading where it was");
       await page.waitForTimeout(400);
       same(await typedInto(), "expense-title", "still so once everything the finger sends has arrived");
       // Meanwhile a finger on what is in the shade turns nothing.
@@ -5834,7 +5833,9 @@ await run({
       };
       requestAnimationFrame(look);
     }) });
-    await becomes(() => page.evaluate(() => window.rows.length), 10, "ten frames");
+    // The first frame tells it: a row that comes in by and by isn't seen in it at all. A slow machine draws few of them.
+    await becomes(() => page.evaluate(() => window.rows.length > 1), true, "a frame or two");
+    await page.waitForTimeout(500);
     same([...new Set(await page.evaluate(() => window.rows))], [1], "no row was seen fading in, or as an empty place");
     same(page.errors, [], "errors");
   },

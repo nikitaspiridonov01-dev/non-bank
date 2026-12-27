@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
 import { useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { BOOK } from "../lib/coin-book.ts";
-import { money } from "../lib/format.ts";
+import { money, plainAmount } from "../lib/format.ts";
 import { Money, Row } from "../ui/kit.tsx";
 import { Drawn, Pic } from "../ui/Pic.tsx";
 import { type Picture, type Seen, type Watcher, watcherOf } from "./watch.ts";
@@ -55,16 +55,16 @@ export const held = (holdings: readonly Holding[]): Holding[] => holdings.filter
  * is named, with how many more there are: an amount next to that number was
  * taken for all of it, and "0 ETH +3" for nothing at all.
  */
-function useCoins(holdings: readonly Holding[], known: boolean): string {
+function useCoins(holdings: readonly Holding[], known: boolean): { text: string; copy?: string } {
   const main = useApp((state) => state.settings.currency);
   const rates = useApp((state) => state.rates);
   const sums = new Map<string, Minor>();
   for (const { amount, currency } of held(holdings)) sums.set(currency, (sums.get(currency) ?? 0) + amount);
   const some = [...sums].filter(([, amount]) => amount > 0);
   const [first] = some.length > 0 ? some.sort((a, b) => (convert(b[1], b[0], main, rates) ?? -1) - (convert(a[1], a[0], main, rates) ?? -1)) : sums;
-  if (!first) return "";
+  if (!first) return { text: "" };
   // With no rate to turn it into money the amount itself stands over these words already.
-  return some.length > 1 ? `${first[0]} +${some.length - 1}` : known ? money(first[1], first[0]) : "";
+  return some.length > 1 ? { text: `${first[0]} +${some.length - 1}` } : known ? { text: money(first[1], first[0]), copy: plainAmount(first[1], first[0]) } : { text: "" };
 }
 
 export function WalletRow({ seen, onClick }: { seen: Seen; onClick: () => void }) {
@@ -79,7 +79,7 @@ export function WalletRow({ seen, onClick }: { seen: Seen; onClick: () => void }
       right={at > 0 && first && (
         <>
           {known ? <Money amount={sum} currency={currency} /> : <Money amount={first.amount} currency={first.currency} />}
-          <small className="note">{coins}</small>
+          <small className="note" data-copy={coins.copy}>{coins.text}</small>
         </>
       )}
       onClick={onClick}
@@ -124,7 +124,7 @@ export function MoveRow({ shown, wallet, onClick }: { shown: Shown; wallet?: Wal
           {wallet || off
             ? <Money amount={net} currency={move.currency} sign="always" className={net > 0 && !off ? "plus" : ""} />
             : <Money amount={Math.abs(net)} currency={move.currency} sign={net > 0 ? "always" : "auto"} className={net > 0 ? "plus" : ""} />}
-          {worth !== null && worth > 0 && <small className="note">{money(worth, main)}</small>}
+          {worth !== null && worth > 0 && <small className="note" data-copy={plainAmount(worth, main)}>{money(worth, main)}</small>}
         </>
       }
       onClick={onClick}

@@ -1,6 +1,6 @@
 import type { Rates } from "@nonbank/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bareMoney, briefMoney, each, leaf, marketRate, money, plainAmount } from "../src/lib/format.ts";
+import { amountsIn, bareMoney, briefMoney, each, leaf, marketRate, money, plainAmount } from "../src/lib/format.ts";
 
 const rates: Rates = { base: "USD", updatedAt: 0, rates: { EUR: 0.93476733, RSD: 110.12562, JPY: 162.593, VND: 26105.626, BTC: 0.0000200574, USDT: 1, PEPE: 254291 } };
 
@@ -38,14 +38,38 @@ describe("an amount of a coin", () => {
 
 describe("what one of something on a receipt costs", () => {
   it("is said for a line of several, or of a weight", () => {
-    expect(each({ amount: 1700, quantity: 2 }, "EUR")).toBe("2 × €8.50");
-    expect(each({ amount: 500, quantity: 0.385 }, "EUR")).toBe("0.385 × €12.99");
-    expect(each({ amount: 1000, quantity: 3 }, "EUR")).toBe("3 × €3.33");
-    expect(each({ amount: 85_000, quantity: 2 }, "RSD")).toBe("2 × RSD 425");
+    expect(each({ amount: 1700, quantity: 2 }, "EUR")).toEqual({ text: "2 × €8.50", sums: [[850, "EUR"]] });
+    expect(each({ amount: 500, quantity: 0.385 }, "EUR")).toEqual({ text: "0.385 × €12.99", sums: [[1299, "EUR"]] });
+    expect(each({ amount: 1000, quantity: 3 }, "EUR")).toEqual({ text: "3 × €3.33", sums: [[333, "EUR"]] });
+    expect(each({ amount: 85_000, quantity: 2 }, "RSD")).toEqual({ text: "2 × RSD 425", sums: [[42_500, "RSD"]] });
   });
 
   it("is left out for a line of one, or one that doesn't say", () => {
-    expect([each({ amount: 900 }, "EUR"), each({ amount: 900, quantity: 1 }, "EUR"), each({ amount: 900, quantity: 0 }, "EUR"), each({ amount: -200, quantity: -1 }, "EUR")]).toEqual(["", "", "", ""]);
+    expect([each({ amount: 900 }, "EUR"), each({ amount: 900, quantity: 1 }, "EUR"), each({ amount: 900, quantity: 0 }, "EUR"), each({ amount: -200, quantity: -1 }, "EUR")]).toEqual([null, null, null, null]);
+  });
+});
+
+describe("a sentence with amounts in it", () => {
+  const cut = (text: string, sums: Parameters<typeof amountsIn>[1]) => amountsIn(text, sums).map((piece) => (typeof piece === "string" ? piece : [piece.text, piece.plain]));
+
+  it("is cut at them, and each knows what it is copied as", () => {
+    expect(cut("You: €22.14 → €26.82", [[2214, "EUR"], [2682, "EUR"]])).toEqual(["You: ", ["€22.14", "22.14"], " → ", ["€26.82", "26.82"]]);
+    // In the order they are said in, whichever they are asked for in.
+    expect(cut("€26.82 of €84.15", [[8415, "EUR"], [2682, "EUR"]])).toEqual([["€26.82", "26.82"], " of ", ["€84.15", "84.15"]]);
+    expect(cut("2 × €8.50", [[850, "EUR"]])).toEqual(["2 × ", ["€8.50", "8.50"]]);
+  });
+
+  it("doesn't take the start of a larger amount for a smaller one", () => {
+    expect(cut("€80 is €8 too much", [[800, "EUR"], [8000, "EUR"]])).toEqual([["€80", "80"], " is ", ["€8", "8"], " too much"]);
+  });
+
+  it("finds the same amount as often as it is asked for", () => {
+    expect(cut("€5 and €5", [[500, "EUR"], [500, "EUR"]])).toEqual([["€5", "5"], " and ", ["€5", "5"]]);
+  });
+
+  it("stays whole where none of them is in it", () => {
+    expect(cut("Enter up to 100%", [[10_000, "EUR"]])).toEqual(["Enter up to 100%"]);
+    expect(cut("Adds up", [])).toEqual(["Adds up"]);
   });
 });
 

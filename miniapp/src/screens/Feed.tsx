@@ -8,13 +8,13 @@ import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
 import { useWallets } from "../lib/chain.ts";
 import { type Item, feed, monthTotals, planned, timeline } from "../lib/feed.ts";
 import { findable, sought } from "../lib/find.ts";
-import { day, daysFromToday, money, month as monthName } from "../lib/format.ts";
+import { day, daysFromToday, money, month as monthName, plainAmount } from "../lib/format.ts";
 import { byDay } from "../lib/near.ts";
 import { useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { restKeys } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { IconButton, Money, Rolling, Section, Swipe, Tap, fit, typedInto } from "../ui/kit.tsx";
+import { IconButton, Money, Rolling, Said, Section, Swipe, Tap, fit, typedInto } from "../ui/kit.tsx";
 import { Long } from "../ui/Long.tsx";
 import { shut } from "../ui/moves.ts";
 import { Pic } from "../ui/Pic.tsx";
@@ -106,14 +106,17 @@ export function Feed() {
             <div>
               <p>{t.expenses.spent(monthName(first.getTime() / 1000))}</p>
               {/* Two buttons stand next to it: on a narrow phone it is set smaller by as much as the phone is narrower. */}
-              <h2 style={{ fontSize: `calc(${fit(spent, 34)} * min(1px, 100vw / 393))` }}><Rolling text={spent} /></h2>
+              <h2 style={{ fontSize: `calc(${fit(spent, 34)} * min(1px, 100vw / 393))` }}><span data-copy={plainAmount(totals.spent, settings.currency)}><Rolling text={spent} /></span></h2>
             </div>
             <IconButton icon="back" label={monthName(first.getTime() / 1000 - 86_400)} onClick={() => turn(1)} />
             <IconButton icon="next" label={t.today} disabled={back === 0} onClick={() => turn(-1)} />
           </header>
           <Days key={back} totals={totals.days} currency={settings.currency} first={first} today={back === 0 ? today.getDate() : null} />
           {(totals.earned > 0 || totals.missing.length > 0) && (
-            <p className="month-note">{[totals.earned > 0 && t.expenses.earned(money(totals.earned, settings.currency)), totals.missing.length > 0 && t.notCounted(totals.missing.join(", "))].filter(Boolean).join(" · ")}</p>
+            <p className="month-note">
+              <Said sums={[[totals.earned, settings.currency]]}
+                text={[totals.earned > 0 && t.expenses.earned(money(totals.earned, settings.currency)), totals.missing.length > 0 && t.notCounted(totals.missing.join(", "))].filter(Boolean).join(" · ")} />
+            </p>
           )}
         </div>
       </Section>

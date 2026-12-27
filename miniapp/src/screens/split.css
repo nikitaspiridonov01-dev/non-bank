@@ -60,10 +60,11 @@
 /* What it comes to stands right under the head; the list of what they had follows it. */
 .split-part-sum:not(:last-child) { padding-bottom: 12px; }
 /* What it cost stands on the line the name ends on, however many lines the name takes. */
-.split-part li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-items: last baseline; padding: 7px 0; overflow: hidden; }
+.split-part li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; align-items: last baseline; margin: 0 -5px; padding: 7px 5px; overflow: hidden; }
 .split-part li > span { overflow-wrap: anywhere; font-weight: 500; }
 .split-part li.pale > span { font-weight: inherit; }
-/* Dots lead the eye from the last word of the name to the amount: they go on under it and past the edge, and are cut there. */
+/* Dots lead the eye from the last word of the name to the amount: they go on under it and past the edge, and are cut there. The edge is a
+   little further out than the amount: what lights up around one that is held has room there. */
 .split-part li > span > i { position: relative; display: inline-block; width: 0; }
 .split-part li > span > i::after {
   content: ""; position: absolute; left: 6px; bottom: 0; width: 640px; height: 2px;
@@ -72,12 +73,12 @@
 .split-part li small { color: var(--on-field-2); }
 /* Their part of a line others had too: a line of its own under the name, whatever the length of the name, and paler than anything around it: a note, not one more name. */
 .split-part li .split-part-of { grid-column: 1 / -1; grid-row: 2; font-size: 13px; line-height: 1.3; color: var(--on-field-3); }
-.split-part li > b { position: relative; grid-column: 2; grid-row: 1; padding-left: 8px; background: var(--field-3); font: 600 15px/1.5 var(--display); }
+.split-part li > b { position: relative; grid-column: 2; grid-row: 1; margin-left: 8px; background: var(--field-3); box-shadow: -5px 0 0 var(--field-3); font: 600 15px/1.5 var(--display); }
 .split-part .pale { color: var(--on-field-2); }
 .split-part-upshot { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 0 0; font: 600 16px/1.3 var(--display); text-align: left; }
 .split-part-upshot svg { flex: none; }
-/* One that leads to the friend it is about: its words take the room, and the arrow stands at the end. */
-.split-part-upshot > span { flex: 1; min-width: 0; }
+/* One that leads to the friend it is about: the arrow stands at the end. */
+.split-part-upshot > span { min-width: 0; margin-right: auto; }
 .split-part-upshot > svg:last-child:not(:first-child) { opacity: 0.6; }
 /* Where the upshot comes from, in small words under it, in line with its words: not one more dotted line among what they had. */
 .split-part-upshot.plus { color: var(--plus); }

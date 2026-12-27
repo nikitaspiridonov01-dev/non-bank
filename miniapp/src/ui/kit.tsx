@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
 import { OPERATORS, OPERATOR_SIGN, type Operator } from "../lib/calc.ts";
-import { moneyPieces, plainAmount } from "../lib/format.ts";
+import { type Sum, amountsIn, moneyPieces, plainAmount } from "../lib/format.ts";
 import { type Key, pointOf } from "../lib/typed.ts";
 import { haptic } from "../telegram.ts";
 import { letGo, restKeys, typing } from "./frame.ts";
@@ -95,6 +95,11 @@ export function Money({ amount, currency, sign, className = "" }: {
         part.type === "fraction" ? <small key={i}>{part.value}</small> : part.value)}
     </span>
   );
+}
+
+/** A sentence with amounts in it: each of them can be held to copy it, like one that stands by itself. */
+export function Said({ text, sums }: { text: string; sums: readonly Sum[] }) {
+  return <>{amountsIn(text, sums).map((piece, i) => (typeof piece === "string" ? piece : <span key={i} data-copy={piece.plain}>{piece.text}</span>))}</>;
 }
 
 /** The picture of a row. `repeats`: the thing came by itself, from an expense or a split that repeats. */

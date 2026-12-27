@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { overview, useApp } from "../data/view.ts";
-import { money } from "../lib/format.ts";
+import { money, plainAmount } from "../lib/format.ts";
 import { useGroups } from "../lib/groups.ts";
 import { Header, useNav } from "../nav.tsx";
 import { GroupChips } from "../people/Groups.tsx";
@@ -44,7 +44,7 @@ export function FriendsScreen() {
         {groups.length > 0 && (
           <p className="group-sum">
             <span>{f.groupTogether}</span>
-            {net === 0 ? <b>{t.home.square}</b> : <b className={net > 0 ? "plus" : "minus"}>{net > 0 ? f.groupOwed(money(net, currency)) : f.groupOwes(money(-net, currency))}</b>}
+            {net === 0 ? <b>{t.home.square}</b> : <b className={net > 0 ? "plus" : "minus"} data-copy={plainAmount(net, currency)}>{net > 0 ? f.groupOwed(money(net, currency)) : f.groupOwes(money(-net, currency))}</b>}
           </p>
         )}
         {search.field && <div className="home-find">{search.field}</div>}

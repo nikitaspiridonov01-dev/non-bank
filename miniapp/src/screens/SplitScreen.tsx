@@ -6,7 +6,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { day, dayAndTime, each, list, money, percent, plainAmount } from "../lib/format.ts";
+import { type Sum, day, dayAndTime, each, list, money, percent, plainAmount } from "../lib/format.ts";
 import { useLater } from "../lib/later.ts";
 import { lineWay, partOf as partOfLine, partText, percentNote } from "../lib/lines.ts";
 import { peoplePart } from "../lib/people.ts";
@@ -18,7 +18,7 @@ import { haptic } from "../telegram.ts";
 import { Avatar, Avatars, Cat, isGrey } from "../ui/Cat.tsx";
 import { Coin } from "../ui/Coin.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Confirm, Empty, IconButton, Money, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
+import { Button, Confirm, Empty, IconButton, Money, Said, Section, Sheet, Tap, fit } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { Step } from "../ui/Step.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -137,24 +137,25 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           const other = person === me ? to : to === me ? person : null;
           return {
             text: person === me ? t.split.part.youOwe(name(to), sum(amount)) : to === me ? t.split.part.owesYou(sum(amount)) : t.split.part.owes(name(to), sum(amount)),
-            friend: other !== null && friends.has(other) ? other : null,
+            friend: other !== null && friends.has(other) ? other : null, copy: plainAmount(amount, currency),
           };
         }),
       };
     }
-    if (back > 0) return { tone, lines: [{ text: person === me ? t.split.part.youBack(sum(back)) : t.split.part.back(sum(back)), friend: null }] };
+    if (back > 0) return { tone, lines: [{ text: person === me ? t.split.part.youBack(sum(back)) : t.split.part.back(sum(back)), friend: null, copy: plainAmount(back, currency) }] };
     return { tone, lines: [{ text: person === me ? t.split.stand.even : t.split.part.even, friend: null }] };
   };
   /** What a split of two comes to when one paid all of it for the other: one debt, said in full, which leads to the friend it is with. */
   const debt = (who: string, whom: string): Upshot => {
     const me = state.me.id;
-    const sum = money(debts[0]?.amount ?? split.total, currency);
+    const amount = debts[0]?.amount ?? split.total;
+    const sum = money(amount, currency);
     const other = who === me ? whom : whom === me ? who : null;
     return {
       tone: who === me ? "minus" : whom === me ? "plus" : "",
       lines: [{
         text: who === me ? t.split.part.youOwe(name(whom), sum) : whom === me ? t.split.part.theyOweYou(name(who), sum) : t.split.part.theyOwe(name(who), name(whom), sum),
-        friend: other !== null && friends.has(other) ? other : null,
+        friend: other !== null && friends.has(other) ? other : null, copy: plainAmount(amount, currency),
       }],
     };
   };
@@ -349,8 +350,11 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   );
 }
 
-/** What a split comes to for one of its people: a line for each one they pay, or one for what comes back; `friend` is whose page a line leads to. */
-interface Upshot { tone: "plus" | "minus" | ""; lines: readonly { text: string; friend: string | null }[] }
+/**
+ * What a split comes to for one of its people: a line for each one they pay, or one for what comes back; `friend` is whose page a
+ * line leads to, and `copy` what it gives to the clipboard when it is held: the amount in it.
+ */
+interface Upshot { tone: "plus" | "minus" | ""; lines: readonly { text: string; friend: string | null; copy?: string }[] }
 
 /** An arrow of squares: who owes points at who is owed. */
 function PixelArrow() {
@@ -407,7 +411,7 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
           <span className="split-part-share" style={{ "--size": `${shareSize(money(owed, currency))}px` } as React.CSSProperties}>
             <small>{t.split.share}</small><Money amount={owed} currency={currency} />
             {/* What they put in stands right under what is theirs: the two numbers the upshot comes from, each said once. */}
-            {paid > 0 && <small className="split-part-paid">{t.split.part.paid(money(paid, currency))}</small>}
+            {paid > 0 && <small className="split-part-paid" data-copy={plainAmount(paid, currency)}>{t.split.part.paid(money(paid, currency))}</small>}
           </span>
         </header>
         <Upshots outcome={outcome} onFriend={onFriend} />
@@ -418,7 +422,7 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
                 <span>{line.name}{line.quantity ? ` ×${formatQuantity(line.quantity)}` : ""}<i /></span>
                 {/* How much of it is theirs stands under its name, always: after the name it was on its line or on the next, by how long the name was. */}
                 {part(line) && <small className="split-part-of">{part(line)}</small>}
-                <b>{money(amount, currency)}</b>
+                <b data-copy={plainAmount(amount, currency)}>{money(amount, currency)}</b>
               </li>
             ))}
             {charges.map((charge) => (
@@ -426,7 +430,7 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
                 {/* One that follows the items is theirs by what they had. One that was given to people says how much of it is theirs. */}
                 <span>{charge.name || t.split.service[charge.kind]}{percentNote(charge) && <small> {percentNote(charge)}</small>}<i /></span>
                 {charge.line && part(charge.line) && <small className="split-part-of">{part(charge.line)}</small>}
-                <b>{money(charge.amount, currency)}</b>
+                <b data-copy={plainAmount(charge.amount, currency)}>{money(charge.amount, currency)}</b>
               </li>
             ))}
           </ul>
@@ -440,9 +444,9 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
 function Upshots({ outcome, onFriend }: { outcome: Upshot; onFriend: (id: string) => void }) {
   return (
     <div className="split-part-sum">
-      {outcome.lines.map(({ text, friend }) => (friend === null
-        ? <p key={text} className={`split-part-upshot ${outcome.tone}`}><Coin size={22} />{text}</p>
-        : <Tap key={text} className={`split-part-upshot ${outcome.tone}`} whileTap={{ scale: 0.985 }} onClick={() => onFriend(friend)}><Coin size={22} /><span>{text}</span><Icon name="next" size={15} /></Tap>))}
+      {outcome.lines.map(({ text, friend, copy }) => (friend === null
+        ? <p key={text} className={`split-part-upshot ${outcome.tone}`}><Coin size={22} /><span data-copy={copy}>{text}</span></p>
+        : <Tap key={text} className={`split-part-upshot ${outcome.tone}`} whileTap={{ scale: 0.985 }} onClick={() => onFriend(friend)}><Coin size={22} /><span data-copy={copy}>{text}</span><Icon name="next" size={15} /></Tap>))}
     </div>
   );
 }
@@ -480,11 +484,12 @@ export function Paper({ lines, all = lines, currency, total = false, more, peopl
         const shared = shares[at]!;
         const kind = line.kind === "item" ? "paper-line" : "paper-line charge";
         const way = shared && shared.parts.length > 0 ? lineWay(shared) : null;
+        const one = each(line, currency);
         const head = (
           <>
             <span className="paper-name">
               {titleOf(line)}
-              {each(line, currency) && <small> {each(line, currency)}</small>}
+              {one && <small> <Said {...one} /></small>}
               {percentNote(line) && <small className="line-percent"> {percentNote(line)}</small>}
               {shared && (shared.unit === "items" ? <small>{t.receipt.charges}</small> : shared.parts.length > 0 && (
                 <span className="paper-who">
@@ -528,11 +533,11 @@ function SharedLine({ line, title, shared, currency, name, open, onClose }: {
   line: SplitLine; title: string; shared: LineSharing; currency: string; name?: ((id: string) => string) | undefined; open: boolean; onClose: () => void;
 }) {
   const way = lineWay(shared);
-  const note = each(line, currency);
+  const one = each(line, currency);
   return (
     <Sheet open={open} onClose={onClose} title={[title, percentNote(line)].filter(Boolean).join(" ")}>
       <div className="shared-line">
-        <p className="shared-sum"><Money amount={line.amount} currency={currency} sign="auto" />{note && <span>{note}</span>}</p>
+        <p className="shared-sum"><Money amount={line.amount} currency={currency} sign="auto" />{one && <span><Said {...one} /></span>}</p>
         <div className="shared-way">
           <span className="shared-bar" aria-hidden="true">
             {shared.parts.map((part) => <i key={part.id} style={{ flexGrow: Math.max(1, Math.abs(part.amount)), background: pixelCat(part.id, isGrey(part.id)).fur }} />)}
@@ -615,35 +620,40 @@ function PaidFor({ from, to, name }: { from: string; to: string; name: (id: stri
 }
 
 function Changes({ changes, currency, name, payback }: { changes: readonly Change[]; currency: string; name: (id: string) => string; payback: boolean }) {
-  const sum = (value: unknown, of = currency) => money(Number(value) || 0, of);
   const pair = (value: unknown) => value as [string, number];
+  /** What became of an amount: both of them can be copied. */
+  const turned = (say: (before: string, after: string) => string, before: unknown, after: unknown, [was, is] = [currency, currency]) => {
+    const sums: Sum[] = [[Number(before) || 0, was], [Number(after) || 0, is]];
+    return { text: say(money(...sums[0]!), money(...sums[1]!)), sums };
+  };
+  const said = (text: string) => ({ text, sums: [] as Sum[] });
   const find = (field: string) => changes.find(([name]) => name === field);
   /** What was paid back has one amount and two people: it is told as that, not as shares and payments. */
-  function paidBack(): string[] {
+  function paidBack() {
     const [total, was, date] = [find("total"), find("currency"), find("date")];
     const gave = changes.find(([field, before, after]) => field === "paid" && pair(before)[1] > 0 && pair(after)[1] === 0);
     const gives = changes.find(([field, before, after]) => field === "paid" && pair(before)[1] === 0 && pair(after)[1] > 0);
     return [
-      ...(total ? [t.split.change.amount(sum(total[1], String(was?.[1] ?? currency)), sum(total[2], String(was?.[2] ?? currency)))]
-        : was ? [t.split.change.currency(String(was[1]), String(was[2]))] : []),
-      ...(gave && gives ? [t.split.change.payer(name(pair(gave[1])[0]), name(pair(gives[2])[0]))] : []),
-      ...(date ? [t.split.change.date(day(Number(date[1])), day(Number(date[2])))] : []),
+      ...(total ? [turned(t.split.change.amount, total[1], total[2], [String(was?.[1] ?? currency), String(was?.[2] ?? currency)])]
+        : was ? [said(t.split.change.currency(String(was[1]), String(was[2])))] : []),
+      ...(gave && gives ? [said(t.split.change.payer(name(pair(gave[1])[0]), name(pair(gives[2])[0])))] : []),
+      ...(date ? [said(t.split.change.date(day(Number(date[1])), day(Number(date[2]))))] : []),
     ];
   }
   const words = payback ? paidBack() : changes.flatMap(([field, before, after]) => {
     switch (field) {
-      case "title": return [t.split.change.title(String(before), String(after))];
-      case "total": return [t.split.change.total(sum(before), sum(after))];
-      case "date": return [t.split.change.date(day(Number(before)), day(Number(after)))];
-      case "joined": return [t.split.change.joined(name(String(after)))];
-      case "left": return [t.split.change.left(name(String(before)))];
-      case "owed": return [t.split.change.owed(name(pair(after)[0]), sum(pair(before)[1]), sum(pair(after)[1]))];
-      case "paid": return [t.split.change.paid(name(pair(after)[0]), sum(pair(before)[1]), sum(pair(after)[1]))];
-      case "lines": return [t.split.change.lines];
-      case "weights": return [t.split.change.weights[after === "percent" || after === "parts" ? after : isTimeUnit(after) ? "time" : "amounts"]];
-      case "web": return [t.split.change.web];
+      case "title": return [said(t.split.change.title(String(before), String(after)))];
+      case "total": return [turned(t.split.change.total, before, after)];
+      case "date": return [said(t.split.change.date(day(Number(before)), day(Number(after))))];
+      case "joined": return [said(t.split.change.joined(name(String(after))))];
+      case "left": return [said(t.split.change.left(name(String(before))))];
+      case "owed": return [turned((was, is) => t.split.change.owed(name(pair(after)[0]), was, is), pair(before)[1], pair(after)[1])];
+      case "paid": return [turned((was, is) => t.split.change.paid(name(pair(after)[0]), was, is), pair(before)[1], pair(after)[1])];
+      case "lines": return [said(t.split.change.lines)];
+      case "weights": return [said(t.split.change.weights[after === "percent" || after === "parts" ? after : isTimeUnit(after) ? "time" : "amounts"])];
+      case "web": return [said(t.split.change.web)];
       default: return [];
     }
   });
-  return <ul>{(words.length > 0 ? words : [t.split.change.other]).map((text) => <li key={text}>{text}</li>)}</ul>;
+  return <ul>{(words.length > 0 ? words : [said(t.split.change.other)]).map((one) => <li key={one.text}><Said {...one} /></li>)}</ul>;
 }

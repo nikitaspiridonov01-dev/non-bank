@@ -11,7 +11,7 @@ import { type Unit, type Weights, WHOLE, onePart, percentOf, pressPercent, typin
 import { haptic } from "../../telegram.ts";
 import { Avatar } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Erase, Keypad, Money, Segmented, Tap, useShake } from "../../ui/kit.tsx";
+import { Button, Erase, Keypad, Money, Said, Segmented, Tap, useShake } from "../../ui/kit.tsx";
 import { Parts, Share } from "./Amounts.tsx";
 import { Step } from "./Step.tsx";
 
@@ -131,7 +131,7 @@ export function LineStep({ line, lines, people, currency, listening = true, onDo
           {how === "parts" && (
             <div className="shares-tools">
               <Tap className="link" disabled={Object.keys(parts).length === 0} onClick={() => setParts({})}>{t.flow.amounts.reset}</Tap>
-              <span className={part ? "parts-one" : "parts-one none"} aria-live="polite">{part ? t.flow.parts.one(money(part.amount, currency), part.exact) : t.flow.parts.none}</span>
+              <span className={part ? "parts-one" : "parts-one none"} aria-live="polite">{part ? <Said text={t.flow.parts.one(money(part.amount, currency), part.exact)} sums={[[part.amount, currency]]} /> : t.flow.parts.none}</span>
             </div>
           )}
           {how === "even" && !shared && <p className="line-nobody" aria-live="polite">{t.flow.line.nobody}</p>}

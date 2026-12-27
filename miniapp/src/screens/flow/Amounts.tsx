@@ -4,13 +4,13 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import type { Typed } from "../../lib/draft.ts";
-import { money } from "../../lib/format.ts";
+import { money, plainAmount } from "../../lib/format.ts";
 import { type Key, press, typedAmount, typedParts, typedPercent, typing } from "../../lib/typed.ts";
 import { type Unit, type Weights, MAX_PARTS, WHOLE, onePart, partsOf, percentOf, pressPercent, timeOf, typingPercent, usualTime, weighted, wholeTime } from "../../lib/weights.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatar } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Erase, Keypad, Money, Segmented, Sheet, Tap, useShake } from "../../ui/kit.tsx";
+import { Button, Erase, Keypad, Money, Said, Segmented, Sheet, Tap, useShake } from "../../ui/kit.tsx";
 import { Step } from "./Step.tsx";
 
 /**
@@ -153,8 +153,10 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
     shake();
   };
 
-  const status = sum === 0 ? <span className="share-status">{t.flow.amounts.upTo(show(goal))}</span>
-    : over ? <span className="share-status over">{t.flow.amounts.over(show(-left))}</span>
+  /** What is said about an amount; a percent is no amount. In a span: the line it stands on lays out what is in it one by one. */
+  const said = (text: string, amount: number) => <span><Said text={text} sums={byPercent ? [] : [[amount, currency]]} /></span>;
+  const status = sum === 0 ? <span className="share-status">{said(t.flow.amounts.upTo(show(goal)), goal)}</span>
+    : over ? <span className="share-status over">{said(t.flow.amounts.over(show(-left)), -left)}</span>
     : even ? <span className="share-status even"><Icon name="check" size={14} />{t.flow.amounts.even}</span>
     : (
       <Tap className="share-status left" feel="select"
@@ -170,7 +172,7 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
         <>
           <div className="shares-tools">
             <Tap className="link" disabled={stays[timeUnit] === undefined} onClick={() => { const { [timeUnit]: _, ...rest } = stays; setStays(rest); setFresh(true); }}>{t.flow.amounts.reset}</Tap>
-            <span className={part ? "parts-one" : "parts-one none"} aria-live="polite">{part ? t.flow.time.one[timeUnit](money(part.amount, currency), part.exact) : t.flow.time.none}</span>
+            <span className={part ? "parts-one" : "parts-one none"} aria-live="polite">{part ? <Said text={t.flow.time.one[timeUnit](money(part.amount, currency), part.exact)} sums={[[part.amount, currency]]} /> : t.flow.time.none}</span>
             <Erase disabled={timeAt === WHOLE_TIME ? stay.whole === "" : span(timeAt) === 0 && stay.own[timeAt] === ""} onClick={() => timeKey("back")} />
           </div>
           <Keypad onKey={timeKey} decimals={false} onDone={confirm} ready={part !== null} done={t.flow.confirm} active={listening && here && !asking} />
@@ -179,7 +181,7 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
         <>
           <div className="shares-tools">
             <Tap className="link" disabled={people.every((id) => count(id) === 1)} onClick={() => setParts({})}>{t.flow.amounts.reset}</Tap>
-            <span className={part ? "parts-one" : "parts-one none"} aria-live="polite">{part ? t.flow.parts.one(money(part.amount, currency), part.exact) : t.flow.parts.none}</span>
+            <span className={part ? "parts-one" : "parts-one none"} aria-live="polite">{part ? <Said text={t.flow.parts.one(money(part.amount, currency), part.exact)} sums={[[part.amount, currency]]} /> : t.flow.parts.none}</span>
           </div>
           <Button disabled={!part} onClick={confirm}>{t.flow.confirm}</Button>
         </>
@@ -252,14 +254,16 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
             <Share key={id} id={id} name={nameOf(state, id)} on={id === active} off={closed(id)} even={even && value(id) > 0}
               shaking={id === active ? shaking : 0} label={show(value(id))} under={under(id)} onPick={() => pick(id)}
               sum={byPercent ? (id === active ? typedPercent(percents[id] || "0", t.locale) : show(value(id)))
-                : id === active ? <Typing text={typed[id] ?? ""} currency={currency} /> : <Money amount={value(id)} currency={currency} />}>
+                : id === active ? <Typing text={typed[id] ?? ""} amount={value(id)} currency={currency} /> : <Money amount={value(id)} currency={currency} />}>
               {id === active && status}
             </Share>
           ))}
         </div>
       )}
       <Sheet open={asking} onClose={() => setAsking(false)} title={t.flow.amounts.exceeds}>
-        <p className="leave-note">{t.flow.amounts.exceedsNote(money(-left, currency), money(total, currency), money(sum, currency))}</p>
+        <p className="leave-note">
+          <Said text={t.flow.amounts.exceedsNote(money(-left, currency), money(total, currency), money(sum, currency))} sums={[[-left, currency], [total, currency], [sum, currency]]} />
+        </p>
         <div className="sheet-buttons">
           <Button onClick={() => onConfirm(typed, sum)}>{t.flow.amounts.exceedsYes(money(sum, currency))}</Button>
           <Button kind="quiet" onClick={() => setAsking(false)}>{t.flow.amounts.exceedsNo}</Button>
@@ -270,9 +274,9 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
 }
 
 /** An amount as far as it is typed, with the zeros still to come in grey. */
-function Typing({ text, currency }: { text: string; currency: string }) {
+function Typing({ text, amount, currency }: { text: string; amount: number; currency: string }) {
   const parts = typedParts(text, currency, t.locale);
-  return <>{parts.before}{parts.typed}<i>{parts.ghost}</i>{parts.after}</>;
+  return <span data-copy={amount === 0 ? undefined : plainAmount(amount, currency)}>{parts.before}{parts.typed}<i>{parts.ghost}</i>{parts.after}</span>;
 }
 
 /** How much of a row may be out of sight before the list moves to show it: the empty edge under what the row says. */

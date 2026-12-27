@@ -5,13 +5,13 @@ import { t } from "../i18n/index.ts";
 import type { Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { useCoinBook } from "../lib/coins.ts";
-import { day, marketRate, money } from "../lib/format.ts";
+import { day, marketRate, money, plainAmount } from "../lib/format.ts";
 import { GRAM, gramLink } from "../lib/gram.ts";
 import { type Key, press, retyped, typedAmount, typedParts, typing } from "../lib/typed.ts";
 import { copyText, haptic, openInTelegram } from "../telegram.ts";
 import { CoinTrack } from "../ui/Coin.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Erase, Keypad, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
+import { Erase, Keypad, Said, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
 import { Drawn, Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
@@ -93,7 +93,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
    * is, over the keys or in place of the small print, so nothing on the sheet moves when a currency is picked: between the sum and
    * the coin, where it used to open a gap of its own, it pushed the sum up the screen.
    */
-  const counted = worth === null ? null : <><b>{t.settle.counts(money(amount, currency))}</b><span>{t.settle.rate(...worth)}</span></>;
+  const counted = worth === null ? null : <><b data-copy={plainAmount(amount, currency)}>{t.settle.counts(money(amount, currency))}</b><span>{t.settle.rate(...worth)}</span></>;
   // Where to send it: what the friend wrote about that themselves, or else what the user noted about them. A tap copies it.
   const friend = state.people.find(({ id }) => id === person);
   const where = !iPay ? null
@@ -134,7 +134,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
       )}
       {/* The digits open the keys; the sign of the currency is a button of its own over them, and the way to pay in another one. */}
       <div className="settle-amount">
-        <Tap className="settle-edit" feel={null} aria-label={t.edit} aria-expanded={editing} onClick={() => setEditing((on) => !on)} />
+        <Tap className="settle-edit" feel={null} aria-label={t.edit} aria-expanded={editing} onClick={() => setEditing((on) => !on)} data-copy={typed > 0 ? plainAmount(typed, pays) : undefined} />
         <TypedAmount parts={typedParts(text, pays, t.locale)} currency={pays} shaking={shaking} onCurrency={changes ? () => setChoosing(true) : undefined} />
       </div>
       <CoinTrack key={`${from}${currency}`} from={from} to={to} disabled={amount === 0} onPaid={pay} onDone={onDone}
@@ -150,7 +150,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
             <motion.div key="keys" className="settle-keys" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }}
               transition={{ duration: 0.25 }} style={{ overflow: "hidden" }}>
               <div className="keys-tools">
-                <p className={counted ? "settle-after settle-worth" : "settle-after"} role="status">{counted ?? outcome}</p>
+                <p className={counted ? "settle-after settle-worth" : "settle-after"} role="status">{counted ?? (outcome && <Said text={outcome} sums={[[Math.abs(after), currency]]} />)}</p>
                 <Erase disabled={text === ""} onClick={() => key("back")} />
               </div>
               <Keypad onKey={key} decimals={minorDigits(pays) > 0} onDone={() => (typed === 0 ? shake() : setEditing(false))} ready={typed !== 0} />
@@ -182,7 +182,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
                       <span className="tile">{book && <Drawn art={book.art(GRAM)} size={28} />}</span>
                       <span className="row-text">
                         <span className="row-title">{t.settle.wallet.pay}</span>
-                        <span className="row-note">{currency === GRAM ? money(gram, GRAM) : t.settle.wallet.atRate(money(gram, GRAM))}</span>
+                        <span className="row-note"><Said text={currency === GRAM ? money(gram, GRAM) : t.settle.wallet.atRate(money(gram, GRAM))} sums={[[gram, GRAM]]} /></span>
                       </span>
                       <Icon name="next" size={14} />
                     </Tap>

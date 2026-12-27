@@ -2,7 +2,7 @@ import type { Minor } from "@nonbank/core";
 import { animate, motion } from "motion/react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
-import { briefMoney, money } from "../lib/format.ts";
+import { briefMoney, money, plainAmount } from "../lib/format.ts";
 import { paidMark, sumSize } from "../lib/podium.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
@@ -58,7 +58,7 @@ export function Podium({ places, currency, picked, onPick }: {
             <motion.span className="podium-cat" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...spring.bouncy, delay: 0.1 + i * 0.06 }}>
               <span className="podium-hop">
                 {put !== undefined && (
-                  <i className={mark.stacked ? "podium-paid paid-tag stacked" : "podium-paid paid-tag"} style={{ fontSize: mark.size }}>
+                  <i className={mark.stacked ? "podium-paid paid-tag stacked" : "podium-paid paid-tag"} style={{ fontSize: mark.size }} data-copy={plainAmount(paid, currency)}>
                     <span>{t.split.paidWord}</span> <b>{put}</b>
                   </i>
                 )}
@@ -67,7 +67,7 @@ export function Podium({ places, currency, picked, onPick }: {
             </motion.span>
             <motion.span className="podium-block" initial={{ height: 0 }} animate={{ height: LOW + (HIGH - LOW) * (owed / most) }}
               transition={{ type: "spring", stiffness: 170, damping: 19, delay: 0.1 + i * 0.06 }}>
-              <b style={{ fontSize: sumSize(sum, places.length) }}>{sum}</b>
+              <b style={{ fontSize: sumSize(sum, places.length) }} data-copy={plainAmount(owed, currency)}>{sum}</b>
             </motion.span>
             <span className="podium-name">{name}</span>
           </button>

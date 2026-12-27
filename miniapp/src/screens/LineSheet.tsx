@@ -6,7 +6,7 @@ import { money, moneyPieces, percent } from "../lib/format.ts";
 import { type Key, percentParts, press, typedAmount, typedParts, typing } from "../lib/typed.ts";
 import { percentOf, pressPercent, typingPercent } from "../lib/weights.ts";
 import { restKeys } from "../ui/frame.ts";
-import { Erase, IconButton, Keypad, Segmented, Sheet, TypedAmount, useShake } from "../ui/kit.tsx";
+import { Erase, IconButton, Keypad, Said, Segmented, Sheet, TypedAmount, useShake } from "../ui/kit.tsx";
 
 /** What the sheet is opened for: a line there is, a new one, or a new one of those that are added on top of what was bought. */
 export type LineAsked = SplitLine | "new" | "extra" | null;
@@ -117,7 +117,10 @@ function Editor({ line, extra, lines, currency, onSave, onDelete }: {
               <Segmented<"percent" | "amount"> label={t.receipt.line.unit} value={byPercent ? "percent" : "amount"} onChange={(unit) => say(unit === "percent")}
                 options={[{ value: "amount", label: sign }, { value: "percent", label: "%" }]} />
             </div>
-            <span className="line-worth">{t.receipt.line.of(byPercent ? money(amount, currency) : percent(percentFor(amount, base) / WHOLE_PERCENT, true), money(base, currency))}</span>
+            <span className="line-worth">
+              <Said sums={byPercent ? [[amount, currency], [base, currency]] : [[base, currency]]}
+                text={t.receipt.line.of(byPercent ? money(amount, currency) : percent(percentFor(amount, base) / WHOLE_PERCENT, true), money(base, currency))} />
+            </span>
           </>
         )}
         <Erase disabled={text === ""} onClick={() => key("back")} />

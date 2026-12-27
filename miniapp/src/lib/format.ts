@@ -37,6 +37,26 @@ export function plainAmount(amount: Minor, currency: string): string {
   return fraction === undefined ? whole : `${whole}.${fraction.padEnd(shownDigits(currency), "0")}`;
 }
 
+/** An amount and what it is in. */
+export type Sum = readonly [amount: Minor, currency: string];
+
+/**
+ * A sentence cut at the amounts in it, each with what it is copied as. The
+ * longest are looked for first: "€8" is also how "€80" begins.
+ */
+export function amountsIn(text: string, sums: readonly Sum[]): (string | { text: string; plain: string })[] {
+  let pieces: (string | { text: string; plain: string })[] = [text];
+  const written = sums.map(([amount, currency]) => ({ text: money(amount, currency), plain: plainAmount(amount, currency) }));
+  for (const sum of written.sort((a, b) => b.text.length - a.text.length)) {
+    const at = pieces.findIndex((piece) => typeof piece === "string" && piece.includes(sum.text));
+    const piece = pieces[at];
+    if (typeof piece !== "string") continue;
+    const cut = piece.indexOf(sum.text);
+    pieces = [...pieces.slice(0, at), piece.slice(0, cut), sum, piece.slice(cut + sum.text.length), ...pieces.slice(at + 1)];
+  }
+  return pieces.filter((piece) => piece !== "");
+}
+
 /** ["1 EUR", "117.81 RSD"], turned so that one buys at least one of the other. */
 export function marketRate(from: string, to: string, rates: Rates | null): [one: string, other: string] | null {
   const value = rate(from, to, rates);
@@ -138,12 +158,13 @@ export function list(names: readonly string[]): string {
 
 /**
  * How many of something a receipt line is, and what one costs: "2 × €8.50",
- * "0.385 × €12.99". Empty for a line of one.
+ * "0.385 × €12.99". Null for a line of one.
  */
-export function each(line: { amount: number; quantity?: number }, currency: string): string {
+export function each(line: { amount: number; quantity?: number }, currency: string): { text: string; sums: readonly Sum[] } | null {
   const { quantity } = line;
-  if (!quantity || quantity === 1 || quantity < 0) return "";
+  if (!quantity || quantity === 1 || quantity < 0) return null;
   // Six digits, as a scale prints them.
   const count = String(Number.isInteger(quantity) ? quantity : Number(quantity.toPrecision(6)));
-  return `${count} × ${money(Math.round(line.amount / quantity), currency)}`;
+  const one = Math.round(line.amount / quantity);
+  return { text: `${count} × ${money(one, currency)}`, sums: [[one, currency]] };
 }

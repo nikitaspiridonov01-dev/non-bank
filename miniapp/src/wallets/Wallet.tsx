@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { explain, useApp } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { BOOK } from "../lib/coin-book.ts";
-import { day, money } from "../lib/format.ts";
+import { day, money, plainAmount } from "../lib/format.ts";
 import { byDay } from "../lib/near.ts";
 import { Header, useNav } from "../nav.tsx";
 import { copyText, haptic } from "../telegram.ts";
@@ -157,7 +157,7 @@ export function WalletScreen({ id }: { id: string }) {
                       const inMain = convert(amount, currency, main, rates);
                       return (
                         <Row key={currency} className="holding" left={<CoinTile code={currency} />} title={BOOK.name(currency)} note={currency}
-                          right={<><Money amount={amount} currency={currency} />{inMain !== null && amount > 0 && <small className="note">{money(inMain, main)}</small>}</>} />
+                          right={<><Money amount={amount} currency={currency} />{inMain !== null && amount > 0 && <small className="note" data-copy={plainAmount(inMain, main)}>{money(inMain, main)}</small>}</>} />
                       );
                     })}
                   </div>

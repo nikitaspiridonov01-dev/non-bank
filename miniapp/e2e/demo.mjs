@@ -213,6 +213,23 @@ const befriend = async (app, name) => {
   await app.locator(".newfriend").waitFor({ state: "detached" });
 };
 /** A line of the settings by its title. */
+/** The amounts on the page that a finger resting on them would not copy. What a button says it does is none of them. */
+const loose = (page) => page.evaluate(() => {
+  const sum = /[€$£]\s?\d|\b(?:RSD|GRAM|USDT|USDC|BTC|ETH)\s?\d/;
+  return [...document.querySelectorAll(".app *")].filter((at) => {
+    const own = [...at.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent).join("");
+    return sum.test(own) && !at.closest("[data-copy], .button, .chip, svg") && at.getBoundingClientRect().height > 0;
+  }).map((at) => `${at.className || at.parentElement.className}: ${at.textContent.replace(/\s+/g, " ").trim()}`);
+});
+/** A finger comes down there and rests until an amount lights up. It is lifted, and what lit up is told. */
+const rests = async (page, x, y) => {
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.locator(".held").waitFor();
+  const lit = await page.locator(".held").evaluateAll((held) => held.map((one) => one.dataset.copy).join(" and "));
+  await page.mouse.up();
+  return lit;
+};
 const setting = (app, title) => app.locator(".settings .row", { has: app.page().getByText(title, { exact: true }) });
 /** What is in the file the bot has just sent. */
 const sentFile = async (page, ending) => {
@@ -1843,6 +1860,64 @@ await run({
     await becomes(() => friends.locator(".row").count(), before + 1, "one friend more");
     same(await friends.locator(".row", { hasText: "Zoe" }).locator(".cat").innerHTML(), drawn, "with the cat that was on the screen");
     await friends.locator(".row", { hasText: "Zoe" }).waitFor();
+    same(page.errors, [], "errors");
+  },
+
+  "every amount, wherever it is written, is copied by a finger that rests on it or right beside it": async () => {
+    const { page, app } = await alex();
+    const copied = await ownClipboard(page);
+    /** Where it is once it stands in the middle of the screen: what is at its foot lies under the buttons there. */
+    const middleOf = async (locator) => {
+      await locator.evaluate((one) => one.scrollIntoView({ block: "center" }));
+      await still(locator);
+      const { x, y, width, height } = await locator.boundingBox();
+      return { x: x + width / 2, y: y + height / 2, width, height };
+    };
+    same(await loose(page), [], "on the first page");
+
+    // The slip of a split: what one thing cost. The finger is a little under it, where the line of the next thing hasn't begun.
+    await app.locator(".home-page .feed .row", { hasText: "Trattoria Gatto" }).first().click();
+    await arrived(app, ".layer.split");
+    const slip = app.locator(".split-part");
+    same(await loose(page), [], "on the card of a split");
+    const price = slip.locator("li", { hasText: "Tiramisu" }).locator("b");
+    const cost = await middleOf(price);
+    same(await rests(page, cost.x, cost.y + cost.height / 2 + 6), "6", "what lights up under it is the amount");
+    await becomes(copied, "6", "what it cost is on the clipboard");
+    await becomes(text(app.locator(".toast")), "Copied 6", "and it is said");
+    // What it all comes to for one of them is a sentence: it gives the amount in it, wherever the finger is.
+    const upshot = slip.locator(".split-part-upshot > span");
+    const mine = await middleOf(upshot);
+    same([await text(upshot)(), await rests(page, mine.x, mine.y)], ["You get €57.33 back", "57.33"], "the user's own");
+    await becomes(copied, "57.33", "what comes back");
+    // That of a friend is a button that leads to them. Held, it copies and leads nowhere; tapped, it leads there as before.
+    await app.locator(".podium-place", { hasText: "Mila" }).click();
+    await becomes(text(upshot), "Owes you €22.97", "Mila's");
+    const hers = await middleOf(upshot);
+    same(await rests(page, hers.x, hers.y), "22.97", "hers lights up too");
+    await becomes(copied, "22.97", "what she owes");
+    await page.waitForTimeout(450);
+    same(await app.locator(".friend-head").count(), 0, "her page stayed closed");
+    await upshot.click();
+    await app.locator(".friend-head").waitFor();
+
+    // The sum a debt is paid back with: held, it is copied for the app of a bank, and its keys stay away.
+    same(await loose(page), [], "on the page of a friend");
+    await app.getByRole("button", { name: "Settle up" }).click();
+    const sum = app.locator(".settle-amount");
+    const owed = await middleOf(sum);
+    same(await loose(page), [], "on the sheet that pays back");
+    same(await rests(page, owed.x + 40, owed.y), "75.77", "the sum of the debt");
+    await becomes(copied, "75.77", "on the clipboard");
+    await page.waitForTimeout(450);
+    same(await app.locator(".settle-keys").count(), 0, "the keys didn't come");
+    // The sign of the currency is a button of its own: a finger that rests on it copies nothing.
+    const sign = await middleOf(sum.locator(".typed-currency"));
+    await page.mouse.move(sign.x, sign.y);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    same(await page.locator(".held").count(), 0, "nothing lights up for it");
+    await page.mouse.up();
     same(page.errors, [], "errors");
   },
 

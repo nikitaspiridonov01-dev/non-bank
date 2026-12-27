@@ -6,7 +6,7 @@ import type { Split } from "../data/store.ts";
 import { byValue, nameOf, payers, useApp } from "../data/view.ts";
 import { unnamedTitle } from "../lib/categories.ts";
 import { addedByRepeat } from "../lib/feed.ts";
-import { money } from "../lib/format.ts";
+import { money, plainAmount } from "../lib/format.ts";
 import { madeByPlan } from "../lib/plan.ts";
 import { Avatar } from "../ui/Cat.tsx";
 import { Money, Row, Tile } from "../ui/kit.tsx";
@@ -62,8 +62,8 @@ export function SplitRow({ split, onClick }: { split: Split; onClick: () => void
       right={
         <>
           {share > 0 && <Money amount={share} currency={split.currency} />}
-          {stand.kind === "lent" ? <small className="note">{t.split.lent(money(stand.amount, split.currency))}</small>
-            : stand.kind === "borrowed" ? <small className="note minus">{t.split.owe(money(stand.amount, split.currency))}</small>
+          {stand.kind === "lent" ? <small className="note" data-copy={plainAmount(stand.amount, split.currency)}>{t.split.lent(money(stand.amount, split.currency))}</small>
+            : stand.kind === "borrowed" ? <small className="note minus" data-copy={plainAmount(stand.amount, split.currency)}>{t.split.owe(money(stand.amount, split.currency))}</small>
             : <small className="note">{stand.kind === "even" ? t.split.even : t.split.notYours}</small>}
         </>
       }

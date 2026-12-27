@@ -60,10 +60,16 @@
 .search input::-webkit-search-cancel-button { display: none; }
 .search-clear { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -8px; }
 
-/* An amount can be held to copy it: the phone's own selection stays out of the way, and the amount lights up when it is taken. */
-[data-copy] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* An amount can be held to copy it: the phone's own selection stays out of the way, and the amount lights up when it is taken.
+   In a line that says what costs how much, a finger next to the amount means the amount too: there nothing is selected. */
+[data-copy], .paper-line, .paper-total, .shared-parts li, .breakdown li, .split-part li { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-copy].held { border-radius: 8px; background: var(--accent-soft); box-shadow: 0 0 0 5px var(--accent-soft); color: var(--accent); }
 :root[data-shade="dark"] [data-copy].held { color: var(--on-field); }
+[data-copy].held small { color: inherit; }
+/* On the purple of a field the soft colour hardly shows: there an amount lights up the other way round, in the colour of the words.
+   Where words stand right over it, the light keeps off them. */
+:root .hero [data-copy].held, :root .split-part [data-copy].held { background: var(--on-field); box-shadow: 0 0 0 5px var(--on-field); color: var(--field-3); }
+:root .hero [data-copy].held, :root .split-part-share [data-copy].held { box-shadow: 0 0 0 3px var(--on-field); }
 
 .swipe { position: relative; overflow: hidden; }
 .swipe-front { position: relative; background: var(--card); touch-action: pan-y; }

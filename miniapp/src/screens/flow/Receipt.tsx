@@ -5,7 +5,7 @@ import { t } from "../../i18n/index.ts";
 import { each, money } from "../../lib/format.ts";
 import { percentNote } from "../../lib/lines.ts";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Fit, IconButton, Money, Tap } from "../../ui/kit.tsx";
+import { Button, Fit, IconButton, Money, Said, Tap } from "../../ui/kit.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { type LineAsked, LineSheet } from "../LineSheet.tsx";
 import { Peek } from "../Peek.tsx";
@@ -69,15 +69,18 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
       actions={lines.length > 0 && <IconButton icon="trash" label={t.receipt.remove} onClick={remove} />}
       footer={<Peek onClick={items.length > 0 ? onFriends : undefined}><Button disabled={needed && items.length === 0} onClick={onNext}>{next}</Button></Peek>}>
       {printed !== null && lines.length > 0 && Math.abs(printed - read) > 2 && (
-        <p className="receipt-mismatch">{t.receipt.mismatch(money(read, currency), money(printed, currency))}</p>
+        <p className="receipt-mismatch"><Said text={t.receipt.mismatch(money(read, currency), money(printed, currency))} sums={[[read, currency], [printed, currency]]} /></p>
       )}
       <div className="paper">
-        {items.map((line) => (
-          <Tap key={line.id} className="paper-line" aria-label={`${line.name}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setEditing(line)}>
-            <span className="paper-name">{line.name || t.receipt.line.new}{each(line, currency) && <small> {each(line, currency)}</small>}</span>
-            <Money amount={line.amount} currency={currency} />
-          </Tap>
-        ))}
+        {items.map((line) => {
+          const one = each(line, currency);
+          return (
+            <Tap key={line.id} className="paper-line" aria-label={`${line.name}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setEditing(line)}>
+              <span className="paper-name">{line.name || t.receipt.line.new}{one && <small> <Said {...one} /></small>}</span>
+              <Money amount={line.amount} currency={currency} />
+            </Tap>
+          );
+        })}
         {charges.map((line) => (
           <Tap key={line.id} className="paper-line charge" aria-label={`${line.name}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setEditing(line)}>
             <span className="paper-name">

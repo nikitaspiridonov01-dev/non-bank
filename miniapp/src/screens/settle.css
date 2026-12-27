@@ -4,6 +4,9 @@
 .settle-edit { position: absolute; inset: -4px 0; border-radius: 18px; }
 .settle-amount .typed { position: relative; pointer-events: none; }
 .settle-amount .typed-currency { pointer-events: auto; }
+/* Held, the sum is copied like any other: what lights up is the sum, not all of the key it lies on. */
+.settle-amount .settle-edit.held { background: none; box-shadow: none; }
+.settle-edit.held + .typed .typed-line { border-radius: 14px; background: var(--accent-soft); box-shadow: 0 0 0 6px var(--accent-soft); }
 /* The day of what was paid back, under its amount: tapped, it is another. */
 .settle-day { justify-self: center; display: flex; align-items: center; gap: 7px; min-height: 36px; margin-top: -6px; padding: 0 12px; border-radius: 12px; background: var(--fill); font: 550 14px/1 var(--display); color: var(--ink-2); }
 .settle-day svg:last-child { color: var(--ink-3); }

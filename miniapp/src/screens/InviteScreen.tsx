@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { InvitePreview } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
-import { day, money } from "../lib/format.ts";
+import { day, money, plainAmount } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { haptic, requestWriteAccess } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
@@ -147,7 +147,7 @@ export function InviteScreen({ token }: { token: string }) {
             <span className="split-emoji"><Pic emoji={split.emoji} size={48} /></span>
             <h1>{split.title}</h1>
             <p>{t.invite.from(from)} · {day(split.date)}</p>
-            <b>{money(split.total, split.currency)}</b>
+            <b data-copy={plainAmount(split.total, split.currency)}>{money(split.total, split.currency)}</b>
           </div>
         </div>
         <div className="invite-page">
@@ -159,7 +159,7 @@ export function InviteScreen({ token }: { token: string }) {
                   <Cat id={joined ? me.id : sure.id} size={110} />
                 </motion.span>
               </motion.span>
-              {sure.owed > 0 && <p>{t.invite.yourShare(money(sure.owed, split.currency))}</p>}
+              {sure.owed > 0 && <p><span data-copy={plainAmount(sure.owed, split.currency)}>{t.invite.yourShare(money(sure.owed, split.currency))}</span></p>}
               <Tap className="link" onClick={() => void refuse(sure)}>{t.invite.notMe}</Tap>
             </>
           ) : (
@@ -173,7 +173,7 @@ export function InviteScreen({ token }: { token: string }) {
                     <Cat id={joined && chosen === id ? me.id : id} size={60} />
                   </motion.span>
                   <b>{who}</b>
-                  <small>{money(owed, split.currency)}</small>
+                  <small data-copy={plainAmount(owed, split.currency)}>{money(owed, split.currency)}</small>
                 </motion.button>
               ))}
             </div>

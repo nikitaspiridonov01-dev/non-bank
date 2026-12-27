@@ -7,7 +7,7 @@ import { t } from "../i18n/index.ts";
 import { categoryTitle } from "../lib/categories.ts";
 import { BOOK } from "../lib/coin-book.ts";
 import { finder } from "../lib/find.ts";
-import { dayAndTime, money } from "../lib/format.ts";
+import { dayAndTime, money, plainAmount } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { CategoryField } from "../screens/Bubbles.tsx";
 import { CardHead } from "../screens/CardHead.tsx";
@@ -116,7 +116,7 @@ export function MoveScreen({ id }: { id: string }) {
           <p className={net > 0 && !off ? "card-amount plus" : "card-amount"} style={{ fontSize: fit(text, 48) }}>
             <Money amount={net} currency={move.currency} sign="always" />
           </p>
-          <p className="wallet-worth">{worth !== null && worth > 0 ? w.atTodaysRate(money(worth, main)) : "\u00a0"}</p>
+          <p className="wallet-worth"><span data-copy={worth !== null && worth > 0 ? plainAmount(worth, main) : undefined}>{worth !== null && worth > 0 ? w.atTodaysRate(money(worth, main)) : "\u00a0"}</span></p>
           <Toss from={from} to={to} coin={move.currency} />
           <span className="hero-ground" />
         </div>

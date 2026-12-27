@@ -2,7 +2,7 @@ import type { Minor } from "@nonbank/core";
 import { AnimatePresence, type MotionValue, motion, useReducedMotion, useSpring, useTransform } from "motion/react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
-import { money } from "../lib/format.ts";
+import { money, plainAmount } from "../lib/format.ts";
 import { type Rider, type Seated, seated, sides, tag } from "../lib/seesaw.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
@@ -100,7 +100,7 @@ export function Seesaw({ riders, me, currency, onPick, onRest }: {
   /** What a side comes to, set smaller when it is long: it has half of the beam less the cat to itself. */
   const sum = (amount: Minor) => {
     const text = money(amount, currency);
-    return <b style={{ fontSize: text.length <= 11 ? 14 : text.length <= 14 ? 12.5 : 11 }}>{text}</b>;
+    return <b style={{ fontSize: text.length <= 11 ? 14 : text.length <= 14 ? 12.5 : 11 }} data-copy={plainAmount(amount, currency)}>{text}</b>;
   };
   return (
     <div className="seesaw" onPointerDown={lean} onPointerUp={letGo} onPointerCancel={letGo} onPointerLeave={letGo}>

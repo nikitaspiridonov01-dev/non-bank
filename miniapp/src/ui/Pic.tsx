@@ -1,5 +1,6 @@
 import { memo } from "react";
 import { type PixelArt, ownPicture, pixelArt } from "@nonbank/core";
+import { between } from "./idle.ts";
 import "./pic.css";
 
 /** As large as the phone draws an emoji to be read from: more would only be thrown away again. */
@@ -66,21 +67,13 @@ export function drawable(emoji: string): boolean {
  */
 export function warm(emojis: readonly string[]): void {
   const left = emojis.filter((emoji) => !drawn.has(emoji)).reverse();
-  const some = (idle?: IdleDeadline) => {
-    const until = performance.now() + Math.min(idle?.timeRemaining() ?? 8, 8);
-    do {
-      const next = left.pop();
-      if (next !== undefined) art(next);
-    } while (left.length > 0 && performance.now() < until);
-    if (left.length > 0) soon(some);
-  };
-  if (left.length > 0) soon(some);
+  if (left.length === 0) return;
+  between(() => {
+    const next = left.pop();
+    if (next !== undefined) art(next);
+    return left.length > 0;
+  });
 }
-/** Some browsers have no word for "when nothing else is going on": a short wait does there. */
-const soon = (run: (idle?: IdleDeadline) => void): void => {
-  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 500 });
-  else window.setTimeout(run, 50);
-};
 
 /** What is drawn where the phone has no picture for an emoji, or none that could be read: a tile with a question mark, in squares like the rest. */
 const UNKNOWN: PixelArt = {

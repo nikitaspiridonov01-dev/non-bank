@@ -1,6 +1,6 @@
 import { type Category, GENERAL, MAX_CATEGORY_TITLE, categoryOf } from "@nonbank/core";
 import { motion, useAnimationControls } from "motion/react";
-import { memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { type MouseEvent, memo, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -10,8 +10,11 @@ import { PICTURES, freePicture, lastEmoji } from "../lib/pictures.ts";
 import { haptic } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, IconButton, Row, Rows, Tap, typedInto } from "../ui/kit.tsx";
+import { typing } from "../ui/frame.ts";
+import { between } from "../ui/idle.ts";
 import { Pic, drawable, warm } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
+import { underway } from "../ui/slide.ts";
 import { toast } from "../ui/toast.tsx";
 import { useKindHue } from "./Bubbles.tsx";
 import "./categories.css";
@@ -91,33 +94,25 @@ const every = (() => {
   let known: readonly Group[] = [];
   let begun = false;
   const heard = new Set<() => void>();
-  const soon = (run: (idle?: IdleDeadline) => void): void => {
-    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(run, { timeout: 300 });
-    else window.setTimeout(run, 16);
-  };
   const begin = (names: readonly Named[]) => {
     if (begun) return;
     begun = true;
     const left = grouped(names).map(({ group, emojis }) => ({ group, emojis: [...emojis].reverse() }));
     let made: string[] = [];
-    const some = (idle?: IdleDeadline) => {
-      const until = performance.now() + Math.min(idle?.timeRemaining() ?? 6, 8);
-      do {
-        const now = left[0];
-        if (!now) break;
-        const next = now.emojis.pop();
-        if (next !== undefined) {
-          if (drawable(next)) made.push(next);
-          continue;
-        }
-        left.shift();
-        if (made.length > 0) known = [...known, { group: now.group, emojis: made }];
-        made = [];
-        for (const tell of heard) tell();
-      } while (performance.now() < until);
-      if (left.length > 0) soon(some);
-    };
-    soon(some);
+    between(() => {
+      const now = left[0];
+      if (!now) return false;
+      const next = now.emojis.pop();
+      if (next !== undefined) {
+        if (drawable(next)) made.push(next);
+        return true;
+      }
+      left.shift();
+      if (made.length > 0) known = [...known, { group: now.group, emojis: made }];
+      made = [];
+      for (const tell of heard) tell();
+      return left.length > 0;
+    });
   };
   return {
     begin,
@@ -132,7 +127,9 @@ type Line = { key: string; caption: string } | { key: string; pictures: readonly
 /**
  * The pictures there are to pick from, line by line. Drawn anew only when
  * the lines or the pick change: a letter typed into the name is none of
- * its business.
+ * its business. Each is a plain button that gives under the finger by the
+ * styles alone: there are a hundred and more of them on the page at once,
+ * and all of them come and go with the screen.
  */
 const Pictures = memo(function Pictures({ lines, chosen, taken, about, onChoose }: {
   lines: readonly Line[];
@@ -142,14 +139,22 @@ const Pictures = memo(function Pictures({ lines, chosen, taken, about, onChoose 
   about: string;
   onChoose: (picture: string) => void;
 }) {
+  const pressed = (event: MouseEvent<HTMLElement>) => {
+    const picture = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-picture]")?.dataset.picture : undefined;
+    if (picture === undefined) return;
+    // As every button of the app: a finger doesn't leave the focus behind on it.
+    if (event.detail > 0) (document.activeElement as HTMLElement | null)?.closest<HTMLElement>("[data-picture]")?.blur();
+    haptic.select();
+    onChoose(picture);
+  };
   return (
     <Rows items={lines} tall={ROW} about={about} className="pictures-all" empty={<p className="pictures-empty">{t.nothingFound}</p>}>
       {(line) => ("caption" in line ? <p key={line.key} className="pictures-caption">{line.caption}</p> : (
-        <div key={line.key} className="pictures-row">
+        <div key={line.key} className="pictures-row" onMouseDown={(event) => { if (typing()) event.preventDefault(); }} onClick={pressed}>
           {line.pictures.map((picture) => (
-            <Tap key={picture} className={picture === chosen ? "on" : ""} feel="select" aria-pressed={picture === chosen} disabled={taken.has(picture)} onClick={() => onChoose(picture)}>
+            <button key={picture} type="button" className={picture === chosen ? "on" : undefined} data-picture={picture} aria-pressed={picture === chosen} disabled={taken.has(picture)}>
               <Pic emoji={picture} size={32} />
-            </Tap>
+            </button>
           ))}
         </div>
       ))}
@@ -236,17 +241,19 @@ export function CategoryScreen({ id, onSaved }: { id?: string | undefined; onSav
   const save = async () => {
     if (!ready) return;
     const saved = namedCategory(categories, category, title, emoji);
-    // It is on the screen at once, and can be chosen; the cloud gets it in its own time.
-    const saving = store.saveCategory(saved);
     haptic.success();
-    onSaved?.(saved);
+    // The screen leaves at once, and what a category changes on the ones under it is drawn while it does. The cloud gets it in its own time.
     nav.close();
+    await underway();
+    const saving = store.saveCategory(saved);
+    onSaved?.(saved);
     await saving.catch((error) => toast(explain(error)));
   };
   const remove = async () => {
     if (!category) return;
     nav.close();
     haptic.thud("drop");
+    await underway();
     toast(t.category.deleted(categoryTitle(category)), { label: t.undo, run: () => void store.saveCategory(category) });
     await store.deleteCategory(category.id).catch((error) => toast(explain(error)));
   };

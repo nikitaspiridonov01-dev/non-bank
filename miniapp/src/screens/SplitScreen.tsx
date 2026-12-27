@@ -415,20 +415,18 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
           <ul>
             {items.map(({ line, amount }) => (
               <li key={line.id}>
+                <span>{line.name}{line.quantity ? ` ×${formatQuantity(line.quantity)}` : ""}<i /></span>
                 {/* How much of it is theirs stands under its name, always: after the name it was on its line or on the next, by how long the name was. */}
-                <span>{line.name}{line.quantity ? ` ×${formatQuantity(line.quantity)}` : ""}
-                  {part(line) && <small className="split-part-of">{part(line)}</small>}</span>
-                <i /><b>{money(amount, currency)}</b>
+                {part(line) && <small className="split-part-of">{part(line)}</small>}
+                <b>{money(amount, currency)}</b>
               </li>
             ))}
             {charges.map((charge) => (
               <li key={charge.line?.id ?? charge.kind} className="pale">
                 {/* One that follows the items is theirs by what they had. One that was given to people says how much of it is theirs. */}
-                <span>
-                  {charge.name || t.split.service[charge.kind]}{percentNote(charge) && <small> {percentNote(charge)}</small>}
-                  {charge.line && part(charge.line) && <small className="split-part-of">{part(charge.line)}</small>}
-                </span>
-                <i /><b>{money(charge.amount, currency)}</b>
+                <span>{charge.name || t.split.service[charge.kind]}{percentNote(charge) && <small> {percentNote(charge)}</small>}<i /></span>
+                {charge.line && part(charge.line) && <small className="split-part-of">{part(charge.line)}</small>}
+                <b>{money(charge.amount, currency)}</b>
               </li>
             ))}
           </ul>

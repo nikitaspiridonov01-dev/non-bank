@@ -186,8 +186,9 @@ export function Row({ left, title, note, right, onClick, className = "" }: {
     : <div className={`row ${className}`}>{content}</div>;
 }
 
-/** How many rows above and below the ones that are seen are kept on the page. */
+/** How many rows above and below the ones that are seen are kept on the page, and how long after the list has come they are added: it comes with a screen or a sheet that is on its way. */
 const MORE = 6;
+const MORE_MS = 600;
 
 /**
  * A long list of rows of one height, to scroll through. Only the rows that
@@ -206,12 +207,13 @@ export function Rows<T>({ items, tall, about, className = "", empty, children }:
   children: (item: T) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState({ from: 0, to: 16 });
+  const [seen, setSeen] = useState({ from: 0, to: 8 });
+  const more = useRef(0);
   const look = () => {
     const list = box.current;
     if (!list) return;
-    const from = Math.max(0, Math.floor(list.scrollTop / tall) - MORE);
-    const to = Math.ceil((list.scrollTop + list.clientHeight) / tall) + MORE;
+    const from = Math.max(0, Math.floor(list.scrollTop / tall) - more.current);
+    const to = Math.ceil((list.scrollTop + list.clientHeight) / tall) + more.current;
     setSeen((now) => (now.from === from && now.to === to ? now : { from, to }));
   };
   const latest = useRef(look);
@@ -221,16 +223,17 @@ export function Rows<T>({ items, tall, about, className = "", empty, children }:
     latest.current();
   }, [about]);
   useLayoutEffect(() => latest.current(), [items.length]);
-  // The list gets taller or lower: the keyboard of its search comes and goes.
   useEffect(() => {
     if (!box.current) return;
+    const later = setTimeout(() => { more.current = MORE; latest.current(); }, MORE_MS);
+    // The list gets taller or lower: the keyboard of its search comes and goes.
     const watch = new ResizeObserver(() => latest.current());
     watch.observe(box.current);
-    return () => watch.disconnect();
+    return () => { clearTimeout(later); watch.disconnect(); };
   }, []);
   const from = Math.min(seen.from, Math.max(0, items.length - 1));
   return (
-    <div ref={box} className={`scroll ${className}`} onScroll={look}>
+    <div ref={box} className={`scroll ${className}`} onScroll={() => { more.current = MORE; look(); }}>
       {/* As tall as all of the rows: the list scrolls as if they were there. */}
       <div style={{ height: items.length * tall }}>
         <div style={{ transform: `translateY(${from * tall}px)` }}>{items.slice(from, seen.to).map(children)}</div>
@@ -242,13 +245,17 @@ export function Rows<T>({ items, tall, about, className = "", empty, children }:
 
 /** A row that can be pulled to the left to do something with it. */
 export function Swipe({ label, icon, danger = false, onSwipe, children }: {
-  label: string; icon: IconName; danger?: boolean; onSwipe: () => void; children: ReactNode;
+  label: string; icon: IconName; danger?: boolean;
+  /** Hears which row it was, for whoever takes it off the list. */
+  onSwipe: (row: HTMLElement) => void;
+  children: ReactNode;
 }) {
+  const box = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0);
   const armed = useRef(false);
   const reveal = useTransform(x, [-96, -24, 0], [1, 0.4, 0]);
   return (
-    <div className="swipe">
+    <div ref={box} className="swipe">
       <motion.div className={danger ? "swipe-action danger" : "swipe-action"} style={{ opacity: reveal }} aria-hidden="true">
         <Icon name={icon} size={20} />{label}
       </motion.div>
@@ -261,7 +268,7 @@ export function Swipe({ label, icon, danger = false, onSwipe, children }: {
           armed.current = now;
         }}
         onDragEnd={() => {
-          if (armed.current) onSwipe();
+          if (armed.current && box.current) onSwipe(box.current);
           armed.current = false;
         }}
       >

@@ -1,7 +1,8 @@
 import { between } from "@nonbank/core";
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { ApiFailure } from "../data/api.ts";
+import type { Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { day, money } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -9,6 +10,7 @@ import { copyLink, haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, Tile, typedInto } from "../ui/kit.tsx";
+import { Long } from "../ui/Long.tsx";
 import { hop } from "../ui/moves.ts";
 import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
@@ -34,7 +36,9 @@ export function FriendScreen({ id }: { id: string }) {
     { title: t.friend.owesYou(name), sums: sums.filter(([, amount]) => amount > 0) },
     { title: t.friend.youOwe(name), sums: sums.filter(([, amount]) => amount < 0) },
   ].filter((way) => way.sums.length > 0).sort((a, b) => sums.indexOf(a.sums[0]!) - sums.indexOf(b.sums[0]!));
-  const together = state.splits.filter((split) => split.members.some((m) => m.id === id));
+  const { splits } = state;
+  const together = useMemo(() => splits.filter((split) => split.members.some((m) => m.id === id)), [splits, id]);
+  const all = useMemo(() => [{ id: "together", items: together }], [together]);
   /** The longest of the debts as it is written. The more there are and the longer they are, the smaller all of them are set: the cat next to them keeps its place. */
   const longest = Math.max(0, ...sums.map(([currency, amount]) => money(Math.abs(amount), currency).length));
   const set = sums.length > 2 || longest > (sums.length === 2 ? 10 : 13) ? "friend-head smaller" : sums.length === 2 || longest > 9 ? "friend-head small" : "friend-head";
@@ -95,7 +99,7 @@ export function FriendScreen({ id }: { id: string }) {
           {isGrey(id) && together[0] && (
             <div className="send-card">
               <p>{t.friend.inviteNote(name)}</p>
-              <Button kind="quiet" icon="send" busy={share.busy} onClick={() => void share.send(together[0]!)}>{t.friend.invite}</Button>
+              <Button kind="quiet" icon="send" busy={share.busy} onClick={() => void share.send(together[0]!, id)}>{t.friend.invite}</Button>
               <Tap className="link" onClick={() => void copyAll()}><Icon name="link" size={18} />{t.friend.webLink}</Tap>
             </div>
           )}
@@ -107,12 +111,12 @@ export function FriendScreen({ id }: { id: string }) {
                 <Button kind="quiet" icon="plus" onClick={() => nav.open({ name: "compose", people: [id], flow: true })}>{t.compose.new}</Button>
               </Empty>
             ) : (
-              <div className="list">
-                {together.map((split) => {
+              <Long groups={all}>
+                {(split: Split) => {
                   const moved = between(split.members, me, id);
                   const payback = split.kind === "payback";
                   return (
-                    <Row key={split.id} left={<Tile emoji={split.emoji} unsent={state.unsent.get(split.id)} />} title={payback ? t.split.payback : split.title}
+                    <Row left={<Tile emoji={split.emoji} unsent={state.unsent.get(split.id)} />} title={payback ? t.split.payback : split.title}
                       note={day(split.date)}
                       right={moved === 0 ? <small className="note">{t.split.even}</small> : (
                         <><small className="note">{payback ? (moved > 0 ? t.you : name) : moved > 0 ? t.split.youLent : t.split.youBorrowed}</small>
@@ -120,8 +124,8 @@ export function FriendScreen({ id }: { id: string }) {
                       )}
                       onClick={() => nav.open({ name: "split", id: split.id })} />
                   );
-                })}
-              </div>
+                }}
+              </Long>
             )}
           </Section>
         </div>
@@ -137,7 +141,7 @@ function FriendCat({ id, name, asleep }: { id: string; name: string; asleep: boo
   const cat = useRef<HTMLSpanElement>(null);
   return (
     <button type="button" className="friend-cat" aria-label={name} onClick={() => { haptic.tap(); hop(cat.current, 26, 420); }}>
-      <span ref={cat}><Cat id={id} size={110} asleep={asleep} /></span>
+      <span ref={cat}><Cat id={id} size={124} asleep={asleep} /></span>
     </button>
   );
 }

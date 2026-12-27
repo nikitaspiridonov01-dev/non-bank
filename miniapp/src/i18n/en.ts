@@ -728,7 +728,11 @@ export const en = {
   invite: {
     from: (who: string) => `${who} split this with you`,
     which: "Which one are you?",
-    noneOfThem: "None of them",
+    you: (who: string) => `Here you’re ${who}`,
+    yourShare: (sum: string) => `Your share is ${sum}`,
+    notMe: "That’s not me",
+    notYours: "Then this split isn’t yours",
+    notYoursNote: (who: string) => `The link was for ${who}. The split is off your list.`,
     itsMe: (who: string) => `I’m ${who}`,
     expired: "This link no longer works",
     expiredNote: "Ask your friend to send a new one.",

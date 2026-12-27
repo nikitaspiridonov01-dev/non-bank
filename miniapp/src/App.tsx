@@ -11,7 +11,6 @@ import { Header, Navigation, type Route, useNav } from "./nav.tsx";
 import { Compose } from "./screens/Compose.tsx";
 import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
 import { Home } from "./screens/Home.tsx";
-import { InviteScreen } from "./screens/InviteScreen.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { language, onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
 import { Cat } from "./ui/Cat.tsx";
@@ -28,6 +27,8 @@ const REST_AFTER_MS = 600;
 
 /** Opened once in a while, and not small: it comes in a file of its own (lib/later.ts). */
 const settings = later(() => import("./screens/Settings.tsx"), true);
+/** Seen once by whoever comes by a link to a split, and by nobody else: asked for as soon as the app knows that it was opened by one. */
+const invitation = later(() => import("./screens/InviteScreen.tsx"));
 /** The list of categories, and the screen one is named and given a picture on: here by the time someone taps the plus among the bubbles. */
 const categories = later(() => import("./screens/Categories.tsx"), true);
 
@@ -106,7 +107,9 @@ export function App({ store, start }: { store: Store; start: string | null }) {
   // The app stands as tall as its place is with no keyboard, and stays so while something is typed.
   useEffect(() => stands(frame.current!), []);
 
-  const { route, due } = place(start);
+  const [{ route, due }] = useState(() => place(start));
+  // On its way while the app is still being told who is who.
+  useEffect(() => { if (route?.name === "invite") void invitation.load().catch(() => {}); }, [route]);
   return (
     <StoreContext value={store}>
       <MotionConfig reducedMotion="user">
@@ -188,7 +191,7 @@ function screen(route: Route) {
     case "expense": return <ExpenseScreen id={route.id} />;
     case "person": return <LaterScreen part={peoplePart}>{({ NewFriend }) => <NewFriend onAdded={route.onAdded} />}</LaterScreen>;
     case "compose": return <Compose split={route.split} expense={route.expense} card={route.card} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} scan={route.scan} />;
-    case "invite": return <InviteScreen token={route.token} />;
+    case "invite": return <LaterScreen part={invitation}>{({ InviteScreen }) => <InviteScreen token={route.token} />}</LaterScreen>;
     case "settings": return <LaterScreen part={settings}>{({ Settings }) => <Settings />}</LaterScreen>;
     case "categories": return <LaterScreen part={categories}>{({ CategoriesScreen }) => <CategoriesScreen />}</LaterScreen>;
     case "category": return <LaterScreen part={categories}>{({ CategoryScreen }) => <CategoryScreen id={route.id} onSaved={route.onSaved} />}</LaterScreen>;

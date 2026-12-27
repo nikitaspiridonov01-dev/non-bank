@@ -11,3 +11,8 @@
 .invite-cat small { color: var(--ink-2); }
 .invite-cat.on { background: var(--field); color: var(--on-field); }
 .invite-cat.on small { color: var(--on-field-2); }
+/* Who it is without asking: the one cat that is left, in the middle, and under it the way out for somebody the link wasn't for. */
+.invite-page > p { color: var(--ink-2); }
+.invite-you { justify-self: center; display: block; }
+.invite-you > span { display: block; }
+.invite-page > .link { justify-self: center; min-height: 44px; padding: 0 16px; color: var(--ink-2); }

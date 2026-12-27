@@ -49,11 +49,29 @@ export function useWorth(holdings: readonly Holding[]): { sum: Minor; currency: 
 /** The holdings that are worth showing: what there is some of, and the first coin even when there is none. */
 export const held = (holdings: readonly Holding[]): Holding[] => holdings.filter(({ amount }, i) => amount > 0 || i === 0);
 
+/**
+ * What a wallet holds, in the small words under what it is worth. One coin
+ * says how much of it there is. Of several only the one that comes to most
+ * is named, with how many more there are: an amount next to that number was
+ * taken for all of it, and "0 ETH +3" for nothing at all.
+ */
+function useCoins(holdings: readonly Holding[], known: boolean): string {
+  const main = useApp((state) => state.settings.currency);
+  const rates = useApp((state) => state.rates);
+  const sums = new Map<string, Minor>();
+  for (const { amount, currency } of held(holdings)) sums.set(currency, (sums.get(currency) ?? 0) + amount);
+  const some = [...sums].filter(([, amount]) => amount > 0);
+  const [first] = some.length > 0 ? some.sort((a, b) => (convert(b[1], b[0], main, rates) ?? -1) - (convert(a[1], a[0], main, rates) ?? -1)) : sums;
+  if (!first) return "";
+  // With no rate to turn it into money the amount itself stands over these words already.
+  return some.length > 1 ? `${first[0]} +${some.length - 1}` : known ? money(first[1], first[0]) : "";
+}
+
 export function WalletRow({ seen, onClick }: { seen: Seen; onClick: () => void }) {
   const { wallet, holdings, at, busy, failed } = seen;
   const { sum, currency, known } = useWorth(holdings);
-  const some = held(holdings);
-  const first = some[0];
+  const coins = useCoins(holdings, known);
+  const first = held(holdings)[0];
   return (
     <Row
       className="wallet-row" left={<CoinTile code={coinOf(wallet.family)} />} title={walletName(wallet)}
@@ -61,7 +79,7 @@ export function WalletRow({ seen, onClick }: { seen: Seen; onClick: () => void }
       right={at > 0 && first && (
         <>
           {known ? <Money amount={sum} currency={currency} /> : <Money amount={first.amount} currency={first.currency} />}
-          <small className="note">{[known ? money(first.amount, first.currency) : "", some.length > 1 ? `+${some.length - 1}` : ""].filter(Boolean).join(" ")}</small>
+          <small className="note">{coins}</small>
         </>
       )}
       onClick={onClick}

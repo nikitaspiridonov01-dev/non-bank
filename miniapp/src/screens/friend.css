@@ -1,15 +1,18 @@
-.hero.friend { min-height: 196px; display: flex; flex-direction: column; }
+.hero.friend { display: flex; flex-direction: column; }
 /* What is owed and whose page it is, side by side: the words at the top, the friend's cat at the end of the line, on the ground the sky
-   ends with. Where an amount is too long for that even in small letters, the cat stands under it. */
-.friend-scene { position: relative; flex: 1; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; column-gap: 12px; padding: 4px 26px 0 20px; }
-.friend-head { flex: 1 1 0; min-width: min-content; align-self: flex-start; padding-bottom: 18px; }
+   ends with. Where an amount is too long for that even in small letters, the cat stands under it. There is sky around them: over the
+   words, between one debt and the next, and between the last of them and the ground. */
+.friend-scene { position: relative; min-height: 204px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; column-gap: 12px; padding: 16px 26px 0 20px; }
+.friend-head { flex: 1 1 0; min-width: min-content; align-self: flex-start; padding-bottom: 40px; }
 .friend-head p { color: var(--on-field-2); }
 .friend-head b { display: block; font: 650 38px/1.15 var(--display); letter-spacing: -0.02em; white-space: nowrap; }
-.friend-head p ~ p { margin-top: 8px; }
+.friend-head p + b { margin-top: 4px; }
+.friend-head b + b { margin-top: 8px; }
+.friend-head p ~ p { margin-top: 16px; }
 /* Every debt is set the same: the more there are, and the longer, the smaller all of them. The word before each further one says that it
    is owed as well, in the voice of the line above the amounts. */
-.friend-head.small b { font-size: 29px; }
-.friend-head.smaller b { font-size: 25px; }
+.friend-head.small b { font-size: 31px; }
+.friend-head.smaller b { font-size: 26px; }
 .friend-head b > i { margin-right: 0.1em; font: 400 16px/1 var(--text); letter-spacing: 0; color: var(--on-field-2); }
 .friend-head .money { font: inherit; }
 .friend-cat { flex: none; display: block; animation: friend-in-right 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
@@ -18,7 +21,7 @@
   .friend-head.smaller b { font-size: 23px; }
 }
 @media (max-width: 340px) {
-  .friend-scene { column-gap: 8px; padding: 4px 16px 0 20px; }
+  .friend-scene { min-height: 184px; column-gap: 8px; padding: 12px 16px 0 20px; }
   .friend-head.small b { font-size: 27px; }
   .friend-cat .cat { width: 90px; height: 81px; }
 }

@@ -83,20 +83,19 @@ describe("how fast the finger goes", () => {
 
 describe("what lies under a screen", () => {
   it("waits aside while the screen covers it and comes back as the screen leaves", () => {
-    expect(aside(1)).toBe("-22%");
-    expect(aside(0.5)).toBe("-11%");
-    expect(aside(0)).toBe("0%");
-    expect(aside(1.4)).toBe("-22%");
-    expect(aside(-1)).toBe("0%");
+    expect(aside(1)).toBe(-22);
+    expect(aside(0.5)).toBe(-11);
+    expect(aside(0)).toBeCloseTo(0);
+    expect(aside(1.4)).toBe(-22);
+    expect(aside(-1)).toBeCloseTo(0);
   });
 
   it("is darker the further aside it is", () => {
-    expect(dim("-22%")).toBeCloseTo(0.12);
-    expect(dim("-11%")).toBeCloseTo(0.06);
-    expect(dim("0%")).toBe(0);
-    expect(dim("100%")).toBe(0);
     expect(dim(-22)).toBeCloseTo(0.12);
-    expect(dim("none")).toBe(0);
+    expect(dim(-11)).toBeCloseTo(0.06);
+    expect(dim(-60)).toBeCloseTo(0.12);
+    expect(dim(0)).toBe(0);
+    expect(dim(100)).toBe(0);
   });
 });
 

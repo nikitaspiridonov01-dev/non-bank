@@ -115,37 +115,67 @@ export async function unlinkPerson(ctx: Context, input: Input): Promise<Record<s
   );
   const [first] = people;
   if (!first) throw new ApiError("not_found", "person");
-  const values = {
-    ids: JSON.stringify(people.map((p) => p.id)), name: first.id, telegram: `u${first.user_id}`,
-    user: first.user_id, owner: ctx.user.id, ms: ctx.ms,
-  };
+  await release(ctx, ctx.user.id, first.user_id, people.map((person) => person.id));
+  return {};
+}
+
+/**
+ * "That's not me", from whoever a link took for someone else. A link opens
+ * for anyone who has it, and where only one name in a split is still free
+ * the app takes that one without asking: this is the way out for somebody
+ * it was passed on to by mistake. The name is free again, for the one it
+ * is meant for.
+ */
+export async function refuseInvite(ctx: Context, input: Input): Promise<Record<string, never>> {
+  const person = matching(input, "person", PERSON);
+  const taken = await ctx.db.get<{ owner: number }>(
+    "SELECT owner FROM people WHERE id = :person AND user_id = :user AND owner <> :user", { person, user: ctx.user.id },
+  );
+  if (!taken) throw new ApiError("not_found", "person");
+  await release(ctx, taken.owner, ctx.user.id, [person]);
+  // Whoever added them doesn't have to hear that they joined, if the message is still waiting.
+  await ctx.db.run("DELETE FROM outbox WHERE key = :key", { key: `${taken.owner}/person/${person}` });
+  return {};
+}
+
+/** Unties names of one user from the Telegram user they were tied to, everywhere they are used. */
+async function release(ctx: Context, owner: number, user: number, names: readonly string[]): Promise<void> {
+  const values = { ids: JSON.stringify(names), name: names[0]!, telegram: `u${user}`, user, owner, ms: ctx.ms };
+  // Splits saved after they joined carry the Telegram id, not the name. When another of the owner's names is theirs as well,
+  // nothing tells which of the two was meant, and it is still them: those splits stay as they are.
+  const another = await ctx.db.get(
+    "SELECT 1 FROM people WHERE owner = :owner AND user_id = :user AND id NOT IN (SELECT value FROM json_each(:ids))",
+    pick(values, ["owner", "user", "ids"]),
+  );
   const saved = "SELECT split_id FROM split_people WHERE person = :telegram AND gone = 0 AND split_id IN (SELECT id FROM splits WHERE created_by = :owner)";
   await ctx.db.batch([
-    // Splits saved after they joined carry the Telegram id: put the name back.
-    {
-      sql: `INSERT INTO split_people (split_id, person, user_id, gone, changed_at)
-            SELECT split_id, :name, NULL, 0, :ms FROM (${saved})
-            WHERE true ON CONFLICT (split_id, person) DO UPDATE SET user_id = NULL, gone = 0, changed_at = excluded.changed_at`,
-      params: pick(values, ["name", "telegram", "owner", "ms"]),
-    },
-    {
-      sql: `UPDATE splits SET members = replace(members, '"' || :telegram || '"', '"' || :name || '"'),
-                              lines = replace(lines, '"' || :telegram || '"', '"' || :name || '"'),
-                              weights = replace(weights, '"' || :telegram || '"', '"' || :name || '"'),
-                              changed_at = :ms, version = version + 1
-             WHERE id IN (${saved})`,
-      params: pick(values, ["name", "telegram", "owner", "ms"]),
-    },
-    // The others in those splits get the changed split with their next look: that goes by these rows, see sync.ts.
-    {
-      sql: `UPDATE split_people SET changed_at = :ms WHERE gone = 0 AND split_id IN (${saved})`,
-      params: pick(values, ["telegram", "owner", "ms"]),
-    },
-    {
-      sql: `UPDATE split_people SET gone = 1, changed_at = :ms WHERE person = :telegram
-               AND split_id IN (SELECT id FROM splits WHERE created_by = :owner)`,
-      params: pick(values, ["telegram", "owner", "ms"]),
-    },
+    ...(another ? [] : [
+      // Put the name back into them.
+      {
+        sql: `INSERT INTO split_people (split_id, person, user_id, gone, changed_at)
+              SELECT split_id, :name, NULL, 0, :ms FROM (${saved})
+              WHERE true ON CONFLICT (split_id, person) DO UPDATE SET user_id = NULL, gone = 0, changed_at = excluded.changed_at`,
+        params: pick(values, ["name", "telegram", "owner", "ms"]),
+      },
+      {
+        sql: `UPDATE splits SET members = replace(members, '"' || :telegram || '"', '"' || :name || '"'),
+                                lines = replace(lines, '"' || :telegram || '"', '"' || :name || '"'),
+                                weights = replace(weights, '"' || :telegram || '"', '"' || :name || '"'),
+                                changed_at = :ms, version = version + 1
+               WHERE id IN (${saved})`,
+        params: pick(values, ["name", "telegram", "owner", "ms"]),
+      },
+      // The others in those splits get the changed split with their next look: that goes by these rows, see sync.ts.
+      {
+        sql: `UPDATE split_people SET changed_at = :ms WHERE gone = 0 AND split_id IN (${saved})`,
+        params: pick(values, ["telegram", "owner", "ms"]),
+      },
+      {
+        sql: `UPDATE split_people SET gone = 1, changed_at = :ms WHERE person = :telegram
+                 AND split_id IN (SELECT id FROM splits WHERE created_by = :owner)`,
+        params: pick(values, ["telegram", "owner", "ms"]),
+      },
+    ]),
     // Older ones carry the name itself. The "x" row tells the other app they are gone.
     {
       sql: `INSERT INTO split_people (split_id, person, user_id, gone, changed_at)
@@ -160,13 +190,13 @@ export async function unlinkPerson(ctx: Context, input: Input): Promise<Record<s
     },
     { sql: "UPDATE people SET user_id = NULL WHERE id IN (SELECT value FROM json_each(:ids))", params: pick(values, ["ids"]) },
   ]);
-  return {};
 }
 
 /**
  * The split a link leads to. A link to everything shared with one friend
- * (see webdebts.ts) opens the latest of it, and only that friend's name can
- * be taken by it: `only`.
+ * (see webdebts.ts) opens the latest expense of it, or what was paid back
+ * where there is none, and only that friend's name can be taken by it:
+ * `only`.
  */
 async function findInvite(ctx: Context, input: Input): Promise<{ split: SplitRow; from: string; only: string | null }> {
   const token = matching(input, "token", ID);
@@ -180,9 +210,9 @@ async function findInvite(ctx: Context, input: Input): Promise<{ split: SplitRow
   const shared = await ctx.db.get<SplitRow & { inviter: string; friend: string }>(
     `SELECT s.*, u.name AS inviter, i.person AS friend FROM invites i JOIN users u ON u.id = i.owner
        JOIN split_people sp ON sp.person = i.person AND sp.gone = 0
-       JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL AND s.kind = 'expense'
+       JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL
       WHERE i.token = :token AND i.expires_at > :now AND i.person IS NOT NULL
-      ORDER BY s.date DESC, s.id DESC LIMIT 1`,
+      ORDER BY s.kind = 'expense' DESC, s.date DESC, s.id DESC LIMIT 1`,
     { token, now: ctx.now },
   );
   if (!shared) throw new ApiError("invite_expired");

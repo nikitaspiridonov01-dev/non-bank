@@ -1,13 +1,14 @@
-import { AnimatePresence, type MotionValue, motion, motionValue, useIsPresent, useMotionValue, useTransform } from "motion/react";
-import { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, PresenceContext, usePresence } from "motion/react";
+import { type ContextType, type ReactNode, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "./i18n/index.ts";
 import { goBack, useBack } from "./lib/back.ts";
-import { ASIDE, aside, dim } from "./lib/swipe.ts";
+import { ASIDE, aside } from "./lib/swipe.ts";
 import type { Category } from "@nonbank/core";
 import type { Composing } from "./screens/Compose.tsx";
 import { framed } from "./telegram.ts";
-import { IconButton, settle, spring, useLetGo } from "./ui/kit.tsx";
+import { IconButton, useLetGo } from "./ui/kit.tsx";
 import { usePull } from "./ui/pull.ts";
+import { OUT, Place } from "./ui/slide.ts";
 
 export type Route =
   | { name: "split"; id: string; fresh?: boolean }
@@ -45,18 +46,25 @@ export function useNav(): Nav {
   return nav;
 }
 
+type Told = NonNullable<ContextType<typeof PresenceContext>>;
+/** A screen of the pile, where it stands, and what the things on it are told about their coming and going: see `Inside`. */
+interface Entry { key: number; route: Route; place: Place; told: Told }
 let keys = 0;
-/** A screen of the pile, and where it stands: "100%" is out of sight to the right, "0%" is in place, "-22%" is aside under the next one. */
-const entry = (route: Route) => ({ key: ++keys, route, at: motionValue("100%") });
+const there: Told = { id: "screen", isPresent: true, register: () => () => {} };
+const entry = (route: Route): Entry => ({ key: ++keys, route, place: new Place(OUT), told: there });
+/** The one the app opens with is there from the start, and so is what is on it: nothing comes in. */
+const opened = (route: Route): Entry => ({ ...entry(route), place: new Place(0), told: { ...there, initial: false } });
+/** Where a screen stands under the next one. */
+const COVERED = -ASIDE;
 
 /** The home screen at the bottom of the pile, screens sliding in over it. `onTop` hears which one is on top: none is the home screen. */
 export function Navigation({ first, home, screen, onTop }: {
   first: Route | null; home: ReactNode; screen: (route: Route) => ReactNode; onTop?: (name: Route["name"] | null) => void;
 }) {
-  const [stack, setStack] = useState(() => (first ? [entry(first)] : []));
+  const [stack, setStack] = useState(() => (first ? [opened(first)] : []));
   const top = stack.at(-1)?.route.name ?? null;
   useEffect(() => onTop?.(top), [onTop, top]);
-  const homeAt = useMotionValue("0%");
+  const [homePlace] = useState(() => new Place(first ? COVERED : 0));
   const nav = useMemo<Nav>(() => ({
     open: (route) => setStack((now) => [...now, entry(route)]),
     replace: (route) => setStack((now) => [...now.slice(0, -1), entry(route)]),
@@ -64,28 +72,46 @@ export function Navigation({ first, home, screen, onTop }: {
   }), []);
   return (
     <NavContext value={nav}>
-      <Under depth={stack.length} at={homeAt}>{home}</Under>
+      <Under depth={stack.length} place={homePlace}>{home}</Under>
       <AnimatePresence initial={false}>
-        {stack.map(({ key, route, at }, i) => (
-          <Layer key={key} depth={stack.length - 1 - i} at={at} under={stack[i - 1]?.at ?? homeAt} onBack={nav.close}>{screen(route)}</Layer>
+        {stack.map(({ key, route, place, told }, i) => (
+          <Layer key={key} depth={stack.length - 1 - i} place={place} under={stack[i - 1]?.place ?? homePlace} onBack={nav.close}>
+            <Inside route={route} screen={screen} told={told} />
+          </Layer>
         ))}
       </AnimatePresence>
     </NavContext>
   );
 }
 
-const { slide } = spring;
-const covered = `-${ASIDE}%`;
+/**
+ * What a screen shows. It is not drawn anew when another one comes over it
+ * or leaves, and isn't told that it is leaving itself: every button on it
+ * would be drawn once more for that, in the very moment the screen is to
+ * start moving, and none of them has anything to do about it.
+ */
+const Inside = memo(function Inside({ route, screen, told }: { route: Route; screen: (route: Route) => ReactNode; told: Told }) {
+  return <PresenceContext value={told}>{screen(route)}</PresenceContext>;
+});
+
+/** Keeps a screen where it belongs: in place, or aside and darker under the ones over it. */
+function useStanding(place: Place, depth: number, present = true) {
+  const screen = useRef<HTMLDivElement>(null);
+  const shade = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => place.hold(screen.current!, shade.current!), [place]);
+  useLayoutEffect(() => { if (present) void place.go(depth > 0 ? COVERED : 0); }, [place, depth, present]);
+  return { screen, shade };
+}
 
 /** What is below moves aside a little and gets darker. */
-function Under({ depth, at, children }: { depth: number; at: MotionValue<string>; children: ReactNode }) {
-  const screen = useRef<HTMLDivElement>(null);
+function Under({ depth, place, children }: { depth: number; place: Place; children: ReactNode }) {
+  const { screen, shade } = useStanding(place, depth);
   useLetGo(screen, depth > 0);
   return (
-    <motion.div ref={screen} className="layer" style={{ x: at }} initial={false} animate={{ x: depth > 0 ? covered : "0%" }} transition={slide} inert={depth > 0}>
+    <div ref={screen} className="layer" inert={depth > 0}>
       {children}
-      <Shade at={at} />
-    </motion.div>
+      <div ref={shade} className="layer-shade" />
+    </div>
   );
 }
 
@@ -94,53 +120,44 @@ function Under({ depth, at, children }: { depth: number; at: MotionValue<string>
  * in the phone's own apps: the screen follows the finger, and what is under
  * it comes back into place by as much.
  */
-function Layer({ depth, at, under, onBack, children }: {
-  depth: number; at: MotionValue<string>;
+function Layer({ depth, place, under, onBack, children }: {
+  depth: number; place: Place;
   /** Where the screen right under this one stands. */
-  under: MotionValue<string>;
+  under: Place;
   onBack: () => void; children: ReactNode;
 }) {
-  const sheet = useRef<HTMLDivElement>(null);
-  const x = useMotionValue(0);
-  const shadow = useTransform(x, (value) => (value > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none"));
-  const present = useIsPresent();
+  const [present, gone] = usePresence();
   const here = useRef(present);
   here.current = present;
+  const { screen, shade } = useStanding(place, depth, present);
   useBack(true, onBack);
-  useLetGo(sheet, depth > 0 || !present);
-  usePull(sheet, {
+  useLetGo(screen, depth > 0 || !present);
+  useLayoutEffect(() => { if (!present) void place.go(OUT).then(gone); }, [place, present, gone]);
+  usePull(screen, {
+    // Over the screen under it a pulled one throws a shadow, until it is back in place or gone.
+    start: () => screen.current?.toggleAttribute("data-pulled", true),
     move: (by, width) => {
-      x.set(by);
-      under.set(aside(1 - by / width));
+      place.put((by / width) * 100);
+      under.put(aside(1 - by / width));
     },
-    end: (gone) => {
+    end: (far) => {
       // Back is not always the way out: an expense with something typed asks first. Then the screen stays.
-      if (gone) goBack();
-      void settle(x, 0);
+      if (far) goBack();
       requestAnimationFrame(() => {
-        if (here.current) void settle(under, covered);
+        if (!here.current) return;
+        void place.go(0).then(() => screen.current?.toggleAttribute("data-pulled", false));
+        void under.go(COVERED);
       });
     },
   });
   return (
-    // The frame is clear: while the screen is pulled aside, the one under it shows. On its way out it is no longer in the way: a tap goes to the screen that comes back.
-    <motion.div
-      className={present ? "layer clear" : "layer clear leaving"} style={{ x: at, zIndex: 1 }} inert={depth > 0 || !present}
-      initial={{ x: "100%" }} animate={{ x: depth > 0 ? covered : "0%" }} exit={{ x: "100%" }} transition={slide}
-    >
-      <motion.div ref={sheet} className="layer" data-pull="" style={{ x, boxShadow: shadow }}>
-        {children}
-        <div className="edge" />
-        <Shade at={at} />
-      </motion.div>
-    </motion.div>
+    // On its way out it is no longer in the way: a tap goes to the screen that comes back.
+    <div ref={screen} className={present ? "layer over" : "layer over leaving"} data-pull="" inert={depth > 0 || !present}>
+      {children}
+      <div className="edge" />
+      <div ref={shade} className="layer-shade" />
+    </div>
   );
-}
-
-/** Darkens a screen by how far aside it stands. */
-function Shade({ at }: { at: MotionValue<string> }) {
-  const opacity = useTransform(at, dim);
-  return <motion.div className="layer-shade" style={{ opacity }} />;
 }
 
 /** Title and actions of a screen. Telegram draws the back button itself: a header with nothing else to show takes no room there. */

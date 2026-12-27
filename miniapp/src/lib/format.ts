@@ -45,8 +45,15 @@ export function marketRate(from: string, to: string, rates: Rates | null): [one:
   return [`1 ${one}`, `${new Intl.NumberFormat(t.locale, { maximumFractionDigits: units < 10 ? 4 : 2 }).format(units)} ${other}`];
 }
 
-const date = (unix: number, options: Intl.DateTimeFormatOptions) =>
-  new Intl.DateTimeFormat(t.locale, options).format(new Date(unix * 1000));
+const dateFormats = new Map<string, Intl.DateTimeFormat>();
+/** What writes a date in one of the ways there are. Making one takes longer than all that is written with it, and a list of splits asks for the same one with every row. Anew where the phone has gone to another time zone. */
+function dates(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${t.locale} ${new Date().getTimezoneOffset()} ${JSON.stringify(options)}`;
+  let format = dateFormats.get(key);
+  if (!format) dateFormats.set(key, (format = new Intl.DateTimeFormat(t.locale, options)));
+  return format;
+}
+const date = (unix: number, options: Intl.DateTimeFormatOptions) => dates(options).format(new Date(unix * 1000));
 
 /** Whole local days from today: 0 is today, −1 yesterday. */
 export function daysFromToday(unix: number, now = Date.now()): number {
@@ -89,7 +96,7 @@ export function titled(text: string): string {
 
 /** A month over its calendar: "December 2026", «Декабрь 2026». Without what a language ends a year with in a sentence, " г.". */
 export function monthAndYear(month: Date): string {
-  const parts = new Intl.DateTimeFormat(t.locale, { month: "long", year: "numeric" }).formatToParts(month);
+  const parts = dates({ month: "long", year: "numeric" }).formatToParts(month);
   while (parts.at(-1)?.type === "literal") parts.pop();
   return titled(parts.map((part) => part.value).join(""));
 }
@@ -97,7 +104,7 @@ export function monthAndYear(month: Date): string {
 /** A day of the week over its column of a calendar, 0 being Monday: as short as the language's own calendars have it (`weekdays` in the words). */
 export function weekdayHead(day: number): string {
   // 5 January 2026 was a Monday.
-  return titled(new Intl.DateTimeFormat(t.locale, { weekday: t.weekdays, timeZone: "UTC" }).format(Date.UTC(2026, 0, 5 + day)).replace(/\.$/, ""));
+  return titled(dates({ weekday: t.weekdays, timeZone: "UTC" }).format(Date.UTC(2026, 0, 5 + day)).replace(/\.$/, ""));
 }
 
 /** "22 November 2026", whatever today is. */
@@ -116,7 +123,7 @@ export function month(unix: number, long = true): string {
 /** 1 = Monday … 7 = Sunday. */
 export function weekday(n: number): string {
   // 5 January 2026 was a Monday.
-  return new Intl.DateTimeFormat(t.locale, { weekday: "long", timeZone: "UTC" }).format(Date.UTC(2026, 0, 4 + n));
+  return dates({ weekday: "long", timeZone: "UTC" }).format(Date.UTC(2026, 0, 4 + n));
 }
 
 /** A share as a percent, rounded for the eye. `exact` is for one that was typed: it reads as it was typed, "12.5%". */

@@ -1,17 +1,19 @@
-import { categoryOf, convert } from "@nonbank/core";
+import { type Category, categoryOf, convert } from "@nonbank/core";
 import { type Known, type Shown, alike, networkOf } from "@nonbank/core/chains";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { explain, useApp } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { categoryTitle } from "../lib/categories.ts";
 import { BOOK } from "../lib/coin-book.ts";
+import { finder } from "../lib/find.ts";
 import { dayAndTime, money } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { CategoryField } from "../screens/Bubbles.tsx";
 import { CardHead } from "../screens/CardHead.tsx";
 import { copyText, haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
+import { restKeys } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, Money, Row, Section, Sheet, Switch, Tap, fit, typedInto } from "../ui/kit.tsx";
 import { Drawn, Pic } from "../ui/Pic.tsx";
@@ -67,6 +69,7 @@ export function MoveScreen({ id }: { id: string }) {
     say(watcher.mark(id, { counts: on }));
     if (more > 0) toast(w.countsAlike(more));
   };
+  const ofKind = (chosen: Category) => { setSheet(null); say(watcher.mark(id, { category: chosen.id })); };
 
   /** What an address is called: by the user, as a friend, as a wallet of theirs, by the network's index; or written short. */
   const called = (address: string): string => {
@@ -170,14 +173,14 @@ export function MoveScreen({ id }: { id: string }) {
         </div>
       </div>
 
-      <Sheet open={asking !== null} onClose={() => setAsking(null)} title={w.whoTitle} typed>
-        <WhoForm key={asked.current} address={short(move.network, asked.current)} said={known.get(asked.current) ?? {}} people={state.people}
-          onSave={(said) => { setAsking(null); say(watcher.know(asked.current, said)); }} />
+      <Sheet open={asking !== null} onClose={() => setAsking(null)} title={w.whoTitle} tall>
+        <Who key={asked.current} address={short(move.network, asked.current)} said={known.get(asked.current) ?? {}} people={state.people}
+          onSay={(said) => { setAsking(null); say(watcher.know(asked.current, said)); }} />
       </Sheet>
       <Sheet open={sheet === "kind"} onClose={() => setSheet(null)} title={w.category} tall>
         <div className="move-kinds">
-          <CategoryField value={category.id} closing={false} onNew={() => { setSheet(null); nav.open({ name: "categories" }); }}
-            onChoose={(chosen) => { setSheet(null); say(watcher.mark(id, { category: chosen.id })); }} />
+          {/* As on a new expense, one that isn't among them is made on the spot, and is what the transfer was. */}
+          <CategoryField value={category.id} onChoose={ofKind} onNew={() => { setSheet(null); nav.open({ name: "category", onSaved: ofKind }); }} />
         </div>
       </Sheet>
       <Sheet open={sheet === "words"} onClose={() => setSheet(null)} title={w.titleAndNote} typed>
@@ -220,32 +223,51 @@ function Toss({ from, to, coin }: { from: End; to: End; coin: string }) {
   );
 }
 
-/** Who is behind an address: a name, one of the user's friends, or the user themselves. */
-function WhoForm({ address, said, people, onSave }: {
-  address: string; said: Known; people: readonly { id: string; name: string }[]; onSave: (said: Known) => void;
+/**
+ * Who is behind an address: one of the user's friends, the user, or a name
+ * typed for whoever it is. Each is picked with one tap. The friends come
+ * first, and nothing is typed until the field is asked for: a keyboard that
+ * came along with the sheet stood in front of them.
+ */
+function Who({ address, said, people, onSay }: {
+  address: string; said: Known; people: readonly { id: string; name: string }[]; onSay: (said: Known) => void;
 }) {
-  const [name, setName] = useState(said.name ?? "");
-  const [friend, setFriend] = useState(said.friend ?? "");
-  const [mine, setMine] = useState(said.mine ?? false);
+  const me = useApp((state) => state.me.id);
+  const [typed, setTyped] = useState("");
+  const name = typed.trim();
+  const found = finder(typed);
+  const friends = found ? people.filter((person) => found(person.name)) : people;
+  const nobody: Known = { ...said, name: "", friend: "", mine: false };
+  const row = (key: string, picture: ReactNode, title: string, note: string | undefined, who: Known, on = false) => (
+    <Row key={key} className={on ? "on" : ""} left={<span className="tile">{picture}</span>} title={title} note={note} right={on && <Icon name="check" size={20} />}
+      onClick={() => { haptic.select(); onSay(who); }} />
+  );
+  const byName = name && row("name", <Icon name="tag" size={20} />, name, w.whoCall, { ...nobody, name });
+  /** The key that ends the typing takes what stands first. */
+  const enter = () => {
+    if (name) onSay(friends[0] ? { ...nobody, friend: friends[0].id } : { ...nobody, name });
+    else restKeys();
+  };
   return (
-    <form className="settings-sheet name-form who-form" onSubmit={(event) => { event.preventDefault(); onSave({ ...said, name: name.trim(), friend, mine }); }}>
-      <p className="leave-note"><b>{address}</b> {w.whoNote}</p>
-      <input id="who-name" value={name} maxLength={40} placeholder={w.whoName} aria-label={w.whoName} ref={typedInto} autoComplete="off" enterKeyHint="done"
-        disabled={mine} onChange={(event) => setName(event.target.value)} />
-      {people.length > 0 && (
-        <div className="chips" role="group" aria-label={w.whoFriend}>
-          {people.map((person) => (
-            <Tap key={person.id} className={friend === person.id ? "chip on" : "chip"} feel="select" aria-pressed={friend === person.id} disabled={mine}
-              onClick={() => setFriend(friend === person.id ? "" : person.id)}><span className="chip-cat"><Cat id={person.id} size={20} /></span> {person.name}</Tap>
-          ))}
+    <>
+      <p className="leave-note who-note"><b>{address}</b> {w.whoNote}</p>
+      <label className="search who-find">
+        <Icon name="edit" size={18} />
+        <input id="who-name" value={typed} maxLength={40} placeholder={w.whoName} aria-label={w.whoName} autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="done"
+          onChange={(event) => setTyped(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); enter(); } }} />
+        {typed !== "" && <Tap className="search-clear" aria-label={t.erase} feel={null} onClick={() => setTyped("")}><Icon name="close" size={18} /></Tap>}
+      </label>
+      {/* A finger that moves the list has no use for the keys. */}
+      <div className="scroll who-list" data-rests-keys="">
+        <div className="list">
+          {!name && said.name && !said.mine && row("said", <Icon name="tag" size={20} />, said.name, undefined, said, true)}
+          {!name && row("me", <Cat id={me} size={30} />, w.whoMine, w.whoMineNote, { ...nobody, mine: true }, said.mine === true)}
+          {friends.map((person) => row(person.id, <Cat id={person.id} size={30} />, person.name, undefined, { ...nobody, friend: person.id }, !said.mine && !said.name && said.friend === person.id))}
+          {byName}
         </div>
-      )}
-      <div className="who-mine">
-        <span><b>{w.whoMine}</b><small>{w.whoMineNote}</small></span>
-        <Switch on={mine} label={w.whoMine} onChange={setMine} />
+        {!name && (said.name || said.friend || said.mine) && <Tap className="link who-forget" onClick={() => onSay(nobody)}>{w.whoForget}</Tap>}
       </div>
-      <Button submit>{t.save}</Button>
-    </form>
+    </>
   );
 }
 

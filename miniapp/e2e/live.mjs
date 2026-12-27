@@ -174,9 +174,10 @@ await run({
     const [, share] = (await calls(alex)).find(([name]) => name === "openTelegramLink");
     const start = new URL(new URL(share).searchParams.get("url")).searchParams.get("startapp");
 
+    // There is nobody but Dan it could be for: the app says who he is here, and doesn't ask.
     const dan = await enter(5004, "Dan", start);
-    await dan.locator(".invite-cat").click();
-    await dan.getByRole("button", { name: "I’m Dan" }).click();
+    await becomes(text(dan.locator(".invite-page h2")), "Here you’re Dan", "he is taken for who he is");
+    await becomes(text(dan.locator(".split-head h1")), "Taxi", "and the split opens by itself");
     await becomes(debtsOf(dan), ["You Alex $24.25"], "Dan sees what he owes");
     same((await calls(dan)).some(([name]) => name === "requestWriteAccess"), true, "the bot asked to write");
     await dan.evaluate(() => window.telegramBack());
@@ -195,6 +196,36 @@ await run({
     same([...alex.errors, ...dan.errors], [], "errors");
   },
 
+  "a link that reached somebody else is given back by them, and still works for the one it is for": async () => {
+    const alex = await enter(5271, "Alex");
+    await split(alex, "Dan", "48.50", "Taxi");
+    await becomes(debtsOf(alex), ["Dan You $24.25"], "the split is saved");
+    await alex.getByRole("button", { name: "Send in Telegram" }).click();
+    await alex.waitForFunction(() => window.telegramCalls.some(([name]) => name === "openTelegramLink"));
+    const [, share] = (await calls(alex)).find(([name]) => name === "openTelegramLink");
+    const start = new URL(new URL(share).searchParams.get("url")).searchParams.get("startapp");
+
+    // Passed on in a chat, it is opened by Vera: she is taken for Dan, and says that she isn't.
+    const vera = await enter(5273, "Vera", start);
+    await vera.locator(".invite-page").getByRole("button", { name: "That’s not me" }).click();
+    await becomes(text(vera.locator(".empty h2")), "Then this split isn’t yours", "it is taken back at once");
+    same(await text(vera.locator(".empty p"))(), "The link was for Dan. The split is off your list.", "and she is told whose it was");
+    // Opened once more on her phone, the link asks: this phone has said that it isn't Dan's.
+    await vera.reload();
+    await becomes(async () => [await text(vera.locator(".invite-page h2"))(), await vera.locator(".invite-cat").count()], ["Which one are you?", 1], "not taken for him a second time");
+    await vera.evaluate(() => window.telegramBack());
+    same(await vera.locator(".seesaw-seat").count(), 0, "and nothing of it is hers");
+
+    // The one it is for comes later, by the same link.
+    const dan = await enter(5274, "Dan", start);
+    await becomes(text(dan.locator(".split-head h1")), "Taxi", "the split, in his app");
+    await becomes(debtsOf(dan), ["You Alex $24.25"], "with what he owes");
+    await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(() => alex.locator(".send-card").count(), 0, "Alex has nobody left to send it to");
+    same(await debtsOf(alex)(), ["Dan You $24.25"], "and it is Dan who owes");
+    same([...alex.errors, ...vera.errors, ...dan.errors], [], "errors");
+  },
+
   "a debt is sent with the wallet of Telegram: its form is opened for the friend, with the sum in Gram": async () => {
     const alex = await enter(5201, "Alex", undefined, undefined, someRates);
     await split(alex, "Dan", "48.50", "Taxi");
@@ -203,8 +234,7 @@ await run({
     await alex.waitForFunction(() => window.telegramCalls.some(([name]) => name === "openTelegramLink"));
     const [, share] = (await calls(alex)).find(([name]) => name === "openTelegramLink");
     const dan = await enter(5204, "Dan", new URL(new URL(share).searchParams.get("url")).searchParams.get("startapp"), undefined, someRates);
-    await dan.locator(".invite-cat").click();
-    await dan.getByRole("button", { name: "I’m Dan" }).click();
+    await becomes(text(dan.locator(".split-head h1")), "Taxi", "the split, in his app");
     await becomes(debtsOf(dan), ["You Alex $24.25"], "Dan sees what he owes");
     await dan.evaluate(() => window.telegramBack());
     await dan.locator(".home-page .row", { hasText: "Alex" }).first().click();
@@ -217,6 +247,8 @@ await run({
     await becomes(text(row), "Pay with Telegram wallet GRAM 33.01 at the market rate", "the way to pay, and what it would send");
     const links = async () => (await calls(dan)).filter(([name]) => name === "openTelegramLink").map(([, link]) => link);
     same(await links(), [], "nothing is opened before it is asked for");
+    // Who Dan is here was said as the link opened: that has been read by now.
+    await becomes(() => dan.locator(".toast").count(), 0, "nothing is said any more");
     await row.click();
     await becomes(links, ["https://t.me/sendgrams?to=%40alex_nb&amount=33.01"], "Telegram's form for sending, to Alex, with the sum");
     await becomes(text(dan.locator(".settle-note")), "Sent it? Slide the coin to count it: the transfer can’t be seen from here.", "what is left to do");
@@ -331,8 +363,6 @@ await run({
 
     // She gets Telegram after all: the same link opens the app, and she is in.
     const joined = await enter(5152, "Mila", `i_${link.split("/d/")[1]}`);
-    await joined.locator(".invite-cat").click();
-    await joined.getByRole("button", { name: "I’m Mila" }).click();
     await becomes(text(joined.locator(".split-head h1")), "Lunch", "the split, in her app");
     const after = await fetch(link);
     same([after.status, (await after.text()).includes("is on Telegram now")], [200, true], "the page has nothing more to show");
@@ -773,6 +803,14 @@ await run({
     const add = async (address) => {
       await page.getByRole("button", { name: "Add an address" }).click();
       const form = page.locator(".sheet .wallet-form");
+      // In the place where the demo has addresses to try stand the coins of all six networks and their names: no room is left empty over the field for the name or under it.
+      same([await form.locator(".wallet-kinds .coin-tile").count(), await form.locator(".wallet-kinds button").count(), await text(form.locator(".wallet-kinds small"))()],
+        [6, 0, "TON, Bitcoin, Ethereum, TRON, Solana, Litecoin"], "whose addresses can be watched");
+      const air = await form.evaluate((node) => {
+        const box = (css) => node.querySelector(css).getBoundingClientRect();
+        return [box(".wallet-kinds").top - box("#wallet-address").bottom, box("#wallet-name").top - box(".wallet-kinds small").bottom].map(Math.round);
+      });
+      same([Math.abs(air[0] - air[1]) <= 3, Math.max(...air) <= 24], [true, true], `as much air over them as under, and not much of it: ${air}`);
       await form.locator("#wallet-address").fill(address);
       await form.getByRole("button", { name: "Add", exact: true }).click();
     };
@@ -948,10 +986,16 @@ await run({
     const names = await field.locator(".category").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
     same([names[0], names[names.length - 2], names[names.length - 1]], ["Groceries", "Other", "New"], "the usual order, from the middle outwards, and after the kinds the way to a new one");
     // The tap that chooses is a firmer one.
-    const at = await field.locator('.category[aria-label="Transport"]').boundingBox();
-    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    // Any of those that are whole in the view where the field has come to rest.
+    const { x, y, name } = await field.evaluate((box) => {
+      const view = box.getBoundingClientRect();
+      return [...box.querySelectorAll(".category")].map((one) => ({ name: one.getAttribute("aria-label"), at: one.getBoundingClientRect() }))
+        .filter(({ name, at }) => !["Other", "New"].includes(name) && at.left > view.left && at.right < view.right && at.top > view.top && at.bottom < view.bottom)
+        .map(({ name, at }) => ({ name, x: at.left + at.width / 2, y: at.top + at.height / 2 }))[0];
+    });
+    await page.mouse.click(x, y);
     await becomes(async () => (await felt()).includes("medium"), true, "the choice lands with weight");
-    await becomes(async () => (await page.locator(".compose-kind").innerText()).replace(/\s+/g, " ").trim(), "🚗 Transport", "chosen");
+    await becomes(async () => (await page.locator(".compose-kind").innerText()).replace(/\s+/g, " ").trim().endsWith(` ${name}`), true, `chosen: ${name}`);
     same(page.errors, [], "errors");
   },
 

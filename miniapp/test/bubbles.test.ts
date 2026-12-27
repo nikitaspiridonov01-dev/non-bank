@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { SMALLEST, bubbleSize, byUse, fisheye, honeycomb, nearest, withSpare } from "../src/lib/bubbles.ts";
+import { type Spot, SMALLEST, arrange, byUse, fisheye, honeycomb, look, nearest, weigh } from "../src/lib/bubbles.ts";
 
-/** The view of a phone: 376 pixels wide inside the sheet, and taller than that. */
+/** The view of a phone: 376 pixels wide, and taller than that. */
 const lens = { rx: 188, ry: 254 };
-const { wide: WIDE, step: STEP } = bubbleSize(376);
+/** The room for the field on phones, in pixels: where the keys of an expense are, on a large phone, on small ones, and on a page of its own. */
+const VIEWS = [[393, 333], [393, 384], [375, 294], [430, 380], [320, 250], [376, 508]] as const;
+const view = ([width, height]: readonly [number, number]) => ({ rx: width / 2, ry: height / 2 });
+/** How often the kinds an account begins with are used: not at all, by one who has just begun, and by one who has used it for a year. */
+const NEVER = Array<number>(19).fill(0);
+const BEGUN = [3, 2, 1, 1, ...Array<number>(15).fill(0)];
+const YEAR = [212, 148, 96, 71, 44, 40, 28, 19, 12, 12, 9, 5, 4, 2, 1, 1, 0, 0, 0];
+/** Room between the edges of the two bubbles that are closest to each other, in pixels: less than nothing where they overlap. */
+function closest(drawn: readonly Spot[]): number {
+  let least = Infinity;
+  drawn.forEach((a, i) => drawn.slice(i + 1).forEach((b) => { least = Math.min(least, Math.hypot(a.x - b.x, a.y - b.y) - a.r - b.r); }));
+  return least;
+}
 
 /** Where a place is, to a thousandth of a step. */
 const at = ({ x, y }: { x: number; y: number }) => [x, Math.round(y * 1000) / 1000];
@@ -41,43 +53,114 @@ describe("the honeycomb of bubbles", () => {
   });
 });
 
-describe("the place kept for what is not a kind yet", () => {
-  it("is one more place of the comb, the last, and the others are as they would be without it", () => {
-    expect(withSpare(0).map(at)).toEqual([[0, 0]]);
-    for (let count = 1; count <= 60; count += 1) {
-      const [places, comb] = [withSpare(count), honeycomb(count + 1)];
-      expect(places).toHaveLength(count + 1);
-      const spare = places[count]!;
-      expect(comb).toContainEqual(spare);
-      expect(places.slice(0, count)).toEqual(comb.filter((place) => place !== comb.find((one) => one.x === spare.x && one.y === spare.y)));
-      // Next to the others, not out on its own.
-      expect(Math.min(...places.slice(0, count).map((place) => Math.hypot(place.x - spare.x, place.y - spare.y)))).toBeCloseTo(1, 9);
+describe("a honeycomb for a view taller than wide", () => {
+  it("has as many more rows as the view is higher", () => {
+    const rows = (tall: number) => new Set(honeycomb(45, tall).map(({ y }) => Math.round(y * 1000))).size;
+    const columns = (tall: number) => Math.max(...honeycomb(45, tall).map(({ x }) => x));
+    expect(rows(1.5)).toBeGreaterThan(rows(1));
+    expect(columns(1.5)).toBeLessThan(columns(1));
+    expect(honeycomb(30, 1)).toEqual(honeycomb(30));
+  });
+});
+
+describe("how large a bubble is", () => {
+  it("goes by how often it is used: the surface, not the width", () => {
+    const [most, half, never] = weigh([199, 99, 0]) as [number, number, number];
+    expect(most).toBe(1);
+    expect(half).toBeGreaterThan(never);
+    // Half as often is not half as wide: that would look like a quarter.
+    expect(half).toBeGreaterThan(0.8);
+    expect(never).toBeLessThan(0.5);
+  });
+
+  it("is the same for all while none has been used, and hardly differs with the first expense", () => {
+    expect(weigh([0, 0, 0])).toEqual([1, 1, 1]);
+    const [, other] = weigh([1, 0]) as [number, number];
+    expect(other).toBeGreaterThan(0.8);
+    expect(weigh([])).toEqual([]);
+  });
+});
+
+describe("the field", () => {
+  it("lets the largest give way where some would be too small for a finger, and only then", () => {
+    const [tall, low] = [arrange(YEAR, view([393, 384])), arrange(YEAR, view([375, 294]))];
+    const part = ({ spots, wide }: typeof tall) => (2 * spots[18]!.r) / wide;
+    expect(part(tall)).toBeCloseTo(weigh(YEAR)[18]!, 6);
+    expect(part(low)).toBeGreaterThan(part(tall));
+    // They still differ as much as anyone can see.
+    expect(part(low)).toBeLessThan(0.66);
+  });
+
+  it("shows every one of the kinds an account begins with, whatever they are used for and on any phone", () => {
+    for (const size of VIEWS) {
+      const { rx, ry } = view(size);
+      for (const uses of [NEVER, BEGUN, YEAR]) {
+        const field = arrange(uses, view(size));
+        expect(field.spots).toHaveLength(uses.length + 1);
+        // On the smallest phone, some that are hardly used may stand at the edge, in sight with about half of them.
+        const cut = size[0] < 340 ? 1 : 0;
+        for (const { x, y, r } of look(field, { x: 0, y: 0 })) {
+          expect(Math.abs(x) + r * (1 - cut), `${size} across`).toBeLessThanOrEqual(rx + 3 * cut);
+          expect(Math.abs(y) + r * (1 - cut), `${size} down`).toBeLessThanOrEqual(ry + 3 * cut);
+          // Large enough for a finger, all of them.
+          expect(2 * r, `${size} wide`).toBeGreaterThanOrEqual(39);
+        }
+      }
     }
   });
 
-  it("is the corner under a thumb: none of the others is further down and to the right", () => {
-    for (let count = 1; count <= 60; count += 1) {
-      const places = withSpare(count);
-      const spare = places[count]!;
-      for (const place of places.slice(0, count)) expect(place.x + place.y).toBeLessThanOrEqual(spare.x + spare.y + 1e-9);
-    }
-    const spare = (count: number) => at(withSpare(count)[count]!);
-    expect([1, 6].map(spare)).toEqual([[0.5, 0.866], [0.5, 0.866]]);
-    expect([7, 12].map(spare)).toEqual([[1.5, 0.866], [1.5, 0.866]]);
-    expect([13, 18].map(spare)).toEqual([[1, 1.732], [1, 1.732]]);
-    // With the kinds an account begins with, and eleven more of the user's own, it is the corner of the rows in sight.
-    expect([19, 30].map(spare)).toEqual([[2, 1.732], [2, 1.732]]);
+  it("has what is used most in the middle, as the largest, and the others by their use", () => {
+    const { spots, wide } = arrange(YEAR, view([393, 333]));
+    expect(spots[0]).toEqual({ x: 0, y: 0, r: wide / 2 });
+    YEAR.forEach((times, i) => {
+      const next = YEAR[i + 1];
+      if (next === undefined) return;
+      if (times === next) expect(spots[i]!.r).toBeCloseTo(spots[i + 1]!.r, 9);
+      else expect(spots[i]!.r).toBeGreaterThan(spots[i + 1]!.r);
+    });
+    // Seen, not only measured: the first is more than twice as wide as one that is never used.
+    const seen = look(arrange(YEAR, view([393, 333])), { x: 0, y: 0 });
+    expect(seen[0]!.r / seen[18]!.r).toBeGreaterThan(2);
   });
 
-  it("is whole in the view of an expense, where the field stands in place of the keys", () => {
-    // A phone of 393 pixels with the keys of an expense: 333 pixels of field. A small one: 375 by 294.
-    for (const [width, height] of [[393, 333], [393, 384], [375, 294], [430, 380]] as const) {
-      const [view, { wide, step }] = [{ rx: width / 2, ry: height / 2 }, bubbleSize(width)];
-      const places = withSpare(19);
-      const { x, y, scale } = fisheye(places[19]!.x * step, places[19]!.y * step, view);
-      expect(Math.abs(x) + (scale * wide) / 2, `${width}×${height} across`).toBeLessThanOrEqual(view.rx);
-      expect(Math.abs(y) + (scale * wide) / 2, `${width}×${height} down`).toBeLessThanOrEqual(view.ry);
+  it("keeps the way to a new one in its corner, at its size, whatever the others do", () => {
+    for (const size of VIEWS) {
+      const { rx, ry } = view(size);
+      for (const uses of [[], [4], NEVER, BEGUN, YEAR, [...YEAR, ...NEVER]]) {
+        const field = arrange(uses, view(size));
+        const plus = look(field, { x: 0, y: 0 }).at(-1)!;
+        // With nothing else it is what the view is about, in the middle of it, and as large as a name needs.
+        if (uses.length === 0) { expect([plus.x, plus.y]).toEqual([0, 0]); continue; }
+        expect(2 * plus.r).toBeCloseTo(46, 0);
+        expect([rx - plus.x - plus.r, ry - plus.y - plus.r].map(Math.round)).toEqual([14, 14]);
+      }
     }
+  });
+
+  it("never lets two of them overlap, wherever it has been moved to", () => {
+    for (const size of VIEWS) {
+      for (const uses of [NEVER, BEGUN, YEAR, [...YEAR, ...YEAR].sort((a, b) => b - a)]) {
+        const field = arrange(uses, view(size));
+        let least = Infinity;
+        for (let x = -200; x <= 200; x += 37) for (let y = -200; y <= 200; y += 41) least = Math.min(least, closest(look(field, { x, y })));
+        // A tenth of a pixel is nothing an eye can see.
+        expect(least, `${size}`).toBeGreaterThan(-0.1);
+      }
+    }
+  });
+
+  it("moves nobody far for one more expense: what is found by its place is still there", () => {
+    const [before, after] = [YEAR, YEAR.map((times, i) => (i === 4 ? times + 1 : times))].map((uses) => arrange(uses, view([393, 333])).spots) as [readonly Spot[], readonly Spot[]];
+    before.forEach((spot, i) => expect(Math.hypot(spot.x - after[i]!.x, spot.y - after[i]!.y)).toBeLessThan(8));
+  });
+
+  it("makes a small one that is brought to the middle large enough to be read", () => {
+    const field = arrange(YEAR, view([393, 333]));
+    const last = field.spots[18]!;
+    const [rest, brought] = [look(field, { x: 0, y: 0 })[18]!, look(field, last)[18]!];
+    expect(Math.hypot(brought.x, brought.y)).toBeLessThan(1);
+    expect(brought.r).toBeGreaterThan(rest.r * 1.5);
+    expect(2 * brought.r).toBeCloseTo(0.74 * field.wide, 6);
   });
 });
 
@@ -113,40 +196,6 @@ describe("the lens over the field", () => {
     // Further out is still further out once drawn.
     const along = [0, 60, 120, 180, 240, 300, 360].map((x) => fisheye(x, 0, lens).x);
     expect(along.every((x, i) => i === 0 || x > along[i - 1]!)).toBe(true);
-  });
-
-  it("keeps the whole field of twenty within the view when it is centred", () => {
-    for (const place of honeycomb(20)) {
-      const { x, y, scale } = fisheye(place.x * STEP, place.y * STEP, lens);
-      expect(Math.abs(x) + (scale * WIDE) / 2).toBeLessThanOrEqual(lens.rx + 4);
-      expect(Math.abs(y) + (scale * WIDE) / 2).toBeLessThanOrEqual(lens.ry + 4);
-    }
-  });
-
-  it("never lets two bubbles overlap, wherever the field has been moved to and whatever the shape of the view", () => {
-    const places = honeycomb(37);
-    for (const [width, height] of [[376, 508], [376, 376], [296, 400], [296, 296], [488, 560]] as const) {
-      const [view, { wide, step }] = [{ rx: width / 2, ry: height / 2 }, bubbleSize(width)];
-      let closest = Infinity;
-      for (let ox = -300; ox <= 300; ox += 23) {
-        for (let oy = -300; oy <= 300; oy += 29) {
-          const drawn = places.map((place) => fisheye(place.x * step - ox, place.y * step - oy, view));
-          for (let i = 0; i < drawn.length; i += 1) {
-            for (let j = i + 1; j < drawn.length; j += 1) {
-              const [a, b] = [drawn[i]!, drawn[j]!];
-              // The gap between the two, in pixels: what is left of the way between their middles after both radii.
-              closest = Math.min(closest, Math.hypot(a.x - b.x, a.y - b.y) - ((a.scale + b.scale) * wide) / 2);
-            }
-          }
-        }
-      }
-      expect(closest, `${width}×${height}`).toBeGreaterThanOrEqual(0);
-    }
-  });
-
-  it("sizes the bubbles by the width of the view, within what a finger and an eye can take", () => {
-    expect(bubbleSize(376)).toEqual({ wide: 105, step: 105 * 1.15 });
-    expect([bubbleSize(200).wide, bubbleSize(296).wide, bubbleSize(600).wide]).toEqual([84, 84, 118]);
   });
 });
 

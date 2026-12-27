@@ -767,6 +767,12 @@ export class Store {
     return split;
   }
 
+  /** "That's not me": the name a link was opened for is free again, and what came with it leaves the app. */
+  async refuseInvite(person: string): Promise<void> {
+    await this.#api("invite_refuse", { person });
+    await this.sync();
+  }
+
   /** What the user answered when Telegram asked whether the bot may write to them. */
   async setCanWrite(canWrite: boolean): Promise<void> {
     this.#set({ me: { ...this.state.me, canWrite } });

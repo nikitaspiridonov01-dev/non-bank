@@ -29,7 +29,8 @@
 }
 /* Every line is as tall as any other: only the ones that are seen are on the page, and the rest are counted by this height (ROW in Categories.tsx). */
 .pictures-row { display: grid; grid-template-columns: repeat(var(--columns, 8), 1fr); height: 46px; padding: 0 2px; }
-.pictures-row button { display: grid; place-items: center; height: 44px; border-radius: 12px; }
+.pictures-row button { display: grid; place-items: center; height: 44px; border-radius: 12px; transition: transform 0.16s ease-out; }
+.pictures-row button:active { transform: scale(0.88); }
 .pictures-row button.on { background: var(--fill); box-shadow: inset 0 0 0 2px var(--accent); }
 .pictures-row button:disabled { opacity: 0.22; }
 .pictures-caption { display: flex; align-items: flex-end; height: 46px; margin: 0; padding: 0 10px 9px; font: 600 13px/1 var(--display); letter-spacing: 0.02em; color: var(--ink-3); }

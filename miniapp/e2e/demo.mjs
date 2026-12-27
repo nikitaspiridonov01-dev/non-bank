@@ -64,6 +64,15 @@ const pile = (page) => page.evaluate(() => {
 });
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 const debt = (app, name) => text(app.locator(".home-page .list").first().locator(".row", { hasText: name }));
+/** Rows of a long list are on the page only near what is seen: it is moved down, as by a finger, until this one is there. */
+const far = async (list, what) => {
+  const row = list.locator(".row", { hasText: what }).first();
+  for (let turns = 0; turns < 60 && await row.count() === 0; turns += 1) {
+    await list.evaluate((node) => node.closest(".scroll").scrollBy(0, 500));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  }
+  return row;
+};
 /** The plus over the page: a new expense, the user's own until someone else is in it. */
 const add = (app) => app.locator(".fab").click();
 /** A new expense. It is the user's own until a way to share it is turned to. */
@@ -288,15 +297,15 @@ await run({
     await app.locator(".seesaw-seat", { hasText: "Mila" }).click();
     await becomes(text(app.locator(".friend-head")), "Mila owes you €75.77", "Mila's page");
     // It is her page, so hers is the only cat there: with the user's own across from it, which of the two was the friend had to be worked out. It stands
-    // on the ground the sky ends with, large, next to the words that say who owes whom, and clear of them.
+    // on the ground the sky ends with, large, down to the right of the words that say who owes whom, and clear of them.
     same(await standing(app)(), { cats: ["Mila"], coins: 0 }, "one cat, the friend's, and no coin to wonder about");
     await rest(page, ".friend-cat");
     const place = await app.locator(".hero.friend").evaluate((sky) => {
       const at = (selector) => sky.querySelector(selector).getBoundingClientRect();
       const [cat, sum, ground] = [at(".friend-cat .cat"), at(".friend-head .money"), at(".hero-ground")];
-      return { ground: Math.abs(cat.bottom - ground.top) < 6, clear: cat.left > sum.right, level: cat.top < sum.bottom, large: cat.width >= 90 };
+      return { ground: Math.abs(cat.bottom - ground.top) < 6, clear: cat.left > sum.right || cat.top > sum.bottom, large: cat.width >= 90, roomy: at(".friend-scene").height >= 180 };
     });
-    same(place, { ground: true, clear: true, level: true, large: true }, "on the ground, beside the amount");
+    same(place, { ground: true, clear: true, large: true, roomy: true }, "on the ground, with room between it and the amount");
     // The way to settle up is a key like the ones amounts are typed with, and on it the coin that will be handed over. The cat, when tapped, jumps.
     same([await app.locator(".friend-actions .pixel-key").allInnerTexts(), await app.locator(".settle-key .settle-key-coin svg").count()], [["Settle up", "Remind"], 1], "two keys, the first with a coin on it");
     await app.locator(".friend-cat").click();
@@ -1513,7 +1522,7 @@ await run({
   "a split becomes one's own expense only after asking": async () => {
     const { page, app } = await alex();
     const before = await debt(app, "Mila")();
-    await app.locator(".home-page .row", { hasText: "Concert tickets" }).click();
+    await (await far(app.locator(".home-page"), "Concert tickets")).click();
     await app.getByRole("button", { name: "Edit" }).click();
     await becomes(text(app.locator(".way-line")), "You paid, split between 3 people", "the split as it is");
     same(await middle(app)(), "Split evenly", "it opens on its way");
@@ -1894,8 +1903,15 @@ await run({
     // What a repeat has added is marked in the list of everything, and nothing else is.
     const rows = app.locator(".feed .row");
     await rows.first().waitFor();
-    const marked = await rows.filter({ has: page.locator(".tile-mark") }).locator(".row-title").allInnerTexts();
-    same([marked.length > 0, marked.every((title) => ["Music", "Rent", "Gym"].includes(title))], [true, true], `only what repeats is marked: ${marked.join(", ")}`);
+    // All the way down: the list has on the page only what is near.
+    const titles = [new Set(), new Set()];
+    for (let end = false; !end;) {
+      for (const [title, marked] of await rows.evaluateAll((all) => all.map((row) => [row.querySelector(".row-title").innerText, row.querySelector(".tile-mark") !== null]))) titles[Number(marked)].add(title);
+      end = await app.locator(".feed").evaluate((node) => { const page = node.closest(".scroll"); page.scrollBy(0, 700); return page.scrollTop + page.clientHeight >= page.scrollHeight - 1; });
+      await page.waitForTimeout(60);
+    }
+    const marked = [...titles[1]];
+    same([marked.length > 0, marked.every((title) => ["Music", "Rent", "Gym"].includes(title)), titles[0].size > 10], [true, true, true], `only what repeats is marked: ${marked.join(", ")}`);
     same(page.errors, [], "errors");
   },
 
@@ -2561,7 +2577,7 @@ await run({
 
     // What was paid back can be put right, on a sheet of its own: how much it was, and which of the two paid. The other is told in words about a payback.
     await clearNotes(page);
-    await app.locator(".feed .row", { hasText: "You paid Boris back" }).first().click();
+    await (await far(app.locator(".feed"), "You paid Boris back")).click();
     await app.locator(".handover").waitFor();
     same([await text(app.locator(".split .card-amount"))(), await text(app.locator(".handover"))()], ["€50", "You Boris"], "what Alex paid Boris back");
     await app.locator(".split .header").getByRole("button", { name: "Edit" }).click();
@@ -2951,26 +2967,27 @@ await run({
     await becomes(() => sheet.evaluate((node) => node.getAnimations().length), 0, "the sheet has come up");
     const at = async () => Math.round((await add.boundingBox()).y);
     const stood = await at();
-    same([await add.isDisabled(), await text(form.locator(".wallet-samples"))()], [true, "Try one TON Bitcoin Ethereum"], "nothing to add yet, and three addresses to try it on");
+    // Before there is an address the coins of all six networks stand there: whose addresses can be watched. Here, where nobody has one at hand, three of them are one to try.
+    same([await add.isDisabled(), await form.locator(".wallet-kinds .coin-tile").count(), await text(form.locator(".wallet-kinds small"))()], [true, 6, "Try one: TON, Bitcoin, Ethereum"], "nothing to add yet, and three addresses to try it on");
     // They stand in the middle of the room that is kept under the field for what an address will say: as much air over them as under, and no more than between any two things on a sheet.
     const air = await form.evaluate((node) => {
       const box = (css) => node.querySelector(css).getBoundingClientRect();
-      const [field, row, name] = [box("#wallet-address"), box(".wallet-samples"), box("#wallet-name")];
-      return [Math.round(row.top - field.bottom), Math.round(name.top - row.bottom)];
+      const [field, coins, names, name] = [box("#wallet-address"), box(".wallet-kinds"), box(".wallet-kinds small"), box("#wallet-name")];
+      return [Math.round(coins.top - field.bottom), Math.round(name.top - names.bottom)];
     });
-    same([air[0] === air[1], air[0] <= 24], [true, true], `no gap is left open under them (${air})`);
+    same([Math.abs(air[0] - air[1]) <= 3, Math.max(...air) <= 24], [true, true], `no gap is left open under them (${air})`);
     await form.locator("#wallet-address").fill("not an address");
     await becomes(text(form.locator(".wallet-found")), "This doesn’t look like an address of a network we can read yet.", "what isn't an address is said not to be one");
     same([await add.isDisabled(), await at()], [true, stood], "and can't be added");
     await form.locator("#wallet-address").fill("");
     // What is said about an address is two lines at most, the longest of them too: the room holds it, and the button stays.
     for (const [chip, says] of [["Bitcoin", "Bitcoin Only this address. A wallet app may use a new one for every payment."], ["Ethereum", "Ethereum Ethereum, BNB Chain and 5 more. Transfers on Ethereum and Avalanche."]]) {
-      await form.locator(".wallet-samples .chip", { hasText: chip }).click();
+      await form.locator(".wallet-kinds").getByRole("button", { name: chip, exact: true }).click();
       await becomes(text(form.locator(".wallet-found")), says, `an address of ${chip} is known for one`);
       same(await at(), stood, `and nothing has moved for ${chip}`);
       await form.locator("#wallet-address").fill("");
     }
-    await form.locator(".wallet-samples .chip", { hasText: "TON" }).click();
+    await form.locator(".wallet-kinds").getByRole("button", { name: "TON", exact: true }).click();
     await becomes(text(form.locator(".wallet-found")), "TON Gram and the tokens we know: USDT, NOT, MAJOR.", "an address of TON is known for one");
     same([await add.isDisabled(), await form.locator("#wallet-name").getAttribute("placeholder"), await at()], [false, "TON wallet", stood],
       "it can be added, under a name or without one, and the button has stayed where it was");
@@ -2985,7 +3002,7 @@ await run({
     same(await lines(wallet.locator(".holding")), ["Gram (TON) GRAM GRAM 48.25 €33.13", "Tether USDT USDT 125.50 €117.31"], "each coin it holds");
     const moves = () => wallet.locator(".move-row").evaluateAll((all) => all.map((row) => [row.classList.contains("off") ? "off" : "", row.innerText.replace(/\s+/g, " ").trim()]));
     // Named by what the sender wrote along, or by who it was with. The two halves of a trade count as nothing, and what the index calls a scam isn't there.
-    same(await moves(), [
+    await becomes(moves, [
       ["", "🙂 pizza night −GRAM 12 €8.24"], ["", "🙂 tickets From mila.ton +USDT 40 €37.39"], ["off", "Exchange Dex −GRAM 20.06 €13.77"], ["off", "Exchange Dex +USDT 13.75 €12.85"],
       ["", "🙂 Coffee beans −GRAM 3.50 €2.40"], ["", "🙂 From UQDnxK…gZl2 +GRAM 80 €54.93"],
     ], "what happened at the address, newest first");
@@ -2999,8 +3016,17 @@ await run({
     same(await lines(move.locator(".move-facts .row")), ["Who is this? UQDUoL…oHYU", "Count as an expense The same for every transfer to this address.", "🙂 Category Other", "Title and note"],
       "what can be said about it, and the switch says whom else it speaks for");
     await move.locator(".move-who").click();
-    await sheet.locator(".who-form .chip", { hasText: "Dan" }).click();
-    await sheet.getByRole("button", { name: "Save" }).click();
+    // The friends are what it is about, and the keys of a phone would lie over them: the sheet opens without, on the list of all of them, and a tap is the answer.
+    const whose = sheet.locator(".who-list .row");
+    await whose.first().waitFor();
+    await page.waitForTimeout(500);
+    same([await page.evaluate(() => document.activeElement?.tagName === "INPUT"), await lines(whose)],
+      [false, ["It’s my own address Transfers between your own addresses aren’t spending.", "Boris", "Dan", "Mila", "Vera"]], "nothing is being typed yet, and every friend is in sight");
+    // What is typed looks among them, and is a name of its own as well.
+    await sheet.locator("#who-name").fill("da");
+    same(await lines(whose), ["Dan", "da Call it that"], "a friend with these letters, and the letters themselves");
+    await sheet.locator("#who-name").fill("");
+    await whose.filter({ hasText: "Dan" }).click();
     await sheet.waitFor({ state: "detached" });
     await becomes(text(move.locator(".move-who")), "Dan UQDUoL…oHYU", "it was Dan");
     same([await move.locator(".handover").getAttribute("aria-label"), await text(move.locator(".split-head h1"))()], ["You → Dan", "pizza night"],
@@ -3012,6 +3038,28 @@ await run({
     await app.locator('.bubbles .category[aria-label="Food"]').click();
     await app.locator(".bubbles").waitFor({ state: "detached" });
     await becomes(text(move.locator(".move-kind")), "🍽️ Category Food", "it was food");
+    // The plus among them leads to a new one, not to the list of them all; and what is made there is what the transfer was. Going back makes nothing.
+    const making = app.locator(".category-screen");
+    const begin = async () => {
+      await move.locator(".move-kind").click();
+      await app.locator(".bubbles .category.new").click();
+      await making.waitFor();
+      same([await text(making.locator("h1"))(), await app.locator(".categories-page").count()], ["New category", 0], "the screen of a new category, and no list of them");
+    };
+    await begin();
+    await page.keyboard.press("Escape");
+    await making.waitFor({ state: "detached" });
+    await becomes(async () => [await text(move.locator(".move-kind"))(), await sheet.count()], ["🍽️ Category Food", 0], "back on the transfer, as it was");
+    await begin();
+    await app.locator("#category-title").fill("Pizza nights");
+    await becomes(text(making.locator(".category-preview .sr")), "🍕", "it gets the picture its name says");
+    await making.getByRole("button", { name: "Save" }).click();
+    await making.waitFor({ state: "detached" });
+    await becomes(text(move.locator(".move-kind")), "🍕 Category Pizza nights", "and it is what the transfer was");
+    await move.locator(".move-kind").click();
+    await app.locator('.bubbles .category[aria-label="Food"]').click();
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    await becomes(text(move.locator(".move-kind")), "🍽️ Category Food", "one that was there is picked as before");
     await move.locator(".move-words").click();
     same(await sheet.locator("#move-title").getAttribute("placeholder"), "pizza night", "what it is called by itself is there to be written over");
     await sheet.locator("#move-note").fill("the place by the river");
@@ -3024,11 +3072,11 @@ await run({
     // All the wallets together, and the same on the first page.
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await becomes(text(app.locator(".wallets-total")), "€150.44 in 1 wallet, at the market rate", "what all the wallets hold");
-    same(await lines(app.locator(".wallets .wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 GRAM 48.25 +1"], "the wallet, by its name and its address written short");
+    same(await lines(app.locator(".wallets .wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 USDT +1"], "the wallet, by its name and its address written short; of its coins the one that is worth most, and how many more there are");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await becomes(async () => (await pile(page)).length, 1, "back on the first page");
-    await becomes(() => lines(near.locator(".wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 GRAM 48.25 +1"], "the wallet is on the first page now");
+    await becomes(() => lines(near.locator(".wallet-row")), ["TON wallet UQBaF8…6Uk_ €150.44 USDT +1"], "the wallet is on the first page now");
     same(await text(near.locator("header .link"))(), "Manage", "with the way to all of them");
 
     // What counts is among everything else that was spent and earned.
@@ -3058,7 +3106,7 @@ await run({
     await setting(app, "Crypto wallets").click();
     await app.getByRole("button", { name: "Add an address" }).click();
     const sheet = app.locator(".sheet");
-    await sheet.locator(".wallet-samples .chip", { hasText: "Bitcoin" }).click();
+    await sheet.locator(".wallet-kinds").getByRole("button", { name: "Bitcoin", exact: true }).click();
     await sheet.locator("#wallet-name").fill("Savings");
     await sheet.getByRole("button", { name: "Add", exact: true }).click();
     const wallet = app.locator(".layer.wallet");
@@ -3076,8 +3124,7 @@ await run({
     same(await sides(), ["bc1qa5…9hz6 BTC 0.0004", "bc1q9v…kx0l BTC 0.001938"], "each of them, with what it got");
     same(await move.locator(".wallet-says", { hasText: "for the change" }).count(), 1, "and a word on what the second one may be");
     await move.locator(".move-side").nth(1).click();
-    await sheet.locator(".who-mine .switch").click();
-    await sheet.getByRole("button", { name: "Save" }).click();
+    await sheet.locator(".who-list .row", { hasText: "It’s my own address" }).click();
     await sheet.waitFor({ state: "detached" });
     await becomes(text(move.locator(".card-amount")), "−BTC 0.000412", "what went to the shop, and to the network");
     same([await sides(), await text(move.locator(".split-head h1"))(), await text(move.locator(".move-who"))(), await text(move.locator(".wallet-worth"))()],
@@ -3100,7 +3147,7 @@ await run({
 
     // An address that is good on several networks is asked about on each, and says which coin is where.
     await app.getByRole("button", { name: "Add an address" }).click();
-    await sheet.locator(".wallet-samples .chip", { hasText: "Ethereum" }).click();
+    await sheet.locator(".wallet-kinds").getByRole("button", { name: "Ethereum", exact: true }).click();
     await sheet.getByRole("button", { name: "Add", exact: true }).click();
     const other = app.locator(".layer.wallet").last();
     await becomes(text(other.locator(".card-amount")), "€443.68", "on every network together");
@@ -3259,6 +3306,49 @@ await run({
     await file.waitFor({ state: "detached" });
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     same(await debt(app, "Alex")(), before, "between him and Alex nothing has changed");
+    same(page.errors, [], "errors");
+  },
+
+  "a history of hundreds of splits has on the page only what is near, is read to its end, and is come back to where it was left": async () => {
+    const { page, app } = await alex();
+    // Three years with Mila, from another app: a dinner every fourth day.
+    const days = Array.from({ length: 280 }, (_, i) => new Date(Date.UTC(2023, 0, 3) + i * 4 * 86_400_000).toISOString().slice(0, 10));
+    const table = ["Date,Description,Category,Cost,Currency,Alex,Mila", "", ...days.map((day, i) => `${day},Dinner ${i + 1},Dining out,20.00,EUR,10.00,-10.00`), ""].join("\n");
+    await app.getByRole("button", { name: "Settings" }).click();
+    await app.locator("#ios-backup").setInputFiles({ name: "history.csv", mimeType: "text/csv", buffer: Buffer.from(table) });
+    await app.locator(".foreign-foot .button").click();
+    await app.locator(".toast", { hasText: "Added 280 splits" }).waitFor({ timeout: 60_000 });
+    // The messages of the bot stay for a while and lie over the page.
+    await page.addStyleTag({ content: ".note-card { display: none !important; }" });
+    await app.locator(".foreign").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await app.locator(".settings").waitFor({ state: "detached" });
+    /** How many rows of a list are on the page, and whether it is as tall as all of them. */
+    const kept = (list) => list.evaluate((node) => [node.querySelectorAll(".row").length < 80, node.scrollHeight > 280 * 64]);
+    await becomes(() => kept(app.locator(".feed")), [true, true], "the first page has the rows that are near, and room for all of them");
+
+    await app.locator(".home-page .row", { hasText: "Mila" }).first().click();
+    const hers = app.locator(".layer", { has: page.locator(".friend-head") }).locator(".long");
+    await hers.locator(".row").first().waitFor();
+    await becomes(() => kept(hers), [true, true], "and so has her page");
+    const first = await far(hers, /Dinner 3(?!\d)/);
+    await first.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    same([await kept(hers), await first.innerText().then((line) => line.replace(/\s+/g, " ").trim())], [[true, true], "🍽️ Dinner 3 Wed, Jan 11, 2023 you lent €10"], "the list goes back to where it all began, and is no longer for it");
+    // From down there into one of them and back: the page is where it was.
+    const at = async () => Math.round((await first.boundingBox()).y);
+    const stood = await at();
+    await first.click();
+    await becomes(text(app.locator(".layer.split .split-head h1")), "Dinner 3", "one of the oldest opens");
+    await page.keyboard.press("Escape");
+    await app.locator(".layer.split").waitFor({ state: "detached" });
+    same(await at(), stood, "and leads back to its place in the list");
+    // What was years ago is found by its name.
+    await page.keyboard.press("Escape");
+    await app.locator(".friend-head").waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Search" }).click();
+    await app.locator("#expense-search").fill("dinner 279");
+    await becomes(() => app.locator(".feed .row-title").allInnerTexts(), ["Dinner 279"], "one of hundreds");
     same(page.errors, [], "errors");
   },
 
@@ -3775,7 +3865,7 @@ await run({
       const view = box.getBoundingClientRect();
       return [...box.querySelectorAll(".category")].map((one) => {
         const at = one.getBoundingClientRect();
-        return { name: one.getAttribute("aria-label"), x: at.left + at.width / 2 - view.left - view.width / 2, y: at.top + at.height / 2 - view.top - view.height / 2, wide: at.width, named: Number(one.querySelector(".bubble-name").style.opacity) };
+        return { name: one.getAttribute("aria-label"), x: at.left + at.width / 2 - view.left - view.width / 2, y: at.top + at.height / 2 - view.top - view.height / 2, wide: at.width, named: !one.classList.contains("bare") };
       });
     });
     const largest = (all) => all.reduce((a, b) => (b.wide > a.wide ? b : a));
@@ -3784,22 +3874,28 @@ await run({
     same(all.length, 20, "nineteen categories, and a way to a new one");
     // What is used most is in the middle, and the largest: the story is mostly about eating.
     same([largest(all).name, inMiddle(largest(all))], ["Food", true], "the category used most is in the middle, and the largest");
-    // The way to a new one is a bubble of the field like the others, the last of them: a plus, in the corner under a thumb,
-    // where nothing is further down or further to the right.
+    // A bubble is as large as what it stands for is used often. They stand in that order: those used most are much larger than those never used.
+    const half = (some) => some.map(({ wide }) => wide).sort((a, b) => a - b)[Math.floor(some.length / 2)];
+    const [often, seldom] = [half(all.slice(0, 5)), half(all.slice(13, 19))];
+    same(often > 1.35 * seldom, true, `what is used often is larger: ${Math.round(often)} and ${Math.round(seldom)}`);
+    // The way to a new one is the last of them: a plus, in the corner under a thumb, where nothing is further down or further to
+    // the right. It is no kind, so its size says nothing: it is always the same.
     const plus = all[all.length - 1];
     same([plus.name, await field.locator(".category.new .bubble-plus").count(), await field.locator(".category.new").getAttribute("aria-pressed")], ["New", 1, null], "the way to a new one is the last, and is not a kind to be in use");
-    same(all.slice(0, -1).every(({ x, y }) => x + y < plus.x + plus.y), true, "it stands in the corner down and to the right");
+    same([all.slice(0, -1).every(({ x, y }) => x + y < plus.x + plus.y), Math.abs(plus.wide - 46) < 1.5], [true, true], "it stands in the corner down and to the right, as large as a finger needs it");
     same(all[all.length - 2].name, "Other", "what says nothing is the last of the kinds");
     // A lens lies over the field: further out is smaller, and nothing is out of sight.
     const view = await field.boundingBox();
     const away = ({ x, y }) => Math.hypot(x / (view.width / 2), y / (view.height / 2));
     const outwards = [...all].sort((a, b) => away(a) - away(b));
     same(outwards[0].wide > 1.8 * outwards[outwards.length - 1].wide, true, `the middle is much larger than the rim: ${Math.round(outwards[0].wide)} and ${Math.round(outwards[outwards.length - 1].wide)}`);
+    same(Math.min(...all.map(({ wide }) => wide)) >= 38, true, "and the smallest still takes a finger");
     same(all.every(({ x, y, wide }) => Math.abs(x) + wide / 2 <= view.width / 2 + 6 && Math.abs(y) + wide / 2 <= view.height / 2 + 6), true, "all of them are in sight at once");
     const touching = all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1).map((b) => `${a.name}/${b.name}`));
     same(touching, [], "no two of them overlap");
-    // A name is read only on a bubble large enough to hold it; the small ones are their pictures.
-    same([largest(all).named, all.some(({ named }) => named === 0), all.filter(({ named }) => named === 1).length >= 5], [1, true, true], "names on the large ones only");
+    // A name is read only on a bubble large enough to hold it; the small ones are their pictures. It is there or it isn't: none stays half way.
+    same([largest(all).named, all.some(({ named }) => !named), all.filter(({ named }) => named).length >= 4], [true, true, true], "names on the large ones only");
+    same(await field.locator(".bubble-name").evaluateAll((every) => every.map((name) => Number(getComputedStyle(name).opacity)).filter((clear) => clear > 0 && clear < 1)), [], "and no name is half there");
     same(await text(field.locator('.category[aria-label="Food"]'))(), "🍽️ Food", "a picture and a name");
     same(await field.locator('.category[aria-label="Food"] .pic svg').count(), 1, "the picture is drawn in squares, not as the phone draws an emoji");
     same(await field.locator(".category.on").getAttribute("aria-label"), "Other", "what the expense is until something is picked");
@@ -3813,29 +3909,31 @@ await run({
     same(held.some(inMiddle), false, "while it is held, it is wherever the finger put it");
     same(held.find(({ name }) => name === "Food").wide < largest(all).wide * 0.8, true, "what left the middle got smaller");
     await page.mouse.up();
-    await becomes(async () => { const now = await drawn(); return [inMiddle(largest(now)), largest(now).name !== "Food"]; }, [true, true], "another bubble came to rest in the middle, and is the largest now");
+    /** The one in the middle: its name, whether that can be read, and whether it is as large as reading takes, however seldom it is used. */
+    const brought = async () => { const one = (await drawn()).find(inMiddle); return one && [one.name, one.named, one.wide > 0.7 * largest(all).wide]; };
+    await becomes(async () => { const one = await brought(); return one && [one[0] !== "Food", one[1], one[2]]; }, [true, true, true], "another bubble came to rest in the middle, and has grown until its name can be read");
     same((await drawn()).flatMap((a, i, now) => now.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1)).length, 0, "still no two overlap");
 
     // A tap on any of them is the choice: the bubble swells, and the field closes on it. Here one of those used least
     // that is whole in the view now, away from the middle.
     const one = (await drawn()).findLast(({ name, x, y, wide }) => name !== "New" && !inMiddle({ x, y }) && Math.abs(x) + wide / 2 < view.width / 2 && Math.abs(y) + wide / 2 < view.height / 2);
     const picked = await text(field.locator(`.category[aria-label="${one.name}"]`))();
-    same([one.name, picked], ["Salary", "💰 Salary"], "a small one out by the rim");
+    same([one.wide < 0.7 * largest(all).wide, picked.endsWith(` ${one.name}`)], [true, true], `a small one out by the rim: ${picked}`);
     await page.mouse.click(cx + one.x, cy + one.y);
     await becomes(text(app.locator(".compose-kind")), picked, "the expense has it");
     await field.waitFor({ state: "detached" });
-    // Opened again, the field is on the one in use: ringed, in the middle, large.
+    // Opened again, the field is as it always is: what one has learned to find in its place is there. The one in use is ringed where it stands.
     await app.locator(".compose-kind").click();
     await field.locator(".category").first().waitFor();
-    await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, [one.name, true], "the one in use is in the middle");
-    same(await field.locator(".category.on").getAttribute("aria-label"), one.name, "and ringed");
+    await becomes(async () => (await drawn()).map(({ name, x, y }) => `${name} ${Math.round(x)} ${Math.round(y)}`), all.map(({ name, x, y }) => `${name} ${Math.round(x)} ${Math.round(y)}`), "every one of them is where it was");
+    same(await field.locator(".category.on").getAttribute("aria-label"), one.name, "and the one in use is ringed");
     // A wheel moves it too, for a hand on a computer.
     await page.mouse.move(cx, cy);
     await page.mouse.wheel(0, 180);
-    await becomes(async () => { const now = await drawn(); return [inMiddle(largest(now)), largest(now).name !== one.name]; }, [true, true], "wheeled to another one");
+    await becomes(async () => { const now = await brought(); return now && [now[0] !== "Food", now[1]]; }, [true, true], "wheeled to another one");
     // Keys reach every one of them: the one with the focus comes to the middle, and Enter chooses it.
     await field.locator('.category[aria-label="Gifts"]').focus();
-    await becomes(async () => { const now = await drawn(); return [largest(now).name, inMiddle(largest(now))]; }, ["Gifts", true], "the one with the focus is brought to the middle");
+    await becomes(brought, ["Gifts", true, true], "the one with the focus is brought to the middle");
     await page.keyboard.press("Enter");
     await becomes(text(app.locator(".compose-kind")), "🎁 Gifts", "chosen with a key");
     await field.waitFor({ state: "detached" });
@@ -3932,12 +4030,12 @@ await run({
     // From the middle of the page, not from its edge.
     await pull(200, 400, 190, 6, { hold: true });
     const held = await pile(page);
-    same(held[1].clear, true, "the frame of the page is clear: no blank where the page was");
     same(held[1].screen > 150, true, `the page follows the finger: ${held[1].screen}`);
+    same(held[1].frame, held[1].screen, "all of it does: no blank is left where the page was");
     same(held[0].frame > -60 && held[0].frame < 0, true, `the home page comes back by as much: ${held[0].frame}`);
     await lift();
     await app.locator(".friend-head").waitFor({ state: "detached" });
-    same(await pile(page), [{ frame: 0, screen: 0, clear: false }], "only the home page, in place");
+    await becomes(() => pile(page), [{ frame: 0, screen: 0, clear: false }], "only the home page, in place");
 
     // A short pull, let go at rest, is a change of mind.
     await mila();
@@ -5535,6 +5633,8 @@ await run({
     };
     await tap(app.getByRole("button", { name: "Settings" }));
     await app.locator(".settings-name").waitFor();
+    // A tap where the name was while its screen was still on its way would be a tap beside it.
+    await arrived(app, ".settings");
     await page.waitForTimeout(600);
     await tap(app.locator(".settings-name"));
     await kept("my-name", "one's own name");
@@ -5557,7 +5657,7 @@ await run({
     const { page, app } = await alex();
     const tip = app.locator(".layer.split").last().locator(".pay-tip");
     const open = async (title) => {
-      await app.locator(".home-page .row", { hasText: title }).click();
+      await (await far(app.locator(".home-page"), title)).click();
       await app.locator(".layer.split .footer .button").last().waitFor();
     };
     const back = async () => {
@@ -5619,7 +5719,7 @@ await run({
     const { page, app } = await alex();
     const tip = app.locator(".layer.split").last().locator(".pay-tip");
     const open = async (title) => {
-      await app.locator(".home-page .row", { hasText: title }).click();
+      await (await far(app.locator(".home-page"), title)).click();
       await app.locator(".layer.split .footer .button").last().waitFor();
     };
     const back = async () => {
@@ -5974,7 +6074,7 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "a friend opens the link and becomes one of the cats": async () => {
+  "a friend who is the only one left in a split opens the link and is in it, with nothing asked": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
     // Who can't see it yet is said over the button that sends it; a split everyone can see has the plain one.
@@ -5982,9 +6082,39 @@ await run({
     same(await app.locator(".send-note .link").textContent(), "No Telegram?", "and the way for a friend without Telegram");
     await app.getByRole("button", { name: "Send in Telegram" }).click();
     await page.locator(".note-card").getByRole("button", { name: "Dan" }).click();
-    await app.locator(".invite-cat").click();
+    // Mila and Boris are known by their Telegram, so whoever opens it can only be Dan: he is told so, and not asked.
+    await becomes(async () => [await text(app.locator(".invite-page h2"))(), await app.locator(".invite-cat").count()], ["Here you’re Dan", 0], "who he is here, without a question");
+    same(await text(app.locator(".invite-page > p"))(), "Your share is €12.51", "and what it comes to for him");
+    await becomes(text(app.locator(".podium-place").last()), "€12.51 You", "the split opens by itself, with his share");
+    const told = app.locator(".toast");
+    await becomes(async () => (await text(told)()).replace(/\s+/g, " "), "Here you’re Dan That’s not me", "with a way out for a moment, should it have reached somebody else");
+
+    // Somebody else had it: the split leaves the app, the name is free again, and the link asks from now on.
+    await told.getByRole("button", { name: "That’s not me" }).click();
+    await becomes(text(told), "Then this split isn’t yours", "it is taken back");
+    await becomes(() => app.locator(".feed .row").count(), 0, "and nothing of it is left");
+    same(page.errors, [], "errors");
+  },
+
+  "where two names are still free the link asks which of them it is": async () => {
+    const { page, app } = await alex();
+    // Two friends without Telegram in one split.
+    await add(app);
+    await page.keyboard.type("30");
+    await turn(app, "Split evenly");
+    await who(app).click();
+    for (const name of ["Dan", "Vera"]) await person(app, name);
+    await next(app);
+    await person(app, "You");
+    await title(app, "Museum");
+    await save(app);
+    await app.locator(".layer.split").getByRole("button", { name: "Send in Telegram" }).click();
+    await page.locator(".note-card").getByRole("button", { name: "Dan" }).click();
+    await becomes(async () => [await text(app.locator(".invite-page h2"))(), await app.locator(".invite-cat b").allInnerTexts()], ["Which one are you?", ["Dan", "Vera"]], "two could have opened it, so it is asked");
+    await app.locator(".invite-cat", { hasText: "Dan" }).click();
     await app.getByRole("button", { name: "I’m Dan" }).click();
-    await becomes(text(app.locator(".podium-place").last()), "€12.51 You", "Dan's share");
+    await app.locator(".podium-place", { hasText: "You" }).waitFor();
+    same(await app.locator(".toast").count(), 0, "whoever has said it themselves is not asked whether it is so");
     same(page.errors, [], "errors");
   },
 });

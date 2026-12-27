@@ -3,28 +3,38 @@ import { motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
-import { bubbleSize, byUse, fisheye, nearest, withSpare } from "../lib/bubbles.ts";
+import { type Field, arrange, byUse, look, nearest } from "../lib/bubbles.ts";
 import { bubbleHue, categoryTitle } from "../lib/categories.ts";
 import "./bubbles.css";
 import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Pic } from "../ui/Pic.tsx";
 
+/** How many things each category was given to. Counted once for all who ask, until something is added or taken away: the field, the bubble of an expense, every tag. */
+let counted: { expenses: unknown; splits: unknown; uses: ReadonlyMap<string, number> } | null = null;
+function useUses(): ReadonlyMap<string, number> {
+  const expenses = useApp((s) => s.expenses);
+  const splits = useApp((s) => s.splits);
+  if (counted?.expenses !== expenses || counted.splits !== splits) {
+    const uses = new Map<string, number>();
+    const count = (id: string) => uses.set(id, (uses.get(id) ?? 0) + 1);
+    expenses.forEach(({ category }) => count(category));
+    splits.forEach(({ kind, category }) => { if (kind === "expense") count(category); });
+    counted = { expenses, splits, uses };
+  }
+  return counted.uses;
+}
+
 /** The categories in the order of the field: what is used most first, which is the middle; "Other" is last among what was never used. */
 export function useCategoriesByUse(coming?: Category): Category[] {
   const saved = useApp((s) => s.categories);
-  const expenses = useApp((s) => s.expenses);
-  const splits = useApp((s) => s.splits);
+  const uses = useUses();
   return useMemo(() => {
-    const used = new Map<string, number>();
-    const count = (id: string) => used.set(id, (used.get(id) ?? 0) + 1);
-    expenses.forEach(({ category }) => count(category));
-    splits.forEach(({ kind, category }) => { if (kind === "expense") count(category); });
     // One that is about to be saved stands where it will once it is: after the rest, and before the one for everything else.
     const categories = coming ? [...saved, coming] : saved;
     const known = [...categories.filter(({ id }) => id !== GENERAL), ...categories.filter(({ id }) => id === GENERAL)];
-    return byUse(known, used);
-  }, [saved, coming, expenses, splits]);
+    return byUse(known, uses);
+  }, [saved, coming, uses]);
 }
 
 /** A category nobody has saved yet, for the colour its bubble is going to have. */
@@ -115,13 +125,29 @@ const POP_MS = 280;
 /** How long the bubbles take to go when the field closes. */
 export const LEAVE_MS = 150;
 /**
- * The names on the bubbles. From `NAME_FROM` of its full size on a bubble has its name; under `NAME_WHOLE` the letters
- * are drawn larger for it, by `NAME_GROWS` at most. A name has `NAME_ROOM` of the bubble's width, between the sides of
- * the circle: one that is long grows only as far as it still fits, and one too long for a bubble even at the size it
- * is set in is drawn smaller, down to `NAME_LEAST`. Past that it is cut. Words are not equally long in every language,
- * and not every alphabet is as wide: «Развлечения» is one word, and has to be read whole.
+ * The names on the bubbles, in pixels as they are seen. A bubble has its name from `NAMED` wide on. The letters are set
+ * at `SET`; on a bubble that is drawn small they are drawn larger for it, so that they stay at `READ`. A name has `ROOM`
+ * of the bubble's width, between the sides of the circle: one that is long grows only as far as it still fits, and one
+ * too long for its bubble even as it is set is drawn smaller, down to `LEAST`. Past that a bubble as wide as `LARGE` of
+ * the widest cuts it, and a smaller one goes without: its picture says it, larger, in the room of both. Words are not
+ * equally long in every language, and not every alphabet is as wide: «Развлечения» is one word, and has to be read whole.
  */
-const [NAME_FROM, NAME_WHOLE, NAME_GROWS, NAME_ROOM, NAME_LEAST] = [0.5, 0.74, 1.3, 0.82, 0.78];
+const [NAMED, SET, READ, LEAST, ROOM, LARGE] = [51, 12.5, 11, 8.6, 0.82, 0.7];
+/** How tall a name is as it is set, in pixels, and the room there is from under the picture down to where names stand, in parts of the bubble. A name grown taller than that makes the picture go up. */
+const [TALL, UNDER] = [14.4, 0.2];
+/** What a name that is there is spared before it goes: at the very size where it comes, it would come and go under the finger. */
+const SPARED = 0.95;
+/** The name on a bubble and the picture above it: found once for each. */
+const parts = new WeakMap<HTMLElement, { label: HTMLElement; pic: HTMLElement | null }>();
+const partsOf = (node: HTMLElement) => {
+  const known = parts.get(node);
+  if (known) return known;
+  const label = node.querySelector<HTMLElement>(".bubble-name");
+  if (!label) return null;
+  const found = { label, pic: node.querySelector<HTMLElement>(".pic") };
+  parts.set(node, found);
+  return found;
+};
 /** A finger that moved less than this, in pixels, has tapped. */
 const TAP = 8;
 /** How much later a bubble of the next ring comes in when the field opens, and how long each takes. */
@@ -131,16 +157,18 @@ const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const overshoot = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 
 /**
- * The categories as a field of pixel bubbles seen through a lens, the way
- * the apps of a watch are: the one in the middle is large, the others get
- * smaller towards the rim and crowd together, so all of them are in sight
- * at once. The field follows the finger, and whatever it lets go of near
+ * The categories as a field of pixel bubbles, each as large as it is used
+ * often: what is used most is in the middle, and the others crowd around
+ * it. They are seen through a lens, the way the apps of a watch are:
+ * towards the rim they get a little smaller, so all of them are in sight
+ * at once. The field follows the finger; a small bubble that comes to the
+ * middle grows until its name can be read, and whatever is let go of near
  * the middle is drawn into it, with a tick for every bubble that passes
- * through. What is used most starts in the middle. A tap on any bubble is
- * the choice: it swells, bursts into pixels, and the others make way.
+ * through. A tap on any bubble is the choice: it swells, bursts into
+ * pixels, and the others make way.
  *
  * One bubble among them is not a category but the way to a new one: a
- * plus, at the end of the field that is down and to the right.
+ * plus, always in the corner of the field that is under a thumb.
  */
 export function CategoryField({ value, closing = false, onChoose, onNew }: {
   value: string;
@@ -150,14 +178,15 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
   onNew: () => void;
 }) {
   const ordered = useCategoriesByUse();
-  // After them the way to a new one, which has the last of the places.
+  const uses = useUses();
+  // After them the way to a new one.
   const items = useMemo<(Category | null)[]>(() => [...ordered, null], [ordered]);
-  const places = useMemo(() => withSpare(ordered.length), [ordered.length]);
+  const counts = useMemo(() => ordered.map(({ id }) => uses.get(id) ?? 0), [ordered, uses]);
 
   const box = useRef<HTMLDivElement>(null);
   const nodes = useRef<(HTMLButtonElement | null)[]>([]);
-  /** The view: half its width and height, how wide a bubble is at its full size, and how far neighbours are apart. */
-  const view = useRef({ rx: 188, ry: 254, wide: 104, step: 120 });
+  /** Where every bubble stands and how large it is, for the view as it was measured; and half of the view's height. */
+  const field = useRef<Field & { ry: number }>({ wide: 104, spots: [], rings: [], lens: { rx: 188, ry: 188 }, ry: 188 });
   /** The point of the field that is in the middle of the view, in pixels. */
   const at = useRef({ x: 0, y: 0 });
   const middle = useRef(-1);
@@ -170,21 +199,21 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
   const ticked = useRef(0);
   /** Each bubble's name and how wide it is at the size it is set in. */
   const names = useRef<({ text: string; wide: number } | undefined)[]>([]);
+  /** Which of them have their name on them. */
+  const said = useRef<boolean[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
 
   /** Everything is drawn here, straight onto the bubbles: many times a second, and nothing else on the screen has to hear of it. */
   const draw = (now: number): boolean => {
-    const { rx, ry, wide, step } = view.current;
-    // A view much taller than wide would leave the bubbles above and below as large as the one in the middle.
-    const lens = { rx, ry: Math.min(ry, rx * 1.5) };
+    const { wide, rings, ry, spots } = field.current;
     let moving = false;
-    places.forEach((place, i) => {
+    look(field.current, at.current).forEach((drawn, i) => {
       const node = nodes.current[i];
       if (!node) return;
-      const drawn = fisheye(place.x * step - at.current.x, place.y * step - at.current.y, lens);
-      // What is used less is a little smaller even in the middle. The way to a new one is as large as its place lets it be.
-      let size = drawn.scale * (items[i] === null ? 1 : 1 - (0.1 * i) / Math.max(ordered.length - 1, 1));
-      const age = still() ? 1 : Math.min(1, Math.max(0, (now - born.current - place.ring * RING_MS) / GROW_MS));
+      // How large it is seen, next to the widest.
+      const whole = (2 * drawn.r) / wide;
+      let size = whole;
+      const age = still() ? 1 : Math.min(1, Math.max(0, (now - born.current - rings[i]! * RING_MS) / GROW_MS));
       if (age < 1) moving = true;
       size *= age <= 0 ? 0 : overshoot(age);
       const pop = popped.current?.index === i ? Math.min(1, (now - popped.current.since) / 180) : 0;
@@ -200,24 +229,31 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
       // whole while it only touches the edge, gone by the time half of it would be cut off.
       const inside = size > 0 ? (drawn.y + ry) / ((size * wide) / 2) : 1;
       node.style.opacity = inside >= 1 ? "" : (Math.max(0, inside) ** 3).toFixed(2);
-      node.style.zIndex = popped.current?.index === i ? "200" : String(Math.round(drawn.scale * 100));
-      // A name is read only on a bubble large enough to hold it. On the ones around the middle, which are smaller where
-      // the field is low, its letters are drawn larger for the bubble: to the eye they stay the size they can be read at.
-      const label = node.querySelector<HTMLElement>(".bubble-name");
-      if (label) {
-        // How wide the name is as it is set is asked once, not on every frame: again only when it reads otherwise.
-        // The answer is in whole pixels, and a name that is a part of one wider would lose its last letters for it.
-        const text = label.textContent ?? "";
-        let name = names.current[i];
-        if (name?.text !== text) names.current[i] = name = { text, wide: label.scrollWidth + 1 };
-        const fits = name.wide > 0 ? (wide * NAME_ROOM) / name.wide : NAME_GROWS;
-        const grown = Math.max(NAME_LEAST, Math.min(NAME_GROWS, Math.max(1, NAME_WHOLE / drawn.scale), fits));
-        label.style.opacity = String(Math.min(1, Math.max(0, (drawn.scale - NAME_FROM) / 0.06)).toFixed(2));
-        label.style.transform = grown === 1 ? "" : `scale(${grown.toFixed(3)})`;
-        label.style.maxWidth = `${(100 / grown).toFixed(1)}%`;
-      }
+      node.style.zIndex = popped.current?.index === i ? "200" : String(Math.round(drawn.r));
+      // A name is read only on a bubble large enough to hold it. On a small one its letters are drawn larger for the
+      // bubble: to the eye they stay the size they can be read at.
+      const part = partsOf(node);
+      if (!part) return;
+      const { label, pic } = part;
+      // How wide the name is as it is set is asked once, not on every frame: again only when it reads otherwise.
+      // The answer is in whole pixels, and a name that is a part of one wider would lose its last letters for it.
+      const text = label.textContent ?? "";
+      let name = names.current[i];
+      if (name?.text !== text) names.current[i] = name = { text, wide: label.scrollWidth + 1 };
+      const fits = name.wide > 0 ? (wide * ROOM) / name.wide : Infinity;
+      const set = SET * whole;
+      const fit = Math.min(fits, Math.max(1, READ / set));
+      const grown = Math.max(fit, LEAST / set);
+      const spare = said.current[i] ? SPARED : 1;
+      const named = 2 * drawn.r >= NAMED * spare && (set * fit >= LEAST * spare || whole >= LARGE * spare);
+      // It has its name or it hasn't: where the field comes to rest, no name is left half way.
+      if (said.current[i] !== named) { said.current[i] = named; node.classList.toggle("bare", !named); }
+      label.style.transform = grown === 1 ? "" : `scale(${grown.toFixed(3)})`;
+      label.style.maxWidth = `${(100 / grown).toFixed(1)}%`;
+      const up = named ? Math.max(0, TALL * grown - UNDER * wide) : 0;
+      if (pic) pic.style.translate = up === 0 ? "" : `0 ${-up.toFixed(1)}px`;
     });
-    const near = nearest(places, at.current.x / step, at.current.y / step);
+    const near = nearest(spots, at.current.x, at.current.y);
     if (near !== middle.current) {
       // Another bubble is in the middle: a tick, as on a dial. Not while the field opens, and not faster than a finger can feel.
       if (middle.current >= 0 && now - ticked.current > 45) { haptic.select(); ticked.current = now; }
@@ -244,36 +280,50 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
   };
   /** The bubble nearest to where the field was let go, or to where it was thrown, comes to rest in the middle. */
   const settle = (vx = 0, vy = 0) => {
-    const { step } = view.current;
-    const to = places[nearest(places, (at.current.x - vx * 0.16) / step, (at.current.y - vy * 0.16) / step)]!;
-    glide.current = { x: to.x * step, y: to.y * step };
+    const { spots } = field.current;
+    const { x, y } = spots[nearest(spots, at.current.x - vx * 0.16, at.current.y - vy * 0.16)]!;
+    glide.current = { x, y };
     run();
   };
 
-  // The view is measured, and the field begins on the category in use, or in its middle while none is.
-  useLayoutEffect(() => {
+  /** The view is measured, and the bubbles take their places in it. */
+  const place = (): boolean => {
     const element = box.current;
-    if (!element) return;
-    const measure = () => {
-      const { width, height } = element.getBoundingClientRect();
-      if (width === 0 || height === 0) return;
-      const { wide, step } = bubbleSize(width);
-      view.current = { rx: width / 2, ry: height / 2, wide, step };
-      element.style.setProperty("--d", `${wide}px`);
-    };
-    measure();
+    const { width = 0, height = 0 } = element?.getBoundingClientRect() ?? {};
+    if (!element || width === 0 || height === 0) return false;
+    const view = { rx: width / 2, ry: height / 2 };
+    field.current = { ...arrange(counts, view), ry: view.ry };
+    element.style.setProperty("--d", `${field.current.wide.toFixed(1)}px`);
+    return true;
+  };
+  const placed = useRef(place);
+  placed.current = place;
+  // The field begins as it always is, what is used most in the middle and everything in its place around it. Only where the
+  // category in use is out of sight then does it begin on that one.
+  useLayoutEffect(() => {
+    placed.current();
     // Names measured in letters that were still on their way are measured again in the ones that came.
     void document.fonts?.ready.then(() => { names.current = []; });
-    const first = value === GENERAL ? 0 : Math.max(0, items.findIndex((item) => item?.id === value));
-    at.current = { x: places[first]!.x * view.current.step, y: places[first]!.y * view.current.step };
+    const { spots, lens, ry } = field.current;
+    const chosen = items.findIndex((item) => item?.id === value);
+    const seen = value === GENERAL ? undefined : look(field.current, { x: 0, y: 0 })[chosen];
+    at.current = !seen || (Math.abs(seen.x) + seen.r <= lens.rx && Math.abs(seen.y) + seen.r <= ry) ? { x: 0, y: 0 } : { x: spots[chosen]!.x, y: spots[chosen]!.y };
     born.current = performance.now();
     run();
-    const watch = new ResizeObserver(() => { measure(); settle(); });
-    watch.observe(element);
+    const watch = new ResizeObserver(() => { if (placed.current()) settle(); });
+    watch.observe(box.current!);
     return () => { watch.disconnect(); cancelAnimationFrame(frame.current); };
     // Once, when the field opens: what is chosen while it is open closes it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // One more category, or one less, or one used more by now: they take their places anew.
+  const before = useRef(counts);
+  useLayoutEffect(() => {
+    if (before.current === counts) return;
+    before.current = counts;
+    if (placed.current()) settle();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [counts]);
 
   // Closing, the bubbles go the way they came.
   useEffect(() => {
@@ -311,9 +361,9 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
     const held = drag.current;
     if (!held || held.id !== event.pointerId) return;
     const [dx, dy, now] = [event.clientX - held.x, event.clientY - held.y, performance.now()];
-    const { step } = view.current;
+    const { spots, wide } = field.current;
     // Past the last bubble the field gives less and less.
-    const edge = (Math.max(...places.map(({ ring }) => ring)) + 0.5) * step;
+    const edge = Math.max(...spots.map(({ x, y }) => Math.hypot(x, y))) + wide / 2;
     const far = Math.hypot(at.current.x - dx, at.current.y - dy);
     const give = far > edge ? 0.3 : 1;
     at.current = { x: at.current.x - dx * give, y: at.current.y - dy * give };
@@ -383,11 +433,14 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
             style={category ? { "--hue": bubbleHue(i, ordered.length) } as React.CSSProperties : undefined}
             // A key chooses, and so does anything else that is not a finger; whatever has the focus is brought to the middle.
             onClick={(event) => { if (event.detail === 0) choose(i); }}
-            onFocus={() => { if (!drag.current) { glide.current = { x: places[i]!.x * view.current.step, y: places[i]!.y * view.current.step }; run(); } }}>
+            onFocus={() => {
+              const spot = field.current.spots[i];
+              if (!drag.current && spot) { glide.current = { x: spot.x, y: spot.y }; run(); }
+            }}>
             <span className="bubble-ring" />
             <span className="bubble-face">
               {category ? <Pic emoji={category.emoji} size={48} /> : <i className="bubble-plus" />}
-              <span className={title.length > 11 ? "bubble-name long" : "bubble-name"}>{title}</span>
+              <span className="bubble-name">{title}</span>
             </span>
           </button>
         );

@@ -1,16 +1,17 @@
 import { convert } from "@nonbank/core";
-import { type Holding, type Network, type Shown, brief, networkOf, networksOf, shown as written, touches } from "@nonbank/core/chains";
-import { motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { type Holding, type Network, brief, networkOf, networksOf, shown as written, touches } from "@nonbank/core/chains";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { explain, useApp } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { BOOK } from "../lib/coin-book.ts";
 import { day, money } from "../lib/format.ts";
+import { byDay } from "../lib/near.ts";
 import { Header, useNav } from "../nav.tsx";
 import { copyText, haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Confirm, Empty, IconButton, Money, Row, Section, Sheet, Tap, fit, typedInto } from "../ui/kit.tsx";
+import { Long } from "../ui/Long.tsx";
 import { hop } from "../ui/moves.ts";
 import { Drawn } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
@@ -20,8 +21,6 @@ import { SEEN_MS } from "./watch.ts";
 import { w } from "./words.ts";
 import "./wallets.css";
 
-/** As many transfers as are put on the page at once: the rest come as the page is scrolled. */
-const PAGE = 30;
 /** As many transfers as an index gives at once (see `look` in the core). */
 const FULL = 50;
 /** The coins that float by the cat: the ones the wallet holds most of. */
@@ -49,8 +48,12 @@ export function WalletScreen({ id }: { id: string }) {
   const now = useNow(30_000);
   const [renaming, setRenaming] = useState(false);
   const [stopping, setStopping] = useState(false);
-  const [pages, setPages] = useState(1);
   const cat = useRef<HTMLSpanElement>(null);
+  const address = seen?.wallet.address;
+  const days = useMemo(() => {
+    const here = address === undefined ? [] : picture.moves.filter(({ move }) => touches(move, address));
+    return byDay(here.map((shown) => ({ id: shown.move.id, shown })), ({ shown }) => shown.move.time);
+  }, [picture.moves, address]);
   // Looked at, it is asked about again unless that was done a moment ago.
   useEffect(() => { void watcher.refresh(SEEN_MS, id); }, [watcher, id]);
 
@@ -71,8 +74,7 @@ export function WalletScreen({ id }: { id: string }) {
   // By what each is worth; what has no rate comes after what has.
   const value = (amount: number, currency: string) => convert(amount, currency, main, rates) ?? -1;
   const afloat = [...some].filter(({ amount }) => amount > 0).sort((a, b) => value(b.amount, b.currency) - value(a.amount, a.currency)).slice(0, AFLOAT);
-  const moves = picture.moves.filter(({ move }) => touches(move, wallet.address));
-  const days = byDay(moves.slice(0, pages * PAGE));
+  const moves = days.reduce((sum, { items }) => sum + items.length, 0);
   // One address on several networks has what it holds on each under the network's name.
   const several = networksOf(wallet.family).length > 1;
   const places = new Map<Network, Holding[]>();
@@ -174,19 +176,15 @@ export function WalletScreen({ id }: { id: string }) {
           )}
 
           {/* With none to list where a network told nothing of what happened, or is never asked, "none" would be a guess: what is said above is all there is to say. */}
-          {at > 0 && (moves.length > 0 || (quiet.length === 0 && plain.length === 0)) && (
+          {at > 0 && (moves > 0 || (quiet.length === 0 && plain.length === 0)) && (
             <Section title={w.transfers}>
-              {moves.length === 0 ? <p className="home-none">{w.noTransfers}</p> : days.map(([title, ofDay]) => (
-                <div key={title} className="day-group">
-                  <h3 className="day">{title}</h3>
-                  <div className="list">
-                    {ofDay.map((shown) => <MoveRow key={shown.move.id} shown={shown} wallet={wallet} onClick={() => nav.open({ name: "wallets", move: shown.move.id })} />)}
-                  </div>
-                </div>
-              ))}
-              {moves.length > pages * PAGE && <motion.div onViewportEnter={() => setPages((n) => n + 1)} style={{ height: 1 }} />}
+              {moves === 0 ? <p className="home-none">{w.noTransfers}</p> : (
+                <Long groups={days} head={({ date }) => day(date)}>
+                  {({ shown }) => <MoveRow shown={shown} wallet={wallet} onClick={() => nav.open({ name: "wallets", move: shown.move.id })} />}
+                </Long>
+              )}
               {/* An index gives its latest at once: with that many listed there may well be earlier ones. */}
-              {moves.length >= FULL && moves.length <= pages * PAGE && <p className="wallet-says">{w.latestOnly}</p>}
+              {moves >= FULL && <p className="wallet-says">{w.latestOnly}</p>}
             </Section>
           )}
         </div>
@@ -209,13 +207,4 @@ function RenameForm({ name, hint, onSave }: { name: string; hint: string; onSave
       <Button submit>{t.save}</Button>
     </form>
   );
-}
-
-function byDay(moves: readonly Shown[]): [string, Shown[]][] {
-  const days = new Map<string, Shown[]>();
-  for (const shown of moves) {
-    const title = day(shown.move.time);
-    days.set(title, [...(days.get(title) ?? []), shown]);
-  }
-  return [...days];
 }

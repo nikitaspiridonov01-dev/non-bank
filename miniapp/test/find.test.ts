@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { finder, plain } from "../src/lib/find.ts";
+import { findable, finder, plain, sought } from "../src/lib/find.ts";
 
 describe("looking something up by what is typed", () => {
   it("reads names without capitals and accents", () => {
@@ -26,5 +26,14 @@ describe("looking something up by what is typed", () => {
 
   it("means everything when nothing is typed", () => {
     expect([finder(""), finder("   ")]).toEqual([null, null]);
+  });
+
+  it("finds the same in texts that were made ready beforehand", () => {
+    const ready = findable("Taxi", "to the Áirport");
+    expect(sought("airport taxi")!(ready)).toBe(true);
+    expect(sought("train")!(ready)).toBe(false);
+    expect(sought(" ")).toBe(null);
+    // Two texts don't run into one word.
+    expect(sought("taxito")!(ready)).toBe(false);
   });
 });

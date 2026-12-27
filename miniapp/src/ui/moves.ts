@@ -87,6 +87,21 @@ export function useSlide(row: RefObject<HTMLElement | null>, key: string, size: 
   }, [row, key, size, ms]);
 }
 
+/**
+ * Closes the room a row takes, before it is taken off its list: what stands
+ * under it comes up, and nothing jumps. Done when it is closed. What it
+ * gives back undoes it, should the row stay after all.
+ */
+export async function shut(row: HTMLElement, ms = 200): Promise<() => void> {
+  if (calm.matches) return () => {};
+  const closing = row.animate(
+    [{ height: `${row.offsetHeight}px`, opacity: 1, overflow: "hidden" }, { height: "0px", opacity: 0, overflow: "hidden" }],
+    { duration: ms, easing: "ease-out", fill: "forwards" },
+  );
+  await closing.finished.catch(() => {});
+  return () => closing.cancel();
+}
+
 /** A short hop up and back, for a cat that has something to be glad about. */
 export function hop(element: Element | null, by = 8, ms = 200): void {
   if (!element || calm.matches) return;

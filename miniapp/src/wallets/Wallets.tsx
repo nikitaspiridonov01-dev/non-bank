@@ -1,5 +1,5 @@
-import { recognise, walletId } from "@nonbank/core/chains";
-import { useState } from "react";
+import { type Family, NETWORKS, recognise, walletId } from "@nonbank/core/chains";
+import { Fragment, useState } from "react";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -16,6 +16,8 @@ import "./wallets.css";
 
 /** How many wallets have a row on the first page. */
 const NEAR = 3;
+/** Whose addresses can be watched, each kind once: the best known first, as the networks are listed. */
+const FAMILIES: readonly Family[] = [...new Set(NETWORKS.map(({ family }) => family))];
 
 /** Every address the user watches, what they hold together, and the way to watch another. */
 export function WalletsScreen() {
@@ -109,21 +111,35 @@ function AddForm({ onClose }: { onClose: () => void }) {
             <CoinTile code={coinOf(found.family)} size={24} />
             <p><b>{w.family[found.family]}</b><span>{watched ? w.watched : w.about[found.family]}</span></p>
           </>
-        ) : text.trim() !== "" ? <p className="warn"><span>{w.unknown}</span></p> : samples.length > 0 && (
-          <p className="wallet-samples">
-            <span>{w.samples}</span>
-            {samples.map((address) => {
-              const sample = recognise(address);
-              return sample && <Tap key={address} className="chip" feel="select" onClick={() => setText(address)}>{w.family[sample.family]}</Tap>;
-            })}
-          </p>
-        )}
+        ) : text.trim() !== "" ? <p className="warn"><span>{w.unknown}</span></p> : <Kinds samples={samples} onPick={setText} />}
       </div>
       {/* Always there: a field that came and went with the address would move the sheet under the finger. */}
       <input id="wallet-name" value={name} maxLength={32} placeholder={found ? w.unnamed(found.family) : w.name} aria-label={w.name} autoComplete="off" enterKeyHint="done"
         disabled={watched} onChange={(event) => setName(event.target.value)} />
       <Button submit busy={saving} disabled={!found}>{watched ? w.open : t.add}</Button>
     </form>
+  );
+}
+
+/**
+ * Whose addresses can be watched, before there is one: the coins, and the
+ * names of their networks. In the demo, where nobody has an address at
+ * hand, some of the coins are one to try.
+ */
+function Kinds({ samples, onPick }: { samples: readonly string[]; onPick: (address: string) => void }) {
+  const sampleOf = new Map(samples.map((address) => [recognise(address)?.family, address]));
+  const names = (families: readonly Family[]) => families.map((family) => w.family[family]).join(", ");
+  return (
+    <div className="wallet-kinds">
+      <span>
+        {FAMILIES.map((family) => {
+          const [coin, sample] = [<CoinTile code={coinOf(family)} size={24} />, sampleOf.get(family)];
+          return sample === undefined ? <Fragment key={family}>{coin}</Fragment>
+            : <Tap key={family} className="wallet-kind" aria-label={w.family[family]} feel="select" onClick={() => onPick(sample)}>{coin}</Tap>;
+        })}
+      </span>
+      <small>{samples.length > 0 ? `${w.samples}: ${names(FAMILIES.filter((family) => sampleOf.has(family)))}` : names(FAMILIES)}</small>
+    </div>
   );
 }
 

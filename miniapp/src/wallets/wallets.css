@@ -19,15 +19,20 @@
 .move-counts .row-title { white-space: normal; }
 
 /* Watching one more: the lines under the address keep their room whatever they say, so that the sheet stands still as it is typed. The room is what the name of a
-   network and two lines about it take, and whatever stands in it stands in its middle: the addresses to try are a single row, with as much air over it as under it. */
+   network and two lines about it take. Before there is an address it says whose can be watched: a room with nothing in it looks like something that failed to come. */
 .wallet-form .wallet-address { font-size: 15px; letter-spacing: 0; }
 .wallet-found { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 4px; }
-/* On a narrow phone the same words take a line more, and the addresses to try a second row. */
+/* On a narrow phone the same words take a line more. */
 @media (max-width: 359px) { .wallet-found { min-height: 84px; } }
 .wallet-found p { display: grid; gap: 2px; font-size: 14px; line-height: 1.3; color: var(--ink-2); }
 .wallet-found p b { font: 600 16px/1.25 var(--display); color: var(--ink); }
 .wallet-found p.warn { color: var(--danger); }
-.wallet-found p.wallet-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wallet-kinds { display: grid; gap: 6px; }
+.wallet-kinds > span { display: flex; flex-wrap: wrap; gap: 8px; }
+.wallet-kinds .coin-tile { width: 32px; height: 32px; border-radius: 11px; }
+.wallet-kinds small { font-size: 14px; line-height: 1.3; color: var(--ink-2); }
+/* In the demo: one that can be tried stands out of the row a little. */
+.wallet-kind { display: grid; border-radius: 11px; box-shadow: 0 0 0 2px var(--accent); }
 
 /* One wallet */
 .wallet .moon, .move .moon { display: none; }
@@ -67,14 +72,19 @@
 .move-details > * + *::before { left: 14px; }
 .move-comment .row-right { display: block; white-space: normal; overflow-wrap: anywhere; }
 /* Who is at the other end */
-.who-form .leave-note b { font-weight: 600; color: var(--ink); }
-.who-form .chips { margin: 0 -16px; padding: 2px 16px; }
-.who-form .chip { display: inline-flex; align-items: center; gap: 6px; }
-.who-form .chip:disabled, .who-form input:disabled { opacity: 0.45; }
-.chip-cat { display: block; line-height: 0; }
-.who-mine { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 9px 14px 9px 16px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); }
-.who-mine > span { flex: 1; display: grid; gap: 1px; }
-.who-mine b { font-weight: 550; }
-.who-mine small { font-size: 13px; line-height: 1.3; color: var(--ink-2); }
+.who-note { flex: none; }
+.who-note b { font-weight: 600; color: var(--ink); }
+.who-find { position: relative; z-index: 1; }
+/* The list begins under the field softly, and ends softly at the foot of the sheet. */
+.who-find::after {
+  content: ""; position: absolute; left: -14px; right: -14px; top: calc(100% + 8px); height: 10px; background: var(--page); pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent);
+}
+.who-list { margin: 8px -14px 0; padding: 10px 14px 16px; }
+.who-list .row-note { white-space: normal; }
+.who-list .row.on .tile { box-shadow: inset 0 0 0 2px var(--accent); }
+.who-list .row-right { color: var(--accent); }
+:root[data-shade="dark"] .who-list .row-right { color: var(--on-field-2); }
+.who-forget { display: block; margin: 14px auto 0; padding: 8px 14px; }
 /* The kinds, as where an expense is typed: the field has all the room of the sheet. */
 .move-kinds { position: relative; flex: 1; min-height: 0; display: flex; }

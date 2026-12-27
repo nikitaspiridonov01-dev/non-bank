@@ -52,15 +52,14 @@ export function speed(trail: readonly Sample[], now: number): number {
   return time > 0 ? ((last.x - first.x) / time) * 1000 : 0;
 }
 
-/** Where what lies under a screen stands while that screen is `shown` of the way in: 1 is all of it. */
-export function aside(shown: number): string {
-  return `${-ASIDE * Math.min(1, Math.max(0, shown))}%`;
+/** Where what lies under a screen stands while that screen is `shown` of the way in, in percent of the width: 1 is all of it. */
+export function aside(shown: number): number {
+  return -ASIDE * Math.min(1, Math.max(0, shown));
 }
 
 /** How dark what lies under is, from where it stands. */
-export function dim(at: string | number): number {
-  const percent = typeof at === "number" ? at : parseFloat(at);
-  return Number.isFinite(percent) && percent < 0 ? Math.min(1, -percent / ASIDE) * 0.12 : 0;
+export function dim(at: number): number {
+  return at < 0 ? Math.min(1, -at / ASIDE) * 0.12 : 0;
 }
 
 /** How far a finger goes on a row of slides before it is clear that it turns them. */

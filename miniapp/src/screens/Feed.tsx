@@ -1,5 +1,5 @@
 import { type Expense, type Repeat, categoryOf } from "@nonbank/core";
-import { AnimatePresence, motion } from "motion/react";
+import { motion } from "motion/react";
 import { useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Plan } from "../data/store.ts";
@@ -7,19 +7,20 @@ import { nameOf, useApp, useStore } from "../data/view.ts";
 import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
 import { useWallets } from "../lib/chain.ts";
 import { type Item, feed, monthTotals, planned, timeline } from "../lib/feed.ts";
-import { finder } from "../lib/find.ts";
+import { findable, sought } from "../lib/find.ts";
 import { day, daysFromToday, money, month as monthName } from "../lib/format.ts";
+import { byDay } from "../lib/near.ts";
 import { useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { restKeys } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { IconButton, Money, Rolling, Section, Swipe, Tap, fit, typedInto } from "../ui/kit.tsx";
+import { Long } from "../ui/Long.tsx";
+import { shut } from "../ui/moves.ts";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { ExpenseRow, SplitRow } from "./rows.tsx";
 import "./feed.css";
-
-const FIRST_PAGE = 30;
 
 /**
  * Everything that happened, in one list: the user's own expenses and the
@@ -38,7 +39,6 @@ export function Feed() {
   const [searching, setSearching] = useState(false);
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<string | null>(null);
-  const [pages, setPages] = useState(1);
   // What happened at the addresses the user watches is among the rest, and counts with it.
   const { part, feed: chain } = useWallets();
 
@@ -48,30 +48,53 @@ export function Feed() {
   const after = new Date(today.getFullYear(), today.getMonth() - back + 1, 1);
   const length = Math.round((after.getTime() - first.getTime()) / 86_400_000);
   const inMonth = ({ date }: { date: number }) => date * 1000 >= first.getTime() && date * 1000 < after.getTime();
+  /** How much of it all has happened by now. The time goes on with every look, and the lists below change with it only when something that was ahead has come. */
+  const past = [...expenses, ...splits].reduce((n, { date }) => (date <= now ? n + 1 : n), 0);
   // What the month cost: the user's own expenses and their shares of the splits.
-  const entries = useMemo(() => [...feed(expenses, splits, me.id, categories, now), ...chain.entries], [expenses, splits, me.id, categories, now, chain]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const entries = useMemo(() => [...feed(expenses, splits, me.id, categories, now), ...chain.entries], [expenses, splits, me.id, categories, past, chain]);
   const totals = monthTotals(entries.filter(inMonth), length, settings.currency, rates);
   const spent = money(totals.spent, settings.currency);
   const next = planned(expenses, repeats, plans, now);
 
-  const items = useMemo(() => timeline(expenses, splits, now, chain.items), [expenses, splits, now, chain]);
-  const found = finder(search);
-  /** A split is also found by who is in it, an expense by what its receipt lists. */
-  const words = (item: Item) => [
-    item.title, item.note, ...categories.filter((c) => c.id === item.category).map(categoryTitle),
-    ...(item.expense?.lines ?? []).map((line) => line.name), ...(item.split?.members ?? []).map(({ id }) => nameOf(state, id)),
-  ];
-  const scope = found ? items.filter((item) => found(...words(item))) : back === 0 ? items : items.filter(inMonth);
-  const shown = found ? scope : scope.filter((item) => category === null || item.category === category);
-  const used = categories.filter(({ id }) => scope.some((item) => item.category === id));
-  const days = byDay(shown.slice(0, pages * FIRST_PAGE));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const items = useMemo(() => timeline(expenses, splits, now, chain.items), [expenses, splits, past, chain]);
+  const { people } = state;
+  /** What each of them is found by. A split is also found by who is in it, an expense by what its receipt lists. Made when it is first looked for, and kept. */
+  const words = useMemo(() => {
+    const ready = new Map<string, string>();
+    return (item: Item): string => {
+      let text = ready.get(item.id);
+      if (text === undefined) {
+        text = findable(
+          item.title, item.note, ...categories.filter((c) => c.id === item.category).map(categoryTitle),
+          ...(item.expense?.lines ?? []).map((line) => line.name), ...(item.split?.members ?? []).map(({ id }) => nameOf({ me, people }, id)),
+        );
+        ready.set(item.id, text);
+      }
+      return text;
+    };
+    // The words of what changed are made anew with the list it is in.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, categories, me, people]);
+  const { found, used, days } = useMemo(() => {
+    const found = sought(search);
+    const scope = found ? items.filter((item) => found(words(item))) : back === 0 ? items : items.filter(inMonth);
+    const shown = found ? scope : scope.filter((item) => category === null || item.category === category);
+    const kinds = new Set(scope.map((item) => item.category));
+    return { found, used: categories.filter(({ id }) => kinds.has(id)), days: byDay(shown, ({ date }) => date) };
+    // `inMonth` goes by how many months back it is, and by which month this one is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, words, search, category, categories, back, first.getTime()]);
 
-  const remove = (expense: Expense) => {
+  const remove = async (expense: Expense, row: HTMLElement) => {
     haptic.warning("drop");
-    void store.deleteExpense(expense.id);
     toast(t.expenses.deleted, { label: t.undo, run: () => void store.saveExpense(expense) });
+    // The last thing of a day takes the name of the day with it.
+    const open = await shut(days.some(({ items }) => items.length === 1 && items[0]!.id === expense.id) ? row.closest<HTMLElement>(".day-group") ?? row : row);
+    await store.deleteExpense(expense.id).finally(open);
   };
-  const turn = (by: number) => { haptic.select(); setBack((n) => Math.max(0, n + by)); setCategory(null); setPages(1); };
+  const turn = (by: number) => { haptic.select(); setBack((n) => Math.max(0, n + by)); setCategory(null); };
 
   // Nothing of the user's yet: the page above says where to begin.
   if (items.length === 0 && next.length === 0) return null;
@@ -132,7 +155,7 @@ export function Feed() {
           {/* The field of the search goes to the top of the screen as it is taken (ui/frame.ts): what is found has the room under it. */}
           <div className="filters">
             <IconButton icon={searching ? "close" : "search"} label={searching ? t.close : t.expenses.search}
-              onClick={() => { if (searching) restKeys(); setSearching(!searching); setSearch(""); setPages(1); }} />
+              onClick={() => { if (searching) restKeys(); setSearching(!searching); setSearch(""); }} />
             {searching ? (
               <input id="expense-search" ref={typedInto} value={search} placeholder={t.expenses.search} autoComplete="off" enterKeyHint="search" data-finds=""
                 onChange={(event) => setSearch(event.target.value)} />
@@ -147,24 +170,12 @@ export function Feed() {
           </div>
           <div className={searching ? "feed searching" : "feed"}>
             {days.length === 0 && <p className="home-none">{found ? t.nothingFound : t.expenses.emptyMonth}</p>}
-            {days.map(([title, ofDay]) => (
-              <div key={title} className="day-group">
-                <h3 className="day">{title}</h3>
-                <div className="list">
-                  <AnimatePresence initial={false}>
-                    {ofDay.map((item) => (
-                      <motion.div key={item.id} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
-                        {item.expense
-                          ? <Swipe label={t.delete} icon="trash" danger onSwipe={() => remove(item.expense!)}><ExpenseRow expense={item.expense} onClick={() => nav.open({ name: "expense", id: item.id })} /></Swipe>
-                          : item.split ? <SplitRow split={item.split} onClick={() => nav.open({ name: "split", id: item.id })} />
-                          : part && <part.Row id={item.id} />}
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </div>
-              </div>
-            ))}
-            {shown.length > pages * FIRST_PAGE && <motion.div onViewportEnter={() => setPages((n) => n + 1)} style={{ height: 1 }} />}
+            <Long groups={days} head={({ date }) => day(date)}>
+              {(item: Item) => (item.expense
+                ? <Swipe label={t.delete} icon="trash" danger onSwipe={(row) => void remove(item.expense!, row)}><ExpenseRow expense={item.expense} onClick={() => nav.open({ name: "expense", id: item.id })} /></Swipe>
+                : item.split ? <SplitRow split={item.split} onClick={() => nav.open({ name: "split", id: item.id })} />
+                : part && <part.Row id={item.id} />)}
+            </Long>
           </div>
         </Section>
       )}
@@ -198,13 +209,4 @@ function Days({ totals, currency, first, today }: { totals: readonly number[]; c
       </div>
     </div>
   );
-}
-
-function byDay(items: readonly Item[]): [string, Item[]][] {
-  const days = new Map<string, Item[]>();
-  for (const item of items) {
-    const title = day(item.date);
-    days.set(title, [...(days.get(title) ?? []), item]);
-  }
-  return [...days];
 }

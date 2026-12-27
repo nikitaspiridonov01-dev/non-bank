@@ -66,6 +66,7 @@
   --field-3: #e1d5fb;
   --on-field: #2f1b56;
   --on-field-2: #57417f;
+  --on-field-3: #6b5694;
   /* Mint, for people: see .garden. */
   --garden: #bfe9dc;
   --garden-2: #a3dccb;
@@ -84,7 +85,7 @@
      the lavender. The second one is for the sign of the currency next to a large amount. */
   --plus: #17803c;
   --plus-2: #2f9e4f;
-  --minus: #b14d19;
+  --minus: #a82a55;
   --danger: #a3183f;
   --shade: rgb(41 27 60 / 0.42);
   --lift: 0 1px 2px rgb(60 40 20 / 0.06), 0 6px 18px rgb(60 40 20 / 0.06);
@@ -105,6 +106,7 @@
   --field-3: #2b1f4a;
   --on-field: #f0e8ff;
   --on-field-2: #c3b2e6;
+  --on-field-3: #9c8bc4;
   --garden: #12393b;
   --garden-2: #1a4d4f;
   --garden-3: #0d2c2e;
@@ -119,7 +121,7 @@
   --wood-2: #b9642f;
   --plus: #6ee07f;
   --plus-2: #49b35c;
-  --minus: #f7a878;
+  --minus: #f99cb1;
   --danger: #f2718f;
   --shade: rgb(0 0 0 / 0.6);
   --lift: none;
@@ -187,8 +189,11 @@ input:focus { outline: none; }
   flex-direction: column;
   background: var(--page);
 }
-/* The frame a screen slides in: clear, so that a screen pulled aside by a finger shows the one under it. */
+/* The frame the steps of a split slide in: clear, so that a step pulled aside by a finger shows the one under it. */
 .layer.clear { background: none; }
+/* A screen over the one before it, and as a finger pulls it: see nav.tsx. */
+.layer.over { z-index: 1; }
+.layer.over[data-pulled] { box-shadow: 0 0 40px rgb(0 0 0 / 0.25); }
 .layer.leaving { pointer-events: none; }
 .layer-shade { position: absolute; inset: 0; background: #000; pointer-events: none; z-index: 5; }
 .scroll {

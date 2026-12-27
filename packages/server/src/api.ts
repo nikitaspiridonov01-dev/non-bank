@@ -6,7 +6,7 @@ import type { Bot } from "./bot.ts";
 import { sendFile } from "./files.ts";
 import { guessCategory } from "./guess.ts";
 import { importFile, importIos } from "./import.ts";
-import { acceptInvite, createInvite, openInvite, unlinkPerson } from "./invites.ts";
+import { acceptInvite, createInvite, openInvite, refuseInvite, unlinkPerson } from "./invites.ts";
 import { nudge } from "./nudge.ts";
 import { deletePerson, savePerson } from "./people.ts";
 import { photoFile } from "./photos.ts";
@@ -29,6 +29,7 @@ const METHODS = {
   invite_create: createInvite,
   invite_open: openInvite,
   invite_accept: acceptInvite,
+  invite_refuse: refuseInvite,
   debts_link: createDebtLink,
   nudge,
   reminders_save: saveReminders,

@@ -210,6 +210,52 @@ describe("the wrong person joined", () => {
   });
 });
 
+describe("a link opened by someone it wasn't meant for", () => {
+  it("is given back by them: the name is free again, and nobody hears they were there", async () => {
+    const person = await anna.add("Borya");
+    await anna.split("split001", [["u1", 100, 0], [person, 0, 100]]);
+    const { token } = await anna.call("invite_create", { split: "split001" });
+    await vera.call("invite_accept", { token, person });
+    const { cursor } = await vera.everything();
+    world.wait(1);
+    expect(await vera.call("invite_refuse", { person })).toEqual({});
+    expect((await vera.call("sync", { cursor })).gone).toEqual(["split001"]);
+    expect((await vera.everything()).splits).toEqual([]);
+    expect(await world.messages()).toEqual([]);
+    expect(await debts(anna)).toEqual({ Borya: { EUR: 100 } });
+    // The one it was meant for opens it after all.
+    expect((await boris.call("invite_open", { token })).people.map((p) => p.name)).toEqual(["Borya"]);
+    await boris.join(token);
+    expect(await debts(boris)).toEqual({ Anna: { EUR: -100 } });
+    expect((await world.messages()).map((message) => message.text)).toEqual(["👋 <b>Boris</b> joined as Borya and now sees the splits you share."]);
+  });
+
+  it("can only be given back by whoever has the name, and only a name somebody else gave them", async () => {
+    const person = await anna.add("Borya");
+    await anna.split("split001", [["u1", 100, 0], [person, 0, 100]]);
+    expect(await code(boris.call("invite_refuse", { person }))).toBe("not_found: person");
+    await boris.join((await anna.call("invite_create", { split: "split001" })).token);
+    expect(await code(vera.call("invite_refuse", { person }))).toBe("not_found: person");
+    expect(await code(anna.call("invite_refuse", { person }))).toBe("not_found: person");
+    expect(await debts(boris)).toEqual({ Anna: { EUR: -100 } });
+  });
+
+  it("takes nothing from them that is theirs by another name of the same friend", async () => {
+    const [v, b] = [await anna.add("Vera"), await anna.add("Borya")];
+    await anna.split("split001", [["u1", 100, 0], [v, 0, 100]]);
+    await vera.join((await anna.call("invite_create", { split: "split001" })).token);
+    // This one carries who she is on Telegram, not a name.
+    await anna.split("split002", [["u1", 300, 0], ["u3", 0, 300]]);
+    await anna.split("split003", [["u1", 700, 0], [b, 0, 700]]);
+    await vera.call("invite_accept", { token: (await anna.call("invite_create", { split: "split003" })).token, person: b });
+    expect(await debts(vera)).toEqual({ Anna: { EUR: -1100 } });
+    await vera.call("invite_refuse", { person: b });
+    expect((await vera.everything()).splits.map((split) => split.id).sort()).toEqual(["split001", "split002"]);
+    expect(await debts(vera)).toEqual({ Anna: { EUR: -400 } });
+    expect(await debts(anna)).toEqual({ Vera: { EUR: 400 }, Borya: { EUR: 700 } });
+  });
+});
+
 describe("messages", () => {
   async function connect(): Promise<string> {
     const person = await anna.add("Borya");

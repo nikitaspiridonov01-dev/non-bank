@@ -40,6 +40,9 @@
 .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; }
 .list > * + * { position: relative; }
 .list > * + *::before { content: ""; position: absolute; top: 0; right: 14px; left: 70px; height: 1px; background: var(--line); z-index: 1; }
+/* A long list has only the rows near what is seen on the page (Long.tsx), and knows where all of them stand by these heights (lib/near.ts). */
+.long .row { height: 64px; }
+.long .day { height: 36px; line-height: 18px; }
 .row-text { flex: 1; display: grid; gap: 1px; }
 .row-title { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-note { font-size: 14px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

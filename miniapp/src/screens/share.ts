@@ -6,17 +6,20 @@ import { copyLink, haptic, shareLink } from "../telegram.ts";
 import { toast } from "../ui/toast.tsx";
 
 /**
- * `send` opens the choice of a chat to send a split to. `copyWeb` is for a
+ * `send` opens the choice of a chat to send a split to; a link meant for one
+ * friend, `to`, is made for them alone: whoever opens it is them, and isn't
+ * asked which of the names in the split is theirs. `copyWeb` is for a
  * friend without Telegram: a link to the split's page in a browser, handed to
  * the phone's own sharing, or copied where there is none.
  */
-export function useShareSplit(): { busy: boolean; send: (split: Split) => Promise<void>; copyWeb: (split: Split) => Promise<void> } {
+export function useShareSplit(): { busy: boolean; send: (split: Split, to?: string) => Promise<void>; copyWeb: (split: Split) => Promise<void> } {
   const store = useStore();
   const [busy, setBusy] = useState(false);
-  const send = async (split: Split) => {
+  const send = async (split: Split, to?: string) => {
     setBusy(true);
     try {
-      const { token, url } = await store.invite(split.id);
+      // A name that somebody else gave them can't have such a link from here: then it is the split's own.
+      const { token, url } = to ? await store.debtsLink(to).catch(() => store.invite(split.id)) : await store.invite(split.id);
       haptic.tap();
       if (store.onShare) store.onShare(token);
       else shareLink(url, t.split.sendText(split.title || t.split.payback));

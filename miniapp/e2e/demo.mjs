@@ -2059,22 +2059,26 @@ await run({
     await page.waitForTimeout(700);
     await page.evaluate(() => {
       window.tops = [];
+      const from = performance.now();
       const watch = () => {
         const sheet = document.querySelector(".sheet");
-        if (sheet) window.tops.push(Math.round(sheet.getBoundingClientRect().top));
-        if (window.tops.length < 90) requestAnimationFrame(watch);
+        if (sheet) window.tops.push([Math.round(performance.now() - from), Math.round(sheet.getBoundingClientRect().top)]);
+        if (performance.now() - from < 8000) requestAnimationFrame(watch);
       };
       requestAnimationFrame(watch);
     });
     await app.getByRole("button", { name: "Try a sample receipt" }).click();
     await scanner.locator(".reading").waitFor();
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(1200);
     const tops = await page.evaluate(() => window.tops);
-    // It was seen on its way, in more than one place: a jump has no place between where it began and where it came to. (How far a frame
-    // takes it depends on how many frames a busy machine draws.)
-    const [from, to] = [tops[0], tops[tops.length - 1]];
-    const between = new Set(tops.filter((top) => top < from - 2 && top > to + 2));
-    same([from - to > 40, between.size >= 2], [true, true], `the sheet grew for what is read, and was seen on its way: ${tops.join(" ")}`);
+    // It takes its time on the way: from the last frame it was seen where it began to the first it was seen where it came to. A jump
+    // takes one frame. (Frames are not counted: how many of them a busy machine draws on the way is the machine's business, and where
+    // it draws none in a tenth of a second there is nothing to tell a jump by.)
+    const [from, to] = [tops[0][1], tops[tops.length - 1][1]];
+    const done = (top) => (from - top) / (from - to);
+    const left = tops.filter(([, top]) => done(top) <= 0.05).at(-1)[0];
+    const came = tops.find(([, top]) => done(top) >= 0.95)[0];
+    same([from - to > 40, came - left >= 120], [true, true], `the sheet grew for what is read, and took its time: ${tops.filter(([, top], i) => i === 0 || top !== tops[i - 1][1]).map(([at, top]) => `${at}:${top}`).join(" ")}`);
     same((await place()).bottom, 0, "and still stands on the bottom");
     // A stray tap around it doesn't end the reading.
     await app.locator(".sheet-shade").click({ position: { x: 40, y: 40 } });
@@ -4668,11 +4672,23 @@ await run({
     const thinking = () => app.locator(".kind-bubble.thinking").count();
     const marked = () => app.locator(".kind-guessed").count();
     // In another language than the app's own: its words are silent, and a model on the server reads the name. Here it takes a second.
+    // How long the bubble thinks is measured by the page itself, as it changes: looked at from here, a busy machine would let the
+    // answer come between two looks.
+    await page.evaluate(() => {
+      window.thought = [];
+      let from = null;
+      new MutationObserver(() => {
+        const on = document.querySelector(".kind-bubble.thinking") !== null;
+        if (on && from === null) from = performance.now();
+        else if (!on && from !== null) { window.thought.push(Math.round(performance.now() - from)); from = null; }
+      }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+    });
     await title(app, "Ужин с Милой");
     await becomes(async () => [await thinking(), await app.locator(".compose-kind").getAttribute("aria-busy"), await kind()], [1, "true", "Category: Choosing a kind…"], "the name is being read");
-    await page.waitForTimeout(950);
-    same(await thinking(), 1, "for as long as the answer takes, not only for the moment a known word is shown for");
     await becomes(async () => [await thinking(), await marked(), await kind()], [0, 1, "Category: Food, chosen by its name"], "a dinner, in Russian");
+    // A known word is shown for 0.9 s; the model of this draft takes 1.1 s.
+    const thought = (await page.evaluate(() => window.thought))[0];
+    same(thought > 1000, true, `for as long as the answer takes, not only for the moment a known word is shown for: ${thought} ms`);
     same(await text(app.locator(".compose-kind"))(), "🍽️ Food", "the kind it is");
     // A name that says nothing to anyone is nothing in particular, and what the last name made of it is gone.
     await title(app, "Qwerty zxc");
@@ -4852,7 +4868,8 @@ await run({
       watch();
     });
     await add(app);
-    await becomes(() => page.evaluate(() => window.seen.length), 30, "the bubble is on the screen");
+    // Thirty frames with it: a busy machine takes its time to draw them.
+    await becomes(() => page.evaluate(() => window.seen.length), 30, "the bubble is on the screen", 30_000);
     same(await page.evaluate(() => [Math.min(...window.seen), Math.max(...window.seen)]), [48, 48], "at its size from the first frame");
     // The date: the line about the reminder has its place before it has anything to say.
     await page.keyboard.type("12");

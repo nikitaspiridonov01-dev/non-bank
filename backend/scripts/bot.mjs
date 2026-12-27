@@ -8,6 +8,7 @@
 
 import dns from "node:dns";
 import net from "node:net";
+import { TEXTS } from "./bot-texts.mjs";
 
 // A CI machine has no IPv6, and Node gives each address a quarter of a second
 // before it tries the next one: too little for a server on another continent.
@@ -18,23 +19,6 @@ const [, , action, site] = process.argv;
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
 // Pasted into a secret, it easily gets a line break at its end.
 const token = (process.env.TELEGRAM_BOT_TOKEN ?? "").trim();
-
-// Up to 512 characters, in an empty chat with the bot; up to 120 on its page.
-const DESCRIPTION = [
-  "Split bills with friends: equally, by amounts, or item by item from a photo of the receipt.",
-  "Non Bank remembers who owes whom, in any currency, and converts at the market rate.",
-  "",
-  "Got a receipt? Send a photo of it right here, and it opens in the app with its lines read.",
-  "",
-  "Your own expenses stay in your Telegram cloud: only you see them.",
-].join("\n");
-const SHORT_DESCRIPTION = "Split bills with friends and see who owes whom, in any currency.";
-const COMMANDS = [
-  { command: "start", description: "Open Non Bank" },
-  { command: "help", description: "How it works" },
-  // Telegram's terms want a bot that is paid in Stars to answer this one.
-  { command: "paysupport", description: "Get your Stars back" },
-];
 
 async function call(method, params = {}) {
   let response;
@@ -73,9 +57,13 @@ if (action === "setup") {
   await call("setWebhook", {
     url: `${site}/tg/webhook`, secret_token: secret, allowed_updates: ["message", "callback_query", "my_chat_member", "pre_checkout_query"],
   });
-  await call("setMyCommands", { commands: COMMANDS });
-  await call("setMyDescription", { description: DESCRIPTION });
-  await call("setMyShortDescription", { short_description: SHORT_DESCRIPTION });
+  for (const [language, { about, short, commands }] of Object.entries(TEXTS)) {
+    const theirs = language ? { language_code: language } : {};
+    await call("setMyCommands", { commands, ...theirs });
+    await call("setMyDescription", { description: about, ...theirs });
+    await call("setMyShortDescription", { short_description: short, ...theirs });
+  }
+  // One for everyone: whoever writes /start gets it in their language (packages/server/src/bot.ts).
   await call("setChatMenuButton", { menu_button: { type: "web_app", text: "Open", web_app: { url: `${site}/app/` } } });
   console.log(`@${username} is set up for ${site}`);
 } else if (action === "username") {

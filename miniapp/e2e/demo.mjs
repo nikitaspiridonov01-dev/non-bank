@@ -224,9 +224,10 @@ await run({
     const { page, app } = await alex();
     await drag(page, app.locator(".home-page .row", { hasText: "Mila" }), -190);
     await app.locator(".coin").waitFor();
-    await page.waitForTimeout(1400);
+    // A finger that comes while the coin moves, up with its sheet or back to its place, would miss it.
+    await rest(page, ".sheet, .sheet .coin");
     await drag(page, app.locator(".coin"), 60);
-    await page.waitForTimeout(500);
+    await rest(page, ".sheet .coin");
     same(await app.locator(".sheet").count(), 1, "a coin let go halfway changes nothing");
     await drag(page, app.locator(".coin"), 260);
     await becomes(debt(app, "Mila"), "Mila settled up", "Mila's row");
@@ -1691,7 +1692,7 @@ await run({
     same(await text(app.locator(".feed .row", { hasText: "Taxi to the airport" }))(), "🚕 Taxi to the airport RSD 1,200 you owe RSD 1,200", "and a split, by the same word");
     await app.getByRole("button", { name: "Close" }).click();
     // The list went up for the search; it is at rest again before a row of it is pulled.
-    await page.waitForTimeout(400);
+    await rest(page, ".feed .row");
     await drag(page, row, -200);
     await becomes(() => row.count(), 0, "deleted");
     await app.getByRole("button", { name: "Undo" }).click();
@@ -3655,10 +3656,10 @@ await run({
     await page.waitForTimeout(400);
     same(await app.getByRole("button", { name: "Back", exact: true }).count(), 0, "a tap on it opens nothing");
 
-    // The coin is the real one: let go half-way it rolls back.
-    await page.waitForTimeout(1200);
+    // The coin is the real one: let go half-way it rolls back. A finger that comes while it rolls would miss it.
+    await rest(page, ".tryout, .tryout .coin");
     await drag(page, card.locator(".coin"), 60);
-    await page.waitForTimeout(500);
+    await rest(page, ".tryout .coin");
     same([await card.locator(".tryout-done").count(), await heading()], [0, "Who owes whom?"], "half-way changes nothing");
     await drag(page, card.locator(".coin"), 260);
     await becomes(heading, "All square", "settled, as a real debt would be");
@@ -5364,8 +5365,9 @@ await run({
     await app.locator(".compose-kind").click();
     await app.locator(".category.new").click();
     await becomes(typedInto, "category-title", "the name is typed at once");
-    await page.waitForTimeout(500);
-    await rest(page, "#category-title, #category-emoji, .pictures-all");
+    // Looked at as soon as the screen has slid in: keys that don't come are waited for only so long. The list of pictures
+    // goes on growing meanwhile, group by group.
+    await rest(page, "#category-title, #category-emoji, .category-screen .header .button");
     const stood = await look();
     same([stood.keys, await app.locator(".sheet").count()], ["300px", 0], "a screen that makes room for the keys before they are there, and no sheet");
     same(await page.evaluate(() => {

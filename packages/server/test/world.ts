@@ -21,6 +21,8 @@ export class World {
   files: SentFile[] = [];
   /** Every call to the bot, by method. */
   calls: string[] = [];
+  /** The button that opens the app in someone's chat with the bot, by the chat: what it says, and where it leads. */
+  menus = new Map<number, readonly [text: string, url: string]>();
   /** Payment forms the bot asked Telegram for. */
   invoices: { title: string; payload: string; currency: string; token: unknown; stars: number }[] = [];
   /** What the bot said when Telegram asked before taking the Stars. */
@@ -99,6 +101,11 @@ export class World {
         }
         if (method === "refundStarPayment") {
           this.refunds.push({ user: params.user_id as number, charge: params.telegram_payment_charge_id as string });
+          return true;
+        }
+        if (method === "setChatMenuButton") {
+          const { text, web_app } = params.menu_button as { text: string; web_app: { url: string } };
+          this.menus.set(params.chat_id as number, [text, web_app.url]);
           return true;
         }
         if (method !== "sendMessage") return true;

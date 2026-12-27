@@ -121,14 +121,29 @@ describe("the language the bot writes in", () => {
     await world.update({ message: { from: boris.telegram, chat: { id: 2, type: "private" }, text: "/start" } });
     expect(langOf(2)).toBe("ru");
     expect(world.sent.at(-1)!.text).toMatch(/^Привет, Boris! Non Bank делит счета с друзьями/);
+    // The button of the chat itself as well: Telegram's own is the same for everyone.
+    expect(world.menus.get(2)).toEqual(["Открыть", "https://site.test/app/"]);
     const piotr = world.user(3, "Piotr", { language_code: "pl" });
     await world.update({ message: { from: piotr.telegram, chat: { id: 3, type: "private" }, text: "/start" } });
     expect(langOf(3)).toBe("pl");
     expect(world.sent.at(-1)!.text).toMatch(/^Hi,? Piotr!/);
+    expect(world.menus.get(3)).toEqual(["Open", "https://site.test/app/"]);
     // Nobody is asked which: someone whose Telegram says nothing is written to in English.
     const dan = world.user(4, "Dan");
     await world.update({ message: { from: dan.telegram, chat: { id: 4, type: "private" }, text: "/start" } });
     expect(langOf(4)).toBe("en");
+  });
+
+  it("says hello once, also when the button of the chat can't be set", async () => {
+    // An update that fails is sent again, and hello would come with it.
+    const { call } = world.bot;
+    world.bot.call = async (method, params) => {
+      if (method === "setChatMenuButton") throw new Error("no connection");
+      return call(method, params);
+    };
+    await world.update({ message: { from: boris.telegram, chat: { id: 2, type: "private" }, text: "/start" } });
+    expect(world.sent.filter(({ to }) => to === 2)).toHaveLength(1);
+    expect(world.menus.has(2)).toBe(false);
   });
 
   it("answers the one who is about to pay in the language Telegram asks in", async () => {

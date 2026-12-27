@@ -8,7 +8,7 @@ import { setDeleted } from "./splits.ts";
 import { unlinkPerson } from "./invites.ts";
 import { visit } from "./sync.ts";
 import { type Checkout, type Payment, answerCheckout, keepTip, paySupport, refund } from "./tips.ts";
-import { wordsFor } from "./words.ts";
+import { type Words, wordsFor } from "./words.ts";
 
 /** A Bot API method call. Throws `BotError` when Telegram refuses. */
 export type CallBot = (method: string, params: Record<string, unknown>) => Promise<unknown>;
@@ -187,6 +187,7 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
 
   if (command === "/start") {
     await say(w.start(escape(message.from.first_name)));
+    await openButton(platform, bot, message.chat.id, w);
   } else if (command === "/help") {
     await say(w.help);
   } else if (command === "/paysupport") {
@@ -196,6 +197,18 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
   } else if (command === "/stats" && bot.owners.includes(message.from.id)) {
     await say(await stats(platform), []);
   }
+}
+
+/**
+ * The button next to the text field of a chat with the bot: it opens the
+ * app. Telegram has one text of it for everyone, the English one that
+ * backend/scripts/bot.mjs sets, and one for a single chat.
+ */
+async function openButton({ site }: Platform, bot: Bot, chat: number, w: Words): Promise<void> {
+  if (!site) return;
+  await bot.call("setChatMenuButton", { chat_id: chat, menu_button: { type: "web_app", text: w.open, web_app: { url: `${site}/app/` } } })
+    // Hello has been said. If this failed the whole update, Telegram would send it again, and it would be said twice.
+    .catch(() => undefined);
 }
 
 async function handleButton(platform: Platform, bot: Bot, query: NonNullable<Update["callback_query"]>): Promise<void> {

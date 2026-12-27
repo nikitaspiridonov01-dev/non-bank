@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+// @ts-expect-error A script of the deploy, with no types.
+import { TEXTS } from "../scripts/bot-texts.mjs";
 import { WEB_WORDS, webWords } from "../src/webwords.ts";
 
 /** Every word of a set by its path. One that is made of what it is given is made twice: of numbers, and of a name and a sum. */
@@ -70,5 +72,25 @@ describe("the words of the pages a browser opens", () => {
     }
     // A weight that is no number is no weight: the language is wanted as much as one without any.
     expect(lang("ru;q=abc,en")).toBe("ru");
+  });
+});
+
+describe("what Telegram shows of the bot before anyone has written to it", () => {
+  const texts = TEXTS as Record<string, { about: string; short: string; commands: { command: string; description: string }[] }>;
+
+  it("is there in every language the pages are in, and for everyone else in English", () => {
+    expect(Object.keys(texts).map((code) => code || "en").sort()).toEqual(Object.keys(WEB_WORDS).sort());
+  });
+
+  it("is as long as Telegram takes, and names the same commands", () => {
+    for (const [code, { about, short, commands }] of Object.entries(texts)) {
+      expect(about.length, code).toBeGreaterThan(200);
+      expect(about.length, code).toBeLessThanOrEqual(512);
+      expect(short.length, code).toBeGreaterThan(40);
+      expect(short.length, code).toBeLessThanOrEqual(120);
+      expect(commands.map(({ command }) => command), code).toEqual(["start", "help", "paysupport"]);
+      for (const { description } of commands) expect(description.length, code).toBeGreaterThan(5);
+      expect(new Set(commands.map(({ description }) => description)).size, code).toBe(commands.length);
+    }
   });
 });

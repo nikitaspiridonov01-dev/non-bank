@@ -114,7 +114,7 @@ describe("Stars back", () => {
     await write(anna, "/paysupport");
     expect(world.sent).toEqual([{
       to: 1, buttons: [],
-      text: "Stars sent to Non Bank are a thank-you: they unlock nothing, and you can have them back. Send /refund, and I’ll return the latest ones you sent in the last 21 days.\n\n"
+      text: "Stars sent to Non Bank are a thank-you: they unlock nothing, and you can have them back. Send /refund, and I’ll return your last payment, if it’s from the last 21 days.\n\n"
         + "Anything else about a payment: https://non-bank.app/support",
     }]);
   });

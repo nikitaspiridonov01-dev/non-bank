@@ -106,6 +106,28 @@ export function same(actual, expected, what) {
   if (a !== b) throw new Error(`${what}: expected ${b}, got ${a}`);
 }
 
+/**
+ * Waits until what `selector` finds has come to rest: drawn in one place for a dozen frames in a row. What opens or moves does it in its
+ * own time, on a slow machine long after it was asked to: a place is measured after this, not after so many milliseconds. What never
+ * rests is not waited for longer than `limit`.
+ */
+export const rest = (page, selector, limit = 5000) => page.evaluate(([selector, limit]) => new Promise((resolve) => {
+  const places = () => [...document.querySelectorAll(selector)].map((one) => {
+    const { left, top, width, height } = one.getBoundingClientRect();
+    return [left, top, width, height].map((edge) => edge.toFixed(1)).join(" ");
+  }).join();
+  const until = performance.now() + limit;
+  let [last, still] = [places(), 0];
+  const look = () => {
+    const now = places();
+    still = now === last ? still + 1 : 0;
+    last = now;
+    if (still >= 12 || performance.now() > until) resolve();
+    else requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}), [selector, limit]);
+
 /** Waits until `read` gives what is expected: screens settle in their own time. */
 export async function becomes(read, expected, what, timeout = 6000) {
   const until = Date.now() + timeout;

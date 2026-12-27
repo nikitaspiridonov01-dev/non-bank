@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { useApp } from "../data/view.ts";
 import { useCoinBook } from "../lib/coins.ts";
-import { marketRate } from "../lib/format.ts";
+import { marketRate, titled } from "../lib/format.ts";
 import { openPage } from "../telegram.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Rows, Segmented, Sheet, Tap } from "../ui/kit.tsx";
@@ -48,7 +48,7 @@ function Currencies({ value, from, onChoose }: { value: string; from?: string; o
     const mine = new Set([...used.filter((code) => !isCoin(code)), "EUR", "USD"]);
     const held = used.filter(isCoin);
     return {
-      money: [...mine, ...CURRENCIES.filter((code) => !mine.has(code))].map((code) => ({ code, name: currencyName(code, t.locale) })),
+      money: [...mine, ...CURRENCIES.filter((code) => !mine.has(code))].map((code) => ({ code, name: titled(currencyName(code, t.locale)) })),
       coins: [...held, ...COINS.filter((code) => !held.includes(code))].map((code) => ({ code, name: book?.name(code) ?? code })),
     };
   }, [settings.currency, splits, expenses, book]);

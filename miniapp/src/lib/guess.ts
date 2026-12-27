@@ -2,11 +2,13 @@
 //
 // Three things are asked, in this order. The user's own past: what they
 // called the same way before goes where they filed it then (`remembered`).
-// The words below, for what is called the way everyone calls it (`guess`).
+// The words below, for what is called the way everyone calls it (`guess`),
+// and those of the language in use (i18n/kinds.*.ts).
 // And, where both are silent, a model on the server, which reads any
 // language (the store's `kindOf`): that one takes a moment, and the screen
 // shows the kind making up its mind meanwhile.
 
+import { kinds } from "../i18n/index.ts";
 import { plain } from "./find.ts";
 
 export interface Guess { emoji: string; category: string }
@@ -24,8 +26,17 @@ export function* filedBefore(
   for (const split of splits) if (split.kind === "expense") yield split;
 }
 
-/** Words an expense is named with, the picture they call for and the category that picture belongs to. */
-export const WORDS: readonly [words: string, emoji: string, category: string][] = [
+/**
+ * Words an expense is named with, the picture they call for and the
+ * category that picture belongs to. Without one they only say a picture,
+ * to whoever looks for it (lib/emoji.ts). A star at the end of a word
+ * stands for whatever it goes on with: a language that bends its words, or
+ * joins them, has them all in one.
+ */
+export type Kind = readonly [words: string, emoji: string, category?: string];
+
+/** The words in English. Another language has its own in i18n/kinds.*.ts, and these after them: names of shops and services are the same everywhere. */
+export const WORDS: readonly (readonly [words: string, emoji: string, category: string])[] = [
   ["pizza pizzeria trattoria", "🍕", "food"], ["sushi ramen", "🍣", "food"], ["burger mcdonald kfc", "🍔", "food"],
   ["coffee cafe starbucks latte cappuccino espresso", "☕️", "food"], ["beer pub", "🍺", "food"], ["wine", "🍷", "food"], ["cocktail bar drink", "🍸", "food"],
   ["breakfast brunch bakery", "🥐", "food"], ["dinner lunch restaurant food meal takeaway", "🍽️", "food"], ["ice cream gelato dessert", "🍦", "food"],
@@ -47,8 +58,24 @@ export const WORDS: readonly [words: string, emoji: string, category: string][] 
   ["salary wage paycheck", "💰", "salary"], ["stocks etf dividend broker", "📈", "investments"],
 ];
 
-/** Which of the lines above a word belongs to. */
-let lines: Map<string, number> | null = null;
+/** The lines of the language in use with the English ones after them, and which of them a word belongs to: as it is, or by how it begins. */
+let known: { of: readonly Kind[]; lines: readonly Kind[]; whole: ReadonlyMap<string, number>; begun: readonly (readonly [string, number])[] } | null = null;
+
+function words() {
+  if (known?.of !== kinds) {
+    const lines = [...kinds, ...WORDS].filter(([, , category]) => category);
+    const [whole, begun] = [new Map<string, number>(), [] as [string, number][]];
+    lines.forEach(([words], line) => {
+      for (const word of words.split(" ").map(plain)) {
+        if (word.endsWith("*")) begun.push([word.slice(0, -1), line]);
+        // What a word means in the language in use goes before what it means in English.
+        else if (!whole.has(word)) whole.set(word, line);
+      }
+    });
+    known = { of: kinds, lines, whole, begun };
+  }
+  return known;
+}
 
 /** The words of a title, without capitals, accents, numbers and the signs between them. */
 const wordsOf = (title: string): string[] => plain(title).match(/\p{L}+/gu) ?? [];
@@ -67,14 +94,14 @@ export const titleKey = (title: string): string => wordsOf(title).join(" ");
  * above has it: a dinner on the train is a dinner.
  */
 export function guess(title: string): Guess | null {
-  lines ??= new Map(WORDS.flatMap(([words], line) => words.split(" ").map((word) => [word, line] as const)));
-  let first: number | undefined;
+  const { lines, whole, begun } = words();
+  let first = Infinity;
   for (const word of wordsOf(title)) {
     // "McDonald's" comes apart at its sign, and what is left of it is the name.
-    const line = lines.get(word) ?? (word.endsWith("s") ? lines.get(word.slice(0, -1)) ?? (word.endsWith("es") ? lines.get(word.slice(0, -2)) : undefined) : undefined);
-    if (line !== undefined && (first === undefined || line < first)) first = line;
+    const line = whole.get(word) ?? (word.endsWith("s") ? whole.get(word.slice(0, -1)) ?? (word.endsWith("es") ? whole.get(word.slice(0, -2)) : undefined) : undefined);
+    first = Math.min(first, line ?? Infinity, begun.find(([beginning]) => word.startsWith(beginning))?.[1] ?? Infinity);
   }
-  const [, emoji, category] = WORDS[first ?? -1] ?? [];
+  const [, emoji, category] = lines[first] ?? [];
   return emoji && category ? { emoji, category } : null;
 }
 

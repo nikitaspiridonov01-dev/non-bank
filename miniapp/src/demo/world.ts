@@ -5,6 +5,7 @@ import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank
 import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, deliver, handleUpdate } from "@nonbank/server";
 import { type Api, ApiFailure } from "../data/api.ts";
 import { type Paid, type Scanned, type Services, Store } from "../data/store.ts";
+import { spoken, t } from "../i18n/index.ts";
 import { Emitter } from "../lib/emitter.ts";
 import { SAMPLE_WALLETS, demoFetch } from "./chain.ts";
 import { memoryDatabase } from "./database.ts";
@@ -33,27 +34,28 @@ const sampleScan: Services["scan"] = async (_, { categories }) => {
 
 /**
  * The model that says what an expense is by its name (packages/server's
- * guess.ts) is played here by a handful of words in other languages than
- * the app's own, and takes its time the way a real one does. It answers
- * the way that one is asked to: with the number of a category in the list
- * it was given, or with 0.
+ * guess.ts) is played here by a handful of words, and takes its time the
+ * way a real one does. It is asked where the app's own words are silent
+ * (lib/guess.ts): for what is called in another language, or by a name of
+ * its own. It answers the way that one is asked to: with the number of a
+ * category in the list it was given, or with 0.
  */
-const MIND: readonly [words: RegExp, category: string][] = [
-  // By the names the app shows its categories under (i18n): those are what a model is sent.
-  [/ужин|обед|завтрак|кофе|кафе|ресторан|cena|almuerzo|abendessen|frühstück|dîner|déjeuner/i, "Food"],
-  [/продукты|магазин|mercado|lebensmittel|courses/i, "Groceries"],
-  [/такси|метро|автобус|бензин|billete|fahrkarte|essence/i, "Transport"],
-  [/кино|театр|концерт|entradas|kino/i, "Fun"],
-  [/аптека|врач|стоматолог|farmacia|zahnarzt|médecin/i, "Health"],
-  [/зарплата|аванс|nómina|gehalt|salaire/i, "Salary"],
-  [/подарок|regalo|geschenk|cadeau/i, "Gifts"],
+const MIND: readonly [words: RegExp, category: keyof typeof t.categories][] = [
+  [/ужин|обед|завтрак|кофе|кафе|ресторан|борщ|хинкали|сырник|cena|almuerzo|paella|abendessen|frühstück|schnitzel|dîner|déjeuner|raclette|carbonara/i, "food"],
+  [/продукты|магазин|молоко|mercado|leche|lebensmittel|milch|courses|lait/i, "groceries"],
+  [/такси|метро|автобус|бензин|самокат|осаго|billete|patinete|fahrkarte|roller|essence|trottinette|scooter/i, "transport"],
+  [/кино|театр|концерт|щелкунчик|квест|entradas|kino|escape/i, "entertainment"],
+  [/аптека|врач|стоматолог|линзы|farmacia|lentillas|zahnarzt|brille|médecin|lunettes|glasses/i, "healthcare"],
+  [/зарплата|аванс|nómina|gehalt|salaire/i, "salary"],
+  [/подарок|валентинк|regalo|geschenk|cadeau/i, "gift"],
 ];
 const THINKS_MS = 1100;
 const mind: NonNullable<Platform["think"]> = async (_, question) => {
   await wait(THINKS_MS);
   const [name = "", ...rest] = question.split("\n");
-  const wanted = MIND.find(([words]) => words.test(name))?.[1];
-  const line = rest.find((listed) => /^\d+\. /.test(listed) && listed.replace(/^\d+\. /, "") === wanted);
+  const kind = MIND.find(([words]) => words.test(name))?.[1];
+  // A model is sent the categories by the names the app shows them under.
+  const line = kind && rest.find((listed) => /^\d+\. /.test(listed) && listed.replace(/^\d+\. /, "") === t.categories[kind]);
   return line ? String(Number.parseInt(line, 10)) : "0";
 };
 
@@ -138,8 +140,8 @@ export class World {
     return async (method, input = {}) => {
       if (this.latency > 0) await wait(this.latency);
       try {
-        // Through JSON, as over the network: neither side can change the other's objects.
-        const result = await call(this.#platform, user, method, JSON.parse(JSON.stringify(input)), this.#bot);
+        // Through JSON, as over the network: neither side can change the other's objects. With the language the app is in, as the real one sends it.
+        const result = await call(this.#platform, { ...user, language_code: spoken() }, method, JSON.parse(JSON.stringify(input)), this.#bot);
         if (method !== "sync" && !this.#quiet) void this.#deliver();
         return JSON.parse(JSON.stringify(result)) as never;
       } catch (error) {
@@ -170,6 +172,7 @@ export class World {
     const from = CAST[who];
     const about = { currency: "XTR", total_amount: invoice.stars, invoice_payload: invoice.payload };
     this.#agreed = false;
+    await this.#speak();
     await handleUpdate(this.#platform, this.#bot, { pre_checkout_query: { id: this.newId(), from, ...about } });
     if (!this.#agreed) return "failed";
     await handleUpdate(this.#platform, this.#bot, {
@@ -186,6 +189,7 @@ export class World {
 
   /** Someone pressed a button under the bot's message. */
   async press(who: Who, data: string): Promise<void> {
+    await this.#speak();
     await handleUpdate(this.#platform, this.#bot, { callback_query: { id: "1", from: CAST[who], data } });
     await this.#deliver();
   }
@@ -193,13 +197,24 @@ export class World {
   /** Someone sends the bot a photo of a receipt: it answers with a button that opens the app on it. */
   async sendPhoto(who: Who): Promise<void> {
     const { id } = CAST[who];
+    await this.#speak();
     await handleUpdate(this.#platform, this.#bot, {
       message: { message_id: Date.now() % 1_000_000, from: CAST[who], chat: { id, type: "private" }, photo: [{ file_id: `demo-${this.newId()}`, file_size: 150_000 }] },
     });
   }
 
+  /**
+   * The bot writes to everyone in the language their own app is in. On this
+   * page there is one app, looked at through the eyes of each of them in
+   * turn (Stage.tsx), so the language it is in is the language of all.
+   */
+  async #speak(): Promise<void> {
+    await this.#platform.db.run("UPDATE users SET lang = :lang WHERE lang <> :lang", { lang: spoken() });
+  }
+
   /** The real bot waits for quick edits to end; here messages come at once. */
   async #deliver(): Promise<void> {
+    await this.#speak();
     await deliver({ ...this.#platform, now: () => this.#platform.now() + 60_000 }, this.#bot);
   }
 

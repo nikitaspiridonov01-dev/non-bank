@@ -95,8 +95,16 @@ describe("the picture a name asks for", () => {
     expect(first("Fishing trips")).toBe("🎣");
     expect(first("My dog")).toBe("🐶");
     expect(first("Pizza")).toBe("🍕");
-    // The list has no plurals: "Books" are a book.
-    expect(picturesFor(all, "Books", PICTURES)).not.toEqual([]);
+  });
+
+  it("is that of the one thing where the name has several", () => {
+    // The list has hardly any plurals: "Books" are a book.
+    expect(["Books", "Planes", "Horses", "Trees", "Cakes", "Movies", "Cookies", "Pies", "Peaches", "Potatoes", "Wolves", "Leaves", "Cherries"]
+      .map((name) => first(name))).toEqual(["📚", "✈️", "🐎", "🌳", "🎂", "🍿", "🍪", "🥧", "🍑", "🥔", "🐺", "🍂", "🍒"]);
+    expect(picturesFor(all, "Knives", PICTURES)).toContain("🔪");
+    // Not every word with an "s" is a plural of what begins the same: "Rates" are no rat, a "Bus" is no "bu".
+    expect(picturesFor(all, "Rates", PICTURES)).toEqual([]);
+    expect(first("Bus")).toBe("🚌");
   });
 
   it("is told by our own words of money as well", () => {

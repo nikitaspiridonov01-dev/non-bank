@@ -85,6 +85,8 @@ export class Context {
   name = "";
   /** They chose that name themselves; set by `visit`. */
   named = false;
+  /** The language they are written to in, as its code; set by `visit`. See words.ts. */
+  lang = "en";
   /** Whether Telegram lets the bot write to them; set by `visit`. */
   canWrite = false;
   /** They turned the bot's messages off themselves; set by `visit`. A file they ask for still comes. */

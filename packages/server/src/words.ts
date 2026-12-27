@@ -1,0 +1,209 @@
+// What the bot says, in every language it speaks. One table of the same
+// keys per language: English here, each other one in a file of its own
+// (words.ru.ts). `wordsFor` picks the reader's, and English stands in for a
+// language that has no table.
+//
+// A message is read by the one it goes to, so it is in their language, and
+// that is the language their app is in: the app says it with every call
+// (sync.ts, visit). Until someone has opened the app it is the language of
+// their Telegram.
+//
+// Whoever adds a language: a name can't be declined and nobody knows
+// whether a friend is a he or a she. Where a language marks either, the
+// sentence is turned so that the name stands apart ("Mila: the split is
+// changed") or the verb has no gender. The Russian is written so.
+//
+// Names, titles and amounts come here already escaped for Telegram's HTML
+// (messages.ts), names in bold.
+
+import { de } from "./words.de.ts";
+import { es } from "./words.es.ts";
+import { fr } from "./words.fr.ts";
+import { ru } from "./words.ru.ts";
+
+export interface Words {
+  /** How numbers and money are written. */
+  locale: string;
+  /** In place of a name nobody gave. */
+  someone: string;
+  /** In place of the title of a split that has none, and of an expense that was planned without one. */
+  split: string;
+  plannedExpense: string;
+  /** A title as it stands in a sentence. */
+  quote: (title: string) => string;
+
+  // Buttons.
+  open: string;
+  openApp: string;
+  settleUp: string;
+  splitIt: string;
+  notThem: string;
+  wrong: string;
+
+  // What happened to a split, told to someone in it. `who` did it.
+  added: (emoji: string, who: string, title: string, total: string) => string;
+  repeated: (who: string, title: string, total: string) => string;
+  repeatedOwn: (title: string, total: string) => string;
+  plannedOwn: (emoji: string, title: string, total: string) => string;
+  edited: (who: string, title: string, news: string) => string;
+  /** What was changed, after the title: one of these, or nothing. */
+  news: { total: (before: string, after: string) => string; title: (was: string) => string; shares: string; payer: string };
+  deleted: (who: string, title: string) => string;
+  restored: (who: string, title: string) => string;
+  removed: (who: string, title: string) => string;
+  /** Under a message about a split: what it comes to for the reader. */
+  youOwe: (sum: string) => string;
+  youGetBack: (sum: string) => string;
+
+  // Money paid back. `got`: it was paid to the reader, and not by them.
+  paidYouBack: (who: string, amount: string) => string;
+  markedPaid: (who: string, amount: string) => string;
+  payback: {
+    cancelled: (who: string, amount: string) => string;
+    restored: (who: string, amount: string) => string;
+    turned: (who: string, amount: string, got: boolean) => string;
+    total: (who: string, got: boolean, before: string, amount: string) => string;
+    day: (who: string, amount: string, got: boolean) => string;
+    something: (who: string, amount: string, got: boolean) => string;
+  };
+  /** Someone without Telegram marked a debt as paid on a web page: `to` when the money went to somebody else, `title` of the split unless it was for everything the two share. */
+  webPaid: (name: string, amount: string, to: string | null, title: string | null) => string;
+
+  // The rest of what comes by itself.
+  reminder: (emoji: string, what: string) => string;
+  /** `name`: what the reader called them before they came. */
+  joined: (who: string, name: string | null) => string;
+  nudge: (who: string, sum: string) => string;
+  imported: (who: string, count: number) => string;
+  planStopped: (emoji: string, title: string, who: string) => string;
+  planLeft: (emoji: string, title: string, name: string) => string;
+  planUnfriended: (emoji: string, title: string) => string;
+
+  // What the bot answers in its chat.
+  start: (name: string) => string;
+  help: string;
+  receipt: string;
+  /** Under a button of a message, once it is pressed. */
+  done: string;
+  undone: string;
+  unlinked: string;
+  tooLate: string;
+
+  /** Thanks in Telegram Stars. */
+  tip: {
+    title: string;
+    description: string;
+    label: string;
+    outdated: string;
+    thanks: (stars: number) => string;
+    support: (days: number, link: string) => string;
+    nothing: (days: number) => string;
+    already: string;
+    failed: (link: string) => string;
+    returned: (stars: number) => string;
+  };
+
+  /** Under a file the bot sends. */
+  files: { export: string; copy: string; other: string };
+}
+
+const stars = (n: number) => (n === 1 ? "1 Star" : `${n} Stars`);
+
+const en: Words = {
+  locale: "en",
+  someone: "Someone",
+  split: "Split",
+  plannedExpense: "A planned expense",
+  quote: (title) => `“${title}”`,
+
+  open: "Open",
+  openApp: "Open Non Bank",
+  settleUp: "Settle up",
+  splitIt: "Split it",
+  notThem: "That’s not them",
+  wrong: "That’s wrong",
+
+  added: (emoji, who, title, total) => `${emoji} ${who} added you to ${title}, ${total} in total.`,
+  repeated: (who, title, total) => `🔁 ${title} from ${who} is here again, ${total} in total.`,
+  repeatedOwn: (title, total) => `🔁 ${title} is added again, ${total} in total.`,
+  plannedOwn: (emoji, title, total) => `${emoji} ${title} is added as planned, ${total} in total.`,
+  edited: (who, title, news) => `✏️ ${who} changed ${title}${news}.`,
+  news: {
+    total: (before, after) => `: ${before} → ${after}`,
+    title: (was) => `, it was ${was}`,
+    shares: ": the shares are different now",
+    payer: ": someone else paid",
+  },
+  deleted: (who, title) => `🗑 ${who} deleted ${title}.`,
+  restored: (who, title) => `↩️ ${who} brought back ${title}.`,
+  removed: (who, title) => `${who} took you out of ${title}.`,
+  youOwe: (sum) => `You owe ${sum}.`,
+  youGetBack: (sum) => `You get back ${sum}.`,
+
+  paidYouBack: (who, amount) => `💸 ${who} paid you back ${amount}.`,
+  markedPaid: (who, amount) => `✅ ${who} marked your ${amount} as paid back.`,
+  payback: {
+    cancelled: (who, amount) => `↩️ ${who} cancelled the payback of ${amount}. The debt is as it was before.`,
+    restored: (who, amount) => `↩️ ${who} brought the payback of ${amount} back. It counts again.`,
+    turned: (who, amount, got) => `✏️ ${who} turned a payback around: ${amount} now counts as paid ${got ? "to you" : "by you"}.`,
+    total: (who, got, before, amount) => `✏️ ${who} changed what ${got ? "was paid back to you" : "you paid back"}: ${before} → ${amount}.`,
+    day: (who, amount, got) => `✏️ ${who} changed the day of the ${amount} ${got ? "paid back to you" : "you paid back"}.`,
+    something: (who, amount, got) => `✏️ ${who} changed something about the ${amount} ${got ? "paid back to you" : "you paid back"}.`,
+  },
+  webPaid: (name, amount, to, title) =>
+    `💸 ${name} marked ${amount} as paid back${to === null ? "" : ` to ${to}`}${title === null ? ", on the web page of everything you share" : ` for ${title}, on its web page`}.`,
+
+  reminder: (emoji, what) => `${emoji} ${what} is due today.`,
+  joined: (who, name) => `👋 ${who} joined as ${name ?? "your friend"} and now sees the splits you share.`,
+  nudge: (who, sum) => `👋 ${who} reminds you: you owe ${sum}.`,
+  imported: (who, count) =>
+    `📥 ${who} brought their history from another app, with ${count === 1 ? "a split you are in. It is" : `${count} splits you are in. They are`} in your list now.`,
+  planStopped: (emoji, title, who) => `${emoji} ${title} won’t be added by itself any more: ${who} stopped it.`,
+  planLeft: (emoji, title, name) => `${emoji} ${title} won’t be added by itself any more: ${name} deleted their account.`,
+  planUnfriended: (emoji, title) => `${emoji} ${title} won’t be added by itself any more: someone in it is no longer among your friends.`,
+
+  start: (name) =>
+    `Hi, ${name}! Non Bank splits bills with friends: by equal shares, by amounts, ` +
+    "or item by item from a photo of the receipt. It remembers who owes whom in any currency.\n\n" +
+    "Got a receipt? Send me a photo of it right here, and I’ll read it for you.",
+  help:
+    "Open the app, tap + and add a split. Send it to your friends from there: they open the link, pick their name, " +
+    "and see their share. I write here when someone adds you to a split, changes it or pays you back.\n\n" +
+    "A photo of a receipt sent to this chat opens the app with its lines read: one tap, and you say who had what.",
+  receipt: "🧾 A receipt? I’ll read what is on it, and you say who had what.",
+  done: "Done",
+  undone: "Removed. The debt is back as it was.",
+  unlinked: "They no longer see your splits.",
+  tooLate: "This is no longer possible.",
+
+  tip: {
+    title: "Support Non Bank",
+    description: "A thank-you to the people who make Non Bank. It unlocks nothing: the app stays free for everyone.",
+    label: "Thank you",
+    outdated: "This payment form is out of date. Open Non Bank and try once more.",
+    thanks: (n) => `⭐ Thank you! ${stars(n)} received: it helps keep Non Bank free for everyone.\n\nSent by mistake? /paysupport`,
+    support: (days, link) =>
+      "Stars sent to Non Bank are a thank-you: they unlock nothing, and you can have them back. Send /refund, and I’ll return " +
+      `your last payment, if it’s from the last ${days} days.\n\nAnything else about a payment: ${link}`,
+    nothing: (days) => `Nothing to return: no Stars from you in the last ${days} days.`,
+    already: "One moment: I’m already returning them.",
+    failed: (link) => `I couldn’t return them just now. Try again in a while, or write to us: ${link}`,
+    returned: (n) => `Done: ${stars(n)} ${n === 1 ? "is" : "are"} on the way back to you.`,
+  },
+
+  files: {
+    export: "📦 Your Non Bank data, as you asked.",
+    copy: "📦 A copy of your own expenses: one comes every month. Keep the file. Settings → Import brings everything back from it.",
+    other: "📤 Your splits, written for another app. Open its import and choose this file.",
+  },
+};
+
+const ALL: Readonly<Record<string, Words>> = { en, de, es, fr, ru };
+
+/** The languages the bot speaks, by their codes. */
+export const SPOKEN: readonly string[] = Object.keys(ALL);
+
+/** The words of a language as Telegram or the app names it, "ru" or "ru-RU"; English for one the bot doesn't speak, and for none. */
+export function wordsFor(lang: string | null | undefined): Words {
+  return ALL[(lang ?? "").slice(0, 2).toLowerCase()] ?? en;
+}

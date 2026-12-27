@@ -4,7 +4,7 @@ import { NotAnIosBackup, importIos } from "@nonbank/core/ios";
 import type { Foreign } from "@nonbank/core/exchange";
 import { classifyKind } from "@nonbank/core/receipt";
 import { useRef, useState } from "react";
-import { t } from "../i18n/index.ts";
+import { LANGUAGES, languageFor, spoken, t } from "../i18n/index.ts";
 import { ApiFailure } from "../data/api.ts";
 import type { Store } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
@@ -15,7 +15,7 @@ import { later, useLater } from "../lib/later.ts";
 import { setSounds, sound } from "../lib/sound.ts";
 import { STAR } from "../lib/star.ts";
 import { Header, useNav } from "../nav.tsx";
-import { closeApp, haptic, openPage, requestWriteAccess } from "../telegram.ts";
+import { closeApp, haptic, language, openPage, requestWriteAccess } from "../telegram.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Row, Section, Sheet, Switch, Tap, typedInto } from "../ui/kit.tsx";
@@ -50,6 +50,7 @@ export function Settings() {
   const [deleting, setDeleting] = useState(false);
   const [thanking, setThanking] = useState(false);
   const [paying, setPaying] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   /** Runs a change of a switch; what went wrong is said, not thrown. */
   const change = (work: () => Promise<unknown>) => void work().catch((error) => toast(explain(error)));
   // Two things have to agree before the bot writes: Telegram, and the user's own switch here.
@@ -70,6 +71,8 @@ export function Settings() {
           <div className="list">
             <Row left={<span className="tile"><Icon name="swap" /></span>} title={t.settings.currency} note={t.settings.currencyNote}
               right={<b className="settings-value">{settings.currency}</b>} onClick={() => setChoosing(true)} />
+            <Row left={<span className="tile"><Icon name="globe" /></span>} title={t.settings.language}
+              right={<b className="settings-value">{LANGUAGES[spoken()]!.name}</b>} onClick={() => setSpeaking(true)} />
             <Row left={<span className="tile"><Icon name="friend" /></span>} title={f.mine} note={me.details ? firstLine(me.details) : f.mineNone}
               right={<Icon name="next" size={18} />} onClick={() => setPaying(true)} />
             <Row left={<span className="tile"><Icon name="tag" /></span>} title={t.category.title} note={t.category.settingsNote}
@@ -120,6 +123,18 @@ export function Settings() {
       <DeleteSheet open={deleting} onClose={() => setDeleting(false)} />
       <TipSheet open={thanking} onClose={() => setThanking(false)} />
       <DetailsSheet open={paying} onClose={() => setPaying(false)} />
+      <Sheet open={speaking} onClose={() => setSpeaking(false)} title={t.settings.language}>
+        <div className="settings-sheet">
+          <div className="list">
+            {/* Each under its own name: whoever looks for theirs reads it at once, whatever the app speaks now. */}
+            {["", ...Object.keys(LANGUAGES)].map((code) => (
+              <Row key={code} title={code ? LANGUAGES[code]!.name : t.settings.languageAuto} note={code ? undefined : LANGUAGES[languageFor(language)]!.name}
+                right={settings.language === code && <Icon name="check" size={20} />}
+                onClick={() => { setSpeaking(false); change(() => store.saveSettings({ language: code })); }} />
+            ))}
+          </div>
+        </div>
+      </Sheet>
     </div>
   );
 }

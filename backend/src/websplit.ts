@@ -6,9 +6,10 @@
 // Plain HTML and a form, so it works without scripts and in the browser a
 // messenger opens links in. What it shows and what "I paid" does is in
 // packages/server/src/web.ts. Off (404) until TELEGRAM_BOT_TOKEN is set.
+// It speaks the language the visitor's browser asks for (webwords.ts).
 
 import {
-  type LineKind, type LineSharing, PIXEL_ART_SCRIPT, type PixelArt, type SplitLine, breakdown, formatMoney, ownPicture, pixelCat, sharing,
+  type LineSharing, PIXEL_ART_SCRIPT, type PixelArt, type SplitLine, breakdown, formatMoney, ownPicture, pixelCat, sharing,
 } from "../../packages/core/src/index.ts";
 import {
   ApiError, type WebDebt, type WebPerson, type WebSplit, appLink, countWebVisit, markPaidOnWeb, openWebSplit,
@@ -17,6 +18,7 @@ import { logEvent } from "./log.ts";
 import { type MiniAppEnv, platformOf, send } from "./miniapp.ts";
 import { bumpIpShareQuota } from "./quota.ts";
 import { hashIpForShare } from "./share.ts";
+import { type WebWords, webWords } from "./webwords.ts";
 
 export interface WebSplitEnv extends MiniAppEnv {
   IP_HASH_SALT?: string;
@@ -34,6 +36,7 @@ export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: Execut
   const busy = await tooBusy(req, env);
   if (busy) return busy;
 
+  const TEXT = wordsFor(req);
   const platform = platformOf(env, url.origin);
   try {
     if (paying) {
@@ -47,13 +50,16 @@ export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: Execut
     const view = await openWebSplit(platform, token);
     ctx.waitUntil(countWebVisit(platform).catch(() => undefined));
     const nonce = newNonce();
-    return html(splitPage(view, { path: `/s/${token}`, token, asked: url.searchParams.get("me") }, url.origin, nonce), 200, nonce);
+    return html(splitPage(view, { path: `/s/${token}`, token, asked: url.searchParams.get("me") }, url.origin, nonce, TEXT), 200, nonce);
   } catch (error) {
     // A name that isn't in the split any more: the page says how it stands now.
     if (paying && error instanceof ApiError && error.code === "not_found") return redirect(`/s/${token}`);
-    return failed(env, "/s", error);
+    return failed(env, "/s", error, TEXT);
   }
 }
+
+/** The words for whoever sent this: in the language their browser reads. */
+export const wordsFor = (req: Request): WebWords => webWords(req.headers.get("accept-language"));
 
 /** The answer when too much comes from one address, or null. */
 export async function tooBusy(req: Request, env: WebSplitEnv): Promise<Response | null> {
@@ -62,7 +68,8 @@ export async function tooBusy(req: Request, env: WebSplitEnv): Promise<Response 
   const gate = await bumpIpShareQuota(
     env.DB, await hashIpForShare(ip, env.IP_HASH_SALT ?? "non-bank-dev-salt"), limit, Math.floor(Date.now() / 1000),
   );
-  return gate.ok ? null : html(notice(TEXT.busy, TEXT.busyNote), 429);
+  const TEXT = wordsFor(req);
+  return gate.ok ? null : html(notice(TEXT.busy, TEXT.busyNote, TEXT.lang), 429);
 }
 
 /** What a small form of a page carries, or null. */
@@ -73,61 +80,11 @@ export async function formOf(req: Request): Promise<FormData | null> {
 export const newNonce = (): string => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
 
 /** A link that leads nowhere any more, or something of ours that broke. */
-export function failed(env: WebSplitEnv, route: string, error: unknown): Response {
-  if (error instanceof ApiError) return html(notice(TEXT.gone, TEXT.goneNote), 404);
+export function failed(env: WebSplitEnv, route: string, error: unknown, TEXT: WebWords): Response {
+  if (error instanceof ApiError) return html(notice(TEXT.gone, TEXT.goneNote, TEXT.lang), 404);
   logEvent(env, "error", { route, error: error instanceof Error ? error.message : String(error) });
-  return html(notice(TEXT.broken, TEXT.brokenNote), 500);
+  return html(notice(TEXT.broken, TEXT.brokenNote, TEXT.lang), 500);
 }
-
-// English for now. Another language is another object with the same keys.
-export const TEXT = {
-  from: (name: string) => `${name} shared this split with you`,
-  description: (name: string) => `${name} split this with you in Non Bank. Open it to see your share.`,
-  who: "Who are you?",
-  whoNote: "Pick your name to see your share.",
-  share: (name: string) => `${name}, your share`,
-  notYou: "Not you?",
-  had: "What you had",
-  /** One person's part of a line others have too, in the app's words (miniapp `split.line`): with how many it was shared, or how much of it was theirs. */
-  sharedBy: (people: number) => `shared by ${people}`,
-  part: (mine: number, whole: number) => `${mine} of ${whole} parts`,
-  /** A part next to the name of whoever has it, where the parts are not equal: "Ana 2 parts". */
-  parts: (count: number) => `${count} ${count === 1 ? "part" : "parts"}`,
-  percent: (value: number) => `${value}%`,
-  charge: { fee: "Service", tip: "Tip", discount: "Discount", markup: "Markup" } satisfies Record<Exclude<LineKind, "item">, string>,
-  owe: (name: string, sum: string) => `You owe ${name} ${sum}`,
-  iPaid: (name: string) => `I paid ${name}`,
-  where: (name: string) => `Where to pay ${name}`,
-  notYet: "Not yet",
-  ask: (name: string, sum: string) => `Mark ${sum} as paid to ${name}? They get a message, and can undo it if the money hasn’t arrived.`,
-  yes: (sum: string) => `Yes, I paid ${sum}`,
-  paid: (name: string, sum: string) => `You marked ${sum} as paid to ${name}`,
-  paidNote: (name: string) => `${name} can undo it if the money hasn’t arrived.`,
-  more: (sum: string) => `${sum} more is open since the split was changed.`,
-  cancelled: (name: string) => `${name} says this payment hasn’t arrived`,
-  noMore: (name: string) => `Sort it out with ${name}: only they can mark it as paid now.`,
-  settled: (name: string) => `Nothing to pay: you and ${name} are even`,
-  getBack: (name: string, sum: string) => `${name} owes you ${sum}`,
-  even: "You’re even in this split",
-  /** Over the one list of everyone in the split: the share of each, and under the name what they paid and whom they owe. */
-  shares: "Shares",
-  paidUp: (sum: string) => `paid ${sum}`,
-  owes: "owes",
-  paidTo: (name: string) => `paid ${name}`,
-  evenWith: (name: string) => `even with ${name}`,
-  receipt: (lines: number) => `Receipt · ${lines} ${lines === 1 ? "line" : "lines"}`,
-  telegram: "On Telegram?",
-  telegramNote: "Open this split in Non Bank to keep it with your other splits and to split your own bills.",
-  openTelegram: "Open in Telegram",
-  tagline: "Non Bank · split bills with friends",
-  privacy: "Privacy",
-  gone: "This link doesn’t work any more",
-  goneNote: "It may be too old, or the split was deleted. Ask whoever sent it for a new one.",
-  busy: "Too many requests",
-  busyNote: "Try again in a minute.",
-  broken: "Something went wrong",
-  brokenNote: "Try again in a minute.",
-};
 
 /** Where a split's page is, and how it was reached. */
 export interface SplitPlace {
@@ -144,14 +101,14 @@ export interface SplitPlace {
   above?: { href: string; text: string; pay: string };
 }
 
-export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPlace, origin: string, nonce: string): string {
-  const money = (amount: number) => esc(formatMoney(amount, view.currency));
+export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPlace, origin: string, nonce: string, TEXT: WebWords): string {
+  const money = (amount: number) => esc(formatMoney(amount, view.currency, { locale: TEXT.locale }));
   const byItems = view.mode === "items";
   const ids = view.members.map((member) => member.id);
-  const name = (id: string) => esc(view.members.find((member) => member.id === id)?.name ?? "Someone");
-  const title = view.title || "Split";
+  const name = (id: string) => esc(view.members.find((member) => member.id === id)?.name ?? TEXT.someone);
+  const title = view.title || TEXT.untitled;
   const me = view.people.find(({ id }) => id === asked) ?? (asked === null && view.people.length === 1 ? view.people[0] : undefined);
-  const heading = `${view.emoji} ${title} · ${formatMoney(view.total, view.currency)}`;
+  const heading = `${view.emoji} ${title} · ${formatMoney(view.total, view.currency, { locale: TEXT.locale })}`;
 
   const row = (id: string, right: string, note = "") =>
     `<div class="row">${cat(id, 44)}<span class="name">${name(id)}${note && `<small>${note}</small>`}</span><span class="money">${right}</span></div>`;
@@ -160,7 +117,7 @@ export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPl
   const owing = (from: string, to: string) => {
     const debt = view.people.find(({ id }) => id === from)?.debts.find((each) => each.to === to);
     const done = debt && debt.left === 0 ? (debt.state === "paid" ? TEXT.paidTo : debt.state === "settled" ? TEXT.evenWith : null) : null;
-    return done ? `<span class="ok">✓ ${done(name(to))}</span>` : `${TEXT.owes} ${name(to)}`;
+    return done ? `<span class="ok">✓ ${done(name(to))}</span>` : TEXT.owes(name(to));
   };
 
   // Everyone once: the share at the right, and under the name what they paid and whom they owe. A debt's sum is
@@ -183,7 +140,7 @@ export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPl
 </section>`;
 
   return `<!doctype html>
-<html lang="en">
+<html lang="${TEXT.lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -207,10 +164,10 @@ export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPl
   <a class="back" href="${above.href}">‹ ${esc(above.text)}</a>` : ""}
   <div class="emoji">${picture(view.emoji, 64)}</div>
   <h1>${esc(title)}</h1>
-  <p class="sum">${money(view.total)} · <time datetime="${new Date(view.date * 1000).toISOString()}" data-day>${day(view.date)}</time></p>
+  <p class="sum">${money(view.total)} · <time datetime="${new Date(view.date * 1000).toISOString()}" data-day>${day(view.date, TEXT)}</time></p>
   <p class="from">${esc(TEXT.from(view.from))}</p>
 </header>
-${picker}${me ? mine(view, me, path, money, name, above) : ""}
+${picker}${me ? mine(view, me, path, money, name, above, TEXT) : ""}
 <section>
   <h2>${TEXT.shares}</h2>
   <div class="card">${view.members.filter((member) => member.owed > 0 || member.paid > 0).map((member) => row(member.id, money(member.owed), about(member))).join("")}</div>
@@ -218,8 +175,8 @@ ${picker}${me ? mine(view, me, path, money, name, above) : ""}
 ${view.lines.length === 0 ? "" : `<section>
   <details class="card receipt">
     <summary>${TEXT.receipt(view.lines.length)}</summary>
-    <ul class="lines">${view.lines.map((line) => `<li${line.kind === "item" ? "" : ' class="pale"'}><span>${esc(line.name || (line.kind === "item" ? "—" : TEXT.charge[line.kind]))}${quantity(line.quantity)}${asPercent(line)}${
-      byItems ? whose(line, ids, name) : ""}</span><b>${money(line.amount)}</b></li>`).join("")}</ul>
+    <ul class="lines">${view.lines.map((line) => `<li${line.kind === "item" ? "" : ' class="pale"'}><span>${esc(line.name || (line.kind === "item" ? "—" : TEXT.charge[line.kind]))}${quantity(line.quantity)}${asPercent(line, TEXT)}${
+      byItems ? whose(line, ids, name, TEXT) : ""}</span><b>${money(line.amount)}</b></li>`).join("")}</ul>
   </details>
 </section>`}
 <section class="cta">
@@ -236,19 +193,19 @@ ${view.lines.length === 0 ? "" : `<section>
 /** What the visitor had, what they owe, and the way to say it is paid. */
 function mine(
   view: WebSplit, me: WebPerson, path: string, money: (amount: number) => string, name: (id: string) => string,
-  above: SplitPlace["above"],
+  above: SplitPlace["above"], TEXT: WebWords,
 ): string {
   // Shared in any other way, the receipt is only what was bought: no line is anybody's.
   const ids = view.members.map((member) => member.id);
   const part = view.mode === "items" && view.lines.length > 0 ? breakdown(view.lines, ids).get(me.id) : undefined;
   const of = (line: SplitLine | undefined) => {
-    const label = line ? partLabel(line, me.id, ids) : "";
+    const label = line ? partLabel(line, me.id, ids, TEXT) : "";
     return label && `<small>${label}</small>`;
   };
   const had = !part || part.items.length + part.charges.length === 0 ? "" : `
     <ul class="lines">${part.items.map(({ line, amount }) =>
       `<li><span>${esc(line.name || "—")}${quantity(line.quantity)}${of(line)}</span><b>${money(amount)}</b></li>`).join("")}${
-      part.charges.map((charge) => `<li class="pale"><span>${esc(charge.name || TEXT.charge[charge.kind])}${asPercent(charge)}${of(charge.line)}</span><b>${money(charge.amount)}</b></li>`).join("")}</ul>`;
+      part.charges.map((charge) => `<li class="pale"><span>${esc(charge.name || TEXT.charge[charge.kind])}${asPercent(charge, TEXT)}${of(charge.line)}</span><b>${money(charge.amount)}</b></li>`).join("")}</ul>`;
 
   const pay = (debt: WebDebt) => above ? `
     <a class="button quiet above" href="${above.href}">${esc(above.pay)}</a>` : `
@@ -263,7 +220,7 @@ function mine(
   const debts = me.debts.map((debt) => {
     const who = name(debt.to);
     const body =
-      debt.state === "paid" ? `<p class="state ok">✓ ${TEXT.paid(who, money(debt.paid))}${debt.paidAt === null ? "" : ` · <time datetime="${new Date(debt.paidAt * 1000).toISOString()}" data-day>${day(debt.paidAt)}</time>`}</p>
+      debt.state === "paid" ? `<p class="state ok">✓ ${TEXT.paid(who, money(debt.paid))}${debt.paidAt === null ? "" : ` · <time datetime="${new Date(debt.paidAt * 1000).toISOString()}" data-day>${day(debt.paidAt, TEXT)}</time>`}</p>
         <p class="note">${debt.left > 0 ? TEXT.more(money(debt.left)) : TEXT.paidNote(who)}</p>${debt.canMark ? pay(debt) : ""}`
       : debt.state === "settled" ? `<p class="state ok">✓ ${TEXT.settled(who)}</p>`
       : debt.state === "cancelled" ? `<p class="state warn">${TEXT.cancelled(who)}</p>
@@ -301,9 +258,9 @@ export function where(title: string, text: string): string {
 }
 
 /** A page with one thing to say. */
-export function notice(title: string, note: string, button: { href: string; text: string } = { href: "/", text: "Non Bank" }): string {
+export function notice(title: string, note: string, lang: string, button: { href: string; text: string } = { href: "/", text: "Non Bank" }): string {
   return `<!doctype html>
-<html lang="en">
+<html lang="${esc(lang)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -355,7 +312,7 @@ const squares = (art: PixelArt, size: number): string =>
     art.shapes.map(([color, d]) => `<path fill="${color}" d="${d}"/>`).join("")}</svg>`;
 
 /** A percent that was typed, as it was typed: 30, 12.5. */
-const typedPercent = (hundredths: number) => TEXT.percent(Number((hundredths / 100).toFixed(2)));
+const typedPercent = (hundredths: number, TEXT: WebWords) => TEXT.percent(Number((hundredths / 100).toFixed(2)));
 
 /** The way a line was shared, as the app tells them apart (miniapp/src/lib/lines.ts): parts of one size are equal ones, whatever they were counted in. */
 function wayOf(shared: LineSharing): "equal" | "parts" | "percent" {
@@ -368,12 +325,12 @@ function wayOf(shared: LineSharing): "equal" | "parts" | "percent" {
  * the card of a split: "shared by 3", "2 of 3 parts", "30%". Nothing when
  * the line is all theirs.
  */
-function partLabel(line: SplitLine, id: string, ids: readonly string[]): string {
+function partLabel(line: SplitLine, id: string, ids: readonly string[], TEXT: WebWords): string {
   const shared = sharing(line, ids);
   const mine = shared.parts.find((part) => part.id === id);
   if (!mine || shared.parts.length < 2) return "";
   const way = wayOf(shared);
-  return way === "equal" ? TEXT.sharedBy(shared.parts.length) : way === "parts" ? TEXT.part(mine.weight, shared.whole) : typedPercent(mine.weight);
+  return way === "equal" ? TEXT.sharedBy(shared.parts.length) : way === "parts" ? TEXT.part(mine.weight, shared.whole) : typedPercent(mine.weight, TEXT);
 }
 
 /**
@@ -381,19 +338,19 @@ function partLabel(line: SplitLine, id: string, ids: readonly string[]): string 
  * say it; otherwise each has their part next to it. A fee, a tip or a
  * discount that follows the items is nobody's by name.
  */
-function whose(line: SplitLine, ids: readonly string[], name: (id: string) => string): string {
+function whose(line: SplitLine, ids: readonly string[], name: (id: string) => string, TEXT: WebWords): string {
   const shared = sharing(line, ids);
   if (shared.parts.length === 0) return "";
   const way = wayOf(shared);
   const each = shared.parts.map((part) => (way === "equal" ? name(part.id)
-    : `${name(part.id)} ${way === "percent" ? typedPercent(part.weight) : TEXT.parts(part.weight)}`));
+    : `${name(part.id)} ${way === "percent" ? typedPercent(part.weight, TEXT) : TEXT.parts(part.weight)}`));
   return `<small>${each.join(", ")}</small>`;
 }
 
 /** The percent of the receipt a tip or a markup was given as, after its name. Not when the name says it already. */
-function asPercent(charge: { name: string | null; percent?: number }): string {
+function asPercent(charge: { name: string | null; percent?: number }, TEXT: WebWords): string {
   if (charge.percent === undefined) return "";
-  const text = typedPercent(charge.percent);
+  const text = typedPercent(charge.percent, TEXT);
   return (charge.name ?? "").includes(text) ? "" : ` ${text}`;
 }
 
@@ -402,8 +359,8 @@ function quantity(value: number | undefined): string {
 }
 
 /** The date as the server knows it; the page's script puts it into the visitor's own time. */
-export function day(seconds: number): string {
-  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(seconds * 1000);
+export function day(seconds: number, TEXT: WebWords): string {
+  return new Intl.DateTimeFormat(TEXT.dates, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(seconds * 1000);
 }
 
 export function esc(text: string): string {
@@ -431,9 +388,10 @@ export function redirect(to: string): Response {
   return new Response(null, { status: 303, headers: { location: to, "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 }
 
-/** Writes dates in the visitor's own time zone. */
-const DATES = `document.querySelectorAll("time[data-day]").forEach(function(t){var d=new Date(t.dateTime);
-if(!isNaN(d))t.textContent=d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})})`;
+/** Writes dates in the visitor's own time zone, in the language of the page (`dates` of its words: English ones the British way, day first). */
+const DATES = `var l=document.documentElement.lang||"en";if(l==="en")l="en-GB";
+document.querySelectorAll("time[data-day]").forEach(function(t){var d=new Date(t.dateTime);
+if(!isNaN(d))t.textContent=d.toLocaleDateString(l,{day:"numeric",month:"short",year:"numeric"})})`;
 
 /**
  * Makes pictures in squares of the emoji that stand in their places

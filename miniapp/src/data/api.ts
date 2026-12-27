@@ -1,4 +1,5 @@
 import type { ErrorCode, Method, Result } from "@nonbank/server";
+import { spoken } from "../i18n/index.ts";
 import { within } from "../lib/within.ts";
 
 export type FailureCode = ErrorCode | "offline" | "unauthorized" | "internal";
@@ -32,7 +33,8 @@ export function httpApi(initData: string): Api {
     try {
       response = await fetch(upload ? `/v2/${method}?${new URLSearchParams(about as Record<string, string>)}` : `/v2/${method}`, {
         method: "POST",
-        headers: { "content-type": upload ? "text/plain;charset=utf-8" : "application/json", authorization: `tma ${initData}` },
+        // The language the app speaks goes with every request: it is the one the bot then writes in.
+        headers: { "content-type": upload ? "text/plain;charset=utf-8" : "application/json", authorization: `tma ${initData}`, "x-language": spoken() },
         body: upload ? file : JSON.stringify(input),
         signal: within(upload ? FILE_TIMEOUT_MS : TIMEOUT_MS),
       });

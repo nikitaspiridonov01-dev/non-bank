@@ -2,10 +2,14 @@
 // splitting expenses, and writing splits out for one (exchange/). In
 // English; it is here and not with the other texts (i18n/en.ts) because
 // those come with the app's first script, and this comes with Settings.
+// Another language has these in its own file (i18n/ru.ts).
+
+import { onLanguage, partWords } from "../i18n/index.ts";
+import type { Loose } from "../i18n/parts.ts";
 
 const many = (n: number, one: string, other: string) => `${n} ${n === 1 ? one : other}`;
 
-export const x = {
+const en = {
   // Settings → Import: where a file can be from, and where it is found there.
   sources: [
     ["Non Bank", "A copy from Export or the iPhone app"],
@@ -64,3 +68,9 @@ export const x = {
   bills: "IHateMoney bills",
   billsNote: "For IHateMoney",
 };
+
+export type ExchangeWords = Loose<typeof en>;
+
+/** In the language in use. */
+export let x: ExchangeWords = partWords("exchange") ?? en;
+onLanguage(() => { x = partWords("exchange") ?? en; });

@@ -81,9 +81,11 @@ export interface Settings {
   payTip: boolean;
   /** Whether saving, paying and the like can be heard. */
   sounds: boolean;
+  /** The language the app speaks, by its code, "ru"; empty while it follows Telegram's. */
+  language: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true };
+export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true, language: "" };
 
 /** Everything personal, on top of the synced log. */
 export class Book {

@@ -67,10 +67,16 @@
 .swipe-action { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-right: 18px; background: var(--accent); color: var(--on-accent); font: 600 15px/1 var(--display); }
 .swipe-action.danger { background: var(--danger); color: #fff; }
 
-.segmented { display: flex; padding: 3px; border-radius: 15px; background: var(--fill); }
-.segmented > button { position: relative; flex: 1; min-height: 38px; padding: 0 10px; border-radius: 12px; font: 500 15px/1 var(--display); text-align: center; color: var(--ink-2); }
+.segmented { --room: 10px; --letters: 15px; display: flex; padding: 3px; border-radius: 15px; background: var(--fill); }
+/* Long words, or a narrow screen (see Segmented): it is the space around the words that goes first, then a little of the letters. */
+.segmented[data-tight="1"] { --room: 5px; }
+.segmented[data-tight="2"] { --room: 3px; --letters: 14px; }
+.segmented[data-tight="3"], .segmented[data-tight="4"] { --room: 2px; --letters: 13px; }
+.segmented > button { position: relative; flex: 1; min-width: max-content; min-height: 38px; padding: 0 var(--room); border-radius: 12px; font: 500 var(--letters)/1 var(--display); text-align: center; white-space: nowrap; color: var(--ink-2); }
 .segmented > button[aria-checked="true"] { color: var(--ink); }
 .segmented > button > span:last-child { position: relative; }
+.segmented[data-tight="4"] > button { min-width: 0; }
+.segmented[data-tight="4"] > button > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
 .segmented-thumb { position: absolute; inset: 0; border-radius: 12px; background: var(--card); box-shadow: 0 1px 4px rgb(60 40 20 / 0.12); }
 :root[data-shade="dark"] .segmented-thumb { background: var(--press); }
 

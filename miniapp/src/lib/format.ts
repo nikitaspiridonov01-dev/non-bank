@@ -73,7 +73,31 @@ export function leaf(unix: number): { month: string; day: string; under: string 
   const days = daysFromToday(unix);
   const sameYear = new Date(unix * 1000).getFullYear() === new Date().getFullYear();
   const under = days === 0 ? t.today : days === -1 ? t.yesterday : days === 1 ? t.tomorrow : date(unix, sameYear ? { weekday: "short" } : { year: "numeric" });
-  return { month: date(unix, { month: "short" }), day: date(unix, { day: "numeric" }), under };
+  // A month in short ends in a full stop in some languages, "дек.": a leaf has no room for it and reads without.
+  return { month: date(unix, { month: "short" }).replace(/\.$/, ""), day: date(unix, { day: "numeric" }), under };
+}
+
+/**
+ * A word of the language at the head of a line. What a language calls a
+ * month, a day or a currency begins small in many of them, "декабрь",
+ * "евро": right inside a sentence, and not where it stands alone.
+ */
+export function titled(text: string): string {
+  const [first = ""] = text;
+  return first.toLocaleUpperCase(t.locale) + text.slice(first.length);
+}
+
+/** A month over its calendar: "December 2026", «Декабрь 2026». Without what a language ends a year with in a sentence, " г.". */
+export function monthAndYear(month: Date): string {
+  const parts = new Intl.DateTimeFormat(t.locale, { month: "long", year: "numeric" }).formatToParts(month);
+  while (parts.at(-1)?.type === "literal") parts.pop();
+  return titled(parts.map((part) => part.value).join(""));
+}
+
+/** A day of the week over its column of a calendar, 0 being Monday: as short as the language's own calendars have it (`weekdays` in the words). */
+export function weekdayHead(day: number): string {
+  // 5 January 2026 was a Monday.
+  return titled(new Intl.DateTimeFormat(t.locale, { weekday: t.weekdays, timeZone: "UTC" }).format(Date.UTC(2026, 0, 5 + day)).replace(/\.$/, ""));
 }
 
 /** "22 November 2026", whatever today is. */

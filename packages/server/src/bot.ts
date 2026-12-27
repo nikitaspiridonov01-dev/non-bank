@@ -7,7 +7,8 @@ import { queueReminders } from "./reminders.ts";
 import { setDeleted } from "./splits.ts";
 import { unlinkPerson } from "./invites.ts";
 import { visit } from "./sync.ts";
-import { type Checkout, type Payment, PAY_SUPPORT, answerCheckout, keepTip, refund } from "./tips.ts";
+import { type Checkout, type Payment, answerCheckout, keepTip, paySupport, refund } from "./tips.ts";
+import { wordsFor } from "./words.ts";
 
 /** A Bot API method call. Throws `BotError` when Telegram refuses. */
 export type CallBot = (method: string, params: Record<string, unknown>) => Promise<unknown>;
@@ -63,7 +64,7 @@ export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise
   limit = Math.min(limit, Math.floor((roomOf(platform) - 1) / MESSAGE_CALLS));
   if (limit < 1) return 0;
   const rows = await db.all<Pending>(
-    `SELECT o.key, o.user_id, o.kind, o.ref, o.attempts, o.send_at, a.name AS actor_name, r.can_write, r.muted,
+    `SELECT o.key, o.user_id, o.kind, o.ref, o.attempts, o.send_at, a.name AS actor_name, r.can_write, r.muted, r.lang,
             s.kind AS split_kind, s.title, s.emoji, s.currency, s.total, s.members, s.deleted_at,
             (SELECT json_group_array(sp.person) FROM split_people sp
               WHERE sp.split_id = o.ref AND sp.user_id = o.user_id AND sp.gone = 0) AS mine,
@@ -147,7 +148,7 @@ export interface Update {
 export async function handleUpdate(platform: Platform, bot: Bot, update: Update): Promise<void> {
   const { message, callback_query: query, my_chat_member: membership, pre_checkout_query: checkout } = update;
   // Telegram waits ten seconds for this answer and no longer: it goes before anything that asks the database.
-  if (checkout) return answerCheckout(bot, checkout);
+  if (checkout) return answerCheckout(bot, checkout, wordsFor(checkout.from.language_code));
   if (membership?.chat.type === "private") {
     // Blocked or unblocked the bot.
     await platform.db.run("UPDATE users SET can_write = :can WHERE id = :id", {
@@ -160,8 +161,9 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
 
   // Writing to the bot also lets it write back.
   const ctx = new Context(platform, { ...message.from, allows_write_to_pm: true });
-  await visit(ctx);
-  if (message.successful_payment) return keepTip(platform, bot, message.from.id, message.successful_payment);
+  await visit(ctx, true);
+  const w = wordsFor(ctx.lang);
+  if (message.successful_payment) return keepTip(platform, bot, message.from.id, message.successful_payment, w);
   const picture = pictureIn(message);
   if (picture !== null) {
     // A photo of a receipt, sent or forwarded: one tap from here it is on the screen, read.
@@ -169,36 +171,28 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
     if (id === null) return;
     await bot.call("sendMessage", {
       chat_id: message.chat.id,
-      text: "🧾 A receipt? I’ll read what is on it, and you say who had what.",
+      text: w.receipt,
       ...(message.message_id === undefined ? {} : { reply_parameters: { message_id: message.message_id, allow_sending_without_reply: true } }),
-      reply_markup: keyboard(platform, [{ text: "Split it", open: `f_${id}` }]),
+      reply_markup: keyboard(platform, [{ text: w.splitIt, open: `f_${id}` }]),
     });
     await platform.db.batch([countEvent(platform.now(), "photos")]);
     return;
   }
   const [command = ""] = (message.text ?? "").split(/[\s@]/);
-  const say = (text: string, buttons: Button[] = [{ text: "Open Non Bank", open: "home" }]) =>
+  const say = (text: string, buttons: Button[] = [{ text: w.openApp, open: "home" }]) =>
     bot.call("sendMessage", {
       chat_id: message.chat.id, text, parse_mode: "HTML",
       ...(buttons.length > 0 ? { reply_markup: keyboard(platform, buttons) } : {}),
     });
 
   if (command === "/start") {
-    await say(
-      `Hi, ${escape(message.from.first_name)}! Non Bank splits bills with friends: by equal shares, by amounts, ` +
-      "or item by item from a photo of the receipt. It remembers who owes whom in any currency.\n\n" +
-      "Got a receipt? Send me a photo of it right here, and I’ll read it for you.",
-    );
+    await say(w.start(escape(message.from.first_name)));
   } else if (command === "/help") {
-    await say(
-      "Open the app, tap + and add a split. Send it to your friends from there: they open the link, pick their name, " +
-      "and see their share. I write here when someone adds you to a split, changes it or pays you back.\n\n" +
-      "A photo of a receipt sent to this chat opens the app with its lines read: one tap, and you say who had what.",
-    );
+    await say(w.help);
   } else if (command === "/paysupport") {
-    await say(PAY_SUPPORT, []);
+    await say(paySupport(w), []);
   } else if (command === "/refund") {
-    await say(await refund(platform, bot, message.from.id), []);
+    await say(await refund(platform, bot, message.from.id, w), []);
   } else if (command === "/stats" && bot.owners.includes(message.from.id)) {
     await say(await stats(platform), []);
   }
@@ -207,19 +201,22 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
 async function handleButton(platform: Platform, bot: Bot, query: NonNullable<Update["callback_query"]>): Promise<void> {
   const [action, id = ""] = (query.data ?? "").split(" ");
   const ctx = new Context(platform, query.from);
-  let answer = "Done";
+  // The button is under a message in the language its reader is written to in, and so is what it answers.
+  const reader = await platform.db.get<{ lang: string }>("SELECT lang FROM users WHERE id = :id", { id: query.from.id });
+  const w = wordsFor(reader?.lang ?? query.from.language_code);
+  let answer = w.done;
   try {
     if (action === "undo") {
       const row = await platform.db.get<{ version: number }>("SELECT version FROM splits WHERE id = :id", { id });
       await setDeleted(ctx, { id, base: row?.version ?? 1 }, true);
-      answer = "Removed. The debt is back as it was.";
+      answer = w.undone;
     } else if (action === "unlink") {
       await unlinkPerson(ctx, { id });
-      answer = "They no longer see your splits.";
+      answer = w.unlinked;
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;
-    answer = "This is no longer possible.";
+    answer = w.tooLate;
   }
   await bot.call("answerCallbackQuery", { callback_query_id: query.id, text: answer, show_alert: true });
   if (query.message) {

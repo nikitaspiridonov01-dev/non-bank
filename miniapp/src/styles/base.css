@@ -233,6 +233,7 @@ input:focus { outline: none; }
 /* Under Telegram's own buttons a header that has nothing to show is only the room they need. */
 .header.bare, .header.step-head.bare { min-height: 0; }
 .header h1 { flex: 1; padding: 0 4px; font: 600 19px/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 340px) { .header h1 { font-size: 17px; } }
 .header > span:first-child { width: 12px; }
 .header-actions { display: flex; }
 /* The button at the bottom of the screen that is typed into stands on the keyboard (--keyboard is said to that screen alone, see ui/frame.ts). */
@@ -271,6 +272,8 @@ input:focus { outline: none; }
 :where(:root[data-short]) .compose-way { padding-top: 4px; }
 :where(:root[data-short]) .way-name { font-size: 15px; }
 :where(:root[data-short]) .way-line { min-height: 26px; font-size: 14px; }
+/* A low screen has the room of one line there: a longer one ends in dots, not under what stands below it. */
+:where(:root[data-short]) .way-line > span { -webkit-line-clamp: 1; }
 :where(:root[data-short]) .compose-bottom, :where(:root[data-short]) .compose-keys { gap: 8px; }
 :where(:root[data-short]) .compose-bottom { padding-top: 4px; }
 :where(:root[data-short]) .compose .keypad > button { height: 41px; }

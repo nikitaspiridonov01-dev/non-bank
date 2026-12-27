@@ -8,6 +8,8 @@ const many = plurals("en");
 
 export const en = {
   locale: "en",
+  /** The days of a week over a calendar: one letter each, or as short as the calendars of the language have them. */
+  weekdays: "narrow" as "narrow" | "short",
   appName: "Non Bank",
   you: "You",
   /** In the middle of a sentence: "Mila paid for you". */
@@ -377,6 +379,9 @@ export const en = {
       note: "Tap everything they had a part of, shared items too.",
       noteYou: "Tap everything you had a part of, shared items too.",
       count: (n: number, of: number) => `${n} of ${of} selected`,
+      /** Every line at once, and none: said of things, where the same two links over the people are said of people. */
+      all: "Select all",
+      none: "Deselect all",
       skip: "Skip this person",
       orphans: (n: number) => many(n, { one: "# item still has no owner", other: "# items still have no owner" }),
       /** On what opens how a line is shared: who else has it stands there. */
@@ -675,6 +680,10 @@ export const en = {
     messagesNote: "New splits, changes, paybacks and reminders",
     remind: "Remind me of planned expenses",
     sounds: "Sounds",
+    language: "Language",
+    /** The first of the languages to pick from: whichever Telegram itself is in. */
+    languageAuto: "As in Telegram",
+    languageFailed: "This language couldn’t be loaded. Try again when you are online.",
     export: "Export",
     exportNote: "A file with your data, in your chat with the bot",
     exportHow: "The bot sends the file to your chat with it. On its way the file passes through our server, which doesn’t keep it.",

@@ -1,0 +1,88 @@
+// What the pages on the web say in French: the same keys as the English in
+// webwords.ts. The reader is « vous » and nobody's gender is guessed; a name
+// never follows « de », which would be cut before a vowel.
+
+import { counted } from "./webcount.ts";
+import type { WebWords } from "./webwords.ts";
+
+const frParts = counted("fr", { one: "part", other: "parts" });
+const frLines = counted("fr", { one: "ligne", other: "lignes" });
+const frEarlier = counted("fr", { one: "autre plus ancien", other: "autres plus anciens" });
+
+export const fr: WebWords = {
+  lang: "fr",
+  locale: "fr",
+  dates: "fr",
+  someone: "Quelqu’un",
+  untitled: "Partage",
+
+  from: (name) => `${name} partage ceci avec vous`,
+  description: (name) => `${name} partage ceci avec vous dans Non Bank. Ouvrez la page pour voir votre part.`,
+  who: "Qui êtes-vous\u00a0?",
+  whoNote: "Choisissez votre nom pour voir votre part.",
+  share: (name) => `${name}, votre part`,
+  notYou: "Ce n’est pas vous\u00a0?",
+  sharedBy: (people) => `partagé à ${people}`,
+  part: (mine, whole) => `${mine} ${frParts(mine)} sur ${whole}`,
+  parts: (count) => `${count} ${frParts(count)}`,
+  percent: (value) => `${String(value).replace(".", ",")}\u00a0%`,
+  charge: { fee: "Service", tip: "Pourboire", discount: "Remise", markup: "Frais" },
+  owe: (name, sum) => `Vous devez ${sum} à ${name}`,
+  iPaid: (name) => `J’ai payé ${name}`,
+  where: (name) => `Comment payer ${name}`,
+  notYet: "Pas encore",
+  ask: (name, sum) => `Vous avez bien payé ${sum} à ${name}\u00a0? ${name} recevra un message et pourra annuler si l’argent n’est pas arrivé.`,
+  yes: (sum) => `Oui, j’ai payé ${sum}`,
+  paid: (name, sum) => `Vous avez noté un paiement de ${sum} à ${name}`,
+  paidNote: (name) => `${name} peut annuler si l’argent n’est pas arrivé.`,
+  more: (sum) => `Il reste ${sum} à payer\u00a0: le partage a changé entre-temps.`,
+  cancelled: (name) => `Selon ${name}, ce paiement n’est pas arrivé`,
+  noMore: (name) => `Voyez avec ${name}\u00a0: le paiement ne peut plus être noté que de son côté.`,
+  settled: (name) => `Rien à payer\u00a0: vous et ${name} êtes quittes`,
+  getBack: (name, sum) => `${name} vous doit ${sum}`,
+  even: "Rien à régler dans ce partage",
+  shares: "Parts",
+  paidUp: (sum) => `payé\u00a0: ${sum}`,
+  owes: (name) => `doit à ${name}`,
+  paidTo: (name) => `a payé ${name}`,
+  evenWith: (name) => `quitte avec ${name}`,
+  receipt: (lines) => `Ticket · ${lines} ${frLines(lines)}`,
+  telegram: "Vous avez Telegram\u00a0?",
+  telegramNote: "Ouvrez ce partage dans Non Bank pour le garder avec les autres et partager aussi vos propres dépenses.",
+  openTelegram: "Ouvrir dans Telegram",
+  tagline: "Non Bank · partagez les dépenses entre amis",
+  privacy: "Confidentialité",
+  gone: "Ce lien ne fonctionne plus",
+  goneNote: "Il est peut-être trop ancien, ou le partage a été supprimé. Demandez-en un nouveau à la personne qui vous l’a envoyé.",
+  busy: "Trop de demandes à la fois",
+  busyNote: "Réessayez dans une minute.",
+  broken: "Quelque chose a mal tourné",
+  brokenNote: "Réessayez dans une minute.",
+
+  debts: {
+    title: (from) => `Vous et ${from}`,
+    hello: (name, from) => `Bonjour ${name}\u00a0! Voici tout ce que vous et ${from} avez partagé.`,
+    description: (from) => `${from} suit dans Non Bank ce que vous partagez. Ouvrez la page pour voir où vous en êtes.`,
+    all: (from) => `Tous vos partages avec ${from}`,
+    payAll: "Tout régler en une fois",
+    owe: (from) => `Vous devez à ${from}`,
+    owed: (from) => `${from} vous doit`,
+    even: (from) => `Vous et ${from} êtes quittes`,
+    iPaid: (from) => `J’ai payé ${from}`,
+    where: (from) => `Comment payer ${from}`,
+    cancelled: (from, sum) => `Selon ${from}, votre paiement de ${sum} n’est pas arrivé`,
+    shared: "Vos partages",
+    nothing: "Rien pour l’instant. Vos partages s’afficheront ici.",
+    payback: "Remboursement",
+    split: "Partage",
+    rowOwe: "vous devez",
+    rowOwed: "on vous doit",
+    rowEven: "rien à régler",
+    youPaid: "vous avez payé",
+    theyPaid: (from) => `${from} a payé`,
+    earlier: (n) => `Et ${n} ${frEarlier(n)}.`,
+    telegramNote: "Ouvrez cette page dans Non Bank pour la garder avec vos autres partages et partager aussi vos propres dépenses.",
+    joined: (name) => `${name} est maintenant sur Telegram`,
+    joinedNote: (from) => `Tout ce que vous partagez avec ${from} est là-bas, dans Non Bank.`,
+  },
+};

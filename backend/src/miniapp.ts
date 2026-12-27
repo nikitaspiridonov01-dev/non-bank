@@ -40,6 +40,9 @@ export interface MiniAppEnv {
   AI?: Ai;
 }
 
+/** A language as its code: "ru", "pt-BR". */
+const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
+
 /** A split with a 200-line receipt is about 30 KB; an import of 40 of them stays well below this. */
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 
@@ -67,16 +70,19 @@ async function handleCall(
   if (!caller) return json({ error: "unauthorized" }, 401);
   const body = await (method === "file_send" ? readFile(req) : readJson(req));
   if (body === undefined) return json({ error: "bad_request", detail: "body" }, 400);
+  // The app says which language it is in, and the bot writes to its user in that one: they may have picked another than their Telegram's.
+  const spoken = LANGUAGE.exec(req.headers.get("x-language") ?? "")?.[0];
+  const user = spoken ? { ...caller.user, language_code: spoken } : caller.user;
 
   try {
     if (method === "photo_get") {
       // The server says which of Telegram's files it is, and that it is this user's; Telegram has the picture.
-      const { file, count } = (await call(platformOf(env), caller.user, "photo_file", body)) as { file: string; count: number };
+      const { file, count } = (await call(platformOf(env), user, "photo_file", body)) as { file: string; count: number };
       const picture = await botPicture(token, file, MAX_PHOTO_SIZE, env.TELEGRAM_API_URL || undefined);
       return new Response(picture.body, { headers: { "content-type": picture.type, "x-photos": String(count), "cache-control": "no-store" } });
     }
     const platform = platformOf(env, new URL(req.url).origin);
-    const result = await call(platform, caller.user, method, body, bot(env, token));
+    const result = await call(platform, user, method, body, bot(env, token));
     // Changes may have left messages for others. The cron would send them
     // within a minute; this makes it a second. It is the same run, so it has what room the request left.
     if (method !== "sync") ctx.waitUntil(send(env, token, platform));

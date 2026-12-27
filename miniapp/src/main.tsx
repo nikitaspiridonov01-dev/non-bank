@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App.tsx";
 import { httpApi, httpPhoto } from "./data/api.ts";
 import { Store } from "./data/store.ts";
-import { setLanguage } from "./i18n/index.ts";
+import { remembered, setLanguage } from "./i18n/index.ts";
 import "./ui/frame.ts";
 import { ReceiptReadError } from "@nonbank/core/receipt/failure";
 import { later } from "./lib/later.ts";
@@ -20,7 +20,8 @@ const SCAN_WAIT_SECONDS = 75;
 // Not waited for at the top of the file: with that in it, the builder keeps what several files share in files of
 // their own, and the app starts from five scripts instead of one. The build stops if that happens: vite.config.ts.
 void (async () => {
-  await setLanguage(language);
+  // The one picked here before, or else Telegram's own. What the settings say comes later, with the settings: see App.
+  await setLanguage(remembered() || language);
   if (__DEMO__ && !inTelegram) {
     const { Stage } = await import("./demo/Stage.tsx");
     root.render(<StrictMode><Stage /></StrictMode>);

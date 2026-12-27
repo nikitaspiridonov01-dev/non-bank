@@ -8,6 +8,7 @@
 // Plain HTML and a form, like the page of a split (websplit.ts), whose looks
 // it shares. What it shows and what "I paid" does is in
 // packages/server/src/webdebts.ts. Off (404) until TELEGRAM_BOT_TOKEN is set.
+// Its words are with the split page's (webwords.ts), in the visitor's language.
 
 import { formatMoney } from "../../packages/core/src/index.ts";
 import {
@@ -15,8 +16,9 @@ import {
 } from "../../packages/server/src/index.ts";
 import { platformOf, send } from "./miniapp.ts";
 import {
-  PAGE_SCRIPT, STYLE, TEXT as SHARED, type WebSplitEnv, cat, day, esc, failed, formOf, html, newNonce, notice, picture, redirect, splitPage, tooBusy, where,
+  PAGE_SCRIPT, STYLE, type WebSplitEnv, cat, day, esc, failed, formOf, html, newNonce, notice, picture, redirect, splitPage, tooBusy, where, wordsFor,
 } from "./websplit.ts";
+import type { WebWords } from "./webwords.ts";
 
 /** The answer, or null when the path belongs to someone else. */
 export async function handleWebDebts(req: Request, env: WebSplitEnv, ctx: ExecutionContext): Promise<Response | null> {
@@ -30,6 +32,8 @@ export async function handleWebDebts(req: Request, env: WebSplitEnv, ctx: Execut
   const busy = await tooBusy(req, env);
   if (busy) return busy;
 
+  const SHARED = wordsFor(req);
+  const TEXT = SHARED.debts;
   const platform = platformOf(env, url.origin);
   const home = `/d/${token}`;
   try {
@@ -44,54 +48,26 @@ export async function handleWebDebts(req: Request, env: WebSplitEnv, ctx: Execut
     if (part !== undefined) {
       const { view, debts } = await openWebDebtSplit(platform, token, part);
       const above = { href: home, text: TEXT.all(debts.from), pay: TEXT.payAll };
-      return html(splitPage(view, { path: `${home}/${part}`, token, asked: null, above }, url.origin, nonce), 200, nonce);
+      return html(splitPage(view, { path: `${home}/${part}`, token, asked: null, above }, url.origin, nonce, SHARED), 200, nonce);
     }
     const view = await openWebDebts(platform, token);
     ctx.waitUntil(countWebVisit(platform, "debts").catch(() => undefined));
     if (view.joined) {
-      return html(notice(TEXT.joined(view.name), TEXT.joinedNote(view.from), { href: appLink(view.bot), text: SHARED.openTelegram }), 200);
+      return html(notice(TEXT.joined(view.name), TEXT.joinedNote(view.from), SHARED.lang, { href: appLink(view.bot), text: SHARED.openTelegram }), 200);
     }
-    return html(page(view, token, url.origin, nonce), 200, nonce);
+    return html(page(view, token, url.origin, nonce, SHARED), 200, nonce);
   } catch (error) {
-    return failed(env, "/d", error);
+    return failed(env, "/d", error, SHARED);
   }
 }
 
-// English for now. Another language is another object with the same keys.
-const TEXT = {
-  title: (from: string) => `You and ${from}`,
-  hello: (name: string, from: string) => `Hi ${name}! This is everything you and ${from} have split.`,
-  description: (from: string) => `${from} keeps track of what you share in Non Bank. Open it to see how things stand.`,
-  /** The way back from one split, and the way from a debt of it to where everything is paid. */
-  all: (from: string) => `Everything you and ${from} share`,
-  payAll: "Pay it with everything else",
-  owe: (from: string) => `You owe ${from}`,
-  owed: (from: string) => `${from} owes you`,
-  even: (from: string) => `You and ${from} are even`,
-  iPaid: (from: string) => `I paid ${from}`,
-  where: (from: string) => `Where to pay ${from}`,
-  cancelled: (from: string, sum: string) => `${from} says your payment of ${sum} hasn’t arrived`,
-  shared: "What you shared",
-  nothing: "Nothing yet. What you split will be here.",
-  payback: "Paid back",
-  split: "Split",
-  rowOwe: "you owe",
-  rowOwed: "you’re owed",
-  rowEven: "even",
-  youPaid: "you paid",
-  theyPaid: (from: string) => `${from} paid`,
-  earlier: (n: number) => `And ${n} earlier ${n === 1 ? "one" : "ones"}.`,
-  telegramNote: "Open this in Non Bank to keep it with your other splits and to split your own bills.",
-  joined: (name: string) => `${name} is on Telegram now`,
-  joinedNote: (from: string) => `Everything shared with ${from} is in Non Bank there.`,
-};
-
-function page(view: WebDebts, token: string, origin: string, nonce: string): string {
+function page(view: WebDebts, token: string, origin: string, nonce: string, SHARED: WebWords): string {
+  const TEXT = SHARED.debts;
   const path = `/d/${token}`;
   const from = esc(view.from);
   const heading = `${TEXT.title(view.from)} · Non Bank`;
-  const money = (amount: number, currency: string) => esc(formatMoney(Math.abs(amount), currency));
-  const time = (seconds: number) => `<time datetime="${new Date(seconds * 1000).toISOString()}" data-day>${day(seconds)}</time>`;
+  const money = (amount: number, currency: string) => esc(formatMoney(Math.abs(amount), currency, { locale: SHARED.locale }));
+  const time = (seconds: number) => `<time datetime="${new Date(seconds * 1000).toISOString()}" data-day>${day(seconds, SHARED)}</time>`;
 
   const pay = ({ currency, amount }: WebSum) => `
     <details class="pay">
@@ -128,7 +104,7 @@ function page(view: WebDebts, token: string, origin: string, nonce: string): str
   };
 
   return `<!doctype html>
-<html lang="en">
+<html lang="${SHARED.lang}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">

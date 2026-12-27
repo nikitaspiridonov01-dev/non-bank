@@ -1,0 +1,88 @@
+// What the pages on the web say in Spanish: the same keys as the English in
+// webwords.ts. The reader is «tú», and nothing agrees with whether someone
+// is a man or a woman, as in the bot's words (packages/server/src/words.es.ts).
+
+import { counted } from "./webcount.ts";
+import type { WebWords } from "./webwords.ts";
+
+const esParts = counted("es", { one: "parte", other: "partes" });
+const esLines = counted("es", { one: "línea", other: "líneas" });
+const esEarlier = counted("es", { one: "anterior", other: "anteriores" });
+
+export const es: WebWords = {
+  lang: "es",
+  locale: "es",
+  dates: "es",
+  someone: "Alguien",
+  untitled: "Reparto",
+
+  from: (name) => `${name} repartió esto contigo`,
+  description: (name) => `${name} repartió esto contigo en Non Bank. Ábrelo para ver tu parte.`,
+  who: "¿Quién eres?",
+  whoNote: "Elige tu nombre para ver tu parte.",
+  share: (name) => `${name}, tu parte`,
+  notYou: "¿No eres tú?",
+  sharedBy: (people) => `entre ${people}`,
+  part: (mine, whole) => `${mine} de ${whole} ${esParts(whole)}`,
+  parts: (count) => `${count} ${esParts(count)}`,
+  percent: (value) => `${String(value).replace(".", ",")}\u00a0%`,
+  charge: { fee: "Servicio", tip: "Propina", discount: "Descuento", markup: "Recargo" },
+  owe: (name, sum) => `Le debes ${sum} a ${name}`,
+  iPaid: (name) => `Le pagué a ${name}`,
+  where: (name) => `Cómo pagarle a ${name}`,
+  notYet: "Aún no",
+  ask: (name, sum) => `¿Marcar que le pagaste ${sum} a ${name}? Recibirá un mensaje y podrá anularlo si el dinero no llegó.`,
+  yes: (sum) => `Sí, pagué ${sum}`,
+  paid: (name, sum) => `Marcaste un pago de ${sum} a ${name}`,
+  paidNote: (name) => `${name} puede anularlo si el dinero no llegó.`,
+  more: (sum) => `Quedan ${sum} más por pagar: el reparto cambió.`,
+  cancelled: (name) => `${name} dice que este pago no llegó`,
+  noMore: (name) => `Háblalo con ${name}: ahora solo esa persona puede marcarlo como pagado.`,
+  settled: (name) => `No hay nada que pagar: todo saldado con ${name}`,
+  getBack: (name, sum) => `${name} te debe ${sum}`,
+  even: "En este reparto está todo saldado",
+  shares: "Partes",
+  paidUp: (sum) => `pagó ${sum}`,
+  owes: (name) => `le debe a ${name}`,
+  paidTo: (name) => `le pagó a ${name}`,
+  evenWith: (name) => `todo saldado con ${name}`,
+  receipt: (lines) => `Recibo · ${lines} ${esLines(lines)}`,
+  telegram: "¿Usas Telegram?",
+  telegramNote: "Abre este reparto en Non Bank para tenerlo junto a los demás y repartir tus propias cuentas.",
+  openTelegram: "Abrir en Telegram",
+  tagline: "Non Bank · reparte cuentas con amigos",
+  privacy: "Privacidad",
+  gone: "Este enlace ya no funciona",
+  goneNote: "Puede que sea muy antiguo o que el reparto se haya eliminado. Pide uno nuevo a quien te lo envió.",
+  busy: "Demasiadas solicitudes",
+  busyNote: "Inténtalo de nuevo en un minuto.",
+  broken: "Algo salió mal",
+  brokenNote: "Inténtalo de nuevo en un minuto.",
+
+  debts: {
+    title: (from) => `Tú y ${from}`,
+    hello: (name, from) => `¡Hola, ${name}! Aquí está todo lo que repartes con ${from}.`,
+    description: (from) => `${from} lleva las cuentas contigo en Non Bank. Ábrelo para ver cómo van.`,
+    all: (from) => `Todo lo que repartes con ${from}`,
+    payAll: "Pagarlo junto con lo demás",
+    owe: (from) => `Le debes a ${from}`,
+    owed: (from) => `${from} te debe`,
+    even: (from) => `Todo saldado con ${from}`,
+    iPaid: (from) => `Le pagué a ${from}`,
+    where: (from) => `Cómo pagarle a ${from}`,
+    cancelled: (from, sum) => `${from} dice que tu pago de ${sum} no llegó`,
+    shared: "Repartos en común",
+    nothing: "Aún no hay nada. Aquí aparecerá lo que repartas.",
+    payback: "Pago de deuda",
+    split: "Reparto",
+    rowOwe: "debes",
+    rowOwed: "te deben",
+    rowEven: "saldado",
+    youPaid: "pagaste",
+    theyPaid: (from) => `pagó ${from}`,
+    earlier: (n) => `Y ${n} ${esEarlier(n)}.`,
+    telegramNote: "Ábrelo en Non Bank para tenerlo junto a tus otros repartos y repartir tus propias cuentas.",
+    joined: (name) => `${name} ya está en Telegram`,
+    joinedNote: (from) => `Todo lo que repartes con ${from} está allí, en Non Bank.`,
+  },
+};

@@ -3,8 +3,12 @@
 // here and not with the other texts (i18n/en.ts) because those come with
 // the app's first script, and these pages come after it (lib/later.ts).
 // What the sheet that settles a debt says as well is there, and only there.
+// Another language has these in its own file (i18n/ru.ts).
 
-export const f = {
+import { onLanguage, partWords } from "../i18n/index.ts";
+import type { Loose } from "../i18n/parts.ts";
+
+const en = {
   /** Under it: when they last said that it is right. `day` is a day as the app names one: "Today", "Sun, Dec 20". */
   checked: (name: string, day: string) => `${day} · confirmed by ${name}`,
   copy: "Copy",
@@ -61,3 +65,9 @@ export const f = {
   groupEmpty: "Nobody of this group here",
   noteShort: "Note",
 };
+
+export type PeopleWords = Loose<typeof en>;
+
+/** In the language in use. */
+export let f: PeopleWords = partWords("people") ?? en;
+onLanguage(() => { f = partWords("people") ?? en; });

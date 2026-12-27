@@ -6,7 +6,7 @@ import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
 import { OPERATORS, OPERATOR_SIGN, type Operator } from "../lib/calc.ts";
 import { moneyPieces, plainAmount } from "../lib/format.ts";
-import type { Key } from "../lib/typed.ts";
+import { type Key, pointOf } from "../lib/typed.ts";
 import { haptic } from "../telegram.ts";
 import { letGo, restKeys, typing } from "./frame.ts";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -271,12 +271,38 @@ export function Swipe({ label, icon, danger = false, onSwipe, children }: {
   );
 }
 
+/**
+ * A few choices side by side, all of them read whole. How long their words
+ * are depends on the language, and how much room there is on the phone: a
+ * row that would run over its end is set tighter, and then a little smaller.
+ * What is too long even so, a name perhaps, is cut in its place.
+ */
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void; label: string;
 }) {
   const id = useId();
+  const row = useRef<HTMLDivElement>(null);
+  const said = options.map((option) => option.label).join("\n");
+  useLayoutEffect(() => {
+    const element = row.current!;
+    const fit = () => {
+      const [first, last] = [element.firstElementChild as HTMLElement, element.lastElementChild as HTMLElement];
+      for (const tight of ["", "1", "2", "3", "4"]) {
+        if (tight) element.dataset.tight = tight;
+        else delete element.dataset.tight;
+        // The row has three pixels to spare at either side.
+        if (last.offsetLeft + last.offsetWidth - first.offsetLeft <= element.clientWidth - 6) return;
+      }
+    };
+    fit();
+    // Letters of another font are not as wide.
+    void document.fonts.ready.then(fit);
+    const watch = new ResizeObserver(fit);
+    watch.observe(element);
+    return () => watch.disconnect();
+  }, [said]);
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <div ref={row} className="segmented" role="radiogroup" aria-label={label}>
       {options.map((option) => (
         <Tap key={option.value} role="radio" aria-checked={option.value === value} feel={option.value === value ? null : "select"}
           onClick={() => onChange(option.value)}>
@@ -350,13 +376,15 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
   }, []);
   // A key is a block of pixels with an edge under it: pressed, its face goes down onto the edge.
   const face = (content: ReactNode) => <motion.span className="key-face" variants={PRESSED} transition={{ duration: 0.05 }}>{content}</motion.span>;
+  // The key that starts the decimals shows what the language writes there, as the amount over the keys does.
+  const shown = (key: Key) => (key === "." ? pointOf(t.locale) : key);
   return (
     <div className={onOperator ? "keypad sums" : "keypad"} data-holds="">
       {KEYS.map((key) => key !== "back" && (
         // These keys take over from a field that was typed into: its keyboard goes.
-        <Tap key={key} aria-label={key} disabled={key === "." && !decimals} whileTap="down"
+        <Tap key={key} aria-label={shown(key)} disabled={key === "." && !decimals} whileTap="down"
           onClick={() => { restKeys(); onKey(key); }}>
-          {face(key === "." && !decimals ? "" : key)}
+          {face(key === "." && !decimals ? "" : shown(key))}
         </Tap>
       ))}
       {/* At the end of each row of digits, one thing to do with the amount. Each has its place in the column: the keys before and after it fill the rest in their order. */}

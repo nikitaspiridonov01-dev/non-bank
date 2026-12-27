@@ -1,9 +1,11 @@
-// What the part about wallets says. In English, like the rest of the app
-// for now; it is here and not with the other texts (i18n/en.ts) because
-// those are fetched with the app's first script, and this part comes later.
-// A second language gets these the way it gets the others.
+// What the part about wallets says, in English. It is here and not with
+// the other texts (i18n/en.ts) because those are fetched with the app's
+// first script, and this part comes later. Another language has these in
+// its own file, with the rest of what it says (i18n/ru.ts).
 
 import { type Family, type Network, type Shown, brief, networkOf, networksOf } from "@nonbank/core/chains";
+import { onLanguage, partWords } from "../i18n/index.ts";
+import type { Loose } from "../i18n/parts.ts";
 
 const many = (n: number, one: string, other: string) => (n === 1 ? one : other).replace("#", String(n));
 
@@ -13,7 +15,7 @@ const EVM = networksOf("evm");
 
 const FAMILY: Readonly<Record<Family, string>> = { ton: "TON", btc: "Bitcoin", ltc: "Litecoin", tron: "TRON", evm: "Ethereum", sol: "Solana" };
 
-export const w = {
+const en = {
   title: "Wallets",
   add: "Add an address",
   manage: "Manage",
@@ -22,16 +24,16 @@ export const w = {
   emptyTitle: "Watch a wallet",
   emptyNote: "Paste a public address. Its balance shows here, and its transfers join your spending.",
   /** Under the list, and under an empty one: what this is and isn't. */
-  onlyLooks: "Only looking: an address can't move anything. Balances and transfers come from the public indexes of each network.",
+  onlyLooks: "Only looking: an address can’t move anything. Balances and transfers come from the public indexes of each network.",
   total: (n: number) => many(n, "in # wallet, at the market rate", "in # wallets, at the market rate"),
   atRate: "at the market rate",
-  atTodaysRate: (sum: string) => `${sum} at today's rate`,
+  atTodaysRate: (sum: string) => `${sum} at today’s rate`,
 
   // Adding one
   address: "Address",
   addressHint: "Paste an address",
   name: "Name",
-  unknown: "This doesn't look like an address of a network we can read yet.",
+  unknown: "This doesn’t look like an address of a network we can read yet.",
   watched: "You watch this one already.",
   open: "Open",
   samples: "Try one",
@@ -52,18 +54,18 @@ export const w = {
 
   // One wallet
   looking: "Looking it up…",
-  unreachable: "No answer from the network's index",
+  unreachable: "No answer from the network’s index",
   unreachableNote: "It may be busy, or there is no connection. Nothing is lost: it is asked again.",
-  stale: "Couldn't refresh just now. This is what was seen last.",
+  stale: "Couldn’t refresh just now. This is what was seen last.",
   holds: "Holds",
   transfers: "Transfers",
   noTransfers: "No transfers here yet.",
-  latestOnly: "The latest transfers are here. Earlier ones aren't fetched yet.",
-  silent: (names: string) => `${names}: the latest transfers couldn't be fetched just now.`,
-  silentOne: "The latest transfers couldn't be fetched just now.",
+  latestOnly: "The latest transfers are here. Earlier ones aren’t fetched yet.",
+  silent: (names: string) => `${names}: the latest transfers couldn’t be fetched just now.`,
+  silentOne: "The latest transfers couldn’t be fetched just now.",
   solNote: "On Solana only the balance of SOL is read for now.",
   /** Networks of an address where nobody tells what happened: said once, in place of a list that would never come. */
-  holdsOnly: (names: string) => `${names}: only the balance is read for now, transfers aren't.`,
+  holdsOnly: (names: string) => `${names}: only the balance is read for now, transfers aren’t.`,
   refreshed: (ago: string) => `Updated ${ago}`,
   justNow: "just now",
   minutesAgo: (n: number) => many(n, "# min ago", "# min ago"),
@@ -92,11 +94,11 @@ export const w = {
   whoNote: "Say it once: every transfer with this address will know.",
   whoName: "A shop, a person, an exchange",
   whoFriend: "One of your friends",
-  whoMine: "It's my own address",
-  whoMineNote: "Transfers between your own addresses aren't spending.",
+  whoMine: "It’s my own address",
+  whoMineNote: "Transfers between your own addresses aren’t spending.",
   several: (n: number) => many(n, "and # more address", "and # more addresses"),
   counts: { expense: "Count as an expense", income: "Count as income" },
-  countsNote: { own: "Between your own addresses, so it isn't counted.", swap: "One coin for another, so it isn't counted." },
+  countsNote: { own: "Between your own addresses, so it isn’t counted.", swap: "One coin for another, so it isn’t counted." },
   /** Under the same switch: what it is switched for. Every transfer that comes from the address, or every one that goes to it. */
   countsAll: { in: "The same for every transfer from this address.", out: "The same for every transfer to this address." },
   /** Said once it is switched, when there are others it was switched for along with this one. */
@@ -111,15 +113,21 @@ export const w = {
   feeTheirs: "paid by the sender",
   comment: "Comment",
   hash: "Transaction",
-  hashCopied: "the transaction's hash",
+  hashCopied: "the transaction’s hash",
   received: "Received by",
-  changeHint: "If one of them is your wallet's own, for the change, tap it and say so: then only what left the wallet counts.",
+  changeHint: "If one of them is your wallet’s own, for the change, tap it and say so: then only what left the wallet counts.",
   sent: "Sent by",
-  gone: "This transfer isn't here any more",
+  gone: "This transfer isn’t here any more",
   goneNote: "Its wallet is no longer watched, or the network dropped it.",
-  walletGone: "This wallet isn't watched any more",
+  walletGone: "This wallet isn’t watched any more",
   walletGoneNote: "It was removed, on this device or another one.",
 } as const;
+
+export type WalletWords = Loose<typeof en>;
+
+/** In the language in use. */
+export let w: WalletWords = partWords("wallets") ?? en;
+onLanguage(() => { w = partWords("wallets") ?? en; });
 
 /** An address written short, the way its network writes it. */
 export const short = (network: Network, address: string): string => brief({ family: networkOf(network).family, address });

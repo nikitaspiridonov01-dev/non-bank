@@ -15,6 +15,8 @@
 /* What doesn't count is there all the same, quieter than what does. */
 .move-row.off .row-title, .move-row.off .money { color: var(--ink-2); }
 .move-row.off .tile { opacity: 0.75; }
+/* What the switch does is read whole, on as many lines as it takes. */
+.move-counts .row-title { white-space: normal; }
 
 /* Watching one more: the lines under the address keep their room whatever they say, so that the sheet stands still as it is typed. The room is what the name of a
    network and two lines about it take, and whatever stands in it stands in its middle: the addresses to try are a single row, with as much air over it as under it. */

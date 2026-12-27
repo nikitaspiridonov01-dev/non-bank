@@ -1,7 +1,7 @@
 import type { RepeatRule } from "@nonbank/core";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
-import { day as dayName, daysFromToday, leaf, weekday } from "../lib/format.ts";
+import { day as dayName, daysFromToday, leaf, monthAndYear, weekday, weekdayHead } from "../lib/format.ts";
 import { PLAN_TIME as TIME } from "../lib/plan.ts";
 import { standing } from "../ui/frame.ts";
 import { Button, Sheet, Tap } from "../ui/kit.tsx";
@@ -108,7 +108,7 @@ function Repeat({ value, rule, onRule, note, onDone }: Repeating & { value: numb
 function Calendar({ value, future, onChoose }: { value: number; future: boolean; onChoose: (date: number | null) => void }) {
   const chosen = new Date(value * 1000);
   const [month, setMonth] = useState(() => new Date(chosen.getFullYear(), chosen.getMonth(), 1));
-  const title = new Intl.DateTimeFormat(t.locale, { month: "long", year: "numeric" }).format(month);
+  const title = monthAndYear(month);
   // Monday first, as in most of the places the app is used.
   const blanks = (month.getDay() + 6) % 7;
   const count = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
@@ -140,7 +140,7 @@ function Calendar({ value, future, onChoose }: { value: number; future: boolean;
       </header>
       <div className="calendar-days">
         {Array.from({ length: 7 }, (_, i) => (
-          <i key={i}>{new Intl.DateTimeFormat(t.locale, { weekday: "narrow", timeZone: "UTC" }).format(Date.UTC(2026, 0, 5 + i))}</i>
+          <i key={i}>{weekdayHead(i)}</i>
         ))}
         {Array.from({ length: weeks * 7 }, (_, i) => {
           const day = new Date(month.getFullYear(), month.getMonth(), i + 1 - blanks, 12);

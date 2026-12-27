@@ -103,9 +103,18 @@ function parseCursor(cursor: unknown): { since: number; after: string } {
   return match[2] ? { since, after: match[2] } : { since: Math.max(since - OVERLAP_MS, 0), after: "~" };
 }
 
-/** Remembers the user and their current name. One read, plus a write on the first visit of a day. */
-export async function visit(ctx: Context): Promise<void> {
-  const lang = (ctx.user.language_code ?? "en").slice(0, 8);
+/**
+ * Remembers the user and their current name. One read, plus a write on the
+ * first visit of a day.
+ *
+ * Their language as well: the one the bot writes to them in. The app says
+ * with every call which language it is in, and that is the one: they may
+ * have chosen another than their Telegram's. `chat`: this is a message to
+ * the bot and not the app, and all it knows is the language of Telegram
+ * itself, a first guess that never replaces what the app has said.
+ */
+export async function visit(ctx: Context, chat = false): Promise<void> {
+  const said = (ctx.user.language_code ?? "en").slice(0, 8);
   const allowed = ctx.user.allows_write_to_pm === true ? 1 : 0;
   const username = telegramUsername(ctx.user);
   const known = await ctx.db.get<{
@@ -115,6 +124,7 @@ export async function visit(ctx: Context): Promise<void> {
     "SELECT name, named, lang, can_write, muted, seen_at, username, details, details_at FROM users WHERE id = :id",
     { id: ctx.user.id },
   );
+  const lang = chat && known ? known.lang : said;
   // A name they chose themselves stays; Telegram's follows Telegram.
   const name = known?.named === 1 ? known.name : telegramName(ctx.user);
   const today = Math.floor(ctx.now / DAY);
@@ -133,6 +143,7 @@ export async function visit(ctx: Context): Promise<void> {
     await ctx.db.batch(statements);
   }
   ctx.name = name;
+  ctx.lang = lang;
   ctx.named = known?.named === 1;
   ctx.canWrite = allowed === 1 || known?.can_write === 1;
   ctx.muted = known?.muted === 1;

@@ -57,7 +57,7 @@ export function ItemsStep({ lines, people, at, currency, onChange, onNext, onSha
       footer={<Button disabled={orphans.length > 0} onClick={onNext}>{orphans.length > 0 ? t.flow.items.orphans(orphans.length) : mine.length === 0 ? t.flow.items.skip : t.flow.next}</Button>}>
       <div className="step-tools">
         <span>{t.flow.items.count(mine.length, items.length)}</span>
-        <Tap className="link" feel="select" onClick={() => give(new Set(items.map((line) => line.id)), !all)}>{all ? t.flow.people.none : t.flow.people.all}</Tap>
+        <Tap className="link" feel="select" onClick={() => give(new Set(items.map((line) => line.id)), !all)}>{all ? t.flow.items.none : t.flow.items.all}</Tap>
       </div>
       <div className="picks">
         {items.map((line) => {

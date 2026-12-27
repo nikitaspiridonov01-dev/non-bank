@@ -783,7 +783,7 @@ await run({
     same([nodes.length, [...new Set(nodes.map((one) => one.slice(1).join(" | ")))]], [7, ["POST | application/json | eth_getBalance eth_getTransactionCount eth_call"]],
       "each of the seven networks was asked once, the way a node is asked");
     // Twice refused, the index is left alone: the balance is there, and the page says what isn't.
-    await becomes(text(wallet.locator(".wallet-says").first()), "Ethereum: the latest transfers couldn't be fetched just now.", "what the busy index costs");
+    await becomes(text(wallet.locator(".wallet-says").first()), "Ethereum: the latest transfers couldn’t be fetched just now.", "what the busy index costs");
     same([asked.filter(([host]) => host === "api.routescan.io").map(([, , action]) => action), await wallet.getByRole("heading", { name: "Transfers", exact: true }).count()], [["txlist", "txlist"], 0],
       "it was asked once and once more, and no list of transfers is made up");
 

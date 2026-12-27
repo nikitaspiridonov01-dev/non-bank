@@ -116,9 +116,12 @@ const POP_MS = 280;
 export const LEAVE_MS = 150;
 /**
  * The names on the bubbles. From `NAME_FROM` of its full size on a bubble has its name; under `NAME_WHOLE` the letters
- * are drawn larger for it, by `NAME_GROWS` at most, and are cut that much earlier where the name is too long.
+ * are drawn larger for it, by `NAME_GROWS` at most. A name has `NAME_ROOM` of the bubble's width, between the sides of
+ * the circle: one that is long grows only as far as it still fits, and one too long for a bubble even at the size it
+ * is set in is drawn smaller, down to `NAME_LEAST`. Past that it is cut. Words are not equally long in every language,
+ * and not every alphabet is as wide: «Развлечения» is one word, and has to be read whole.
  */
-const [NAME_FROM, NAME_WHOLE, NAME_GROWS] = [0.5, 0.74, 1.3];
+const [NAME_FROM, NAME_WHOLE, NAME_GROWS, NAME_ROOM, NAME_LEAST] = [0.5, 0.74, 1.3, 0.82, 0.78];
 /** A finger that moved less than this, in pixels, has tapped. */
 const TAP = 8;
 /** How much later a bubble of the next ring comes in when the field opens, and how long each takes. */
@@ -165,6 +168,8 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
   /** Since when the bubbles are going: all of them when the field closes, all but the chosen one when one is chosen. */
   const leaving = useRef<number | null>(null);
   const ticked = useRef(0);
+  /** Each bubble's name and how wide it is at the size it is set in. */
+  const names = useRef<({ text: string; wide: number } | undefined)[]>([]);
   const [chosen, setChosen] = useState<number | null>(null);
 
   /** Everything is drawn here, straight onto the bubbles: many times a second, and nothing else on the screen has to hear of it. */
@@ -200,7 +205,13 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
       // the field is low, its letters are drawn larger for the bubble: to the eye they stay the size they can be read at.
       const label = node.querySelector<HTMLElement>(".bubble-name");
       if (label) {
-        const grown = Math.min(NAME_GROWS, Math.max(1, NAME_WHOLE / drawn.scale));
+        // How wide the name is as it is set is asked once, not on every frame: again only when it reads otherwise.
+        // The answer is in whole pixels, and a name that is a part of one wider would lose its last letters for it.
+        const text = label.textContent ?? "";
+        let name = names.current[i];
+        if (name?.text !== text) names.current[i] = name = { text, wide: label.scrollWidth + 1 };
+        const fits = name.wide > 0 ? (wide * NAME_ROOM) / name.wide : NAME_GROWS;
+        const grown = Math.max(NAME_LEAST, Math.min(NAME_GROWS, Math.max(1, NAME_WHOLE / drawn.scale), fits));
         label.style.opacity = String(Math.min(1, Math.max(0, (drawn.scale - NAME_FROM) / 0.06)).toFixed(2));
         label.style.transform = grown === 1 ? "" : `scale(${grown.toFixed(3)})`;
         label.style.maxWidth = `${(100 / grown).toFixed(1)}%`;
@@ -251,6 +262,8 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
       element.style.setProperty("--d", `${wide}px`);
     };
     measure();
+    // Names measured in letters that were still on their way are measured again in the ones that came.
+    void document.fonts?.ready.then(() => { names.current = []; });
     const first = value === GENERAL ? 0 : Math.max(0, items.findIndex((item) => item?.id === value));
     at.current = { x: places[first]!.x * view.current.step, y: places[first]!.y * view.current.step };
     born.current = performance.now();

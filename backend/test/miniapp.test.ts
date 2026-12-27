@@ -200,6 +200,44 @@ describe("POST /v2/<method>", () => {
     expect(headers.get("cache-control")).toBe("no-store");
     const preflight = await app.fetch(new Request("https://non-bank.app/v2/sync", { method: "OPTIONS" }));
     expect(preflight.headers.get("access-control-allow-headers")).toContain("authorization");
+    // What the app says about its language is a header of its own, and has to be let through as well.
+    expect(preflight.headers.get("access-control-allow-headers")).toContain("x-language");
+  });
+
+  it("takes the language the app says it is in, and the bot writes to its user in that one", async () => {
+    const app = setup();
+    const lang = (id: number) => (app.raw.prepare("SELECT lang FROM users WHERE id = ?").get(id) as { lang: string } | undefined)?.lang;
+    // Telegram in German, the app in Russian: what was picked in the app is what counts.
+    const anaInGerman = sign({
+      user: JSON.stringify({ id: 1001, first_name: "Ana", allows_write_to_pm: true, language_code: "de" }),
+      auth_date: String(NOW - 10), query_id: "AAE", signature: "third-party",
+    });
+    await app.call(anaInGerman, "sync");
+    expect(lang(1001)).toBe("de");
+    await app.call(anaInGerman, "sync", {}, { "x-language": "ru" });
+    expect(lang(1001)).toBe("ru");
+    // Anything that is no language is not taken for one: Telegram's stands.
+    for (const odd of ["", "russian", "ru_RU", "<b>", "r", "ru-RU-x-very-long-tag"]) {
+      await app.call(anaInGerman, "sync", {}, { "x-language": odd });
+      expect(lang(1001), odd).toBe("de");
+    }
+    await app.call(anaInGerman, "sync", {}, { "x-language": "ru" });
+
+    const friend = (await app.call(anaInGerman, "person_save", { name: "Boris" }, { "x-language": "ru" })).body.result.id as string;
+    const split = {
+      kind: "expense", mode: "amounts", title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR",
+      total: 3000, date: NOW - 60, members: [{ id: "u1001", paid: 3000, owed: 1000 }, { id: friend, paid: 0, owed: 2000 }],
+    };
+    await app.call(anaInGerman, "split_save", { id: "split0000001", base: 0, split }, { "x-language": "ru" });
+    const { token } = (await app.call(anaInGerman, "invite_create", { split: "split0000001" }, { "x-language": "ru" })).body.result as { token: string };
+    expect((await app.call(boris, "invite_accept", { token, person: friend })).status).toBe(200);
+    await app.settle();
+    expect(telegram).toHaveLength(1);
+    expect(telegram[0]).toMatchObject({ method: "sendMessage", params: { chat_id: 1001 } });
+    expect(telegram[0]!.params.text).toBe("👋 <b>Boris</b> теперь в Non Bank: это «Boris» из ваших сплитов. Общие сплиты теперь видны вам обоим.");
+    expect(telegram[0]!.params.reply_markup.inline_keyboard.flat().map((button: { text: string }) => button.text)).toEqual(["Открыть", "Это не тот человек"]);
+    // Boris's app said nothing, so his is the language of his Telegram, which says none: English.
+    expect(lang(1002)).toBe("en");
   });
 
   it("is off without a bot token, and answers only POST", async () => {
@@ -591,6 +629,38 @@ describe("the page of a split in a browser", () => {
     expect(headers.get("content-security-policy")).toContain("default-src 'none'");
   });
 
+  it("speaks the language the visitor's browser reads, and English to any other", async () => {
+    const { app, friend, web, token, pay } = await shared();
+    const read = async (language?: string, path = "") =>
+      (await app.fetch(new Request(web + path, { headers: language === undefined ? {} : { "accept-language": language } }))).text();
+    const ru = await read("ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7");
+    expect(ru).toContain('<html lang="ru">');
+    // A name is never bent: it is who the sentence is about. The amount is written the Russian way.
+    expect(ru).toContain("Ana ждёт от вас <b>20\u00a0€</b>");
+    expect(ru).toContain("Ana делит это с вами");
+    expect(ru).toContain("<h2>Доли</h2>");
+    expect(ru).toMatch(/<meta property="og:title" content="🍕 [^"]* · 30\u00a0€">/);
+    expect(ru).toContain(`href="https://t.me/test_bot?startapp=i_${token}"`);
+    expect(ru).not.toContain("You owe");
+    // What the browser wants most comes first, in whatever order it is written; a language the pages don't speak is passed over.
+    expect(await read("en;q=0.5, ru;q=0.9")).toContain('<html lang="ru">');
+    expect(await read("pl-PL,pl;q=0.9,ru;q=0.4")).toContain('<html lang="ru">');
+    // None they speak, a header that is no list of languages, and no header at all: English.
+    for (const other of ["pl-PL,pl;q=0.9", "*", "ru;q=0", "<script>", undefined]) {
+      const html = await read(other);
+      expect(html, String(other)).toContain('<html lang="en">');
+      expect(html, String(other)).toContain("You owe Ana <b>€20</b>");
+    }
+    // What was marked as paid, and a link that leads nowhere, are said in the same language.
+    expect((await pay(friend)).status).toBe(303);
+    expect(await read("ru", `?me=${friend}`)).toContain("✓ Ana видит вашу оплату: 20\u00a0€");
+    const gone = await app.fetch(new Request("https://non-bank.app/s/nothing-here", { headers: { "accept-language": "ru" } }));
+    expect(gone.status).toBe(404);
+    const said = await gone.text();
+    expect(said).toContain('<html lang="ru">');
+    expect(said).toContain("Эта ссылка больше не работает");
+  });
+
   it("has the receipt however the split was shared, and whose each line is only by items", async () => {
     const { app, friend, page } = await shared();
     const lines = [
@@ -826,6 +896,21 @@ describe("the page of everything shared with a friend, in a browser", () => {
     }));
     return { app, friend, ...link, page, pay };
   }
+
+  it("speaks the language the visitor's browser reads, on the page of everything and on a split opened from it", async () => {
+    const { app, web, token } = await shared();
+    const read = async (path = "") => (await app.fetch(new Request(web + path, { headers: { "accept-language": "ru-RU,ru;q=0.9" } }))).text();
+    const html = await read();
+    expect(html).toContain('<html lang="ru">');
+    expect(html).toContain("<h1>Вы и Ana</h1>");
+    expect(html).toContain('<p class="sum-label">Ana ждёт от вас</p><b class="sum-amount">26\u00a0€</b>');
+    expect(html).toContain("<h2>Общие сплиты</h2>");
+    expect(html).toContain("Открыть в Telegram");
+    const one = await read("/split0000002");
+    expect(one).toContain('<html lang="ru">');
+    expect(one).toContain(`<a class="back" href="/d/${token}">‹ Всё общее: вы и Ana</a>`);
+    expect(one).toContain(`<a class="button quiet above" href="/d/${token}">Оплатить вместе с остальным</a>`);
+  });
 
   it("shows what the friend owes, what it comes from and the way into Telegram", async () => {
     const { token, web, url, page } = await shared();

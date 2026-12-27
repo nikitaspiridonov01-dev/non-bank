@@ -2,6 +2,7 @@ import { BotError, Upload } from "./bot.ts";
 import type { Context } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { type Input, bad, matching, oneOf } from "./input.ts";
+import { wordsFor } from "./words.ts";
 
 const NAME = /^[\w-]{1,48}\.(json|csv)$/;
 const TYPES = { json: "application/json", csv: "text/csv" } as const;
@@ -15,12 +16,6 @@ export const MAX_FILE_SIZE = 20_000_000;
 const PAUSE = 15;
 /** After Telegram refused: the user may allow the bot to write and try again at once. */
 const SHORT_PAUSE = 2;
-
-const CAPTIONS = {
-  export: "📦 Your Non Bank data, as you asked.",
-  copy: "📦 A copy of your own expenses: one comes every month. Keep the file. Settings → Import brings everything back from it.",
-  other: "📤 Your splits, written for another app. Open its import and choose this file.",
-} as const;
 
 /**
  * Sends the user a file the app has made of their own data, as a document
@@ -42,7 +37,7 @@ export async function sendFile(ctx: Context, input: Input): Promise<Record<strin
 
   const type = TYPES[name.endsWith(".csv") ? "csv" : "json"];
   try {
-    await ctx.telegram.call("sendDocument", { chat_id: ctx.user.id, document: new Upload(name, type, file as string | Uint8Array), caption: CAPTIONS[kind] });
+    await ctx.telegram.call("sendDocument", { chat_id: ctx.user.id, document: new Upload(name, type, file as string | Uint8Array), caption: wordsFor(ctx.lang).files[kind] });
   } catch (error) {
     if (!(error instanceof BotError)) throw error;
     if (error.code === 403) {

@@ -24,8 +24,6 @@
 .friend-coin { flex: none; display: block; margin: 0 -2px; padding: 12px 6px 3px; line-height: 0; }
 .friend-coin.left { margin-right: auto; }
 .friend-coin.right { margin-left: auto; }
-/* On the narrowest phones the two keys under the sky keep their words on one line. */
-@media (max-width: 340px) { .friend-actions .pixel-key-face { gap: 6px; padding: 0 8px; font-size: 16px; white-space: nowrap; } }
 .friend-coin > span { display: block; animation: friend-coin 0.5s 0.3s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
 @keyframes friend-coin { from { transform: scale(0); } }
 .friend-coin svg { animation: coin-toss 3.8s 1.9s steps(1) infinite; }
@@ -41,7 +39,19 @@
   94% { transform: translateY(-7px) scaleX(0.6); }
   97% { transform: translateY(1px) scaleY(0.9); }
 }
-.friend-actions { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 10px; padding: 0 16px; }
+/* Equal keys, as long as the words of each fit: a key with a long word in it, «Рассчитаться», takes the room it needs from the other. */
+.friend-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 10px; padding: 0 16px; }
+/* The two keys under the sky keep their words on one line, in any language: on a phone that is not wide they stand closer
+   together and have less room at their sides, and on the narrowest ones smaller letters and a smaller coin. */
+.friend-actions .pixel-key-face { white-space: nowrap; }
+@media (max-width: 380px) {
+  .friend-actions { gap: 8px; }
+  .friend-actions .pixel-key-face { gap: 6px; padding: 0 9px; }
+}
+@media (max-width: 340px) {
+  .friend-actions .pixel-key-face { gap: 5px; padding: 0 6px; font-size: 15px; }
+  .friend-actions .settle-key-coin svg { width: 27px; height: 27px; }
+}
 
 /* A key with stepped corners and an edge under it, like the ones amounts are typed with: pressed, its face goes down onto the edge. */
 .pixel-key { --px: 3px; display: block; min-height: 56px; padding: 0 0 5px; background: var(--press); font: 600 17px/1.2 var(--display); }

@@ -2,7 +2,7 @@ import { MotionConfig } from "motion/react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
-import { t } from "./i18n/index.ts";
+import { languageFor, remember, setLanguage, spoken, t } from "./i18n/index.ts";
 import { walletsPart } from "./lib/chain.ts";
 import { peoplePart } from "./lib/people.ts";
 import { onSky, skyNow } from "./lib/sky.ts";
@@ -14,13 +14,13 @@ import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
 import { Home } from "./screens/Home.tsx";
 import { InviteScreen } from "./screens/InviteScreen.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
-import { onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
+import { language, onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
 import { Cat } from "./ui/Cat.tsx";
 import { stands } from "./ui/frame.ts";
 import { useCopyOnHold } from "./ui/hold.ts";
 import { Icon } from "./ui/Icon.tsx";
 import { Button, Empty, Tap } from "./ui/kit.tsx";
-import { Toasts } from "./ui/toast.tsx";
+import { Toasts, toast } from "./ui/toast.tsx";
 
 /** While the app is on the screen, news from others come in this often. */
 const SYNC_EVERY_MS = 25_000;
@@ -83,6 +83,28 @@ export function App({ store, start }: { store: Store; start: string | null }) {
     };
   }, [store]);
 
+  // The language the settings name, or Telegram's own while they name none. The settings come after the first
+  // screen, and say what was picked on another device as well; a change of language draws every screen again.
+  const chosen = useSyncExternalStore(store.subscribe, () => (store.state.ready ? store.state.settings.language : null));
+  const [speaks, setSpeaks] = useState(spoken);
+  const [reopen, setReopen] = useState<Route | null | undefined>(undefined);
+  const last = useRef(top);
+  last.current = top;
+  useEffect(() => {
+    if (chosen === null) return;
+    remember(chosen);
+    if (languageFor(chosen || language) === spoken()) return;
+    let late = false;
+    void setLanguage(chosen || language).then((changed) => {
+      if (late) return;
+      if (!changed) return toast(t.settings.languageFailed);
+      // Picked in the settings: that is where the user still is, now in the other language.
+      setReopen(last.current === "settings" ? { name: "settings" } : null);
+      setSpeaks(spoken());
+    });
+    return () => { late = true; };
+  }, [chosen]);
+
   const frame = useRef<HTMLDivElement>(null);
   useCopyOnHold(frame);
   // The app stands as tall as its place is with no keyboard, and stays so while something is typed.
@@ -95,7 +117,7 @@ export function App({ store, start }: { store: Store; start: string | null }) {
         {/* Browsers without `overflow: clip` scroll the app to a focused field: it goes back at once. */}
         <div className="app" ref={frame} onScroll={(event) => { event.currentTarget.scrollTop = 0; }}>
           <Ready>
-            <Navigation first={route} home={<Main due={due} />} screen={screen} onTop={setTop} />
+            <Navigation key={speaks} first={reopen === undefined ? route : reopen} home={<Main due={reopen === undefined ? due : null} />} screen={screen} onTop={setTop} />
           </Ready>
           <Toasts />
           <div id="sheets" />

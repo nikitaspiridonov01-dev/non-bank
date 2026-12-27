@@ -38,6 +38,15 @@ export function retyped(text: string, currency: string): string {
   return typing(typedAmount(text, currency), currency);
 }
 
+const points = new Map<string, string>();
+
+/** What a language writes between the whole of a number and the rest of it: a point here, a comma in Russian. The key that types it shows the same. */
+export function pointOf(locale: string): string {
+  let point = points.get(locale);
+  if (point === undefined) points.set(locale, (point = new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? "."));
+  return point;
+}
+
 /**
  * The typed text as money: grouped whole part, then exactly the decimals
  * typed so far, and separately the zeros still to come.
@@ -47,7 +56,7 @@ export function typedParts(text: string, currency: string, locale: string): { be
   // A sample with every place in it shows where this language puts the symbol.
   const parts = moneyPieces(toMinor(Number(whole) || 0, currency), currency, undefined, locale);
   const at = parts.findIndex((part) => part.type === "whole");
-  const point = new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
+  const point = pointOf(locale);
   const digits = minorDigits(currency);
   // A text typed for another currency may have more places than this one: they are not shown, and are no reason to fail.
   const fraction = places === undefined || digits === 0 ? undefined : places.slice(0, digits);
@@ -67,7 +76,7 @@ export function typedParts(text: string, currency: string, locale: string): { be
  */
 export function percentParts(text: string, locale: string): { before: string; typed: string; ghost: string; after: string } {
   const [whole = "", fraction] = text.split(".");
-  const point = new Intl.NumberFormat(locale).formatToParts(1.5).find((part) => part.type === "decimal")?.value ?? ".";
+  const point = pointOf(locale);
   const parts = new Intl.NumberFormat(locale, { style: "percent" }).formatToParts((Number(whole) || 0) / 100);
   const at = parts.findIndex((part) => part.type === "integer");
   return {

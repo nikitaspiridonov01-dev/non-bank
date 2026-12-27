@@ -2,12 +2,15 @@ import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { App } from "../App.tsx";
 import type { Paid, Store } from "../data/store.ts";
+import { onLanguage, t } from "../i18n/index.ts";
 import { STAR } from "../lib/star.ts";
 import { thisDevice } from "../lib/where.ts";
 import { scanner } from "../receipt/scanner.ts";
 import { backButton, framed } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Drawn, Pic } from "../ui/Pic.tsx";
+import { door } from "../wallets/door.ts";
+import { w } from "../wallets/words.ts";
 import { fill } from "./story.ts";
 import { type BotMessage, CAST, type Who, World } from "./world.ts";
 import "./stage.css";
@@ -21,26 +24,35 @@ const PEOPLE: readonly Who[] = ["alex", "boris", "dan"];
  */
 const sheet = framed && new URLSearchParams(location.search).get("framed") === "sheet";
 
-const TRY = [
+/**
+ * What to try, in the words of whoever reads the draft; the buttons and
+ * screens it points at are called as the app calls them in the language it
+ * speaks now.
+ */
+const tries = (): string[] => [
   "Кнопка «С чистого листа» ниже: первый экран новичка. Пример с монеткой в валюте вашей страны и три способа начать.",
   "Потяните друга влево и прокатите монету к его котику: долг закрыт, котик спрыгивает с качелей.",
-  "Плюс на вкладке Splits → Split by items in receipt → Try a sample receipt: по шагам отметьте, кто что ел.",
-  "Плюс на вкладке My expenses: введите сумму, потом нажмите на котика над названием и добавьте друзей.",
+  `Плюс → листайте сцену до «${t.compose.slides.items.name}» → нажмите на неё → «${t.scan.sample}»: по шагам отметьте, кто что ел.`,
+  `Плюс: введите сумму, пролистайте сцену до «${t.compose.slides.equal.name}» и нажмите на котиков — добавьте друзей.`,
+  `«${t.compose.slides.amounts.name}»: доли можно задать суммами, процентами, частями или временем — днями, неделями, месяцами.`,
   "Верните деньги Boris и переключитесь на него: бот прислал сообщение, и платёж можно отменить.",
   "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
-  "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой Split it, и приложение открывается уже на чтении чека.",
-  "Новый сплит → дата → Monthly: он повторяется сам. Или дата завтра: ждёт в Coming up на вкладке My expenses.",
-  "Split unevenly: доли можно задать суммами, процентами или частями.",
-  "Отправьте сплит (Send to friends) и откройте ссылку как Dan: он ещё не в приложении.",
-  "Новая трата → категория → New: своя категория с картинкой. Переименовать или удалить её можно в Settings → Categories.",
-  "Settings → Export: бот пришлёт файл со всеми данными или таблицу для Excel. Файл можно открыть прямо из сообщения.",
-  "Settings → Crypto wallets → Add an address → Try one: баланс по адресу и переводы в общей ленте. Откройте перевод и скажите, кто это; у биткоина сдача ушла на другой адрес: отметьте его как свой.",
-  "Settings → Say thanks: «спасибо» звёздами Telegram. В Telegram откроется его форма оплаты; здесь её заменяет карточка с «Оплатить» и «Отмена».",
-  "Settings → нажмите на имя и назовитесь иначе: Boris увидит новое имя. Внизу настроек можно удалить аккаунт и зайти заново.",
-  "Начните с чистого листа, потом Settings → Import: откройте свой экспорт из iOS и сверьте балансы. Файл остаётся в браузере.",
+  "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой, и приложение открывается уже на чтении чека.",
+  `Новая трата → листок календаря → «${t.repeat.short.month}»: она повторяется сама. Или дата завтра: ждёт в «${t.expenses.planned}».`,
+  `Отправьте сплит («${t.split.sendIn}») и откройте ссылку как Dan: он ещё не в приложении.`,
+  `Новая трата → категория → плюс: своя категория с картинкой. Переименовать или удалить её можно в «${t.settings.title}» → «${t.category.title}».`,
+  `«${t.home.groups}» над списком друзей: группы, и на странице друга — заметка о нём и его реквизиты.`,
+  `«${t.settings.title}» → «${t.settings.language}»: язык приложения и сообщений бота. Здесь он один на всех, чьими глазами вы смотрите.`,
+  `«${t.settings.title}» → «${t.settings.export}»: бот пришлёт файл со всеми данными, таблицу для Excel или файл для другого сплит-сервиса. Файл можно открыть прямо из сообщения.`,
+  `«${t.settings.title}» → «${t.settings.import}»: история из Splitwise и других сплит-сервисов; для пробы там есть готовые файлы. Свой экспорт из iOS откройте с чистого листа и сверьте балансы. Файл остаётся в браузере.`,
+  `«${t.settings.title}» → «${door.title}» → «${w.add}» → «${w.samples}»: баланс по адресу и переводы в общей ленте. Откройте перевод и скажите, кто это; у биткоина сдача ушла на другой адрес: отметьте его как свой.`,
+  `«${t.settings.title}» → «${t.tip.row}»: «спасибо» звёздами Telegram. В Telegram откроется его форма оплаты; здесь её заменяет карточка с «Оплатить» и «Отмена».`,
+  `«${t.settings.title}» → нажмите на имя и назовитесь иначе: Boris увидит новое имя. Внизу настроек можно удалить аккаунт и зайти заново.`,
 ];
 
 type Note = BotMessage | { id: number; token: string };
+/** A store that is not there yet has nothing to tell. */
+const nothing = () => () => {};
 /** Telegram's payment form, which the draft stands in for: whose it is, what it asks for, and where the answer goes. */
 interface PayForm { who: Who; link: string; stars: number; answer: (came: Paid) => void }
 
@@ -112,6 +124,32 @@ export function Stage() {
   };
 
   const store = storeOf(view.who);
+  // One language on the whole stage. Each of its people has a setting of
+  // their own, as every user of the real app has; here what one of them picks
+  // goes for the others as well, or the app would change its language with
+  // the eyes it is looked through. Whoever comes on stage is brought in line
+  // before their app is shown, so that it doesn't start in another one.
+  const picked = useRef("");
+  const saving = useRef(false);
+  const theirs = useSyncExternalStore(store ? store.subscribe : nothing, () => (store?.state.ready ? store.state.settings.language : null));
+  const [inLine, setInLine] = useState(-1);
+  useEffect(() => {
+    if (!store || saving.current) return;
+    const { visit } = view;
+    if (inLine === visit) {
+      if (theirs !== null) picked.current = theirs;
+    } else if (theirs === null) {
+      // Their app is not shown yet, and it is the app that starts its store.
+      if (picked.current !== "") void store.start();
+    } else if (theirs !== picked.current) {
+      // Shown once it is kept, not when it is said: the app reads its settings again as it starts.
+      saving.current = true;
+      void store.saveSettings({ language: picked.current }).catch(() => {}).then(() => { saving.current = false; setInLine(visit); });
+    } else {
+      setInLine(visit);
+    }
+  }, [store, theirs, inLine, view]);
+  const shown = store !== null && (inLine === view.visit || picked.current === "");
   const people = (
     <div className="stage-people" role="radiogroup" aria-label="Чьими глазами">
       {PEOPLE.map((who) => (
@@ -121,9 +159,12 @@ export function Stage() {
       ))}
     </div>
   );
-  const tries = (
+  // The list names buttons of the app: it is told again when the app begins to speak another language.
+  const [, retell] = useState(0);
+  useEffect(() => onLanguage(() => retell((times) => times + 1)), []);
+  const list = (
     <>
-      <ol>{TRY.map((text) => <li key={text}>{text}</li>)}</ol>
+      <ol>{tries().map((text) => <li key={text}>{text}</li>)}</ol>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); void world?.sendPhoto(view.who); }}>Фото чека боту</button>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); setEmpty(!empty); }}>{empty ? "Вернуть пример" : "С чистого листа"}</button>
     </>
@@ -136,14 +177,14 @@ export function Stage() {
         <h2>Чьими глазами смотреть</h2>
         {people}
         <h2>Что попробовать</h2>
-        {tries}
+        {list}
       </aside>
       <div className="stage-bar">{people}<button type="button" aria-expanded={help} onClick={() => setHelp(!help)}>{help ? "✕" : "?"}</button></div>
       <main>
         {sheet && <Chrome over={false} />}
-        {store && (sheet ? <div className="stage-view"><App key={view.visit} store={store} start={view.start} /></div> : <App key={view.visit} store={store} start={view.start} />)}
+        {shown && (sheet ? <div className="stage-view"><App key={view.visit} store={store} start={view.start} /></div> : <App key={view.visit} store={store} start={view.start} />)}
         {framed && !sheet && <Chrome over />}
-        {help && <div className="stage-help stage-text"><h2>Что попробовать</h2>{tries}</div>}
+        {help && <div className="stage-help stage-text"><h2>Что попробовать</h2>{list}</div>}
         <div className="notes" role="status">
           <AnimatePresence>
             {notes.map((note) => (

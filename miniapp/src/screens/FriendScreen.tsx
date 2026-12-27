@@ -3,13 +3,14 @@ import { Fragment, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { ApiFailure } from "../data/api.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { day } from "../lib/format.ts";
+import { day, money } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { copyLink, haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, Tile, typedInto } from "../ui/kit.tsx";
 import { hop } from "../ui/moves.ts";
+import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { FriendPapers } from "../people/Details.tsx";
@@ -30,27 +31,13 @@ export function FriendScreen({ id }: { id: string }) {
   const sums = byValue(state.debts.get(id) ?? {}, state);
   // The two ways stay apart: which one is larger may take a rate that isn't there.
   const ways = [
-    { title: t.friend.owesYou(name), mine: false, sums: sums.filter(([, amount]) => amount > 0) },
-    { title: t.friend.youOwe(name), mine: true, sums: sums.filter(([, amount]) => amount < 0) },
+    { title: t.friend.owesYou(name), sums: sums.filter(([, amount]) => amount > 0) },
+    { title: t.friend.youOwe(name), sums: sums.filter(([, amount]) => amount < 0) },
   ].filter((way) => way.sums.length > 0).sort((a, b) => sums.indexOf(a.sums[0]!) - sums.indexOf(b.sums[0]!));
   const together = state.splits.filter((split) => split.members.some((m) => m.id === id));
-  /**
-   * Who stands on the left: whoever owes, and so whoever has the coin. Money goes from left to right here: on the seesaw of the first
-   * page the friends who owe sit on the left of the user and the ones the user owes on the right, and the sheet that settles has who
-   * pays on its left. With a debt each way it is the larger one that says. Once nothing is owed the two stay where they stood: the
-   * coin is gone, and nobody changes places in front of the user for it.
-   */
-  const [friendFirst, setFriendFirst] = useState(ways[0] ? !ways[0].mine : false);
-  if (ways[0] && friendFirst === ways[0].mine) setFriendFirst(!ways[0].mine);
-  const standing = (mine: boolean, side: "left" | "right") => (
-    <Standing key={side} id={mine ? me : id} label={mine ? t.you : name} from={side} asleep={ways.length === 0} />
-  );
-  /** A tap on the coin opens the sheet where it is moved; the way there with a name is the key under the sky. */
-  const coin = (mine: boolean, side: "left" | "right") => ways.some((way) => way.mine === mine) && (
-    <Tap key={`coin ${side}`} className={`friend-coin ${side}`} aria-hidden="true" tabIndex={-1} onClick={() => setSettling(true)}>
-      <span><Coin size={33} /></span>
-    </Tap>
-  );
+  /** The longest of the debts as it is written. The more there are and the longer they are, the smaller all of them are set: the cat next to them keeps its place. */
+  const longest = Math.max(0, ...sums.map(([currency, amount]) => money(Math.abs(amount), currency).length));
+  const set = sums.length > 2 || longest > (sums.length === 2 ? 10 : 13) ? "friend-head smaller" : sums.length === 2 || longest > 9 ? "friend-head small" : "friend-head";
 
   const remind = async () => {
     try {
@@ -79,26 +66,22 @@ export function FriendScreen({ id }: { id: string }) {
           <Header plain title={name}>
             <IconButton icon="edit" label={t.friend.rename} onClick={() => setRenaming(true)} />
           </Header>
-          {/* Debts in several currencies are several debts, each as large as the next and joined by "and": a smaller one under a larger
-              one read as the same money in another currency, and a plus between them read as money going the other way. */}
-          <div className={sums.length > 2 ? "friend-head many" : sums.length === 2 ? "friend-head two" : "friend-head"}>
-            {ways.length === 0 && <p>{t.friend.settled}</p>}
-            {ways.map(({ title, sums }) => (
-              <Fragment key={title}>
-                <p>{title}</p>
-                {sums.map(([currency, amount], i) => <b key={currency}>{i > 0 && <><i>{t.friend.and}</i>{" "}</>}<Money amount={Math.abs(amount)} currency={currency} /></b>)}
-              </Fragment>
-            ))}
-          </div>
-          {/* The two of them on the ground the page begins with, and the money that hasn't moved yet: a coin at the feet of whoever
-              owes it, tossed now and then. Arrows that ran from it to the other cat looked like something to pull, and pulled it did
-              nothing; lying still it was no clearer. The coin is moved on the sheet the key under the sky opens, between the same
-              two, the same way. */}
           <div className="friend-scene">
-            {standing(!friendFirst, "left")}
-            {coin(!friendFirst, "left")}
-            {coin(friendFirst, "right")}
-            {standing(friendFirst, "right")}
+            {/* Debts in several currencies are several debts, each as large as the next and joined by "and": a smaller one under a larger
+                one read as the same money in another currency, and a plus between them read as money going the other way. */}
+            <div className={set}>
+              {ways.length === 0 && <p>{t.friend.settled}</p>}
+              {ways.map(({ title, sums }) => (
+                <Fragment key={title}>
+                  <p>{title}</p>
+                  {sums.map(([currency, amount], i) => <b key={currency}>{i > 0 && <><i>{t.friend.and}</i>{" "}</>}<Money amount={Math.abs(amount)} currency={currency} /></b>)}
+                </Fragment>
+              ))}
+            </div>
+            {/* Whose page it is: their cat, and nobody else's. With the user's own across from it and a coin between the two, which of
+                them was the friend had to be worked out. The two meet on the sheet the key under the sky opens, where money goes from
+                one to the other. */}
+            <FriendCat id={id} name={name} asleep={ways.length === 0} />
           </div>
           <span className="hero-ground" />
         </div>
@@ -120,7 +103,7 @@ export function FriendScreen({ id }: { id: string }) {
           <FriendPapers id={id} />
           <Section title={t.friend.together}>
             {together.length === 0 ? (
-              <Empty picture={<Cat id={me} size={60} />} title={t.friend.nothing} note="">
+              <Empty picture={<Pic emoji="🧾" size={56} />} title={t.friend.nothing} note="">
                 <Button kind="quiet" icon="plus" onClick={() => nav.open({ name: "compose", people: [id], flow: true })}>{t.compose.new}</Button>
               </Empty>
             ) : (
@@ -149,12 +132,12 @@ export function FriendScreen({ id }: { id: string }) {
   );
 }
 
-/** A cat of the two, on the ground of the page. Tapped, it jumps. */
-function Standing({ id, label, from, asleep }: { id: string; label: string; from: "left" | "right"; asleep: boolean }) {
+/** The friend on the ground of their page. Tapped, they jump; with nothing owed they sleep. */
+function FriendCat({ id, name, asleep }: { id: string; name: string; asleep: boolean }) {
   const cat = useRef<HTMLSpanElement>(null);
   return (
-    <button type="button" className={`friend-cat ${from}`} aria-label={label} onClick={() => { haptic.tap(); hop(cat.current, 40, 460); }}>
-      <span ref={cat}><Cat id={id} size={70} asleep={asleep} /></span>
+    <button type="button" className="friend-cat" aria-label={name} onClick={() => { haptic.tap(); hop(cat.current, 26, 420); }}>
+      <span ref={cat}><Cat id={id} size={110} asleep={asleep} /></span>
     </button>
   );
 }

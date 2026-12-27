@@ -102,29 +102,21 @@ const typedIn = (page, within) => () => page.evaluate((within) => {
   const line = [...document.querySelectorAll(`${within} .typed-line`)].at(-1);
   return [...line.children].filter((part) => getComputedStyle(part).position !== "absolute").map((part) => part.textContent).join("").replace(/\s+/g, " ");
 }, within);
-/** A friend's page: by whose cat each coin that hasn't moved yet lies, from left to right. It lies with whoever owes it. */
-const lanes = (app) => () => app.locator(".friend-scene").evaluate((scene) => {
-  const cats = [...scene.querySelectorAll(".friend-cat")].map((cat) => ({ mine: cat.getAttribute("aria-label") === "You", box: cat.getBoundingClientRect() }));
-  return [...scene.querySelectorAll(".friend-coin svg")].map((one) => {
-    const coin = one.getBoundingClientRect();
-    const far = ({ box }) => Math.min(Math.abs(coin.left - box.right), Math.abs(box.left - coin.right));
-    return cats.reduce((near, cat) => (far(cat) < far(near) ? cat : near)).mine ? "by the user" : "by the friend";
-  });
-});
-/** A friend's page: who stands there, from left to right. Whoever owes stands on the left, as on the seesaw of the first page. */
-const standing = (app) => () => app.locator(".friend-scene .friend-cat").evaluateAll((cats) => cats.map((cat) => cat.getAttribute("aria-label")));
+/** A friend's page: whose cats stand on its ground, whether they sleep, and how many coins lie there. */
+const standing = (app) => () => app.locator(".hero.friend").evaluate((sky) => ({
+  cats: [...sky.querySelectorAll(".cat")].map((cat) => `${cat.closest("button")?.getAttribute("aria-label")}${cat.classList.contains("asleep") ? ", asleep" : ""}`),
+  coins: sky.querySelectorAll('svg[viewBox="0 0 11 11"]').length,
+}));
 /**
- * The sheet that settles over the page of a friend: whether its two cats stand at the same ends as the two of the page, and the coin
- * lies on the left, where it lies there. Money goes from left to right in both.
+ * The sheet that settles over the page of a friend: at which end of it that friend stands, and whether the coin lies on the left. Money
+ * goes from left to right: whoever pays is on the left with the coin.
  */
-const asOnThePage = (app) => () => app.evaluate((app) => {
-  const drawn = (cats) => [...cats].map((cat) => cat.innerHTML);
+const onTheSheet = (app) => () => app.evaluate((app) => {
+  const drawn = (cat) => [...cat.querySelectorAll("path")].map((path) => path.outerHTML).join("");
   const row = [...app.querySelectorAll(".sheet .coin-row")].at(-1);
   const [coin, rail] = [row.querySelector(".coin"), row.querySelector(".coin-track")].map((one) => one.getBoundingClientRect());
-  return {
-    cats: JSON.stringify(drawn(row.querySelectorAll(".cat"))) === JSON.stringify(drawn(app.querySelectorAll(".friend-scene .friend-cat .cat"))),
-    coinOnTheLeft: (coin.left + coin.right) / 2 < (rail.left + rail.right) / 2,
-  };
+  const friend = drawn(app.querySelector(".friend-cat .cat"));
+  return { friend: [...row.querySelectorAll(".cat")].map((cat) => drawn(cat) === friend), coinOnTheLeft: (coin.left + coin.right) / 2 < (rail.left + rail.right) / 2 };
 });
 /**
  * Where the row of scenes of an expense stood, frame after frame, from `act`
@@ -291,28 +283,24 @@ await run({
     // A tap on a cat is still the way to the friend.
     await app.locator(".seesaw-seat", { hasText: "Mila" }).click();
     await becomes(text(app.locator(".friend-head")), "Mila owes you €75.77", "Mila's page");
-    // There the two stand on the ground the sky ends with, and what hasn't moved yet lies there too: a coin at the feet of whoever owes it.
-    // Who owes stands on the left, as on the seesaw this page was reached from, where Mila sat on the left of the user.
-    await becomes(lanes(app), ["by the friend"], "the coin lies by Mila, who owes it");
-    same(await standing(app)(), ["Mila", "You"], "Mila on the left: money goes from left to right");
-    same([await app.locator(".hero.friend > .hero-ground").count(), await app.locator(".friend-scene .friend-cat").count()], [1, 2], "the ground under the two cats");
-    // Nothing runs from it to the other cat: that looked like something to pull, and it is not. Lying dead still it said nothing either, so now and then
-    // it is tossed where it lies, straight up and back: a coin that wants to be given, and no way drawn for a finger.
-    await page.waitForTimeout(900);
-    const tossed = await app.locator(".friend-coin, .friend-coin *").evaluateAll((all) => all.flatMap((one) => one.getAnimations()).filter((one) => one.playState === "running").map((one) => {
-      const sideways = one.effect.getKeyframes().some(({ transform = "none" }) => /translateX|translate\(/.test(transform));
-      return [one.animationName, one.effect.getComputedTiming().iterations, sideways];
-    }));
-    same([await app.locator(".friend-scene .way-step").count(), tossed], [0, [["coin-toss", Infinity, false]]], "no arrows: the coin is tossed where it lies, time after time, and goes nowhere");
-    // The way to settle up is a key like the ones amounts are typed with, and on it the coin that will be handed over. A cat that is tapped jumps.
+    // It is her page, so hers is the only cat there: with the user's own across from it, which of the two was the friend had to be worked out. It stands
+    // on the ground the sky ends with, large, next to the words that say who owes whom, and clear of them.
+    same(await standing(app)(), { cats: ["Mila"], coins: 0 }, "one cat, the friend's, and no coin to wonder about");
+    await rest(page, ".friend-cat");
+    const place = await app.locator(".hero.friend").evaluate((sky) => {
+      const at = (selector) => sky.querySelector(selector).getBoundingClientRect();
+      const [cat, sum, ground] = [at(".friend-cat .cat"), at(".friend-head .money"), at(".hero-ground")];
+      return { ground: Math.abs(cat.bottom - ground.top) < 6, clear: cat.left > sum.right, level: cat.top < sum.bottom, large: cat.width >= 90 };
+    });
+    same(place, { ground: true, clear: true, level: true, large: true }, "on the ground, beside the amount");
+    // The way to settle up is a key like the ones amounts are typed with, and on it the coin that will be handed over. The cat, when tapped, jumps.
     same([await app.locator(".friend-actions .pixel-key").allInnerTexts(), await app.locator(".settle-key .settle-key-coin svg").count()], [["Settle up", "Remind"], 1], "two keys, the first with a coin on it");
-    await page.waitForTimeout(700);
-    await app.locator(".friend-cat.left").click();
-    await becomes(() => app.locator(".friend-cat.left > span").evaluate((cat) => cat.getAnimations().length), 1, "her cat jumps under the finger");
-    // The coin that lies there is one more way to the same sheet, where the two stand as they do here, the coin by the same one.
-    await app.locator(".friend-coin").click();
+    await app.locator(".friend-cat").click();
+    await becomes(() => app.locator(".friend-cat > span").evaluate((cat) => cat.getAnimations().length), 1, "her cat jumps under the finger");
+    // The two meet on the sheet that settles, where money goes from one to the other: whoever owes is on the left with the coin.
+    await app.getByRole("button", { name: "Settle up" }).click();
     await app.locator(".sheet .coin").waitFor();
-    same(await asOnThePage(app)(), { cats: true, coinOnTheLeft: true }, "Mila on the left with the coin there as well");
+    same(await onTheSheet(app)(), { friend: [true, false], coinOnTheLeft: true }, "Mila on the left with the coin, the user on the right");
     same(page.errors, [], "errors");
   },
 
@@ -368,10 +356,10 @@ await run({
     // Two debts in two currencies, both the same way: said as one sentence, with no sign that could be read as a direction.
     await becomes(text(app.locator(".friend-head")), "You owe Boris €16.15 and RSD 1,200", "both debts, in words");
     same(await app.locator(".friend-head b").evaluateAll((all) => new Set(all.map((one) => getComputedStyle(one).fontSize)).size), 1, "each as large as the other");
-    same(await lanes(app)(), ["by the user"], "one way to go, and its coin lies by the user's own cat: it is the user who owes");
+    same(await standing(app)(), { cats: ["Boris"], coins: 0 }, "Boris's page has Boris on it, whoever owes");
     await app.getByRole("button", { name: "Settle up" }).click();
     await app.locator(".coin").waitFor();
-    same([await standing(app)(), await asOnThePage(app)()], [["You", "Boris"], { cats: true, coinOnTheLeft: true }], "the user owes, so stands on the left, on the page and on the sheet");
+    same(await onTheSheet(app)(), { friend: [false, true], coinOnTheLeft: true }, "the user owes, so stands on the left of the sheet, with the coin");
     /** The amount as it is set, without the digits on their way out. */
     const sum = () => app.locator(".settle .typed-line").evaluate((line) =>
       [...line.children].filter((part) => getComputedStyle(part).position !== "absolute").map((part) => part.textContent).join("").replace(/\s+/g, " "));
@@ -496,7 +484,7 @@ await run({
     await page.keyboard.press("Enter");
     await app.locator(".sheet").waitFor({ state: "detached" });
     await becomes(text(app.locator(".friend-head")), "You’re all square", "nothing between them any more");
-    same([await lanes(app)(), await app.locator(".friend-scene .friend-cat").count()], [[], 2], "no coin is left between the two cats");
+    same(await standing(app)(), { cats: ["Vera, asleep"], coins: 0 }, "with nothing owed her cat sleeps");
     await app.getByRole("button", { name: "Settle up" }).click();
     await app.locator(".coin").waitFor();
     const sum = () => app.locator(".settle .typed-line").evaluate((line) =>
@@ -553,8 +541,7 @@ await run({
     same(await text(app.locator(".hero-head p").last())(), "BZD not counted: no market rate", "what is not in it");
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Mila" }).click();
     await becomes(text(app.locator(".friend-head")), "Mila owes you €75.77 You owe Mila BZD 25", "both ways");
-    same([await standing(app)(), await lanes(app)()], [["Mila", "You"], ["by the friend", "by the user"]], "the larger debt says who stands on the left, and there is a coin for each way, at the feet of whoever owes it");
-    same(await app.locator(".friend-coin svg").evaluateAll((coins) => new Set(coins.map((coin) => Math.round(coin.getBoundingClientRect().bottom))).size), 1, "both on the ground");
+    same([await standing(app)(), await app.locator(".friend-head b").evaluateAll((all) => new Set(all.map((one) => getComputedStyle(one).fontSize)).size)], [{ cats: ["Mila"], coins: 0 }, 1], "one cat for a debt each way as well, and the two amounts of one size");
     same(page.errors, [], "errors");
   },
 

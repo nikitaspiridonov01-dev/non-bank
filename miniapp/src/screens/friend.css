@@ -1,43 +1,26 @@
-.hero.friend { min-height: 238px; display: flex; flex-direction: column; }
-.friend-head { position: relative; padding: 4px 20px 0; }
+.hero.friend { min-height: 196px; display: flex; flex-direction: column; }
+/* What is owed and whose page it is, side by side: the words at the top, the friend's cat at the end of the line, on the ground the sky
+   ends with. Where an amount is too long for that even in small letters, the cat stands under it. */
+.friend-scene { position: relative; flex: 1; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; column-gap: 12px; padding: 4px 26px 0 20px; }
+.friend-head { flex: 1 1 0; min-width: min-content; align-self: flex-start; padding-bottom: 18px; }
 .friend-head p { color: var(--on-field-2); }
-.friend-head b { display: block; font: 650 38px/1.15 var(--display); letter-spacing: -0.02em; }
+.friend-head b { display: block; font: 650 38px/1.15 var(--display); letter-spacing: -0.02em; white-space: nowrap; }
 .friend-head p ~ p { margin-top: 8px; }
-/* Every debt is set the same: the more there are, the smaller all of them. The word before each further one says that it is owed
-     as well, in the voice of the line above the amounts. */
-.friend-head.two b { font-size: 30px; }
-.friend-head.many b { font-size: 25px; }
+/* Every debt is set the same: the more there are, and the longer, the smaller all of them. The word before each further one says that it
+   is owed as well, in the voice of the line above the amounts. */
+.friend-head.small b { font-size: 29px; }
+.friend-head.smaller b { font-size: 25px; }
 .friend-head b > i { margin-right: 0.1em; font: 400 16px/1 var(--text); letter-spacing: 0; color: var(--on-field-2); }
 .friend-head .money { font: inherit; }
-/* The user's cat and the friend's on the ground the sky ends with, and between them the coins that have not been handed over. */
-.friend-scene { position: relative; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-top: auto; padding: 18px 30px 0; }
-.friend-cat { flex: none; display: block; }
+.friend-cat { flex: none; display: block; animation: friend-in-right 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 .friend-cat > span { display: block; }
-.friend-cat.left { animation: friend-in-left 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-.friend-cat.right { animation: friend-in-right 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
-@keyframes friend-in-left { from { transform: translateX(-70px); opacity: 0; } }
-@keyframes friend-in-right { from { transform: translateX(70px); opacity: 0; } }
-/* A coin lies on the ground at the feet of whoever owes it: the one on the left, and with a debt each way the one on the right as well.
-   Every few seconds it is tossed: up, edge on, round and down again, in the frames of an old game. A coin that moves by itself asks
-   for nothing; lying still, and with arrows before that, it looked like something to pull. Around it is the room a finger needs to
-   hit it. */
-.friend-coin { flex: none; display: block; margin: 0 -2px; padding: 12px 6px 3px; line-height: 0; }
-.friend-coin.left { margin-right: auto; }
-.friend-coin.right { margin-left: auto; }
-.friend-coin > span { display: block; animation: friend-coin 0.5s 0.3s cubic-bezier(0.34, 1.45, 0.64, 1) both; }
-@keyframes friend-coin { from { transform: scale(0); } }
-.friend-coin svg { animation: coin-toss 3.8s 1.9s steps(1) infinite; }
-.friend-coin.right svg { animation-delay: 3.4s; }
-@keyframes coin-toss {
-  0%, 74%, 100% { transform: none; }
-  76% { transform: translateY(-7px) scaleX(0.6); }
-  79% { transform: translateY(-13px) scaleX(0.15); }
-  82% { transform: translateY(-17px) scaleX(-0.6); }
-  85% { transform: translateY(-19px) scaleX(-1); }
-  88% { transform: translateY(-17px) scaleX(-0.6); }
-  91% { transform: translateY(-13px) scaleX(0.15); }
-  94% { transform: translateY(-7px) scaleX(0.6); }
-  97% { transform: translateY(1px) scaleY(0.9); }
+@media (max-width: 380px) {
+  .friend-head.smaller b { font-size: 23px; }
+}
+@media (max-width: 340px) {
+  .friend-scene { column-gap: 8px; padding: 4px 16px 0 20px; }
+  .friend-head.small b { font-size: 27px; }
+  .friend-cat .cat { width: 90px; height: 81px; }
 }
 /* Equal keys, as long as the words of each fit: a key with a long word in it, «Рассчитаться», takes the room it needs from the other. */
 .friend-actions { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 10px; padding: 0 16px; }

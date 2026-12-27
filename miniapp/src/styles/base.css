@@ -204,7 +204,11 @@ input:focus { outline: none; }
 .edge { position: absolute; inset: 0 auto 0 0; width: 16px; touch-action: none; z-index: 6; }
 
 /* What lies under another screen, or beside the one in the middle, is not looked at: its cats don't blink there and its stars don't twinkle. Each of those is a little work on every frame, and under a screen that slides it is the slide that pays for it. */
-[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .friend-coin svg, .bench-free.seat .cat) { animation-play-state: paused; }
+[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .bench-free.seat .cat) { animation-play-state: paused; }
+
+/* A cat comes to its place from the side it stands on. */
+@keyframes friend-in-left { from { transform: translateX(-70px); opacity: 0; } }
+@keyframes friend-in-right { from { transform: translateX(70px); opacity: 0; } }
 
 /* The ground a card's sky ends with, where its cats stand: the wood of the plank and of the seesaw. */
 .hero-ground { position: relative; display: block; height: 8px; background: linear-gradient(var(--wood) 0 60%, var(--wood-2) 60%); }

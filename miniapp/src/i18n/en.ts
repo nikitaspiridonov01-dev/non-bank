@@ -687,7 +687,7 @@ export const en = {
     copies: "Monthly copy",
     copiesNote: "Every 30 days the bot sends you a file with your own expenses",
     import: "Import",
-    importNote: "A file from Export, or the JSON export of the iPhone app",
+    importNote: "A file from Export, the iPhone app or another split app",
     importing: "Importing",
     restore: "Bring this copy back?",
     restoreNote: (date: string, expenses: number, repeats: number) =>
@@ -699,7 +699,6 @@ export const en = {
     imported: (splits: number, expenses: number) =>
       `${many(splits, { one: "# split", other: "# splits" })} and ${many(expenses, { one: "# expense", other: "# expenses" })} are here`,
     adjusted: (titles: string) => `Amounts didn’t add up in: ${titles}. Have a look at them.`,
-    notBackup: "This isn’t a file of Non Bank",
     whoAreYou: "Which one are you?",
     whoAreYouNote: (title: string) => `A friend has already imported “${title}”`,
     storage: "Telegram cloud",

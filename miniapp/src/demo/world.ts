@@ -8,6 +8,7 @@ import { type Paid, type Scanned, type Services, Store } from "../data/store.ts"
 import { Emitter } from "../lib/emitter.ts";
 import { SAMPLE_WALLETS, demoFetch } from "./chain.ts";
 import { memoryDatabase } from "./database.ts";
+import { SAMPLE_FILES } from "./files.ts";
 import { RECEIPT, receiptLines } from "./receipt.ts";
 
 /** What the scanner reads here, whatever the photo. */
@@ -151,7 +152,7 @@ export class World {
   /** The app of one person. `scan` replaces the scanner that always reads the sample, `pay` the payment form that is paid as soon as it is shown. */
   store(who: Who, { scan = sampleScan, onShare, device, pay = (link) => this.pay(who, link) }: Pick<Services, "onShare" | "device" | "pay"> & Partial<Pick<Services, "scan">> = {}): Store {
     const { cloud, local } = this.storage(who);
-    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, scan, sample, onShare, device, pay });
+    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, files: SAMPLE_FILES, scan, sample, onShare, device, pay });
   }
 
   /** How many Stars a payment form of the bot's asks for. Null for a link that isn't one of its forms. */

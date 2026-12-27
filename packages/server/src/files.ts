@@ -19,6 +19,7 @@ const SHORT_PAUSE = 2;
 const CAPTIONS = {
   export: "📦 Your Non Bank data, as you asked.",
   copy: "📦 A copy of your own expenses: one comes every month. Keep the file. Settings → Import brings everything back from it.",
+  other: "📤 Your splits, written for another app. Open its import and choose this file.",
 } as const;
 
 /**
@@ -30,7 +31,7 @@ const CAPTIONS = {
  */
 export async function sendFile(ctx: Context, input: Input): Promise<Record<string, never>> {
   const name = matching(input, "name", NAME);
-  const kind = oneOf(input, "kind", ["export", "copy"] as const);
+  const kind = oneOf(input, "kind", ["export", "copy", "other"] as const);
   const { file } = input;
   const size = typeof file === "string" ? file.length : file instanceof Uint8Array ? file.byteLength : 0;
   if (size === 0 || size > MAX_FILE_SIZE) throw bad("file");
@@ -56,6 +57,6 @@ export async function sendFile(ctx: Context, input: Input): Promise<Record<strin
     throw error;
   }
   // How many, not what: the counters know nothing about the file.
-  await ctx.db.batch([ctx.count(kind === "copy" ? "copies" : "exports")]);
+  await ctx.db.batch([ctx.count(kind === "copy" ? "copies" : kind === "other" ? "exports_other" : "exports")]);
   return {};
 }

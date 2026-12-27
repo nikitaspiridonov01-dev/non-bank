@@ -1,15 +1,17 @@
-import { type Member, type SplitLine, isCurrency } from "../../core/src/index.ts";
+import { type Member, type SplitLine, checkSplit, isCurrency, mergeMembers } from "../../core/src/index.ts";
 import { type Context, personUser, userPerson } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { type Input, bad, list, matching, object, text } from "./input.ts";
 import { link } from "./invites.ts";
-import { MAX_NAME } from "./people.ts";
+import { MAX_NAME, resolvePeople } from "./people.ts";
 import { readSplit } from "./splits.ts";
 
 /** Splits in one call. The app sends a long history in several. */
 const MAX_SPLITS = 40;
 /** The owner of the file among the members. */
 const ME = "me";
+/** One message about everything brought from a file, this long after the last of it: a file comes forty splits at a time, seconds apart. */
+const IMPORT_DELAY = 45;
 
 export interface ImportResult {
   added: number;
@@ -116,7 +118,76 @@ export async function importIos(ctx: Context, input: Input): Promise<ImportResul
   return { added: fresh.length, known: here.size, question };
 }
 
-async function insert(ctx: Context, splits: readonly { id: string; data: ReturnType<typeof readSplit>["data"]; lines: SplitLine[] }[]): Promise<void> {
+/**
+ * Splits from the file of another app for splitting expenses: the app
+ * reads the file and says who its people are, among the user's friends.
+ * Can be repeated: a split keeps the key the app worked out from what the
+ * file says of it, so a later file of the same group adds only what is new.
+ *
+ * The key is kept under the user's own name. Two people whose files happen
+ * to say the same must not meet in one split: unlike the ids of the iPhone
+ * app, what a file says is no secret, and proves nothing.
+ *
+ * Friends who are here already see the splits they are in, as with any
+ * other split, and get one message about all of them rather than one for each.
+ *
+ * One row of a file is one split between the same people, whoever of them
+ * brings it: where somebody who is in it has it from the same row already,
+ * a second one would count the same money twice between them. It is left
+ * out, and `unseen` says how many of those the user has a share in and
+ * cannot see: the friend who brought them knows the user by another name.
+ */
+export async function importFile(ctx: Context, input: Input): Promise<{ added: number; known: number; unseen: number }> {
+  const read = list(input, "splits", MAX_SPLITS).map((value, i) => {
+    const raw = object(value, `splits.${i}`);
+    // The key first: the splits of one row lie side by side, whoever brought them.
+    const id = `x${matching(raw, "id", /^[0-9a-z]{16,32}$/)}-${ctx.user.id}`;
+    const { data } = readSplit(ctx, { ...raw, lines: undefined, weights: undefined });
+    // A file has no receipt.
+    if (data.mode === "items") throw bad(`splits.${i}.mode`);
+    return { id, data, lines: [] as SplitLine[] };
+  });
+  const ids = await resolvePeople(ctx, [...new Set(read.flatMap(({ data }) => data.members.map((m) => m.id)))], new Set());
+  const splits = new Map<string, (typeof read)[number]>();
+  for (const { id, data, lines } of read) {
+    // Two friends of the file may be one person by now: someone added by name who has joined since.
+    const members = mergeMembers(data.members, (person) => ids.get(person) ?? person);
+    if (checkSplit(data.kind, data.total, members) !== null) continue;
+    // As with a payback made in the app: money handed over is said by one of the two.
+    if (data.kind === "payback" && !members.some((m) => m.id === ctx.me)) throw bad("members: bad_payback");
+    splits.set(id, { id, data: { ...data, members }, lines });
+  }
+
+  const existing = await ctx.db.all<{ id: string }>(
+    "SELECT id FROM splits WHERE id IN (SELECT value FROM json_each(:ids))",
+    { ids: JSON.stringify([...splits.keys()]) },
+  );
+  const here = new Set(existing.map((s) => s.id));
+  const mine = [...splits.values()].filter((s) => !here.has(s.id));
+  // The same rows as others brought them, with whoever of this split's people sees each.
+  const theirs = mine.length === 0 ? [] : await ctx.db.all<{ id: string; seen: number }>(
+    `SELECT json_extract(j.value, '$[0]') AS id, MAX(sp.user_id = :user) AS seen
+       FROM json_each(:asked) j
+       JOIN split_people sp ON sp.split_id >= json_extract(j.value, '$[1]') AND sp.split_id < json_extract(j.value, '$[2]') AND sp.gone = 0
+       JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL
+      WHERE sp.user_id = :user
+         OR sp.user_id IN (SELECT CASE WHEN m.value LIKE 'u%' THEN CAST(substr(m.value, 2) AS INTEGER) ELSE (SELECT user_id FROM people WHERE id = m.value) END
+                             FROM json_each(json_extract(j.value, '$[3]')) m)
+      GROUP BY 1`,
+    {
+      user: ctx.user.id,
+      // Between "-" and the sign after it lie the ids of one key.
+      asked: JSON.stringify(mine.map(({ id, data }) => { const row = id.slice(0, id.lastIndexOf("-")); return [id, `${row}-`, `${row}.`, data.members.map((m) => m.id)]; })),
+    },
+  );
+  const taken = new Map(theirs.map((s) => [s.id, s.seen === 1]));
+  const fresh = mine.filter((s) => !taken.has(s.id));
+  if (fresh.length > 0) await insert(ctx, fresh, true);
+  const unseen = mine.filter((s) => taken.get(s.id) === false && s.data.members.some((m) => m.id === ctx.me)).length;
+  return { added: fresh.length, known: splits.size - fresh.length - unseen, unseen };
+}
+
+async function insert(ctx: Context, splits: readonly { id: string; data: ReturnType<typeof readSplit>["data"]; lines: SplitLine[] }[], tell = false): Promise<void> {
   const write = ctx.newId();
   const rows = JSON.stringify(splits.map(({ id, data, lines }) => ({
     ...data, id, members: JSON.stringify(data.members), lines: lines.length > 0 ? JSON.stringify(lines) : null,
@@ -151,6 +222,17 @@ async function insert(ctx: Context, splits: readonly { id: string; data: ReturnT
             ON CONFLICT (split_id, version) DO NOTHING`,
       params: { now: ctx.now, user: ctx.user.id, write },
     },
-    ctx.count("splits_imported", splits.length),
+    ...(tell ? [{
+      // One message for each friend who is here, about all the splits of theirs: more of them, brought soon after, add to it.
+      sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at)
+            SELECT sp.user_id || '/import/' || :user, sp.user_id, 'imported', json_object('count', COUNT(DISTINCT sp.split_id)), :user, :at
+              FROM split_people sp JOIN splits s ON s.id = sp.split_id AND s.write_id = :write
+             WHERE sp.gone = 0 AND sp.user_id IS NOT NULL AND sp.user_id <> :user
+             GROUP BY sp.user_id
+            ON CONFLICT (key) DO UPDATE SET attempts = 0, send_at = excluded.send_at,
+              ref = json_object('count', json_extract(outbox.ref, '$.count') + json_extract(excluded.ref, '$.count'))`,
+      params: { user: ctx.user.id, write, at: ctx.now + IMPORT_DELAY },
+    }] : []),
+    ctx.count(tell ? "splits_from_files" : "splits_imported", splits.length),
   ]);
 }

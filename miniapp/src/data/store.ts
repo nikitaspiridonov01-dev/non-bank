@@ -70,6 +70,8 @@ export interface Services {
   fetch: (url: string, body?: string) => ReturnType<Fetch>;
   /** Addresses to try the wallets on, in the demo. */
   wallets?: readonly string[];
+  /** Files of other apps for splitting expenses to try the import on, in the demo: what each is from, and its text. */
+  files?: readonly { name: string; text: string }[];
   scan: Scan;
   /**
    * One of the photos the user sent to the bot's chat, and how many came
@@ -86,12 +88,14 @@ export interface Services {
   pay?: (link: string) => Promise<Paid>;
 }
 
-/** What the part about wallets works with: the user's log, what this device remembers, and the network. */
+/** What the parts that come after the start work with: the user's log, what this device remembers, the network, and the server. */
 export interface Desk {
+  api: Api;
   log: CloudLog;
   local: LocalStore;
   fetch: Services["fetch"];
   samples: readonly string[];
+  files: NonNullable<Services["files"]>;
 }
 
 /** What came of a payment form of Telegram's. "pending": the payment is taken, and Telegram is still at it. */
@@ -862,8 +866,8 @@ export class Store {
 
   /** For the part about wallets, which comes in a file of its own (wallets/). There once the app has started. */
   get desk(): Desk {
-    const { local, fetch, wallets = [] } = this.#services;
-    return { log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, samples: wallets };
+    const { local, fetch, wallets = [], files = [] } = this.#services;
+    return { api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, samples: wallets, files };
   }
 
   /** Writes lines of the user's log that a part of the app keeps there on its own, and takes others away. */

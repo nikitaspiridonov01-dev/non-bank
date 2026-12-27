@@ -2,13 +2,14 @@
 
 Нужны два бота: тестовый (staging) и боевой. Всё остальное для первого запуска уже готово, поэтому после этих шагов приложение откроется в тестовом боте в тот же день.
 
-## Где мы сейчас (26 декабря 2026)
+## Где мы сейчас (27 декабря 2026)
 
 - Тестовый бот [@non_bank_bot](https://t.me/non_bank_bot) подключён к `staging.non-bank.app`: приложение открывается кнопкой «Open» в чате с ботом.
 - Main Mini App у него включён: ссылки-приглашения `t.me/non_bank_bot?startapp=…` открывают приложение.
 - На staging лежит новый экран траты и сплит по шагам. В настоящем Telegram его ещё никто не открывал: список проверок ниже.
 - Там же экспорт: Settings → Export, бот присылает файл в чат. В настоящем Telegram файл ещё никто не получал.
 - Там же кошельки по адресу: Settings → Crypto wallets. В настоящем Telegram их ещё никто не открывал.
+- Там же обмен с другими сервисами для сплитов: Settings → Import берёт файл из Splitwise, Settle Up, Spliit, IHateMoney и Cospend, Settings → Export → For another app пишет файл для них. На настоящем файле из этих сервисов ещё никто не проверял.
 - Боевого бота пока нет: шаги 1–3 для него остаются.
 - Секрет `TELEGRAM_OWNER_IDS` не задан: команда `/stats` никому не отвечает.
 - Веб-версия сплита для друзей без Telegram работает на staging: ссылка берётся на экране сплита.
@@ -202,6 +203,8 @@
 | Экраны людей: страница друга, «New friend» и экран группы мятные, с травой вместо доски; карточка сплита лавандовая. Курсор в поле имени на «New friend» появляется, когда экран встал, и не дёргается | iOS, Android |
 | Кошельки, одно правило на адрес: у перевода выключить «Count as income» — под выключателем написано «The same for every transfer from this address.», внизу всплывает «The same for N more transfers», и все приходы с этого адреса приглушены. Расходы на тот же адрес не меняются | iOS, Android |
 | Страница сплита в браузере после правок: картинки сплита и категории пиксельные, как в приложении; у общей строки под названием «shared by 3»; доли и «кто платил» одним списком «Shares»; реквизиты получателя рядом с его именем | iOS, Android; любой браузер |
+| Импорт из другого сервиса: Settings → Import → строка сервиса → выбрать файл из «Файлов» (CSV группы Splitwise; CSV из письма Settle Up; JSON группы Spliit). Шторка называет сервис, число трат и людей; своё имя выбрано или выбирается; у остальных «Your friend» или «New friend», касание меняет. «Add N splits» → долги у друзей сходятся с тем, что показывает тот сервис. Тот же файл ещё раз → «Everything in this file is here already» | iOS, Android; настоящие файлы, особенно Settle Up |
+| Экспорт для другого сервиса: Settings → Export → For another app → всех, группу или друга → «Splitwise table». Бот присылает CSV; он открывается в импорте Tricount, Splitser или Settle Up | iOS, Android; какой сервис взял файл |
 | `shareMessage`: красивая карточка вместо обычной ссылки | нужен ли inline-режим |
 | Ссылка для друга без Telegram: открывается ли системное «Поделиться», как выглядит превью, проходит ли «I paid» | iOS, Android; WhatsApp, iMessage, Viber |
 
@@ -212,7 +215,7 @@
 - **О боте** (профиль): Split bills with friends and see who owes whom, in any currency.
 - **Описание** (пустой чат): Split bills with friends: equally, by amounts, or item by item from a photo of the receipt. Non Bank remembers who owes whom, in any currency, and converts at the market rate. Your own expenses stay in your Telegram cloud: only you see them.
 - **Команды:** `/start` — Open Non Bank, `/help` — How it works, `/paysupport` — Get your Stars back (её требуют условия Telegram от бота, который принимает звёзды). Команда `/refund` возвращает последнее «спасибо» и в списке не показана: о ней говорит ответ на `/paysupport`. Команда `/stats` работает только у владельца и в списке тоже не показана.
-- **Сообщения** о сплитах, оплатах и напоминаниях: `packages/server/src/messages.ts`.
+- **Сообщения** о сплитах, оплатах, напоминаниях и об истории, которую друг принёс из другого сервиса: `packages/server/src/messages.ts`. Подписи к файлам, которые бот присылает (копия, таблица, файл для другого сервиса): `packages/server/src/files.ts`.
 
 ## Telegram Serverless
 

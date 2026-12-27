@@ -90,6 +90,11 @@ export function render(row: Pending): Message | null {
       : "someone in it is no longer among your friends";
     return { text: `${what} won’t be added by itself any more: ${reason}.`, buttons: [{ text: "Open", open: "home" }] };
   }
+  if (row.kind === "imported") {
+    const { count } = JSON.parse(row.ref) as { count: number };
+    const what = count === 1 ? "a split you are in. It is" : `${count} splits you are in. They are`;
+    return { text: `📥 ${who} brought their history from another app, with ${what} in your list now.`, buttons: [{ text: "Open", open: "home" }] };
+  }
   if (row.kind === "nudge") {
     const { person, owes } = JSON.parse(row.ref) as { person: string; owes: [string, number][] };
     const sum = owes.map(([currency, amount]) => formatMoney(amount, currency)).join(" + ");

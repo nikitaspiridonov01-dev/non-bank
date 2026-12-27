@@ -10,7 +10,8 @@
     "./receipt/failure": "./src/receipt/failure.ts",
     "./receipt/quantity": "./src/receipt/quantity.ts",
     "./coins": "./src/coins.ts",
-    "./chains": "./src/chains/index.ts"
+    "./chains": "./src/chains/index.ts",
+    "./exchange": "./src/exchange/index.ts"
   },
   "scripts": {
     "test": "vitest run",

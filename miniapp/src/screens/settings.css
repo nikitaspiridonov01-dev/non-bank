@@ -10,6 +10,11 @@
 .settings-name { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 14px; color: var(--ink-3); }
 .settings-name b { color: var(--ink); }
 .settings .row.danger .row-title, .settings .row.danger .tile { color: var(--danger); }
+/* Where a file to bring in can be from: as many rows as there are such places, and they scroll where the screen is short. */
+.import-from { min-height: 0; margin: 0 -16px; padding: 2px 16px 8px; overflow-y: auto; overscroll-behavior: contain; }
+.import-from .row { min-height: 58px; padding-left: 16px; }
+.import-from .list > * + *::before { left: 16px; }
+.import-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 4px 0; font-size: 14px; color: var(--ink-2); }
 .name-form { display: grid; gap: 12px; }
 .name-form input { height: 56px; padding: 0 16px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font: 550 18px/1 var(--display); }
 .name-form .leave-note { padding-bottom: 4px; }

@@ -1,12 +1,15 @@
 import { BACKUP_APP, type Backup, type IosImport, NotABackup, NotAnIosBackup, importIos, readBackup } from "@nonbank/core";
+import type { Foreign } from "@nonbank/core/exchange";
 import { classifyKind } from "@nonbank/core/receipt";
 import { useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { ApiFailure } from "../data/api.ts";
 import type { Store } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
+import { x } from "../exchange/words.ts";
 import { feed, table } from "../lib/feed.ts";
 import { fullDate, percent } from "../lib/format.ts";
+import { later, useLater } from "../lib/later.ts";
 import { STAR } from "../lib/star.ts";
 import { Header, useNav } from "../nav.tsx";
 import { closeApp, haptic, openPage, requestWriteAccess } from "../telegram.ts";
@@ -23,6 +26,9 @@ import { door } from "../wallets/door.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { TipSheet } from "./Tip.tsx";
 import "./settings.css";
+
+/** What reads the files of other apps for splitting expenses, and writes files for them: fetched when it is asked for (exchange/). */
+const exchange = later(() => import("../exchange/index.ts"));
 
 /** Asks Telegram to let the bot write to the user, and remembers a yes. */
 async function allowWriting(store: Store): Promise<boolean> {
@@ -186,6 +192,9 @@ function DeleteSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
 function ExportSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const store = useStore();
   const [sending, setSending] = useState<"all" | "table" | null>(null);
+  const [other, setOther] = useState(false);
+  // Here by the time its row is tapped, as a rule.
+  const part = useLater(exchange, open || other);
 
   const send = async (what: "all" | "table") => {
     if (sending !== null) return;
@@ -223,41 +232,81 @@ function ExportSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
         <div className="list">
           <Row left={<span className="tile"><Icon name="box" /></span>} title={t.settings.exportAll} note={t.settings.exportAllNote} right={mark("all")} onClick={() => void send("all")} />
           <Row left={<span className="tile"><Icon name="table" /></span>} title={t.settings.exportTable} note={t.settings.exportTableNote} right={mark("table")} onClick={() => void send("table")} />
+          <Row left={<span className="tile"><Icon name="swap" /></span>} title={x.other} note={x.otherNote}
+            right={other && !part ? <span className="spinner" /> : <Icon name="next" size={18} />} onClick={() => { if (sending === null) setOther(true); }} />
         </div>
       </div>
+      {part && <part.OtherAppSheet open={other} onClose={() => setOther(false)} onSent={() => { setOther(false); onClose(); }} allow={() => allowWriting(store)} />}
     </Sheet>
   );
 }
 
+/** What a file the user chose turned out to be. */
+type Chosen = { copy: Backup } | { ios: IosImport } | { foreign: Foreign } | { trouble: string };
+
+/** A copy made by Export, the export of the iPhone app, or the file of another app: whichever reads it first, in this order. */
+async function recognise(bytes: ArrayBuffer): Promise<Chosen> {
+  let value: unknown;
+  try {
+    value = JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    // Not JSON: a table, then, if anything.
+  }
+  if (typeof value === "object" && value !== null && "app" in value && value.app === BACKUP_APP) {
+    try {
+      return { copy: readBackup(value) };
+    } catch (error) {
+      if (error instanceof NotABackup) return { trouble: x.unknown };
+      throw error;
+    }
+  }
+  if (value !== undefined) {
+    try {
+      return { ios: importIos(value, { kindOf: classifyKind }) };
+    } catch (error) {
+      if (!(error instanceof NotAnIosBackup)) throw error;
+    }
+  }
+  const read = (await exchange.load()).readFile(bytes);
+  return "trouble" in read ? { trouble: x[read.trouble] } : read;
+}
+
 type Question = { title: string; people: { id: string; name: string }[]; answer: (person: string) => void };
 
-/** Reads a copy made by Export, or the JSON export of the iPhone app, and brings what is in it here. */
+/**
+ * Reads a copy made by Export, the JSON export of the iPhone app, or the
+ * file of another app for splitting expenses, and brings what is in it
+ * here. A tap shows where a file can be from; any of those opens the
+ * device's files, and what is chosen there is told apart by itself.
+ */
 function ImportRow() {
   const store = useStore();
   const me = useApp((s) => s.me);
   const input = useRef<HTMLInputElement>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [foreign, setForeign] = useState<Foreign | null>(null);
+  // What reads other apps' files comes while the user looks for theirs.
+  const part = useLater(exchange, choosing || foreign !== null);
+  const { files } = store.desk;
   const [progress, setProgress] = useState<number | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [copy, setCopy] = useState<Backup | null>(null);
   const [restoring, setRestoring] = useState(false);
 
-  const load = async (file: File) => {
+  const load = async (bytes: ArrayBuffer | Promise<ArrayBuffer>) => {
+    setChoosing(false);
     setProgress(0);
     try {
-      let data: IosImport;
-      try {
-        const value: unknown = JSON.parse(await file.text());
-        if (typeof value === "object" && value !== null && "app" in value && value.app === BACKUP_APP) {
-          // A copy replaces expenses that are here: the user sees what it is before it does.
-          setCopy(readBackup(value));
-          return;
-        }
-        data = importIos(value, { kindOf: classifyKind });
-      } catch (error) {
+      const chosen = await recognise(await bytes);
+      if ("trouble" in chosen) {
         haptic.error();
-        toast(error instanceof NotAnIosBackup || error instanceof NotABackup || error instanceof SyntaxError ? t.settings.notBackup : explain(error));
+        toast(chosen.trouble);
         return;
       }
+      // A copy replaces expenses that are here, and another app's file adds splits: the user sees what it is before it does.
+      if ("copy" in chosen) return setCopy(chosen.copy);
+      if ("foreign" in chosen) return setForeign(chosen.foreign);
+      const data = chosen.ios;
       await store.importIos(data, (asked) => new Promise((resolve) => {
         setQuestion({ ...asked, answer: (person) => { setQuestion(null); resolve(person); } });
       }), setProgress);
@@ -288,9 +337,26 @@ function ImportRow() {
     <>
       <Row left={<span className="tile"><Icon name="file" /></span>} title={progress === null ? t.settings.import : t.settings.importing}
         note={progress === null ? t.settings.importNote : percent(progress)} right={progress === null ? <Icon name="next" size={18} /> : <span className="spinner" />}
-        onClick={() => { if (progress === null) input.current?.click(); }} />
-      <input ref={input} id="ios-backup" className="sr" type="file" accept=".json,application/json" tabIndex={-1} aria-hidden="true"
-        onChange={(event) => { const [file] = event.target.files ?? []; event.target.value = ""; if (file) void load(file); }} />
+        onClick={() => { if (progress === null) setChoosing(true); }} />
+      <input ref={input} id="ios-backup" className="sr" type="file" tabIndex={-1} aria-hidden="true"
+        accept=".json,.csv,.txt,application/json,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel"
+        onChange={(event) => { const [file] = event.target.files ?? []; event.target.value = ""; if (file) void load(file.arrayBuffer()); }} />
+      <Sheet open={choosing} onClose={() => setChoosing(false)} title={t.settings.import}>
+        <div className="settings-sheet import-from">
+          <div className="list">
+            {x.sources.map(([name, note]) => (
+              <Row key={name} title={name} note={note} right={<Icon name="next" size={18} />} onClick={() => input.current?.click()} />
+            ))}
+          </div>
+          {files.length > 0 && (
+            <p className="import-samples">
+              <span>{x.samples}</span>
+              {files.map(({ name, text }) => <Tap key={name} className="chip" onClick={() => void load(new TextEncoder().encode(text).buffer as ArrayBuffer)}>{name}</Tap>)}
+            </p>
+          )}
+        </div>
+      </Sheet>
+      {part && <part.ForeignSheet foreign={foreign} onClose={() => setForeign(null)} />}
       <Sheet open={copy !== null} onClose={() => { if (!restoring) setCopy(null); }} title={t.settings.restore}>
         {copy && (
           <>

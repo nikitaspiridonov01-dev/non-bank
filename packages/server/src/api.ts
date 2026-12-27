@@ -5,7 +5,7 @@ import { deleteMe, saveDetails, saveMe } from "./account.ts";
 import type { Bot } from "./bot.ts";
 import { sendFile } from "./files.ts";
 import { guessCategory } from "./guess.ts";
-import { importIos } from "./import.ts";
+import { importFile, importIos } from "./import.ts";
 import { acceptInvite, createInvite, openInvite, unlinkPerson } from "./invites.ts";
 import { nudge } from "./nudge.ts";
 import { deletePerson, savePerson } from "./people.ts";
@@ -36,6 +36,7 @@ const METHODS = {
   plan_extend: extendPlan,
   plan_delete: deletePlan,
   import_ios: importIos,
+  import_file: importFile,
   me_save: saveMe,
   details_save: saveDetails,
   me_delete: deleteMe,

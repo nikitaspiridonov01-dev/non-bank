@@ -3196,6 +3196,198 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a group's file from another split app comes in once, its people told apart from the friends there are": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Import").click();
+    const sources = app.locator(".import-from");
+    await becomes(() => sources.locator(".row-title").allInnerTexts(), ["Non Bank", "Splitwise", "Settle Up", "Spliit", "IHateMoney", "Cospend"], "the apps whose files are read");
+    await sources.locator(".import-samples .chip", { hasText: "Splitwise" }).click();
+
+    const file = app.locator(".foreign");
+    const mine = () => file.locator(".foreign-chips .chip").evaluateAll((chips) => chips.map((chip) => `${chip.innerText}${chip.getAttribute("aria-checked") === "true" ? " ✓" : ""}`));
+    const others = () => file.locator(".foreign-others .row").evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
+    await app.getByRole("dialog", { name: "From Splitwise" }).waitFor();
+    await sources.waitFor({ state: "detached" });
+    await becomes(text(file.locator(".leave-note")), "5 expenses and 1 payment between 4 people.", "what the file holds");
+    // Alex is known by the name, and so are the two friends called as the file calls them.
+    same(await mine(), ["Alex ✓", "Mila", "Boris", "Nora"], "which one the user is");
+    same(await others(), ["Mila Your friend", "Boris Your friend", "Nora New friend"], "who the others are");
+    same(await text(file.locator(".foreign-foot .button"))(), "Add 6 splits", "what it comes to");
+
+    // Being Mila for a moment forgets nothing of who Mila was.
+    await file.locator(".foreign-chips .chip", { hasText: "Mila" }).click();
+    await becomes(others, ["Alex New friend", "Boris Your friend", "Nora New friend"], "the name that was the user's is somebody else's now");
+    await file.locator(".foreign-chips .chip", { hasText: "Alex" }).click();
+    await becomes(others, ["Mila Your friend", "Boris Your friend", "Nora New friend"], "and back");
+
+    // Nora may be a friend who is here under another name: one that no other name of the file is.
+    const asked = app.getByRole("dialog", { name: "Who is Nora?" });
+    const offered = () => asked.locator(".row").evaluateAll((rows) => rows.map((row) => `${row.innerText.trim()}${row.querySelector(".row-right svg") ? " ✓" : ""}`));
+    await file.locator(".foreign-others .row", { hasText: "Nora" }).click();
+    await becomes(offered, ["New friend ✓", "Dan", "Vera"], "the friends nobody of the file is yet");
+    await asked.locator(".row", { hasText: "Dan" }).click();
+    await becomes(others, ["Mila Your friend", "Boris Your friend", "Nora Dan"], "Nora is Dan");
+    await asked.waitFor({ state: "detached" });
+    await file.locator(".foreign-others .row", { hasText: "Nora" }).click();
+    await becomes(offered, ["New friend", "Dan ✓", "Vera"], "the one she is said to be");
+    await asked.locator(".row", { hasText: "New friend" }).click();
+    await becomes(others, ["Mila Your friend", "Boris Your friend", "Nora New friend"], "or somebody new, after all");
+    await asked.waitFor({ state: "detached" });
+
+    await file.locator(".foreign-foot .button").click();
+    await app.locator(".toast", { hasText: "Added 6 splits" }).waitFor();
+    await file.waitFor({ state: "detached" });
+    // Boris is here, and hears of it once: of the five he is in.
+    await page.locator(".note-card", { hasText: "Alex brought their history from another app, with 5 splits you are in. They are in your list now." }).waitFor();
+    same(await page.locator(".note-card").count(), 1, "one message, and none for each split");
+
+    await clearNotes(page);
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    // 120 for the flights and 6 for the taxi, less 32 for the dinner she paid.
+    await becomes(debt(app, "Nora"), "Nora owes you €94", "a new friend, with what the file says of her");
+    // Mila owed 75.77 before; the file has her 24 up, and the 100 she handed over.
+    same(await debt(app, "Mila")(), "Mila you owe €48.23", "a friend there was, with the file's splits next to her own");
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Nora" }).click();
+    await becomes(text(app.locator(".friend-head")), "Nora owes you €94", "her page");
+    const rows = () => app.locator(".split-page", { has: page.locator(".friend-actions") }).locator(".list .row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
+    // Each with a picture of its own: what the other app filed it under says the kind, what it is called says the picture.
+    same(await rows(), [
+      "🚕 Taxi to the airport Thu, Nov 5 you lent €6", "🍽️ Dinner at Ramiro Wed, Nov 4 you owe €32", "🛒 Groceries Tue, Nov 3 nothing owed",
+      "🏨 Apartment Tue, Nov 3 nothing owed", "✈️ Flights to Lisbon Mon, Nov 2 you lent €120",
+    ], "what the two of them were in");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+
+    // The same file again: the names need no telling, and nothing is added twice.
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Import").click();
+    await sources.locator(".import-samples .chip", { hasText: "Splitwise" }).click();
+    await becomes(others, ["Mila Your friend", "Boris Your friend", "Nora Your friend"], "Nora is a friend by now");
+    await file.locator(".foreign-foot .button").click();
+    await app.locator(".toast", { hasText: "Everything in this file is here already" }).waitFor();
+    await file.waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(debt(app, "Nora"), "Nora owes you €94", "as it was");
+    same(await page.locator(".note-card").count(), 0, "and nobody is told again");
+
+    // Boris has the five he is in, and brings the file himself: what a friend in it has brought is not counted twice.
+    await as(page, app, "Boris");
+    const before = await debt(app, "Alex")();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Import").click();
+    await sources.locator(".import-samples .chip", { hasText: "Splitwise" }).click();
+    await becomes(mine, ["Alex", "Mila", "Boris ✓", "Nora"], "he is Boris");
+    same(await others(), ["Alex Your friend", "Mila Your friend", "Nora Your friend"], "and knows the others, Nora through the splits Alex brought");
+    await file.locator(".foreign-foot .button").click();
+    await app.locator(".toast", { hasText: "Everything in this file is here already" }).waitFor();
+    await file.waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    same(await debt(app, "Alex")(), before, "between him and Alex nothing has changed");
+    same(page.errors, [], "errors");
+  },
+
+  "a file that names no currency asks for one, and a file nobody knows is said to be so": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    const choose = (name, text, encoding = "utf8") => app.locator("#ios-backup").setInputFiles({ name, mimeType: name.endsWith(".json") ? "application/json" : "text/csv", buffer: Buffer.from(text, encoding) });
+    const file = app.locator(".foreign");
+
+    // Settle Up writes two bytes a letter.
+    await choose("transactions.csv", "\uFEFF" + [
+      '"Who paid","Amount","Currency","For whom","Split amounts","Purpose","Category","Date & time","Timezone","Exchange rate","Converted amount","Type","Receipt"',
+      '"Alex","30","EUR","Alex;Vera","15;15","Cinéma","🎬","2026-12-06 20:15:00","+01:00","","","expense",""',
+    ].join("\n"), "utf16le");
+    await app.getByRole("dialog", { name: "From Settle Up" }).waitFor();
+    await becomes(text(file.locator(".leave-note")), "1 expense between 2 people.", "what it holds");
+    same(await file.locator(".foreign-currency").count(), 0, "it names its currency");
+    await page.keyboard.press("Escape");
+    await file.waitFor({ state: "detached" });
+
+    // IHateMoney's bills of a project without a currency.
+    await choose("bills.csv", [
+      "what,bill_type,amount,currency,date,payer_name,payer_weight,owers",
+      'Cabin,Expense,300.0,XXX,2026-12-20,Alex,1.0,"Alex, Vera, Zoe"',
+      'Firewood,Expense,45.0,XXX,2026-12-21,Zoe,1.0,"Alex, Vera, Zoe"',
+      "x,Reimbursement,50.0,XXX,2026-12-22,Vera,1.0,Alex",
+      "",
+    ].join("\r\n"));
+    await app.getByRole("dialog", { name: "From IHateMoney" }).waitFor();
+    await becomes(text(file.locator(".leave-note")), "2 expenses and 1 payment between 3 people.", "what it holds");
+    same(await file.locator(".foreign-others .row").evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["Vera Your friend", "Zoe New friend"], "who the others are");
+    const currency = file.locator(".foreign-currency .row");
+    same(await text(currency)(), "Currency The file doesn’t name one EUR", "the user's own currency, until they say");
+    await currency.click();
+    await app.locator(".currencies .row", { hasText: "US Dollar" }).first().click();
+    await app.locator(".currencies").waitFor({ state: "detached" });
+    await becomes(text(currency), "Currency The file doesn’t name one USD", "dollars, then");
+    await file.locator(".foreign-foot .button").click();
+    await app.locator(".toast", { hasText: "Added 3 splits" }).waitFor();
+    await file.waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    // A hundred for the cabin, less fifteen for the firewood.
+    await becomes(debt(app, "Zoe"), "Zoe owes you $85", "in dollars");
+    // Vera's hundred for the cabin, less the fifty she handed over, next to the euros there were.
+    same((await debt(app, "Vera")()).includes("$50"), true, `and Vera's, next to her euros: ${await debt(app, "Vera")()}`);
+
+    // What it can't read, it says so of, and brings nothing.
+    await app.getByRole("button", { name: "Settings" }).click();
+    await choose("notes.csv", "just some notes\nabout nothing");
+    await app.locator(".toast", { hasText: "The app can’t read this file." }).waitFor();
+    await choose("group.csv", "Date,Description,Category,Currency,Cost,Original cost,Original currency,Conversion rate,Is Reimbursement,Split mode,Alex,Vera\n2026-12-06,Coffee,General,EUR,6.00,,,,No,Evenly,3.00,-3.00\n");
+    await app.locator(".toast", { hasText: "Spliit’s table leaves out who paid. Export the group as JSON there and bring that file." }).waitFor();
+    same(await file.count(), 0, "and nothing is offered");
+    same(page.errors, [], "errors");
+  },
+
+  "splits go out as a file other split apps take in: all of them, a group's or one friend's": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Export").click();
+    await app.locator(".sheet .row", { hasText: "For another app" }).click();
+    const sheet = app.getByRole("dialog", { name: "For another app" });
+    const chips = sheet.locator(".other-app-chips .chip");
+    const count = text(sheet.locator(".other-app-count"));
+    await sheet.waitFor();
+    same((await chips.allInnerTexts()).slice(0, 3), ["Everyone", "Weekend crew", "Boris"], "whose: everyone's, a group's, a friend's");
+    const all = Number((await count()).split(" ")[0]);
+    same(all > 6, true, `all the splits there are: ${await count()}`);
+    await chips.filter({ hasText: "Weekend crew" }).click();
+    await becomes(async () => { const some = Number((await count()).split(" ")[0]); return some > 0 && some < all; }, true, "the group's are some of them");
+    await chips.filter({ hasText: "Boris" }).click();
+    await becomes(count, "2 splits", "those with Boris alone");
+    await sheet.locator(".row", { hasText: "Splitwise table" }).click();
+    await app.locator(".toast", { hasText: "The file is in your chat with the bot" }).waitFor();
+    await page.locator(".note-card", { hasText: "Your splits, written for another app. Open its import and choose this file." }).waitFor();
+    const table = (await sentFile(page, "non-bank-splitwise")).split("\n");
+    same(table[0], "Date,Description,Category,Cost,Currency,Alex,Boris", "the head Splitwise writes, with the two of them");
+    same([table[1], table[4], table[7]], ["", "", ""], "an empty line after the head, after the rows and after the balances");
+    same(/^\d{4}-\d\d-\d\d,Alex paid Boris,Payment,50\.00,EUR,50\.00,-50\.00$/.test(table[2]), true, `a payback as Splitwise has it: ${table[2]}`);
+    same(/^\d{4}-\d\d-\d\d,Taxi to the airport,[^,]+,2400\.00,RSD,-1200\.00,1200\.00$/.test(table[3]), true, `an expense, with what each is up or down by: ${table[3]}`);
+    same(table.slice(5, 7).map((row) => row.replace(/^\d{4}-\d\d-\d\d/, "")), [",Total balance, , ,EUR,50.00,-50.00", ",Total balance, , ,RSD,-1200.00,1200.00"], "the balance in each currency");
+    await becomes(() => app.locator(".sheet").count(), 0, "the sheets are gone");
+
+    // The same minute: one file at a time.
+    await setting(app, "Export").click();
+    await app.locator(".sheet .row", { hasText: "For another app" }).click();
+    await sheet.locator(".row", { hasText: "IHateMoney bills" }).click();
+    await app.locator(".toast", { hasText: "One file at a time" }).waitFor();
+
+    // Boris asks for his bills: one who paid, and those it was for.
+    await as(page, app, "Boris");
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Export").click();
+    await app.locator(".sheet .row", { hasText: "For another app" }).click();
+    await chips.filter({ hasText: "Alex" }).click();
+    await becomes(count, "2 splits", "the same two, from his side");
+    await sheet.locator(".row", { hasText: "IHateMoney bills" }).click();
+    const bills = (await sentFile(page, "non-bank-bills")).split("\r\n");
+    same(bills[0], "what,bill_type,amount,currency,date,payer_name,payer_weight,owers", "the head of IHateMoney's bills");
+    same(bills.slice(1).map((line) => line.replace(/,\d{4}-\d\d-\d\d,/, ",day,")), [
+      "Settlement,Reimbursement,50.00,EUR,day,Alex,1.0,Boris", 'Taxi to the airport,Expense,2400.00,RSD,day,Boris,1.0,"Alex, Boris"', "",
+    ], "who paid each, and whom it was for");
+    same(page.errors, [], "errors");
+  },
+
   "someone new is shown how it works with a coin of their own to roll, and where to begin": async () => {
     // A phone in Belgrade, in Russian: the place says what money, not the language.
     const page = await open(url, { where: { locale: "ru-RU", timezoneId: "Europe/Belgrade" } });

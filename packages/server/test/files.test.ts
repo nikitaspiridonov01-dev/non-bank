@@ -35,11 +35,22 @@ describe("a file with the user's own data", () => {
     expect(counted()).not.toHaveProperty("exports");
   });
 
+  it("is splits written for another app, counted apart", async () => {
+    const file = "Date,Description,Category,Cost,Currency,Anna,Boris\n\n2026-12-22,Coffee,General,4.00,EUR,2.00,-2.00\n\n";
+    await anna.call("file_send", { name: "non-bank-splitwise-2026-12-22.csv", kind: "other", file });
+    expect(world.files).toEqual([{
+      to: 1, name: "non-bank-splitwise-2026-12-22.csv", type: "text/csv", text: file,
+      caption: "📤 Your splits, written for another app. Open its import and choose this file.",
+    }]);
+    expect(counted()).toMatchObject({ exports_other: 1 });
+    expect(counted()).not.toHaveProperty("exports");
+  });
+
   it("has the name of a JSON or CSV file, a known kind and a text of a sane size", async () => {
     for (const name of ["", "copy", "copy.txt", "../copy.json", "a/b.json", "copy.json.exe", "co py.json", `${"x".repeat(49)}.json`, 5]) {
       expect(await code(anna.call("file_send", { ...json, name }))).toBe("bad_request: name");
     }
-    expect(await code(anna.call("file_send", { ...json, kind: "other" }))).toBe("bad_request: kind");
+    expect(await code(anna.call("file_send", { ...json, kind: "else" }))).toBe("bad_request: kind");
     for (const file of ["", 5, null, ["a"], new Uint8Array(0), "x".repeat(MAX_FILE_SIZE + 1), new Uint8Array(MAX_FILE_SIZE + 1)]) {
       expect(await code(anna.call("file_send", { ...json, file }))).toBe("bad_request: file");
     }

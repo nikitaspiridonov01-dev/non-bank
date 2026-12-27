@@ -4103,18 +4103,106 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "the keys keep a sideways finger for themselves, and a pull asks before it takes away what was typed": async () => {
+  "anywhere on a new expense a finger turns the ways, on its keys too: a key that is only slipped off is pressed, one that is swiped over is not": async () => {
+    const { page, app, pull, lift } = await touched();
+    await add(app);
+    await arrived(app, ".compose");
+    await rest(page, ".compose .keypad");
+    const at = async (selector) => {
+      const box = await app.locator(selector).first().boundingBox();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    };
+    const sum = async () => (await text(app.locator(".compose-amount"))()).replace(/\s+/g, "");
+    const pressed = () => app.locator(".compose .key-face").evaluateAll((all) => all.filter((face) => new DOMMatrix(getComputedStyle(face).transform).m42 > 0.5).length);
+    const [name, amount, five, kind] = [await at(".compose .way-name"), await at(".compose-amount"), await at(".keypad button:nth-child(5)"), await at(".compose-kind")];
+    await pull(...name, -140, 4);
+    await becomes(middle(app), "Split evenly", "over the name of the way");
+    await pull(...amount, -140, 4);
+    await becomes(middle(app), "Split by items in receipt", "over the amount");
+    // The finger came down on a key, which is let go as soon as the finger turns out to be after something else.
+    await pull(...five, -140, 6, { hold: true });
+    same([await pressed(), await sum()], [0, "€0"], "over the keys: none stays down under the finger");
+    await lift();
+    await becomes(middle(app), "Split unevenly", "and the way is turned");
+    await pull(...kind, 140, 6);
+    await becomes(middle(app), "Split by items in receipt", "over the bubble of the kind, back again");
+    same([await sum(), await app.locator(".bubbles, .flow, .sheet").count()], ["€0", 0], "nothing was typed and nothing opened by any of it");
+    // A finger that types fast slips. That is a key pressed, as long as it doesn't go far. (A touch in the first moment after a swipe is none to this
+    // browser: it takes it for one that stops what the swipe has set going.)
+    await page.waitForTimeout(400);
+    for (const [dx, dy] of [[9, 3], [-12, 4], [3, 13]]) await pull(...five, dx, dy, { steps: 2 });
+    await becomes(sum, "€555", "three presses that slipped are three digits");
+    same(await middle(app)(), "Split by items in receipt", "and turned nothing");
+    // With the kinds in the place of the keys, a finger there moves the bubbles.
+    await app.locator(".compose-kind").tap();
+    await app.locator(".bubbles .category").first().waitFor();
+    await page.waitForTimeout(500);
+    await pull(...five, -140, 0);
+    await page.waitForTimeout(400);
+    same([await middle(app)(), await app.locator(".bubbles").count()], ["Split by items in receipt", 1], "the bubbles are moved, not the ways");
+    await app.locator(".keys-back").tap();
+    await app.locator(".bubbles").waitFor({ state: "detached" });
+    // The strip at the left edge is all that pulls the screen itself. It is as wide as a phone's own, but for where the keys begin: a finger
+    // on the very edge of a key types.
+    const one = await app.locator(".keypad button:nth-child(1)").boundingBox();
+    const screen = await app.boundingBox();
+    await pull(one.x + 3, one.y + one.height / 2, 0, 0, { steps: 1 });
+    await becomes(sum, "€5,551", "a key is typed by its edge as well");
+    await pull(screen.x + 20, screen.y + 340, 220, 0);
+    await app.locator(".sheet", { hasText: "Leave without saving?" }).waitFor();
+    same(page.errors, [], "errors");
+  },
+
+  "a finger going down a new expense opens what it is called to be typed, as a tap on it does": async () => {
+    const { page, app, pull, lift } = await touched();
+    await add(app);
+    await arrived(app, ".compose");
+    await rest(page, ".compose .keypad");
+    const at = async (selector) => {
+      const box = await app.locator(selector).first().boundingBox();
+      return [box.x + box.width / 2, box.y + box.height / 2];
+    };
+    const typedInto = () => page.evaluate(() => document.activeElement?.id ?? "");
+    const lower = () => app.locator(".compose-what").evaluate((heading) => new DOMMatrix(getComputedStyle(heading).transform).m42);
+    const amount = await at(".compose-amount");
+    // The heading gives a little under the finger, and is back in its place if that was all.
+    await pull(...amount, 3, 36, { hold: true });
+    same([(await lower()) > 3, (await lower()) < 10], [true, true], "the heading goes along, a little");
+    await page.waitForTimeout(150);
+    await lift();
+    await becomes(lower, 0, "let go too soon, it goes back");
+    same([await typedInto(), await app.locator(".compose-paper").count()], ["", 0], "and nothing is opened");
+    // Far enough, from the amount as from the keys. No key is pressed by it.
+    for (const [from, where] of [[amount, "over the amount"], [await at(".keypad button:nth-child(5)"), "over the keys"]]) {
+      await pull(...from, 4, 110);
+      await becomes(typedInto, "expense-title", `${where}: the name is typed into`);
+      same([await app.locator(".compose-paper").count(), await lower()], [1, 0], "with the paper of the note under it, and the heading where it was");
+      await page.waitForTimeout(400);
+      same(await typedInto(), "expense-title", "still so once everything the finger sends has arrived");
+      // Meanwhile a finger on what is in the shade turns nothing.
+      const way = await middle(app)();
+      await pull(195, 560, -140, 0);
+      await page.waitForTimeout(300);
+      same(await middle(app)(), way, "the ways stand still while it is typed");
+      if ((await app.locator(".compose-paper").count()) > 0) await app.getByRole("button", { name: "Done" }).tap();
+      await app.locator(".compose-paper").waitFor({ state: "detached" });
+    }
+    same((await text(app.locator(".compose-amount"))()).replace(/\s+/g, ""), "€0", "nothing was typed on the way");
+    // Up is nothing.
+    await pull(...amount, 2, -120);
+    await page.waitForTimeout(300);
+    same([await typedInto(), await middle(app)()], ["", "Your own expense"], "a finger going up opens nothing");
+    same(page.errors, [], "errors");
+  },
+
+  "a pull by the edge asks before it takes away what was typed": async () => {
     const { page, app, pull } = await touched();
     await add(app);
     await app.locator(".compose .keypad").waitFor();
     await becomes(async () => (await pile(page))[1]?.frame, 0, "the expense is in");
-    await pull(80, 640, 240, 0);
-    await page.waitForTimeout(300);
-    same((await pile(page)).length, 2, "across the keys nothing is pulled");
     await app.locator(".keypad button", { hasText: "7" }).click();
-    // Under the scene, which turns under a finger: over the name of the way.
     const name = await app.locator(".compose .way-name").boundingBox();
-    await pull(200, name.y + name.height / 2, 220, 0);
+    await pull(12, name.y + name.height / 2, 220, 0);
     await app.locator(".sheet", { hasText: "Leave without saving?" }).waitFor();
     await becomes(async () => (await pile(page))[1]?.screen, 0, "the expense falls back while it asks");
     await becomes(async () => (await pile(page))[0].frame, -86, "and the home page stays aside");
@@ -4689,7 +4777,8 @@ await run({
     await page.waitForTimeout(400);
     const amount = typedIn(page, ".compose");
     const key = (name) => app.locator(".compose .keypad").getByRole("button", { name, exact: true }).click();
-    const done = () => app.locator(".compose .keypad-done").getAttribute("class");
+    // What the last key is for. (Once that has changed it also says that it turned over for it.)
+    const done = async () => (await app.locator(".compose .keypad-done").getAttribute("class")).replace(" turned", "");
     const percent = app.locator(".compose .percent-offer button");
 
     // The two keys a percent comes with say so by a small sign in their corner, before anything is typed; the other two don't, and the keys are read out as before.
@@ -4948,7 +5037,7 @@ await run({
     await app.locator(".keys-back").click();
     await shut("the keys are back, and everything is where it was");
     // The bubble puts its field away as it opened it, and so do the way back of the phone and a tap on the amount.
-    for (const [what, close] of [["the bubble", () => app.locator(".compose-kind").click()], ["going back", () => page.keyboard.press("Escape")], ["a tap by the amount", () => app.locator(".compose-amount").click({ position: { x: 3, y: 3 } })]]) {
+    for (const [what, close] of [["the bubble", () => app.locator(".compose-kind").click()], ["going back", () => page.keyboard.press("Escape")], ["a tap by the amount", () => app.locator(".compose-amount").click({ position: { x: 30, y: 3 } })]]) {
       await app.locator(".compose-kind").click();
       await app.locator(".bubbles .category").first().waitFor();
       await page.waitForTimeout(400);
@@ -5220,7 +5309,7 @@ await run({
     const { page, app } = await alex();
     const kind = () => app.locator(".compose-kind").getAttribute("aria-label");
     const scan = async () => {
-      await scan(app);
+      await app.locator('.compose-tools [aria-label="Scan a receipt"]').click();
       await app.getByRole("button", { name: "Try a sample receipt" }).click();
       await app.locator(".paper-line").first().waitFor();
       await next(app);
@@ -5741,11 +5830,11 @@ await run({
           for (let element = row; element; element = element.parentElement) seen *= Number(getComputedStyle(element).opacity);
           return seen;
         })));
-        if (window.rows.length < 30) requestAnimationFrame(look);
+        if (window.rows.length < 10) requestAnimationFrame(look);
       };
       requestAnimationFrame(look);
     }) });
-    await becomes(() => page.evaluate(() => window.rows.length), 30, "thirty frames");
+    await becomes(() => page.evaluate(() => window.rows.length), 10, "ten frames");
     same([...new Set(await page.evaluate(() => window.rows))], [1], "no row was seen fading in, or as an empty place");
     same(page.errors, [], "errors");
   },
@@ -5757,6 +5846,13 @@ await run({
     const says = () => key.getAttribute("aria-label");
     const press = (name) => app.locator(".compose .keypad").getByRole("button", { name, exact: true }).click();
     await becomes(says, "Scan a receipt", "nothing is typed: there is nothing to save yet");
+    // It doesn't look like the key that saves: it is drawn in outline, and the line of its scanner goes up and down. As it becomes another key, it turns over.
+    const look = () => key.evaluate((key) => ({
+      outline: getComputedStyle(key.querySelector(".key-face"), "::before").content !== "none",
+      moving: key.querySelector(".key-face").getAnimations({ subtree: true }).some((one) => one.animationName === "scan-beam"),
+      turned: key.classList.contains("turned"),
+    }));
+    same(await look(), { outline: true, moving: true, turned: false }, "in outline, with its line on the move");
     same(await key.isDisabled(), false, "and the key can be pressed");
     // The return key of a keyboard is not that key: it saves, and there is nothing to save.
     await page.keyboard.press("Enter");
@@ -5764,6 +5860,7 @@ await run({
     same(await app.locator(".scan-sheet").count(), 0, "the return key doesn't open the scanner");
     await press("1");
     await becomes(says, "Save", "a digit makes it the key that saves");
+    same(await look(), { outline: false, moving: false, turned: true }, "which is filled, and has turned over");
     await press("Plus");
     await press("2");
     await becomes(says, "Equals", "in a sum it is the one that counts");

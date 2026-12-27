@@ -1,10 +1,10 @@
 import { pixelCat } from "@nonbank/core";
 import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Room } from "../lib/bench.ts";
 import type { Way } from "../lib/draft.ts";
 import { ARM, CAT, GROUND, LEVEL, PAN, SCENES, STRINGS, type SceneCoin, TILT, WIDE, firstPlace, lean, lift } from "../lib/scenes.ts";
-import { HELD_MS, TURN_SLOP, along, held, remember, sideways, speed, turns } from "../lib/swipe.ts";
+import { HELD_MS, KEY_SLOP, TURN_SLOP, along, downwards, held, pulledDown, remember, sideways, speed, turns } from "../lib/swipe.ts";
 import { haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
 import { settle } from "../ui/kit.tsx";
@@ -16,6 +16,18 @@ import "./scenes.css";
 /** How far a coin stands above the one under it, in squares. */
 const STEP = 2;
 const coinTop = (at: number) => GROUND - 3 - at * STEP;
+
+/** Does it at the end of the touch whose pointer has just gone up. */
+function atTouchEnd(act: () => void): void {
+  const once = () => {
+    clearTimeout(late);
+    window.removeEventListener("touchend", once);
+    act();
+  };
+  // Where no touch is told of, it isn't waited for.
+  const late = setTimeout(once, 60);
+  window.addEventListener("touchend", once);
+}
 
 const flight = { x: { type: "spring", stiffness: 240, damping: 24 }, y: { type: "spring", stiffness: 420, damping: 21 }, opacity: { duration: 0.18 } } as const;
 
@@ -173,12 +185,21 @@ export interface SceneSlide {
  * The row is moved by the app, not scrolled by the phone: on the first
  * scene a finger going right has nothing to turn back to, and is left to
  * the screen, which goes back by it.
+ *
+ * The finger doesn't have to be on the scenes: anywhere on the `screen`
+ * they are at the top of will do, on the keys as well. There it has to go
+ * a little further before it is taken for a turn: a finger that types fast
+ * slips, and a key it was on is not pressed by a finger that turns. One
+ * that goes down the screen instead is the screen's: `down` follows it.
  */
-export function Scenes({ slides, at, onAt, still = false, sudden = false, children }: {
+export function Scenes({ screen, slides, at, onAt, down, still = false, sudden = false, children }: {
+  screen: RefObject<HTMLElement | null>;
   slides: readonly SceneSlide[];
   /** Which one is in the middle. */
   at: number;
   onAt: (at: number) => void;
+  /** A finger goes down the screen: by how much so far, and when it is up, whether that was far enough. Then it still is what the user does, so a keyboard may come of it. */
+  down: { move: (by: number) => void; end: (far: boolean) => void };
   /** Nothing is turned now: something lies over the expense, or it is being saved. */
   still?: boolean;
   /** The scene that takes the middle now shows what the one before it did: it is there at once, and nothing is seen turning. */
@@ -187,14 +208,15 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
   children?: ReactNode;
 }) {
   const row = useRef<HTMLDivElement>(null);
+  const dots = useRef<HTMLDivElement>(null);
   const x = useMotionValue(0);
   const [room, setRoom] = useState<Room>({ wide: 360, tall: 120 });
   /** How far apart the scenes are, in pixels. */
   const pitch = useRef(1);
-  /** When a finger last let go of the row after turning it: what follows at once is not a tap. */
+  /** When a finger last let go of the row after turning it: what follows at once is not a tap, unless a finger has come down again for it. */
   const turnedAt = useRef(-1000);
-  const latest = useRef({ at, onAt, count: slides.length, still });
-  latest.current = { at, onAt, count: slides.length, still };
+  const latest = useRef({ at, onAt, down, count: slides.length, still });
+  latest.current = { at, onAt, down, count: slides.length, still };
 
   const bring = (to: number) => {
     const next = Math.max(0, Math.min(latest.current.count - 1, to));
@@ -241,31 +263,37 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
   }, [at, x]);
 
   useEffect(() => {
-    const element = row.current;
+    const element = screen.current;
     if (!element) return;
-    let touch: { id: number; x: number; y: number; on: boolean; from: number; trail: { x: number; t: number }[] } | null = null;
+    let touch: { id: number; x: number; y: number; keys: boolean; on: "aside" | "down" | null; from: number; trail: { x: number; t: number }[] } | null = null;
 
-    const down = (event: PointerEvent) => {
-      if (touch || latest.current.still || !event.isPrimary || event.button > 0) return;
-      touch = { id: event.pointerId, x: event.clientX, y: event.clientY, on: false, from: 0, trail: [] };
+    const press = (event: PointerEvent) => {
+      turnedAt.current = -1000;
+      if (touch || latest.current.still || !event.isPrimary || event.button > 0 || !(event.target instanceof Element)) return;
+      // The dots are gone along by a finger of their own.
+      if (dots.current?.contains(event.target)) return;
+      touch = { id: event.pointerId, x: event.clientX, y: event.clientY, keys: event.target.closest(".keypad") !== null, on: null, from: 0, trail: [] };
     };
     const move = (event: PointerEvent) => {
       if (!touch || event.pointerId !== touch.id) return;
       if (!touch.on) {
         const [dx, dy] = [event.clientX - touch.x, event.clientY - touch.y];
-        if (Math.hypot(dx, dy) < TURN_SLOP) return;
-        // On the first scene a finger going right is the screen's. A mouse doesn't pull screens from here: it only finds the end of the row.
-        const back = dx > 0 && latest.current.at === 0 && event.pointerType !== "mouse";
-        if (!sideways(dx, dy) || back) { touch = null; return; }
-        touch.on = true;
-        touch.x = event.clientX;
-        take(touch.id);
+        if (Math.hypot(dx, dy) < (touch.keys ? KEY_SLOP : TURN_SLOP)) return;
+        // On the first scene a finger going right is the screen's. Over the keys nothing pulls a screen, and a mouse doesn't from anywhere here: they only
+        // find the end of the row.
+        const back = dx > 0 && latest.current.at === 0 && event.pointerType !== "mouse" && !touch.keys;
+        const on = sideways(dx, dy) ? (back ? null : "aside") : downwards(dx, dy) ? "down" : null;
+        if (!on) { touch = null; return; }
+        touch.on = on;
+        [touch.x, touch.y] = [event.clientX, event.clientY];
+        take(event);
         try { element.setPointerCapture(touch.id); } catch { /* The finger is already gone. */ }
-        x.stop();
+        if (on === "aside") x.stop();
         touch.from = x.get();
       }
-      remember(touch.trail, event.clientX, event.timeStamp);
-      x.set(held(touch.from + event.clientX - touch.x, -(latest.current.count - 1) * pitch.current));
+      remember(touch.trail, touch.on === "down" ? event.clientY : event.clientX, event.timeStamp);
+      if (touch.on === "down") latest.current.down.move(Math.max(0, event.clientY - touch.y));
+      else x.set(held(touch.from + event.clientX - touch.x, -(latest.current.count - 1) * pitch.current));
     };
     const up = (event: PointerEvent) => {
       if (!touch || event.pointerId !== touch.id) return;
@@ -273,6 +301,14 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
       touch = null;
       if (!was.on) return;
       turnedAt.current = event.timeStamp;
+      if (was.on === "down") {
+        const far = event.type === "pointerup" && pulledDown(event.clientY - was.y, speed(was.trail, event.timeStamp));
+        const end = () => latest.current.down.end(far);
+        // A phone brings its keyboard up for what is asked for as a touch ends, and that is a moment after the pointer is up.
+        if (far && event.pointerType === "touch") atTouchEnd(end);
+        else end();
+        return;
+      }
       // From the scene the row was going to when the finger took it, one further if the finger asked for it. Not from where the row had got to
       // by then: a second turn made before the first has come to rest is a second turn, and a row only touched on its way goes on to where it was going.
       const more = event.type === "pointerup" ? turns(event.clientX - was.x, speed(was.trail, event.timeStamp), pitch.current) : 0;
@@ -291,23 +327,30 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
       rolled = 0;
       rested = event.timeStamp + 450;
     };
-    element.addEventListener("pointerdown", down);
+    // The finger that has just turned the row isn't tapping what it let go of.
+    const click = (event: MouseEvent) => {
+      if (event.timeStamp - turnedAt.current >= 120) return;
+      event.stopPropagation();
+      event.preventDefault();
+    };
+    element.addEventListener("pointerdown", press);
     element.addEventListener("pointermove", move);
     element.addEventListener("pointerup", up);
     element.addEventListener("pointercancel", up);
     element.addEventListener("wheel", wheel, { passive: false });
+    element.addEventListener("click", click, true);
     return () => {
-      element.removeEventListener("pointerdown", down);
+      element.removeEventListener("pointerdown", press);
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerup", up);
       element.removeEventListener("pointercancel", up);
       element.removeEventListener("wheel", wheel);
+      element.removeEventListener("click", click, true);
     };
-  }, [x]);
+  }, [x, screen]);
 
   // A finger held on the dots turns the scenes one after another as it goes along them, as the dots of the phone's own pages do. The dots
   // grow under it, so that it has something to go along: each next one is as far from the finger as the finger has to go for it.
-  const dots = useRef<HTMLDivElement>(null);
   const heldAt = useRef(-1000);
   useEffect(() => {
     const element = dots.current;
@@ -323,6 +366,7 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
       bringing.current(touch.from);
     };
     const down = (event: PointerEvent) => {
+      heldAt.current = -1000;
       if (touch || latest.current.still || !event.isPrimary || event.button > 0) return;
       // From the dot it came down on, or from the one that is lit if it came down next to them.
       const dot = event.target instanceof Element ? event.target.closest("[role=tab]") : null;
@@ -362,9 +406,7 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
   return (
     <>
       {/* A browser that would scroll the row to something in it that got the focus is put back: the row moves only by the app. */}
-      <div className="hero scenes" ref={row} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }}
-        // The finger that has just turned the row isn't tapping what it let go of.
-        onClickCapture={(event) => { if (event.timeStamp - turnedAt.current < 120) { event.stopPropagation(); event.preventDefault(); } }}>
+      <div className="hero scenes" ref={row} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }}>
         <Sky />
         <motion.div className="scenes-track" style={{ x }}>
           {slides.map((slide, i) => (

@@ -13,9 +13,11 @@ import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShare
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
 import { type Guess, filedBefore, told } from "../lib/guess.ts";
+import { later } from "../lib/later.ts";
 import { type Named, namedBefore, namesFor } from "../lib/names.ts";
 import { sceneUnit } from "../lib/scenes.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
+import { DOWN_FAR, gives } from "../lib/swipe.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
 import { shareWay } from "../lib/weights.ts";
 import { SLIDES, type Shared, type Slide, isSet, opened, settle, turn, wayOf } from "../lib/ways.ts";
@@ -23,7 +25,7 @@ import { endedTitle, MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.
 import { Header, useNav } from "../nav.tsx";
 import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.ts";
 import { restKeys } from "../ui/frame.ts";
-import { Icon, Pad, Slip } from "../ui/Icon.tsx";
+import { Icon, Pad, Scanning, Slip } from "../ui/Icon.tsx";
 import { Button, Confirm, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -32,9 +34,12 @@ import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, DayLeaf, leafWord } from "./DateSheet.tsx";
 import { Bench } from "./Bench.tsx";
-import { Flow } from "./flow/Flow.tsx";
+import "./flow/looks.ts";
 import { Rain, Scenes, Stage } from "./Scenes.tsx";
 import "./compose.css";
+
+/** The steps of a split. Nobody gets to them in the app's first second, and they are a good part of it: they come in a file of their own (lib/later.ts), without their looks. */
+const stepsPart = later(() => import("./flow/Flow.tsx"), true);
 
 type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | null;
 
@@ -153,9 +158,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
    * they ask who to share with evenly, and the expense stays the user's own
    * until someone is in it.
    */
-  const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean; as?: Way | undefined } | null>(
+  const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean; as?: Way | undefined } | null>(() =>
     // With a photo from the chat or without one, a receipt to split opens on the step that reads it.
-    photo || scanning ? { start: "photo", run: 0, still: true } : null);
+    (photo || scanning) && stepsPart.now() ? { start: "photo", run: 0, still: true } : null);
   /** The step in front is a sheet over the expense (it asks for a receipt): the expense under it is whole, with all that stands in its sky. */
   const [sheet, setSheet] = useState(false);
   /** What the steps would make of the expense with what is ticked in them right now: the plank shows it while they are open. */
@@ -325,11 +330,26 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     return { ...turned, draft: { ...turned.draft, category, emoji }, slide: next };
   });
 
-  // Each run is a new one, also while the last one is still sliding away.
+  const awaited = useRef(false);
   const begin = (start: Start, as?: Way) => {
-    setSeat(as !== undefined);
-    setFlow({ start, run: ++runs.current, still: false, as });
+    // Each run is a new one, also while the last one is still sliding away.
+    const open = () => {
+      setSeat(as !== undefined);
+      setFlow({ start, run: ++runs.current, still: false, as });
+    };
+    // The steps are here long before an amount is typed. If not, the app has only just been opened, or had no connection when it fetched them.
+    if (stepsPart.now()) return open();
+    if (awaited.current) return;
+    awaited.current = true;
+    void stepsPart.load()
+      .then(open, () => toast(t.later.title, { label: t.tryAgain, run: () => begin(start, as) }))
+      .finally(() => { awaited.current = false; });
   };
+  // A link from the chat with the bot leads right here, sooner than the steps: they open as soon as they have come.
+  useEffect(() => {
+    if ((photo || scanning) && flow === null) begin("photo");
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the expense opens
+  }, []);
   /**
    * Where the steps begin. With nobody in it yet, at the first of them, and
    * through them all; otherwise at the one that is missing something, and
@@ -586,6 +606,26 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       setBook((now) => (now.draft.title.trim() === called ? { ...now, draft: { ...now.draft, ...read } } : now));
     });
   };
+  // A finger going down the screen pulls at the heading, which gives a little, like a thing on a string. Let go far enough down, it is typed
+  // into, as by a tap on it: the finger is where the keys are, and the heading is not.
+  const tug = useMotionValue(0);
+  const enough = useRef(false);
+  const down = {
+    move: (by: number) => {
+      tug.set(gives(by, 10));
+      if (enough.current === by > DOWN_FAR) return;
+      // From here on it is enough, or not any more: that is felt under the finger.
+      enough.current = !enough.current;
+      haptic.select();
+    },
+    end: (far: boolean) => {
+      enough.current = false;
+      if (!far) return void animate(tug, 0, spring.quick);
+      // What is typed into stands still from the start: a caret on something that moves shakes.
+      tug.jump(0);
+      openWords();
+    },
+  };
   /** The typing is over, and the keyboard goes. `named`: what the expense was called in this very moment, by a name that was picked. */
   const closeWords = (named?: string) => {
     restKeys();
@@ -672,16 +712,17 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     );
   };
   const slides = SLIDES.map((of) => ({ key: of, label: t.compose.slides[of].name, node: (room: Room) => scene(of, room) }));
+  const Flow = stepsPart.now()?.Flow;
 
   return (
     <div ref={screen} className={`layer compose${income ? " income" : ""}${kinds ? " kinds" : ""}${wording ? " wording" : ""}`}>
-      <Scenes slides={slides} at={SLIDES.indexOf(slide)} onAt={(at) => turnTo(SLIDES[at] ?? "own")} still={flow !== null || busy || kinds || wording} sudden={sudden.current}>
+      <Scenes screen={screen} down={down} slides={slides} at={SLIDES.indexOf(slide)} onAt={(at) => turnTo(SLIDES[at] ?? "own")} still={flow !== null || busy || kinds || wording} sudden={sudden.current}>
         {/* What a header would hold lies in the corners of the sky. While the steps are open they have their own way back. */}
         {(flow === null || sheet) && (
           <div className="compose-tools">
             <span className="compose-head">
               {!framed && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}
-              <span className="compose-what">
+              <motion.span className="compose-what" style={{ y: tug }}>
                 {/* The day it was: a leaf of a calendar pinned up in the sky, out of the way of everything that is typed. */}
                 <DayLeaf className="compose-date" date={when} rule={planning ? rule : null} onClick={toDay} />
                 {/* What it was: the heading of the screen, written in the sky at the leaf of its day and over the name of that day. A tap makes
@@ -702,7 +743,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
                     <Tap className="compose-note" feel={null} whileTap={{ scale: 0.97 }} onClick={() => openWords("body")}><span><Slip /><b>{note}</b></span></Tap>
                   )}
                 </span>
-              </span>
+              </motion.span>
             </span>
             <span>
               {/* While it is typed, the way to say that this is all stands in the corner. */}
@@ -790,13 +831,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
             <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={t.save} active={flow === null && open === null && !kinds}
               ready={calc ? sumOf(calc, currency) !== null && total > 0 : problem === null && !busy} onOperator={onOperator} onPercent={onPercent} equals={calc !== null}
               // With nothing typed there is nothing to save yet: the way to a receipt is on the last key as well, where the finger is.
-              first={scannable && draft.total === "" && calc === null ? { icon: "scan", label: t.compose.scan, onClick: scan } : undefined} />
+              first={scannable && draft.total === "" && calc === null ? { face: <Scanning />, label: t.compose.scan, onClick: scan } : undefined} />
           )}
         </motion.div>
       </div>
 
       <AnimatePresence>
-        {flow && (
+        {flow && Flow && (
           <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
             onPreview={onPreview} onSheet={setSheet}
             onReceipt={(changes, read) => {

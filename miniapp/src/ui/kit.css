@@ -90,7 +90,7 @@
 :root[data-shade="dark"] .keypad { --edge: #08070b; }
 .keypad > button { display: block; height: 50px; padding: 0 0 4px; background: var(--edge); font: 500 24px/1 var(--display); }
 .key-face { display: grid; place-items: center; height: 100%; background: var(--fill); }
-.keypad > button, .key-face {
+.keypad > button, .key-face, .keypad-done.first > .key-face::before {
   clip-path: polygon(0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px), calc(2 * var(--px)) 0, calc(100% - 2 * var(--px)) 0, calc(100% - 2 * var(--px)) var(--px), calc(100% - var(--px)) var(--px), calc(100% - var(--px)) calc(2 * var(--px)), 100% calc(2 * var(--px)), 100% calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - 2 * var(--px)), calc(100% - var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) calc(100% - var(--px)), calc(100% - 2 * var(--px)) 100%, calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px)));
 }
 .keypad > button:disabled, .keypad > button:disabled .key-face { background: none; }
@@ -98,10 +98,16 @@
 .keypad > button:focus-visible { outline: none; }
 .keypad > button:focus-visible .key-face { background: var(--accent-soft); }
 .keypad > .keypad-done .key-face { color: var(--ink-3); }
-.keypad > .keypad-done.first .key-face { color: var(--ink); }
-/* What the last key is for changes with what is typed: its new picture comes up on it. */
-.keypad-done .key-face > svg { animation: key-says 0.18s ease-out; }
-@keyframes key-says { from { transform: scale(0.55); } }
+/* What the last key is for changes with what is typed. While it is for something else than ending the typing it is drawn in outline, where the
+   key that saves is filled; and as it becomes another key, it turns over. */
+.keypad > .keypad-done.first { background: color-mix(in srgb, var(--accent) 62%, #000); }
+.keypad > .keypad-done.first .key-face { position: relative; isolation: isolate; background: var(--accent); color: var(--accent); }
+.keypad > .keypad-done.first .key-face::before { content: ""; position: absolute; inset: 3px; z-index: -1; background: var(--page); }
+:root[data-shade="dark"] .keypad > .keypad-done.first .key-face { color: var(--on-field-2); }
+.keypad-done.turned > .key-face { animation: key-turn 0.18s ease-out; }
+@keyframes key-turn { from { scale: 1 0; } }
+.scan-beam { animation: scan-beam 2.6s ease-in-out infinite; }
+@keyframes scan-beam { 0%, 8%, 100% { transform: translateY(-4.5px); } 46%, 54% { transform: translateY(4.5px); } 92% { transform: translateY(-4.5px); } }
 .keypad > .keypad-done.ready { background: color-mix(in srgb, var(--accent) 62%, #000); }
 .keypad > .keypad-done.ready .key-face { background: var(--accent); color: var(--on-accent); }
 /* Keys that work a sum out: a narrow column at the right of the digits, as wide as the key over it that takes a digit back.

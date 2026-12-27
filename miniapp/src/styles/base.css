@@ -202,9 +202,11 @@ input:focus { outline: none; }
 .scroll::-webkit-scrollbar { display: none; }
 /* The strip a screen is pulled back by for sure, whatever lies under the finger there. It is narrow: a list isn't scrolled from it, and a finger pulls the screen from anywhere else as well. */
 .edge { position: absolute; inset: 0 auto 0 0; width: 16px; touch-action: none; z-index: 6; }
+/* Anywhere else on a new expense a finger turns the ways to share it: there the strip is all there is to pull by, and is as wide as a phone's own. Not down where the keys are: that wide it would lie over the first of them, and take the finger that types. */
+.compose ~ .edge { width: 24px; clip-path: polygon(0 0, 100% 0, 100% 50%, 16px 50%, 16px 100%, 0 100%); }
 
 /* What lies under another screen, or beside the one in the middle, is not looked at: its cats don't blink there and its stars don't twinkle. Each of those is a little work on every frame, and under a screen that slides it is the slide that pays for it. */
-[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .bench-free.seat .cat) { animation-play-state: paused; }
+[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .bench-free.seat .cat, .scan-beam) { animation-play-state: paused; }
 
 /* A cat comes to its place from the side it stands on. */
 @keyframes friend-in-left { from { transform: translateX(-70px); opacity: 0; } }

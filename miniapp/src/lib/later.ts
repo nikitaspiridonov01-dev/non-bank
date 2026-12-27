@@ -1,6 +1,6 @@
 // Parts of the app that its first screen can do without come in files of
-// their own: the screen of settings, the reader of receipts, the list of
-// coins. A part is fetched when it is first asked for. Those that are likely
+// their own: the screen of settings, the steps of a split, the reader of
+// receipts, the list of coins. A part is fetched when it is first asked for. Those that are likely
 // to be needed are also fetched once the app stands and has a moment to
 // spare, so that as a rule they are here before anyone asks.
 

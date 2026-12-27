@@ -836,6 +836,7 @@ await run({
         });
         await page.route("**/assets/Settings-*.js", later);
         await page.route("**/assets/scanner-*.js", later);
+        await page.route("**/assets/Flow-*.js", later);
         await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
         await page.route(/^https:\/\/currency-backend\./, (route) => route.abort());
         await page.addInitScript(standIn, signedIn(TOKEN, { id: 7004, first_name: "Lena", language_code: "en" }));
@@ -847,7 +848,7 @@ await run({
     same([served.match(/<script type="module"/g)?.length, served.includes("modulepreload")], [1, false], "the page starts from one script");
     same(fetched[0], "index", "and that is the app");
     // What comes later is asked for a moment after, by nobody's tap.
-    await becomes(async () => ["Settings", "scanner"].every((name) => fetched.includes(name)), true, "the settings and the reader of receipts are fetched ahead");
+    await becomes(async () => ["Settings", "scanner", "Flow"].every((name) => fetched.includes(name)), true, "the settings, the reader of receipts and the steps of a split are fetched ahead");
 
     // They couldn't be fetched. Each says so in its own place, and the rest of the app is none the worse.
     await page.getByRole("button", { name: "Settings" }).click();
@@ -857,10 +858,23 @@ await run({
     await becomes(text(page.locator(".settings-name")), "Lena", "the settings, once their file could be fetched");
     await page.evaluate(() => window.telegramBack());
 
+    // The steps of a split: the expense stays as it is, and the notice leads to one more try.
+    cut = true;
+    await page.locator(".fab").click();
+    await page.locator(".compose .keypad").getByRole("button", { name: "7", exact: true }).click();
+    await way(page, "Split evenly");
+    await becomes(text(page.locator(".toast")), "No connection Try again", "no steps without their file");
+    same([await page.locator(".flow").count(), await page.locator(".compose .keypad").count(), (await text(page.locator(".compose-amount"))()).replace(" ", "")], [0, 1, "$7"], "the expense is as it was");
+    cut = false;
+    await page.locator(".toast").getByRole("button", { name: "Try again" }).click();
+    await becomes(text(step(page).locator(".step-title")), "Who to split with", "the steps, once their file could be fetched");
+    await page.evaluate(() => window.telegramBack());
+    await page.locator(".flow").waitFor({ state: "detached" });
+    await page.keyboard.press("Backspace");
+
     cut = true;
     const picture = { name: "receipt.png", mimeType: "image/png", buffer: PICTURE };
     await page.route("**/v1/parse-receipt", (route) => route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"no_provider"}' }));
-    await page.locator(".fab").click();
     await page.locator(".compose .compose-tools").getByRole("button", { name: "Scan a receipt", exact: true }).click();
     await scanner(page).locator("#scan-gallery").setInputFiles(picture);
     await becomes(text(scanner(page).locator(".scan-failed b")), "No connection", "no reading without the reader");

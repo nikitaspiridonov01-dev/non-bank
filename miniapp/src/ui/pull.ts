@@ -15,11 +15,15 @@ const HOLDS = "[data-holds], .swipe-front, input, textarea, select";
 
 /**
  * Fingers that something inside a screen has taken for itself after they
- * came down: a row of slides that is being turned. The screen lets them be.
+ * came down: a row of slides that is being turned. The screen lets them be,
+ * and what they had pressed on their way is let go: a key doesn't stay down
+ * under a finger that is after something else.
  */
 const taken = new Set<number>();
-export function take(pointer: number): void {
-  taken.add(pointer);
+export function take({ pointerId, pointerType, isPrimary }: PointerEvent): void {
+  // Only the window hears of it, and that is where whoever draws a thing as pressed listens for the finger's end.
+  window.dispatchEvent(new PointerEvent("pointercancel", { pointerId, pointerType, isPrimary }));
+  taken.add(pointerId);
 }
 for (const gone of ["pointerup", "pointercancel"]) window.addEventListener(gone, (event) => taken.delete((event as PointerEvent).pointerId), true);
 

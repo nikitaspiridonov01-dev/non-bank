@@ -21,7 +21,7 @@ const headers: Plugin = {
 };
 
 /** The most that the script the app starts from may weigh, in bytes as they travel (gzip). */
-const START_BUDGET = 215_000;
+const START_BUDGET = 207_000;
 
 /**
  * The page fetches one script before it shows anything, and this keeps it so.

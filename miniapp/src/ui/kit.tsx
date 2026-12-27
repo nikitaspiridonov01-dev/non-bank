@@ -366,13 +366,16 @@ window.addEventListener("keydown", (event) => {
  *
  * While nothing is typed there is nothing to end, and the last key can be
  * for something else (`first`): on a new expense, for the receipt that says
- * the amount by itself. Enter on a computer is never that: it isn't what
- * the key has on it.
+ * the amount by itself. It is drawn in outline then, and what is on it
+ * moves: it isn't the key that ends the typing, and doesn't look like it.
+ * Whenever it becomes another key it turns over to show what it is now.
+ * Enter on a computer is never the first of them: that isn't what the key
+ * of a computer has on it.
  */
 export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.done, active = true, onOperator, onPercent, equals = false, first }: {
   onKey: (key: Key) => void; decimals?: boolean; onDone: () => void; ready?: boolean; done?: string; active?: boolean;
   onOperator?: ((op: Operator) => void) | undefined; onPercent?: (() => void) | undefined; equals?: boolean;
-  first?: { icon: IconName; label: string; onClick: () => void } | undefined;
+  first?: { face: ReactNode; label: string; onClick: () => void } | undefined;
 }) {
   const latest = useRef({ onKey, onDone, active, onOperator, onPercent });
   latest.current = { onKey, onDone, active, onOperator, onPercent };
@@ -381,7 +384,12 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
     return () => { keypads.splice(keypads.indexOf(latest), 1); };
   }, []);
   // A key is a block of pixels with an edge under it: pressed, its face goes down onto the edge.
-  const face = (content: ReactNode) => <motion.span className="key-face" variants={PRESSED} transition={{ duration: 0.05 }}>{content}</motion.span>;
+  const face = (content: ReactNode, says?: string) => <motion.span key={says} className="key-face" variants={PRESSED} transition={{ duration: 0.05 }}>{content}</motion.span>;
+  // Which key the last one is. It turns over when that changes, not as the keys come in.
+  const says = first ? "first" : equals ? "equals" : "done";
+  const said = useRef(says);
+  const turned = useRef(false);
+  if (said.current !== says) [said.current, turned.current] = [says, true];
   // The key that starts the decimals shows what the language writes there, as the amount over the keys does.
   const shown = (key: Key) => (key === "." ? pointOf(t.locale) : key);
   return (
@@ -400,13 +408,10 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
           {face(onPercent && (op === "+" || op === "-") ? <>{OPERATOR_SIGN[op]}<small className="key-also" aria-hidden="true">%</small></> : OPERATOR_SIGN[op])}
         </Tap>
       ))}
-      {first ? (
-        <Tap key="done" className="keypad-done first" aria-label={first.label} whileTap="down" onClick={first.onClick}>{face(<Icon key="first" name={first.icon} size={26} />)}</Tap>
-      ) : (
-        <Tap key="done" className={`keypad-done${ready ? " ready" : ""}${equals ? " equals" : ""}`} aria-label={equals ? t.calc.equals : done} feel={null} whileTap="down" onClick={onDone}>
-          {face(equals ? "=" : <Icon key="done" name="check" size={28} />)}
-        </Tap>
-      )}
+      <Tap key="done" className={`keypad-done${first ? " first" : `${ready ? " ready" : ""}${equals ? " equals" : ""}`}${turned.current ? " turned" : ""}`}
+        aria-label={first ? first.label : equals ? t.calc.equals : done} feel={first ? "tap" : null} whileTap="down" onClick={first ? first.onClick : onDone}>
+        {face(first ? first.face : equals ? "=" : <Icon name="check" size={28} />, says)}
+      </Tap>
     </div>
   );
 }

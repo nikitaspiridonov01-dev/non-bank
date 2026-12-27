@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { along, aside, dim, held, intent, leaves, remember, sideways, speed, turns } from "../src/lib/swipe.ts";
+import { along, aside, dim, DOWN_FAR, downwards, gives, held, intent, leaves, pulledDown, remember, sideways, speed, turns } from "../src/lib/swipe.ts";
 
 describe("what a finger means", () => {
   it("waits until the finger has gone somewhere", () => {
@@ -165,5 +165,31 @@ describe("a finger held on the dots of a row of slides", () => {
     expect(at(400)).toBe(5);
     expect(at(385)).toBe(4);
     expect(at(360)).toBe(3);
+  });
+});
+
+describe("a finger going down the screen", () => {
+  it("goes down when that is clearly where it goes", () => {
+    expect(downwards(3, 20)).toBe(true);
+    expect(downwards(-10, 20)).toBe(true);
+    expect(downwards(14, 20)).toBe(false);
+    expect(downwards(0, -20)).toBe(false);
+  });
+
+  it("has pulled far enough a good way down, or with a flick, unless it went up again", () => {
+    expect(pulledDown(DOWN_FAR + 1, 0)).toBe(true);
+    expect(pulledDown(DOWN_FAR - 6, 0)).toBe(false);
+    expect(pulledDown(30, 700)).toBe(true);
+    expect(pulledDown(10, 900)).toBe(false);
+    expect(pulledDown(120, -400)).toBe(false);
+  });
+
+  it("takes along what it pulls less and less, and never further than it gives", () => {
+    const steps = [0, 20, 40, 80, 400].map((by) => gives(by, 10));
+    expect(steps[0]).toBe(0);
+    for (let i = 1; i < steps.length; i += 1) expect(steps[i]!).toBeGreaterThan(steps[i - 1]!);
+    expect(steps[2]! - steps[1]!).toBeLessThan(steps[1]! - steps[0]!);
+    expect(steps.at(-1)!).toBeLessThanOrEqual(10);
+    expect(gives(-30, 10)).toBe(0);
   });
 });

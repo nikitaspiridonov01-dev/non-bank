@@ -1,4 +1,8 @@
 // The app's own icons: 24×24, two-pixel lines with round ends.
+
+/** The corners of what a scanner looks at. */
+const CORNERS = "M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5";
+
 const PATHS = {
   plus: "M12 5v14M5 12h14",
   minus: "M5 12h14",
@@ -38,7 +42,7 @@ const PATHS = {
   copy: "M9 9h10.5v10.5H9zM15 9V4.5H4.5V15H9",
   link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.700l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.700l1-1",
   more: "M6 12h.01M12 12h.01M18 12h.01",
-  scan: "M4 8.5V6a2 2 0 0 1 2-2h2.5M15.5 4H18a2 2 0 0 1 2 2v2.5M20 15.5V18a2 2 0 0 1-2 2h-2.5M8.5 20H6a2 2 0 0 1-2-2v-2.5M8 12h8",
+  scan: `${CORNERS}M8 12h8`,
   equal: "M6 9h12M6 15h12",
   hash: "M9.5 4.5l-2 15M16.5 4.5l-2 15M5 9.5h15M4 14.5h15",
   arrow: "M4.5 12h15M13.5 6l6 6-6 6",
@@ -52,6 +56,16 @@ export function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === "grip" || name === "more" ? 3 : 2}
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+/** The sign of the scanner at work: the line between its corners goes down and up again, over what is held under it. */
+export function Scanning() {
+  return (
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={CORNERS} />
+      <path className="scan-beam" d="M7.5 12h9" />
     </svg>
   );
 }

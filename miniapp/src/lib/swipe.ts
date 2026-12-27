@@ -43,7 +43,7 @@ export function remember(trail: Sample[], x: number, t: number): void {
   while (trail.length > 2 && t - trail[0]!.t > RECENT) trail.shift();
 }
 
-/** Pixels a second to the right over the last moment before the finger left. A finger that stopped first has no speed. */
+/** Pixels a second over the last moment before the finger left, to the right where the trail is of its x, down where it is of its y. A finger that stopped first has no speed. */
 export function speed(trail: readonly Sample[], now: number): number {
   const first = trail[0];
   const last = trail[trail.length - 1];
@@ -65,10 +65,33 @@ export function dim(at: string | number): number {
 
 /** How far a finger goes on a row of slides before it is clear that it turns them. */
 export const TURN_SLOP = 8;
+/** And how far where it came down on the keys: one that types fast slips a little, and that is still a key pressed. */
+export const KEY_SLOP = 18;
 
 /** Whether a finger that has moved by (dx, dy) goes sideways enough to turn a slide. */
 export function sideways(dx: number, dy: number): boolean {
   return Math.abs(dx) > Math.abs(dy) * 1.2;
+}
+
+/** Whether a finger that has moved by (dx, dy) goes down the screen. */
+export function downwards(dx: number, dy: number): boolean {
+  return dy > Math.abs(dx) * 1.6;
+}
+
+/**
+ * Whether what is under the heading was pulled down far enough when it is
+ * let go `by` pixels lower: a good inch of a thumb, or a flick. A finger on
+ * its way up again has changed its mind.
+ */
+export function pulledDown(by: number, velocity: number): boolean {
+  if (velocity < -150) return false;
+  return by > DOWN_FAR || (velocity > 420 && by > 18);
+}
+export const DOWN_FAR = 56;
+
+/** How far what is pulled goes along with the finger: less and less, and never further than `most`. */
+export function gives(by: number, most: number): number {
+  return most * (1 - Math.exp(-Math.max(0, by) / (most * 3)));
 }
 
 /**

@@ -42,6 +42,8 @@ textarea.compose-title::placeholder { color: var(--on-field-2); opacity: 1; }
 /* All there is to say, said: the way to end the typing stands in the corner of the sky, where the receipt is asked for otherwise. */
 .compose-tools .button { align-self: flex-start; width: auto; min-height: 0; height: 36px; margin: 4px 8px 0 0; padding: 0 14px; border-radius: 12px; font-size: 15px; }
 
+/* A finger that goes over any of it turns the ways or pulls at the heading: it selects no text. */
+.compose-top, .compose-bottom { user-select: none; -webkit-user-select: none; }
 .compose-top { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0 16px; overflow: hidden; }
 
 /* The way in the middle by its name, and under it who is in it or what it still needs. Always two lines: turning the ways moves nothing below them. */

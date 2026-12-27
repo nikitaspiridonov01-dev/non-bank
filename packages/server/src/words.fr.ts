@@ -55,6 +55,12 @@ export const fr: Words = {
     day: (who, amount, got) => `✏️ ${who} a changé la date ${got ? `du remboursement de ${amount} que vous avez reçu` : `de votre remboursement de ${amount}`}.`,
     something: (who, amount, got) => `✏️ ${who} a modifié ${got ? `le remboursement de ${amount} que vous avez reçu` : `votre remboursement de ${amount}`}.`,
   },
+  settled: {
+    closed: (who, sums) => `🤝 ${who} a tout soldé entre vous\u00a0: ${sums}.`,
+    toYou: (sum) => `Versé pour vous, en tout\u00a0: ${sum}.`,
+    byYou: (sum) => `Versé par vous, en tout\u00a0: ${sum}.`,
+    cancelled: (who, sums) => `↩️ ${who} a annulé le remboursement de ${sums}. Les dettes sont redevenues comme avant.`,
+  },
   webPaid: (name, amount, to, title) =>
     `💸 ${name} a noté un remboursement de ${amount}${to === null ? "" : ` à ${to}`}${title === null ? ", depuis la page web de tous vos partages" : ` pour ${title}, depuis la page web du partage`}.`,
 
@@ -80,6 +86,7 @@ export const fr: Words = {
   receipt: "🧾 Un ticket\u00a0? Je lis ce qu’il y a dessus, et vous dites qui a pris quoi.",
   done: "C’est fait",
   undone: "C’est annulé. La dette est redevenue comme avant.",
+  undoneAll: "C’est annulé. Tout est redevenu comme avant.",
   unlinked: "Cette personne ne voit plus vos partages.",
   tooLate: "Ce n’est plus possible.",
 

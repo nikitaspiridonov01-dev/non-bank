@@ -554,6 +554,49 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "all the debts with a friend are closed at once, in the currency that is picked, and one button of theirs takes it back": async () => {
+    const { page, app } = await alex();
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Boris" }).click();
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await app.locator(".coin").waitFor();
+    await rest(page, ".sheet, .sheet .coin");
+    const sum = () => app.locator(".settle .typed-line").evaluate((line) =>
+      [...line.children].filter((part) => getComputedStyle(part).position !== "absolute").map((part) => part.textContent).join("").replace(/\s+/g, " "));
+    const chips = () => app.locator(".settle .chip").evaluateAll((all) => all.map((chip) => `${chip.textContent.replace(/\s+/g, " ")}${chip.getAttribute("aria-pressed") === "true" ? " ✓" : ""}`));
+    // One of them is picked as before; the way to close both stands in front of them.
+    same([await chips(), await sum()], [["Both debts", "€16.15 ✓", "RSD 1,200"], "€16.15"], "as the sheet opens");
+    await app.locator(".settle .chip", { hasText: "Both debts" }).click();
+    await becomes(sum, "€26.34", "both of them, in the currency of the totals");
+    same([await chips(), await text(app.locator(".settle-note"))()], [["Both debts ✓", "€16.15", "RSD 1,200"], "Closes both debts in full Added up at the market rate"], "what is paid, and what it does");
+    // It isn't typed: the sum shakes its head, and no keys come.
+    const digits = await app.locator(".settle-edit").boundingBox();
+    await page.mouse.click(digits.x + digits.width * 0.75, digits.y + digits.height / 2);
+    await page.waitForTimeout(500);
+    same(await app.locator(".settle .keypad").count(), 0, "no keys for a sum that isn't typed");
+    // The sign of the currency is the way to any other one.
+    await app.locator(".settle .typed-currency").click();
+    await app.locator("#currency-search").fill("CHF");
+    await app.locator(".currencies .row").first().click();
+    await app.locator(".currencies").waitFor({ state: "detached" });
+    await becomes(sum, "CHF 24.35", "both in francs");
+    // Back to one of them, and to both again: the francs stay picked.
+    await app.locator(".settle .chip", { hasText: "€16.15" }).click();
+    await becomes(sum, "CHF 14.93", "the euros alone, in francs");
+    await app.locator(".settle .chip", { hasText: "Both debts" }).click();
+    await becomes(sum, "CHF 24.35", "both again");
+    await app.locator(".coin").focus();
+    await page.keyboard.press("Enter");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await becomes(text(app.locator(".friend-head")), "You’re all square", "nothing is left between the two");
+    // The friend hears of it once, and one button of that message brings both debts back.
+    const note = page.locator(".note-card", { hasText: "Alex settled everything between you: €16.15 and RSD 1,200." });
+    await note.waitFor();
+    same([await page.locator(".note-card").count(), (await text(note)()).includes("Paid to you for all of it: CHF 24.35.")], [1, true], "one message, with what was handed over");
+    await note.getByRole("button", { name: "That’s wrong" }).click();
+    await becomes(text(app.locator(".friend-head")), "You owe Boris €16.15 and RSD 1,200", "both debts are back on Alex's screen");
+    same(page.errors, [], "errors");
+  },
+
   "a debt can be paid with the wallet of Telegram, in its coin, and the coin of the app counts it": async () => {
     const { page, app } = await alex();
     // The row of where the friend said to pay them is of the same make, and is not this one.

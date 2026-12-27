@@ -4,6 +4,7 @@ import { ApiError } from "./errors.ts";
 import { type Pictured, keepPhoto, pictureIn } from "./photos.ts";
 import { runPlans } from "./plans.ts";
 import { queueReminders } from "./reminders.ts";
+import { unsettle } from "./settle.ts";
 import { setDeleted } from "./splits.ts";
 import { unlinkPerson } from "./invites.ts";
 import { visit } from "./sync.ts";
@@ -67,7 +68,7 @@ export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise
   limit = Math.min(limit, Math.floor((roomOf(platform) - 1) / MESSAGE_CALLS));
   if (limit < 1) return 0;
   const rows = await db.all<Pending>(
-    `SELECT o.key, o.user_id, o.kind, o.ref, o.attempts, o.send_at, a.name AS actor_name, r.can_write, r.muted, r.lang,
+    `SELECT o.key, o.user_id, o.kind, o.ref, o.attempts, o.send_at, o.actor, a.name AS actor_name, r.can_write, r.muted, r.lang,
             s.kind AS split_kind, s.title, s.emoji, s.currency, s.total, s.members, s.deleted_at,
             (SELECT json_group_array(sp.person) FROM split_people sp
               WHERE sp.split_id = o.ref AND sp.user_id = o.user_id AND sp.gone = 0) AS mine,
@@ -227,6 +228,9 @@ async function handleButton(platform: Platform, bot: Bot, query: NonNullable<Upd
       const row = await platform.db.get<{ version: number }>("SELECT version FROM splits WHERE id = :id", { id });
       await setDeleted(ctx, { id, base: row?.version ?? 1 }, true);
       answer = w.undone;
+    } else if (action === "undoall") {
+      await unsettle(ctx, { id });
+      answer = w.undoneAll;
     } else if (action === "unlink") {
       await unlinkPerson(ctx, { id });
       answer = w.unlinked;

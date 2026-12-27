@@ -4,7 +4,7 @@ import { ApiError } from "./errors.ts";
 import { type Input, bad, list, matching, object, text } from "./input.ts";
 import { link } from "./invites.ts";
 import { MAX_NAME, resolvePeople } from "./people.ts";
-import { readSplit } from "./splits.ts";
+import { addSplits, readSplit } from "./splits.ts";
 
 /** Splits in one call. The app sends a long history in several. */
 const MAX_SPLITS = 40;
@@ -114,7 +114,7 @@ export async function importIos(ctx: Context, input: Input): Promise<ImportResul
 
   const here = new Set(existing.map((s) => s.id));
   const fresh = splits.filter((s) => !here.has(s.id));
-  if (fresh.length > 0) await insert(ctx, fresh);
+  if (fresh.length > 0) await addSplits(ctx, fresh, () => [ctx.count("splits_imported", fresh.length)]);
   return { added: fresh.length, known: here.size, question };
 }
 
@@ -182,57 +182,23 @@ export async function importFile(ctx: Context, input: Input): Promise<{ added: n
   );
   const taken = new Map(theirs.map((s) => [s.id, s.seen === 1]));
   const fresh = mine.filter((s) => !taken.has(s.id));
-  if (fresh.length > 0) await insert(ctx, fresh, true);
+  if (fresh.length > 0) {
+    await addSplits(ctx, fresh, (write, ids) => [
+      {
+        // One message for each friend who is here, about all the splits of theirs: more of them, brought soon after, add to it.
+        sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at)
+              SELECT sp.user_id || '/import/' || :user, sp.user_id, 'imported', json_object('count', COUNT(DISTINCT sp.split_id)), :user, :at
+                FROM split_people sp JOIN splits s ON s.id = sp.split_id AND s.write_id = :write
+               WHERE sp.split_id IN (SELECT value FROM json_each(:ids)) AND sp.gone = 0 AND sp.user_id IS NOT NULL AND sp.user_id <> :user
+               GROUP BY sp.user_id
+              ON CONFLICT (key) DO UPDATE SET attempts = 0, send_at = excluded.send_at,
+                ref = json_object('count', json_extract(outbox.ref, '$.count') + json_extract(excluded.ref, '$.count'))`,
+        params: { user: ctx.user.id, write, ids, at: ctx.now + IMPORT_DELAY },
+      },
+      ctx.count("splits_from_files", fresh.length),
+    ]);
+  }
   const unseen = mine.filter((s) => taken.get(s.id) === false && s.data.members.some((m) => m.id === ctx.me)).length;
   return { added: fresh.length, known: splits.size - fresh.length - unseen, unseen };
 }
 
-async function insert(ctx: Context, splits: readonly { id: string; data: ReturnType<typeof readSplit>["data"]; lines: SplitLine[] }[], tell = false): Promise<void> {
-  const write = ctx.newId();
-  const rows = JSON.stringify(splits.map(({ id, data, lines }) => ({
-    ...data, id, members: JSON.stringify(data.members), lines: lines.length > 0 ? JSON.stringify(lines) : null,
-  })));
-  const seen = JSON.stringify(splits.flatMap(({ id, data }) =>
-    [...new Set([...data.members.map((m) => m.id), ctx.me])].map((person) => [id, person])));
-  const field = (name: string) => `json_extract(j.value, '$.${name}')`;
-  const params = { write, user: ctx.user.id, now: ctx.now, ms: ctx.ms };
-  await ctx.db.batch([
-    {
-      sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines,
-              created_by, created_at, updated_by, changed_at, version, write_id)
-            SELECT ${["id", "kind", "mode", "title", "emoji", "category", "note", "currency", "total", "date", "members", "lines"].map(field).join(", ")},
-                   :user, :now, :user, :ms, 1, :write
-              FROM json_each(:rows) j WHERE true
-            ON CONFLICT (id) DO NOTHING`,
-      params: { ...params, rows },
-    },
-    {
-      sql: `INSERT INTO split_people (split_id, person, user_id, gone, changed_at)
-            SELECT json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]'),
-                   CASE WHEN json_extract(j.value, '$[1]') LIKE 'u%' THEN CAST(substr(json_extract(j.value, '$[1]'), 2) AS INTEGER)
-                        ELSE (SELECT user_id FROM people WHERE id = json_extract(j.value, '$[1]')) END, 0, :ms
-              FROM json_each(:seen) j
-             WHERE EXISTS (SELECT 1 FROM splits WHERE id = json_extract(j.value, '$[0]') AND write_id = :write)
-            ON CONFLICT (split_id, person) DO NOTHING`,
-      params: { ms: ctx.ms, write, seen },
-    },
-    {
-      sql: `INSERT INTO changes (split_id, version, at, by_user, kind)
-            SELECT id, 1, :now, :user, 'created' FROM splits WHERE write_id = :write
-            ON CONFLICT (split_id, version) DO NOTHING`,
-      params: { now: ctx.now, user: ctx.user.id, write },
-    },
-    ...(tell ? [{
-      // One message for each friend who is here, about all the splits of theirs: more of them, brought soon after, add to it.
-      sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at)
-            SELECT sp.user_id || '/import/' || :user, sp.user_id, 'imported', json_object('count', COUNT(DISTINCT sp.split_id)), :user, :at
-              FROM split_people sp JOIN splits s ON s.id = sp.split_id AND s.write_id = :write
-             WHERE sp.gone = 0 AND sp.user_id IS NOT NULL AND sp.user_id <> :user
-             GROUP BY sp.user_id
-            ON CONFLICT (key) DO UPDATE SET attempts = 0, send_at = excluded.send_at,
-              ref = json_object('count', json_extract(outbox.ref, '$.count') + json_extract(excluded.ref, '$.count'))`,
-      params: { user: ctx.user.id, write, at: ctx.now + IMPORT_DELAY },
-    }] : []),
-    ctx.count(tell ? "splits_from_files" : "splits_imported", splits.length),
-  ]);
-}

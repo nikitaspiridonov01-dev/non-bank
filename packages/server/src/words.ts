@@ -66,6 +66,13 @@ export interface Words {
     day: (who: string, amount: string, got: boolean) => string;
     something: (who: string, amount: string, got: boolean) => string;
   };
+  /** All the debts between the two, closed at once: `sums` is a list of them, each in its currency. The two lines after it say what was handed over for all of it. */
+  settled: {
+    closed: (who: string, sums: string) => string;
+    toYou: (sum: string) => string;
+    byYou: (sum: string) => string;
+    cancelled: (who: string, sums: string) => string;
+  };
   /** Someone without Telegram marked a debt as paid on a web page: `to` when the money went to somebody else, `title` of the split unless it was for everything the two share. */
   webPaid: (name: string, amount: string, to: string | null, title: string | null) => string;
 
@@ -86,6 +93,7 @@ export interface Words {
   /** Under a button of a message, once it is pressed. */
   done: string;
   undone: string;
+  undoneAll: string;
   unlinked: string;
   tooLate: string;
 
@@ -146,6 +154,12 @@ const en: Words = {
     day: (who, amount, got) => `✏️ ${who} changed the day of the ${amount} ${got ? "paid back to you" : "you paid back"}.`,
     something: (who, amount, got) => `✏️ ${who} changed something about the ${amount} ${got ? "paid back to you" : "you paid back"}.`,
   },
+  settled: {
+    closed: (who, sums) => `🤝 ${who} settled everything between you: ${sums}.`,
+    toYou: (sum) => `Paid to you for all of it: ${sum}.`,
+    byYou: (sum) => `Paid by you for all of it: ${sum}.`,
+    cancelled: (who, sums) => `↩️ ${who} cancelled the payback of ${sums}. The debts are as they were before.`,
+  },
   webPaid: (name, amount, to, title) =>
     `💸 ${name} marked ${amount} as paid back${to === null ? "" : ` to ${to}`}${title === null ? ", on the web page of everything you share" : ` for ${title}, on its web page`}.`,
 
@@ -169,6 +183,7 @@ const en: Words = {
   receipt: "🧾 A receipt? I’ll read what is on it, and you say who had what.",
   done: "Done",
   undone: "Removed. The debt is back as it was.",
+  undoneAll: "Removed. All of it is back as it was.",
   unlinked: "They no longer see your splits.",
   tooLate: "This is no longer possible.",
 

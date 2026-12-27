@@ -29,6 +29,8 @@ export interface Pending {
   ref: string;
   attempts: number;
   send_at: number;
+  /** Who it is about; 0 for someone without Telegram, null where it isn't said. */
+  actor?: number | null;
   actor_name: string | null;
   can_write: number | null;
   muted: number | null;
@@ -64,6 +66,16 @@ export interface WebPaid {
   all?: boolean;
 }
 
+/** What a "settled" row of the outbox carries: every debt between the two was closed at once (settle.ts). "unsettled": all of it was taken back. */
+export interface Settled {
+  /** What the ids of the paybacks begin with. */
+  id: string;
+  /** Each debt that was closed, in its own currency. */
+  sums: [currency: string, amount: number][];
+  /** What was handed over for all of it. `mine`: by the one who closed them, and so to the reader. */
+  paid: { currency: string; amount: number; mine: boolean } | null;
+}
+
 /** The message, or null when there is nothing left to say. */
 export function render(row: Pending): Message | null {
   const w = wordsFor(row.lang);
@@ -97,6 +109,16 @@ export function render(row: Pending): Message | null {
   if (row.kind === "imported") {
     const { count } = JSON.parse(row.ref) as { count: number };
     return { text: w.imported(who, count), buttons: [{ text: w.open, open: "home" }] };
+  }
+  if (row.kind === "settled" || row.kind === "unsettled") {
+    const { id, sums, paid } = JSON.parse(row.ref) as Settled;
+    const all = new Intl.ListFormat(w.locale, { type: "conjunction" }).format(sums.map(([currency, amount]) => money(amount, currency)));
+    const open: Button = { text: w.open, open: row.actor === null ? "home" : `p_u${row.actor}` };
+    if (row.kind === "unsettled") return { text: w.settled.cancelled(who, all), buttons: [open] };
+    return {
+      text: `${w.settled.closed(who, all)}${paid === null ? "" : `\n${(paid.mine ? w.settled.toYou : w.settled.byYou)(money(paid.amount, paid.currency))}`}`,
+      buttons: [open, { text: w.wrong, action: `undoall ${id}` }],
+    };
   }
   if (row.kind === "nudge") {
     const { person, owes } = JSON.parse(row.ref) as { person: string; owes: [string, number][] };

@@ -53,6 +53,12 @@ export const es: Words = {
     day: (who, amount, got) => `✏️ ${who} cambió la fecha ${got ? `del pago de ${amount} que recibiste` : `de tu pago de ${amount}`}.`,
     something: (who, amount, got) => `✏️ ${who} cambió algo ${got ? `del pago de ${amount} que recibiste` : `de tu pago de ${amount}`}.`,
   },
+  settled: {
+    closed: (who, sums) => `🤝 ${who} saldó todo lo pendiente contigo: ${sums}.`,
+    toYou: (sum) => `Te pagó por todo: ${sum}.`,
+    byYou: (sum) => `Le pagaste por todo: ${sum}.`,
+    cancelled: (who, sums) => `↩️ ${who} anuló el pago de ${sums}. Las deudas vuelven a ser las de antes.`,
+  },
   webPaid: (name, amount, to, title) =>
     `💸 ${name} marcó en la página web que ${to === null ? `te pagó ${amount}` : `le pagó ${amount} a ${to}`} por ${title === null ? "los repartos en común" : `el reparto ${title}`}.`,
 
@@ -78,6 +84,7 @@ export const es: Words = {
   receipt: "🧾 ¿Un recibo? Yo lo leo y tú dices qué es de quién.",
   done: "Listo",
   undone: "Anulado. La deuda vuelve a ser la de antes.",
+  undoneAll: "Anulado. Todo vuelve a estar como antes.",
   unlinked: "Esa persona ya no ve tus repartos.",
   tooLate: "Esto ya no es posible.",
 

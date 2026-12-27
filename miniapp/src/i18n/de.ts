@@ -527,6 +527,14 @@ const de: Strings = {
     paid: (who) => `An ${who} zurückgezahlt`,
     got: (who) => `Von ${who} zurückbekommen`,
     note: "Zählt sofort. Die andere Seite bekommt eine Nachricht und kann es stornieren.",
+    all: {
+      chip: (n) => (n === 2 ? "Beide Schulden" : `Alle ${n} Schulden`),
+      closes: (n) => `Begleicht ${n === 2 ? "beide" : `alle ${n}`} Schulden ganz`,
+      rate: "Zusammengezählt zum Marktkurs",
+      between: () => "Gegenseitig verrechnet zum Marktkurs",
+      even: "Schieben, und ihr seid quitt",
+      done: (who) => `Du und ${who} seid quitt`,
+    },
     after: {
       then: "Danach",
       square: "seid ihr quitt",

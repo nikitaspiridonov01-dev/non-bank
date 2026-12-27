@@ -275,6 +275,56 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
   return { version };
 }
 
+/**
+ * Several new splits at once, all of them or none. One whose id is taken is
+ * left as it is. `after` is what goes with them, like the news of them: the
+ * splits that this call has made are, among these ids, the ones with its
+ * `write_id`. By that alone they are not looked for: it has no index, and
+ * the database would read through every split there is. Says how many are new.
+ */
+export async function addSplits(
+  ctx: Context, splits: readonly { id: string; data: SplitData; lines: readonly SplitLine[] }[], after: (write: string, ids: string) => readonly Statement[],
+): Promise<number> {
+  const write = ctx.newId();
+  const rows = JSON.stringify(splits.map(({ id, data, lines }) => ({
+    ...data, id, members: JSON.stringify(data.members), lines: lines.length > 0 ? JSON.stringify(lines) : null,
+  })));
+  const seen = JSON.stringify(splits.flatMap(({ id, data }) =>
+    [...new Set([...data.members.map((m) => m.id), ctx.me])].map((person) => [id, person])));
+  const ids = JSON.stringify(splits.map(({ id }) => id));
+  const field = (name: string) => `json_extract(j.value, '$.${name}')`;
+  const params = { write, user: ctx.user.id, now: ctx.now, ms: ctx.ms };
+  const [saved = 0] = await ctx.db.batch([
+    {
+      sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines,
+              created_by, created_at, updated_by, changed_at, version, write_id)
+            SELECT ${["id", "kind", "mode", "title", "emoji", "category", "note", "currency", "total", "date", "members", "lines"].map(field).join(", ")},
+                   :user, :now, :user, :ms, 1, :write
+              FROM json_each(:rows) j WHERE true
+            ON CONFLICT (id) DO NOTHING`,
+      params: { ...params, rows },
+    },
+    {
+      sql: `INSERT INTO split_people (split_id, person, user_id, gone, changed_at)
+            SELECT json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]'),
+                   CASE WHEN json_extract(j.value, '$[1]') LIKE 'u%' THEN CAST(substr(json_extract(j.value, '$[1]'), 2) AS INTEGER)
+                        ELSE (SELECT user_id FROM people WHERE id = json_extract(j.value, '$[1]')) END, 0, :ms
+              FROM json_each(:seen) j
+             WHERE EXISTS (SELECT 1 FROM splits WHERE id = json_extract(j.value, '$[0]') AND write_id = :write)
+            ON CONFLICT (split_id, person) DO NOTHING`,
+      params: { ms: ctx.ms, write, seen },
+    },
+    {
+      sql: `INSERT INTO changes (split_id, version, at, by_user, kind)
+            SELECT id, 1, :now, :user, 'created' FROM splits WHERE id IN (SELECT value FROM json_each(:ids)) AND write_id = :write
+            ON CONFLICT (split_id, version) DO NOTHING`,
+      params: { now: ctx.now, user: ctx.user.id, write, ids },
+    },
+    ...after(write, ids),
+  ]);
+  return saved;
+}
+
 /** Deletes a split for everyone, or brings it back. */
 export async function setDeleted(ctx: Context, input: Input, deleted: boolean): Promise<{ version: number }> {
   const id = matching(input, "id", ID);

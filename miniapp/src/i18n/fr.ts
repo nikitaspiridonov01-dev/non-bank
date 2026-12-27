@@ -522,6 +522,14 @@ const fr: Strings = {
     paid: (who) => `Vous avez remboursé ${who}`,
     got: (who) => `C’est noté\u00a0: ${who} a payé`,
     note: "C’est compté tout de suite. L’autre personne reçoit un message et peut annuler.",
+    all: {
+      chip: (n) => `Les ${n === 2 ? "deux" : n} dettes`,
+      closes: (n) => `Solde en entier les ${n === 2 ? "deux" : n} dettes`,
+      rate: "Additionnées au cours du marché",
+      between: () => "Compensées entre elles au cours du marché",
+      even: "Glissez pour être quittes",
+      done: (who) => `Vous et ${who} êtes quittes`,
+    },
     after: {
       then: "Ensuite",
       square: "vous serez quittes",

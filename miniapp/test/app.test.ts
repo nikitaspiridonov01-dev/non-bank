@@ -76,6 +76,34 @@ describe("paying back", () => {
     expect(debts(alex).Boris).toEqual({ EUR: -1615, RSD: -120_000 });
     expect(debts(boris).Alex).toEqual({ EUR: 1615, RSD: 120_000 });
   });
+
+  it("closes every debt with a friend at once: one message to them, with one button that takes all of it back", async () => {
+    const [alex, boris] = [await open("alex"), await open("boris")];
+    await alex.settleAll("u1003", [["EUR", -1615], ["RSD", -120_000]], { from: "u1001", currency: "CHF", amount: 2435 });
+    expect(debts(alex).Boris).toBeUndefined();
+    // Each currency is closed by a payback of its own, to the cent, whatever was handed over for them.
+    expect(alex.state.splits.filter(({ kind }) => kind === "payback").slice(0, 2).map(({ total, currency, members }) => [total, currency, members.map(({ id }) => id)]).sort())
+      .toEqual([[120_000, "RSD", ["u1001", "u1003"]], [1615, "EUR", ["u1001", "u1003"]]]);
+    await settle();
+    expect(messages.map(({ to, html }) => [to, html])).toEqual([["boris", "🤝 <b>Alex</b> settled everything between you: €16.15 and RSD\u00a01,200.\nPaid to you for all of it: CHF\u00a024.35."]]);
+    await boris.sync();
+    expect(debts(boris).Alex).toBeUndefined();
+
+    await world.press("boris", messages[0]!.buttons.find((button) => button.callback_data)!.callback_data!);
+    await Promise.all([alex.sync(), boris.sync()]);
+    expect(debts(alex).Boris).toEqual({ EUR: -1615, RSD: -120_000 });
+    expect(debts(boris).Alex).toEqual({ EUR: 1615, RSD: 120_000 });
+    await settle();
+    expect(messages.slice(1).map(({ to, html }) => [to, html])).toEqual([["alex", "↩️ <b>Boris</b> cancelled the payback of €16.15 and RSD\u00a01,200. The debts are as they were before."]]);
+  });
+
+  it("goes each way that a debt goes", async () => {
+    const [alex, boris] = [await open("alex"), await open("boris")];
+    await boris.settleAll("u1001", [["EUR", 1615], ["RSD", 120_000]], { from: "u1001", currency: "EUR", amount: 2634 });
+    await alex.sync();
+    expect([debts(boris).Alex, debts(alex).Boris]).toEqual([undefined, undefined]);
+    expect(boris.state.splits.filter(({ kind, createdBy }) => kind === "payback" && createdBy === "u1003").every(({ members }) => members[0]!.id === "u1001")).toBe(true);
+  });
 });
 
 describe("a friend who opens a link", () => {
@@ -184,6 +212,67 @@ describe("without a connection", () => {
     await third.store.start();
     expect(unsent(third.store)).toEqual([]);
     expect(third.store.state.splits.filter((split) => split.id === id)).toHaveLength(1);
+  });
+
+  it("closes every debt with a friend at once, and sends that as one thing when the connection is back", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    network.on = false;
+    await store.settleAll("u1003", [["EUR", -1615], ["RSD", -120_000]], { from: "u1001", currency: "EUR", amount: 2634 });
+    expect(debts(store).Boris).toBeUndefined();
+    expect(unsent(store)).toHaveLength(2);
+
+    // Also after the app was closed. The first try arrives, but its answer is lost on the way back.
+    const next = withSwitch();
+    next.network.lose = true;
+    messages = [];
+    await next.store.start();
+    expect([debts(next.store).Boris, unsent(next.store).length]).toEqual([undefined, 2]);
+    next.network.lose = false;
+    await next.store.poll();
+    expect(unsent(next.store)).toEqual([]);
+    expect(next.network.asked.filter((method) => method === "settle_all" || method === "split_save")).toEqual(["settle_all", "settle_all"]);
+    await settle();
+    expect(messages.filter(({ to }) => to === "boris").map(({ html }) => html)).toEqual(["🤝 <b>Alex</b> settled everything between you: €16.15 and RSD\u00a01,200.\nPaid to you for all of it: €26.34."]);
+    const boris = await open("boris");
+    expect(debts(boris).Alex).toBeUndefined();
+    expect(boris.state.splits.filter(({ id }) => /-[12]$/.test(id)).map(({ kind, version, currency }) => [kind, version, currency]).sort()).toEqual([["payback", 1, "EUR"], ["payback", 1, "RSD"]]);
+  });
+
+  it("sends those paybacks one by one once one of them was changed or removed while they waited", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    network.on = false;
+    await store.settleAll("u1003", [["EUR", -1615], ["RSD", -120_000]], { from: "u1001", currency: "EUR", amount: 2634 });
+    const [[first]] = unsent(store) as [[string, null]];
+    await store.deleteSplit(first);
+    expect(debts(store).Boris).toEqual({ EUR: -1615 });
+    messages = [];
+    network.asked.length = 0;
+    network.on = true;
+    await store.poll();
+    expect([unsent(store), network.asked.includes("settle_all")]).toEqual([[], false]);
+    await settle();
+    expect(messages.filter(({ to }) => to === "boris").map(({ html }) => html)).toEqual(["💸 <b>Alex</b> paid you back RSD\u00a01,200."]);
+  });
+
+  it("keeps all of those paybacks when the server won't take one of them, and sends them all again when asked to", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    network.on = false;
+    // A currency nobody knows.
+    await store.settleAll("u1003", [["EUR", -1615], ["RSD!", -120_000]], { from: "u1001", currency: "EUR", amount: 2634 });
+    network.on = true;
+    await store.poll();
+    expect(unsent(store).map(([, why]) => why)).toEqual(["bad_request", "bad_request"]);
+    network.asked.length = 0;
+    await store.retry(unsent(store)[0]![0]);
+    expect([unsent(store).map(([, why]) => why), network.asked.filter((method) => method === "settle_all")]).toEqual([["bad_request", "bad_request"], ["settle_all"]]);
+    // With a connection nothing of it stays: the sheet says why.
+    for (const [id] of unsent(store)) await store.deleteSplit(id);
+    const before = debts(store);
+    await expect(store.settleAll("u1003", [["EUR", -1615], ["RSD!", -120_000]], { from: "u1001", currency: "EUR", amount: 2634 })).rejects.toMatchObject({ code: "bad_request" });
+    expect([unsent(store), debts(store)]).toEqual([[], before]);
   });
 
   it("still needs one to change or delete what the server has, and for what must not wait", async () => {

@@ -146,6 +146,12 @@ const IMPORT_BATCH = 40;
 
 const seconds = () => Math.floor(Date.now() / 1000);
 
+/** Money handed over by one to the other, as a split. */
+const payback = (from: string, to: string, amount: number, currency: string): SplitData => ({
+  kind: "payback", mode: "amounts", title: "", emoji: "💸", category: "payback", note: "",
+  currency, total: amount, date: seconds(), members: [{ id: from, paid: amount, owed: 0 }, { id: to, paid: 0, owed: amount }],
+});
+
 /**
  * Something made without a connection: a friend, or a new split. It is kept
  * on this device and shown as if it were saved, and goes to the server by
@@ -153,8 +159,15 @@ const seconds = () => Math.floor(Date.now() / 1000);
  */
 type Unsent = { refused?: FailureCode; detail?: string; tries?: number } & (
   | { kind: "person"; id: string; name: string }
-  | { kind: "split"; id: string; data: SplitData; lines: SplitLine[]; at: number }
+  | { kind: "split"; id: string; data: SplitData; lines: SplitLine[]; at: number; together?: Together }
 );
+/** The paybacks that close all debts between two people are one thing: they are sent in one call, and the friend gets one message. */
+interface Together {
+  /** What their ids begin with. */
+  id: string;
+  /** What was handed over for all of it, and by whom. */
+  paid: { from: string; currency: string; amount: number };
+}
 type UnsentSplit = Extract<Unsent, { kind: "split" }>;
 /** What this device kept of them, as far as it is whole: a damaged entry must not keep the app from starting. */
 function keptUnsent(value: unknown): Unsent[] {
@@ -435,10 +448,15 @@ export class Store {
     for (const each of [...this.#unsent]) {
       // Refused ones wait for the user; one that was changed or removed during this pass is another one by now.
       if (each.refused || !this.#unsent.includes(each)) continue;
+      const together = each.kind === "split" ? each.together : undefined;
+      const all = together ? this.#unsent.filter((other): other is UnsentSplit => other.kind === "split" && other.together?.id === together.id) : [each];
       try {
         if (each.kind === "person") {
           await this.#api("person_save", { name: each.name, as: each.id });
           if (!this.#people.some(({ id }) => id === each.id)) this.#people = [...this.#people, { id: each.id, name: each.name, telegram: false, own: true, aliases: [] }];
+        } else if (together) {
+          const { version } = await this.#api("settle_all", { ...together, paybacks: (all as UnsentSplit[]).map(({ id, data }) => ({ id, split: data })) });
+          for (const one of all as UnsentSplit[]) this.#splits.set(one.id, { ...this.#shown(one), version });
         } else {
           const { version } = await this.#api("split_save", { id: each.id, base: 0, split: each.lines.length > 0 ? { ...each.data, lines: each.lines } : each.data });
           this.#splits.set(each.id, { ...this.#shown(each), version });
@@ -454,13 +472,12 @@ export class Store {
         // It is there already under this id, changed by someone since: the sync brings it as it is.
         if (error.code === "conflict" && each.kind === "split") known = false;
         else {
-          each.refused = error.code;
-          each.detail = error.detail;
+          for (const one of all) Object.assign(one, { refused: error.code, detail: error.detail });
           changed = true;
           continue;
         }
       }
-      this.#unsent = this.#unsent.filter((other) => other !== each);
+      this.#unsent = this.#unsent.filter((other) => !all.includes(other));
       changed = true;
     }
     if (!changed) return;
@@ -548,32 +565,55 @@ export class Store {
   }
 
   /** A new split, or one that is still only here, changed: sent now if it can be, kept if it can't. */
-  async #create(id: string, data: SplitData, lines: readonly SplitLine[], earlier: UnsentSplit | undefined, wait: boolean): Promise<void> {
-    const made: UnsentSplit = { kind: "split", id, data, lines: [...lines], at: earlier?.at ?? seconds() };
+  #create(id: string, data: SplitData, lines: readonly SplitLine[], earlier: UnsentSplit | undefined, wait: boolean): Promise<void> {
+    return this.#add([{ kind: "split", id, data, lines: [...lines], at: earlier?.at ?? seconds() }], earlier, wait);
+  }
+
+  /** New splits that go together, or one in the place of `earlier`. */
+  async #add(made: UnsentSplit[], earlier: UnsentSplit | undefined, wait: boolean): Promise<void> {
+    const mine = (each: Unsent) => (made as Unsent[]).includes(each);
+    this.#apart(earlier);
     // In its place when it was there, so that its friends still go before it.
-    this.#unsent = earlier ? this.#unsent.map((each) => (each === earlier ? made : each)) : [...this.#unsent, made];
+    this.#unsent = earlier ? this.#unsent.flatMap((each) => (each === earlier ? made : each)) : [...this.#unsent, ...made];
     this.#showSplits();
     await this.#keepUnsent();
     await this.#send();
-    if (!this.#unsent.includes(made)) return;
+    if (!this.#unsent.some(mine)) return;
+    const { refused, detail } = made[0]!;
     // It waits for a connection, and may.
-    if (!made.refused && wait) return;
+    if (!refused && wait) return;
     // Refused, or not allowed to wait: as it was before this try, and the screen it was typed on says why.
-    this.#unsent = earlier ? this.#unsent.map((each) => (each === made ? earlier : each)) : this.#unsent.filter((each) => each !== made);
+    this.#unsent = earlier ? this.#unsent.map((each) => (mine(each) ? earlier : each)) : this.#unsent.filter((each) => !mine(each));
     this.#showSplits();
     await this.#keepUnsent();
-    throw new ApiFailure(made.refused ?? "offline", made.detail);
+    throw new ApiFailure(refused ?? "offline", detail);
+  }
+
+  /** One of those that go together is changed or taken away before they went: each of the others is a payback like any other from then on. */
+  #apart(one: UnsentSplit | undefined): void {
+    const id = one?.together?.id;
+    if (id !== undefined) for (const each of this.#unsent) if (each.kind === "split" && each.together?.id === id) delete each.together;
   }
 
   /** Money handed over between the user and someone else. */
   async payBack(from: string, to: string, amount: number, currency: string): Promise<string> {
     const id = newId();
-    const members: Member[] = [{ id: from, paid: amount, owed: 0 }, { id: to, paid: 0, owed: amount }];
-    await this.saveSplit(id, 0, {
-      kind: "payback", mode: "amounts", title: "", emoji: "💸", category: "payback", note: "",
-      currency, total: amount, date: seconds(), members,
-    });
+    await this.saveSplit(id, 0, payback(from, to, amount, currency));
     return id;
+  }
+
+  /**
+   * Everything between the user and a friend, closed at once. `debts` are
+   * theirs by currency, positive where the friend owes: each gets a payback
+   * of its own, and so comes to nothing whatever the rates do later. `paid`
+   * is what was handed over for all of it.
+   */
+  async settleAll(person: string, debts: readonly (readonly [currency: string, owed: number])[], paid: Together["paid"]): Promise<void> {
+    const id = newId();
+    const me = this.state.me.id;
+    await this.#add(debts.map(([currency, owed], i): UnsentSplit => ({
+      kind: "split", id: `${id}-${i + 1}`, data: owed > 0 ? payback(person, me, owed, currency) : payback(me, person, -owed, currency), lines: [], at: seconds(), together: { id, paid },
+    })), undefined, true);
   }
 
   /** What was paid back, put right: another amount, currency or day, or paid the other way round. */
@@ -586,8 +626,10 @@ export class Store {
   async deleteSplit(id: string): Promise<void> {
     if (this.#sending) await this.#sending;
     // Never sent: there is nobody to tell.
-    if (!this.#splits.has(id) && this.#unsent.some((each) => each.kind === "split" && each.id === id)) {
-      this.#unsent = this.#unsent.filter((each) => !(each.kind === "split" && each.id === id));
+    const waiting = this.#unsent.find((each): each is UnsentSplit => each.kind === "split" && each.id === id && !this.#splits.has(id));
+    if (waiting) {
+      this.#apart(waiting);
+      this.#unsent = this.#unsent.filter((each) => each !== waiting);
       this.#showSplits();
       await this.#keepUnsent();
       return;

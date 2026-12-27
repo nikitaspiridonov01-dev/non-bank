@@ -56,6 +56,12 @@ export const de: Words = {
     day: (who, amount, got) => `✏️ ${who} hat bei ${payback(amount, got)} den Tag geändert.`,
     something: (who, amount, got) => `✏️ ${who} hat bei ${payback(amount, got)} etwas geändert.`,
   },
+  settled: {
+    closed: (who, sums) => `🤝 ${who} hat alles zwischen euch beglichen: ${sums}.`,
+    toYou: (sum) => `Für alles zusammen an dich gezahlt: ${sum}.`,
+    byYou: (sum) => `Für alles zusammen von dir gezahlt: ${sum}.`,
+    cancelled: (who, sums) => `↩️ ${who} hat die Rückzahlung von ${sums} storniert. Die Schulden sind wieder wie vorher.`,
+  },
   webPaid: (name, amount, to, title) =>
     `💸 ${name} hat ${amount}${to === null ? "" : ` an ${to}`} als zurückgezahlt markiert, auf der Webseite ${title === null ? "mit allem, was ihr teilt" : `zu ${title}`}.`,
 
@@ -81,6 +87,7 @@ export const de: Words = {
   receipt: "🧾 Ein Beleg? Ich lese, was draufsteht, und du sagst, wer was hatte.",
   done: "Erledigt",
   undone: "Storniert. Die Schulden sind wieder wie vorher.",
+  undoneAll: "Storniert. Alles ist wieder wie vorher.",
   unlinked: "Diese Person sieht deine Splits nicht mehr.",
   tooLate: "Das geht nicht mehr.",
 

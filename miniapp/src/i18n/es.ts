@@ -518,6 +518,14 @@ const es: Strings = {
     paid: (who) => `Le pagaste a ${who}`,
     got: (who) => `${who} te pagó`,
     note: "Se anota al momento. La otra persona recibirá un mensaje y podrá anular el pago.",
+    all: {
+      chip: (n) => (n === 2 ? "Ambas deudas" : `Las ${n} deudas`),
+      closes: (n) => `Salda por completo ${n === 2 ? "ambas" : `las ${n}`} deudas`,
+      rate: "Sumadas al cambio de mercado",
+      between: () => "Compensadas entre sí al cambio de mercado",
+      even: "Desliza para quedar en paz",
+      done: (who) => `Todo saldado con ${who}`,
+    },
     after: {
       then: "Con esto",
       square: "todo saldado",

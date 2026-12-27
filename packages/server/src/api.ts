@@ -12,6 +12,7 @@ import { deletePerson, savePerson } from "./people.ts";
 import { photoFile } from "./photos.ts";
 import { deletePlan, extendPlan, savePlan } from "./plans.ts";
 import { saveReminders } from "./reminders.ts";
+import { settleAll } from "./settle.ts";
 import { getSplit, saveSplit, setDeleted } from "./splits.ts";
 import { sync, visit } from "./sync.ts";
 import { tipLink } from "./tips.ts";
@@ -23,6 +24,7 @@ const METHODS = {
   split_save: saveSplit,
   split_delete: (ctx: Context, input: Input) => setDeleted(ctx, input, true),
   split_restore: (ctx: Context, input: Input) => setDeleted(ctx, input, false),
+  settle_all: settleAll,
   person_save: savePerson,
   person_delete: deletePerson,
   person_unlink: unlinkPerson,

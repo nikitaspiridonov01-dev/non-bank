@@ -538,6 +538,17 @@ export const en = {
     paid: (who: string) => `You paid ${who} back`,
     got: (who: string) => `${who} paid you back`,
     note: "It counts at once. The other side gets a message and can cancel it.",
+    /** Every debt between the two, closed at once: its chip, before those of each debt, and what stands under the coin. */
+    all: {
+      chip: (n: number) => (n === 2 ? "Both debts" : `All ${n} debts`),
+      closes: (n: number) => `Closes ${n === 2 ? "both" : `all ${n}`} debts in full`,
+      rate: "Added up at the market rate",
+      /** Some of it is owed one way and some the other: what is paid is the difference, by the one who owes more. `mine`: that is the user. */
+      between: (mine: boolean) => `${mine ? "Your debts minus theirs" : "Their debts minus yours"}, at the market rate`,
+      /** The one outweighs the other: nothing is paid. */
+      even: "Slide to call it even",
+      done: (who: string) => `You and ${who} are all square`,
+    },
     /** What the two owe each other once a sum typed on the keys is paid, in the row of those keys. */
     after: {
       /** Nothing is owed once it is paid: two lines, the second of them one of these. */

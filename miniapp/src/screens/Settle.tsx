@@ -41,6 +41,8 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
   /** The sum that was turned into the other currency: it counts as what it was, not as what the rate makes of it on the way back. */
   const [turned, setTurned] = useState<{ paid: Minor; counts: Minor } | null>(null);
   const owed = debts.find(([code]) => code === currency)?.[1] ?? 0;
+  /** All the debts at once, instead of one of them. */
+  const [all, setAll] = useState(false);
   const [text, setText] = useState(() => typing(Math.abs(owed), currency));
   const [editing, setEditing] = useState(owed === 0);
   const [choosing, setChoosing] = useState(false);
@@ -50,11 +52,19 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
   // With nothing owed either side may be paying ahead, and in any currency.
   const free = debts.length === 0;
   const [ahead, setAhead] = useState<"me" | "them">("me");
-  const iPay = owed === 0 ? ahead === "me" : owed < 0;
+  /** What the debts come to together in one currency, positive when the friend owes more; null where one of them has no rate to it. */
+  const together = (into: string) => debts.reduce<Minor | null>((sum, [code, value]) => {
+    const part = convert(value, code, into, rates);
+    return sum === null || part === null ? null : sum + part;
+  }, 0);
+  /** What all of them are paid in: what was picked, or else the user's own currency. With no rates there is no paying them at once. */
+  const allIn = debts.length < 2 ? undefined : [paidIn, state.settings.currency, ...debts.map(([code]) => code)].find((code) => code !== null && together(code) !== null);
+  const net = all ? together(allIn!)! : owed;
+  const iPay = net === 0 && !all ? ahead === "me" : net <= 0;
   const [from, to] = iPay ? [state.me.id, person] : [person, state.me.id];
   /** The currency of what is typed. */
-  const pays = paidIn ?? currency;
-  const typed = typedAmount(text, pays);
+  const pays = all ? allIn! : paidIn ?? currency;
+  const typed = all ? Math.abs(net) : typedAmount(text, pays);
   const amount = paidIn === null ? typed : turned?.paid === typed ? turned.counts : convert(typed, paidIn, currency, rates) ?? 0;
   // A debt is paid in another currency only by the market rate: without one its currency stays what it is.
   const changes = free || (rates !== null && rate(currency, rates.base, rates) !== null);
@@ -70,6 +80,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
   /** Another debt of the same friend, in the currency that was chosen to pay in. */
   const choose = (code: string) => show(Math.abs(debts.find(([c]) => c === code)?.[1] ?? 0), code, paidIn);
   const payIn = (code: string) => {
+    if (all) return setPaidIn(code);
     if (!free) return show(amount, currency, code);
     setCurrency(code);
     setText(retyped(text, code));
@@ -81,14 +92,15 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
   };
   const pay = async () => {
     try {
-      await store.payBack(from, to, amount, currency);
-      toast(iPay ? t.settle.paid(name) : t.settle.got(name));
+      if (all) await store.settleAll(person, debts, { from, currency: pays, amount: typed });
+      else await store.payBack(from, to, amount, currency);
+      toast(typed === 0 ? t.settle.all.done(name) : iPay ? t.settle.paid(name) : t.settle.got(name));
     } catch (error) {
       haptic.error();
       toast(explain(error));
     }
   };
-  const worth = paidIn === null ? null : marketRate(currency, paidIn, rates);
+  const worth = all || paidIn === null ? null : marketRate(currency, paidIn, rates);
   /**
    * Paid in another currency: what the debt takes the sum for, and the rate behind that. It stands where the line under the coin
    * is, over the keys or in place of the small print, so nothing on the sheet moves when a currency is picked: between the sum and
@@ -102,14 +114,15 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
     : { title: t.friend.note, text: noteAbout((key) => store.desk.log.get(key), friend ?? { id: person, aliases: [] }), what: t.friend.noteCopied };
   // The wallet that is part of Telegram can send it: to a friend it knows by a username, and in its one coin, at the market rate.
   const username = iPay ? friend?.username : undefined;
-  const gram = username === undefined ? null : pays === GRAM ? typed : convert(amount, currency, GRAM, rates);
+  const gram = username === undefined ? null : pays === GRAM ? typed : all ? convert(typed, pays, GRAM, rates) : convert(amount, currency, GRAM, rates);
   const book = useCoinBook(gram !== null);
   /** The debt that is being paid elsewhere: Telegram's form was opened for it, or where to pay was taken along. What is left is to say here that the money went. */
   const [sentFor, setSentFor] = useState<string | null>(null);
-  const sent = iPay && sentFor === currency;
+  const paying = all ? "all" : currency;
+  const sent = iPay && sentFor === paying;
   const send = () => {
     if (!openInTelegram(gramLink(username!, gram!))) toast(t.settle.wallet.outside);
-    setSentFor(currency);
+    setSentFor(paying);
   };
   // What the two owe each other in this currency once the coin has landed: what the page of the friend will say, a moment ahead. A long
   // name is its first word there: cut at the end of the line, it would be the words after it that are lost, who owes whom.
@@ -122,13 +135,21 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
         <b data-copy={plainAmount(Math.abs(after), currency)}>{money(Math.abs(after), currency)}</b>
       </>
     );
+  // What closing all of them does. Where some are the user's and some the friend's, the sum is what is left between them, and is less than either.
+  const both = debts.some(([, value]) => value > 0) && debts.some(([, value]) => value < 0);
+  const closes = all && !sent ? <><b>{t.settle.all.closes(debts.length)}</b><span>{both ? t.settle.all.between(iPay) : t.settle.all.rate}</span></> : null;
 
   return (
     <div className="settle">
+      {/* One of the debts is picked as the sheet opens. Before them stands the way to be done with all of them: they stay in sight then, as what it is made of. */}
       {debts.length > 1 && (
         <div className="chips">
+          {allIn !== undefined && (
+            <Tap className={all ? "chip on" : "chip"} feel="select" aria-pressed={all} onClick={() => { setAll(true); setEditing(false); }}>{t.settle.all.chip(debts.length)}</Tap>
+          )}
           {debts.map(([code, value]) => (
-            <Tap key={code} className={code === currency ? "chip on" : "chip"} feel="select" onClick={() => choose(code)}>
+            <Tap key={code} className={all ? "chip part" : code === currency ? "chip on" : "chip"} feel="select" aria-pressed={!all && code === currency}
+              onClick={() => { setAll(false); choose(code); }}>
               {money(Math.abs(value), code)}
             </Tap>
           ))}
@@ -138,13 +159,15 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
         <Segmented label={t.settle.title} value={ahead} onChange={setAhead}
           options={[{ value: "me", label: t.settle.iPay }, { value: "them", label: t.settle.theyPay(name) }]} />
       )}
-      {/* The digits open the keys; the sign of the currency is a button of its own over them, and the way to pay in another one. */}
+      {/* The digits open the keys; the sign of the currency is a button of its own over them, and the way to pay in another one. What all
+          the debts come to isn't typed: they are closed in full, and the sum shakes its head. */}
       <div className="settle-amount">
-        <Tap className="settle-edit" feel={null} aria-label={t.edit} aria-expanded={editing} onClick={() => setEditing((on) => !on)} data-copy={typed > 0 ? plainAmount(typed, pays) : undefined} />
-        <TypedAmount parts={typedParts(text, pays, t.locale)} currency={pays} shaking={shaking} onCurrency={changes ? () => setChoosing(true) : undefined} />
+        <Tap className="settle-edit" feel={null} aria-label={t.edit} aria-disabled={all || undefined} aria-expanded={editing} onClick={() => (all ? shake() : setEditing((on) => !on))}
+          data-copy={typed > 0 ? plainAmount(typed, pays) : undefined} />
+        <TypedAmount parts={typedParts(all ? typing(typed, pays) : text, pays, t.locale)} currency={pays} shaking={shaking} onCurrency={all || changes ? () => setChoosing(true) : undefined} />
       </div>
-      <CoinTrack key={`${from}${currency}`} from={from} to={to} disabled={amount === 0} onPaid={pay} onDone={onDone}
-        hint={!iPay ? t.settle.slideGot(name) : sent ? t.settle.wallet.slide : t.settle.slidePay(name)} />
+      <CoinTrack key={`${from}${paying}`} from={from} to={to} disabled={!all && amount === 0} onPaid={pay} onDone={onDone}
+        hint={all && typed === 0 ? t.settle.all.even : !iPay ? t.settle.slideGot(name) : sent ? t.settle.wallet.slide : t.settle.slidePay(name)} />
       {/* The keys come when the sum is tapped, with what takes a digit back over them. Their last one puts them away again: what pays is the coin. */}
       {/* Under the coin, what a payment is: it counts at once and can be taken back. With the keys open their row says, in a few words,
           what a sum typed there leads to: who owes whom how much once it is paid. Two lines of small print did not fit there, and a sum
@@ -172,7 +195,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
                 {where?.text && (
                   <motion.div key="where" className="settle-wallet-room" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}>
-                    <Tap className="settle-wallet settle-where" onClick={() => void copyText(where.text).then(() => { toast(t.copied(where.what)); setSentFor(currency); }, () => {})}>
+                    <Tap className="settle-wallet settle-where" onClick={() => void copyText(where.text).then(() => { toast(t.copied(where.what)); setSentFor(paying); }, () => {})}>
                       <span className="tile"><Pic emoji="💳" size={28} bare /></span>
                       <span className="row-text">
                         <span className="row-title">{where.title}</span>
@@ -189,20 +212,20 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
                       <span className="tile">{book && <Drawn art={book.art(GRAM)} size={28} />}</span>
                       <span className="row-text">
                         <span className="row-title">{t.settle.wallet.pay}</span>
-                        <span className="row-note"><Said text={currency === GRAM ? money(gram, GRAM) : t.settle.wallet.atRate(money(gram, GRAM))} sums={[[gram, GRAM]]} /></span>
+                        <span className="row-note"><Said text={!all && currency === GRAM ? money(gram, GRAM) : t.settle.wallet.atRate(money(gram, GRAM))} sums={[[gram, GRAM]]} /></span>
                       </span>
                       <Icon name="next" size={14} />
                     </Tap>
                   </motion.div>
                 )}
               </AnimatePresence>
-              <p className={counted ? "settle-note settle-worth" : "settle-note"}>{counted ?? (sent ? t.settle.wallet.sent : t.settle.note)}</p>
+              <p className={closes || counted ? "settle-note settle-worth" : "settle-note"}>{closes ?? counted ?? (sent ? t.settle.wallet.sent : t.settle.note)}</p>
             </motion.div>
           )}
         </AnimatePresence>
       </div>
       {/* For a debt, only the currencies its own has a market rate to. */}
-      <CurrencySheet open={choosing} value={pays} from={free ? undefined : currency} onClose={() => setChoosing(false)} onChoose={payIn} />
+      <CurrencySheet open={choosing} value={pays} from={free ? undefined : all ? pays : currency} onClose={() => setChoosing(false)} onChoose={payIn} />
     </div>
   );
 }

@@ -25,13 +25,7 @@
 .home > .hero { z-index: 5; background: none; }
 /* Over the line the heading stands on: a long one would lie across it. */
 .home .moon { top: min(13%, calc(var(--top) * 0.45 + 3px)); }
-.home-page { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; padding: 26px 0 120px; color: var(--on-field); }
-/* The cat that holds the beam stands on a bank of cloud, drawn in squares of four pixels. */
-.home-page::before {
-  content: ""; position: absolute; inset: -8px 0 auto; height: 28px; background: var(--field-3); pointer-events: none;
-  -webkit-mask: var(--bank) 50% 0 / 392px 28px repeat-x; mask: var(--bank) 50% 0 / 392px 28px repeat-x;
-  --bank: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 98 7' shape-rendering='crispEdges'%3E%3Cpath d='M0 3h98v2H0zM8 2h26v1H8zM40 2h30v1H40zM76 2h16v1H76zM14 1h10v1H14zM48 1h12v1H48zM4 5h40v1H4zM52 5h38v1H52zM10 6h18v1H10zM60 6h20v1H60z'/%3E%3C/svg%3E");
-}
+.home-page { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; padding: 32px 0 120px; color: var(--on-field); }
 /* What has no card of its own stands in the sky: its words are the sky's, its buttons light as a cloud. */
 .home .link, .home .add-friend { color: var(--on-field); }
 .home :is(.chip:not(.on), .filters > .icon-button) { background: var(--puff); color: var(--on-field-2); }

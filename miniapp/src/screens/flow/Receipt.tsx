@@ -8,8 +8,8 @@ import { Icon } from "../../ui/Icon.tsx";
 import { Button, Fit, IconButton, Money, Said, Tap } from "../../ui/kit.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { type LineAsked, LineSheet } from "../LineSheet.tsx";
-import { Peek } from "../Peek.tsx";
 import { Scanner } from "../Scan.tsx";
+import { Peek } from "./Peek.tsx";
 import { Step } from "./Step.tsx";
 import "../paper.css";
 
@@ -50,7 +50,7 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
   /** Without a line there is no way forward. */
   needed: boolean;
   onChange: (lines: SplitLine[]) => void; onNext: () => void;
-  /** The receipt is of the user's own expense: friends ask over the button whether it is to be shared, by what everyone had. Without an item there is nothing to share. */
+  /** The receipt is of the user's own expense: friends ask under it whether it is to be shared, by what everyone had. Without an item there is nothing to share. */
   onFriends?: (() => void) | undefined;
 }) {
   const [editing, setEditing] = useState<LineAsked>(null);
@@ -59,15 +59,16 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
   const read = linesTotal(lines.filter((line) => line.kind !== "markup" && line.percent === undefined));
   const items = lines.filter((line) => line.kind === "item");
   const charges = lines.filter((line) => line.kind !== "item");
+  const asked = items.length > 0 && onFriends !== undefined;
   const remove = () => {
     const before = [...lines];
     onChange([]);
     toast(t.receipt.removed, { label: t.undo, run: () => onChange(before) });
   };
   return (
-    <Step className="receipt" title={t.receipt.title} note={lines.length > 0 ? t.receipt.items(items.length) : undefined}
+    <Step className={asked ? "receipt asked" : "receipt"} title={t.receipt.title} note={lines.length > 0 ? t.receipt.items(items.length) : undefined}
       actions={lines.length > 0 && <IconButton icon="trash" label={t.receipt.remove} onClick={remove} />}
-      footer={<Peek onClick={items.length > 0 ? onFriends : undefined}><Button disabled={needed && items.length === 0} onClick={onNext}>{next}</Button></Peek>}>
+      footer={<Button disabled={needed && items.length === 0} onClick={onNext}>{next}</Button>}>
       {printed !== null && lines.length > 0 && Math.abs(printed - read) > 2 && (
         <p className="receipt-mismatch"><Said text={t.receipt.mismatch(money(read, currency), money(printed, currency))} sums={[[read, currency], [printed, currency]]} /></p>
       )}
@@ -98,6 +99,7 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
         </div>
         {lines.length > 0 && <p className="paper-total"><span>{t.receipt.total}</span><Money amount={sum} currency={currency} /></p>}
       </div>
+      {asked && <Peek onClick={onFriends} />}
       <LineSheet line={editing} lines={lines} currency={currency} onClose={() => setEditing(null)}
         onSave={(line) => onChange(lines.some(({ id }) => id === line.id) ? lines.map((old) => (old.id === line.id ? line : old)) : [...lines, line])}
         onDelete={(id) => onChange(lines.filter((line) => line.id !== id))} />

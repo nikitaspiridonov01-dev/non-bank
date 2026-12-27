@@ -103,9 +103,9 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
   const username = iPay ? friend?.username : undefined;
   const gram = username === undefined ? null : pays === GRAM ? typed : convert(amount, currency, GRAM, rates);
   const book = useCoinBook(gram !== null);
-  /** The debt Telegram's form was opened for: what is left with it is to say here that the money went. */
+  /** The debt that is being paid elsewhere: Telegram's form was opened for it, or where to pay was taken along. What is left is to say here that the money went. */
   const [sentFor, setSentFor] = useState<string | null>(null);
-  const sent = gram !== null && sentFor === currency;
+  const sent = iPay && sentFor === currency;
   const send = () => {
     if (!openInTelegram(gramLink(username!, gram!))) toast(t.settle.wallet.outside);
     setSentFor(currency);
@@ -165,7 +165,7 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
                 {where?.text && (
                   <motion.div key="where" className="settle-wallet-room" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}>
-                    <Tap className="settle-wallet settle-where" onClick={() => void copyText(where.text).then(() => toast(t.copied(where.what)), () => {})}>
+                    <Tap className="settle-wallet settle-where" onClick={() => void copyText(where.text).then(() => { toast(t.copied(where.what)); setSentFor(currency); }, () => {})}>
                       <span className="tile"><Pic emoji="💳" size={28} bare /></span>
                       <span className="row-text">
                         <span className="row-title">{where.title}</span>

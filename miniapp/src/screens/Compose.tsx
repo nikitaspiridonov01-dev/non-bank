@@ -34,7 +34,6 @@ import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, DayLeaf, leafWord } from "./DateSheet.tsx";
 import { Bench } from "./Bench.tsx";
-import { Peek } from "./Peek.tsx";
 import "./flow/looks.ts";
 import { Rain, Scenes, Stage } from "./Scenes.tsx";
 import "./compose.css";
@@ -305,7 +304,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   /** Someone is in it. Until then a way only shows what it would be like, and asks who. */
   const set = isSet(draft);
   const locked = draft.lines.length > 0;
-  /** The user's own, with a receipt: friends ask to be let in right over the button that saves it, and what was bought is handed out. */
+  /** The user's own, with a receipt: shared, it is by what everyone had. */
   const sharable = mine && locked && !income;
   const problem: Problem | null = total <= 0 ? "amount" : mine ? null : draftProblem(draft);
   const trouble = problem !== null && problem !== "amount" ? problem : null;
@@ -849,9 +848,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
                 </span>
                 <Icon name="next" size={18} />
               </Tap>
-              <Peek onClick={sharable ? share : undefined}>
-                <Button busy={busy} feel={null} onClick={save}>{before || saved || plan ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
-              </Peek>
+              <Button busy={busy} feel={null} onClick={save}>{before || saved || plan ? t.save : mine ? t.compose.add(money(total, currency)) : t.compose.split(money(total, currency))}</Button>
             </>
           ) : (
             <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={t.save} active={flow === null && open === null && !kinds}

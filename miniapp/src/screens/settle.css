@@ -1,6 +1,9 @@
 .settle { display: grid; gap: 14px; overflow-y: auto; padding-bottom: 6px; }
 /* The amount is tapped to bring the keys: a button under all of it. Only the sign of the currency, which is a button too, lies over that one. */
 .settle-amount { position: relative; }
+/* With no debts to choose from over it, it stands right under the heading, and as close as to those it read as a part of that. */
+.settle-amount:first-child { margin-top: 16px; }
+:where(:root[data-short]) .settle-amount:first-child { margin-top: 8px; }
 .settle-edit { position: absolute; inset: -4px 0; border-radius: 18px; }
 .settle-amount .typed { position: relative; pointer-events: none; }
 .settle-amount .typed-currency { pointer-events: auto; }

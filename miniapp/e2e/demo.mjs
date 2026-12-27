@@ -112,26 +112,35 @@ const yes = (app, question) => app.locator(".sheet", { hasText: question }).getB
 const person = (app, name) => step(app).locator(".roster .row", { hasText: name }).click();
 const next = (app) => step(app).locator(".step-foot .button").click();
 /**
- * The friends who look over the button that keeps a receipt as the user's own, once they have all come up: how many they are and what
- * they ask; whether they stand behind that button, over the middle of it, what they ask is clear of it, and a finger hits all of it.
+ * The friends who drop in on a receipt of the user's own, once they have all come: how many they are and what they ask; whether they
+ * stand at the right edge of the screen, the last of them half behind it, with their question at their left; whether there is air
+ * between them and the button; and whether a finger hits each of them and what they ask.
  */
-const peeking = (within) => async () => ({
-  asks: await text(within.locator(".peek"))(),
-  ...await within.locator(".peek").evaluate((peek) => {
+const peeking = (app) => async () => ({
+  asks: await text(step(app).locator(".peek"))(),
+  ...await step(app).locator(".peek").evaluate((peek) => {
     const place = (one) => one.getBoundingClientRect();
-    const [group, button, says] = [place(peek), place(peek.nextElementSibling), place(peek.querySelector(".peek-says"))];
+    const [group, says, screen] = [place(peek), place(peek.querySelector(".peek-says")), place(peek.closest(".app"))];
+    const button = place(peek.closest(".layer").querySelector(".step-foot .button"));
     const cats = [...peek.querySelectorAll(".cat")].map(place).filter(({ width }) => width > 0);
-    const on = (x, y) => document.elementFromPoint(x, y)?.closest("button");
+    const hit = (x, y) => document.elementFromPoint(x, y)?.closest("button") === peek;
+    const last = cats.at(-1);
     return {
       cats: cats.length,
-      behind: cats.every(({ left, top, width, bottom }) => top < button.top - 20 && bottom > button.top + 5 && on(left + width / 2, button.top - 12) === peek && on(left + width / 2, button.top + 3) === peek.nextElementSibling),
-      over: Math.abs(group.left + group.width / 2 - button.left - button.width / 2) < 1 && says.bottom <= button.top - 4 && group.left >= button.left && group.right <= button.right,
-      tall: group.height >= 44,
+      edge: cats.slice(0, -1).every(({ right }) => right <= screen.right) && last.left < screen.right - 20 && last.right > screen.right + 10,
+      beside: says.right <= cats[0].left + 6 && says.left >= screen.left + 8,
+      clear: button.top - Math.max(...cats.map(({ bottom }) => bottom)) >= 12,
+      answers: group.height >= 44 && cats.every(({ left, top, height }) => hit(left + 12, top + height / 2)) && hit(says.left + 20, says.top + says.height / 2),
     };
   }),
 });
 /** Three of the friends that Alex splits with most. */
-const PEEK = { asks: "Split with friends?", cats: 3, behind: true, over: true, tall: true };
+const PEEK = { asks: "Split with friends?", cats: 3, edge: true, beside: true, clear: true, answers: true };
+/** Whether the receipt ends over those friends, as they stand now, and whether it is longer than the list it is in. */
+const under = (app) => step(app).locator(".peek").evaluate((peek) => {
+  const [list, paper] = [peek.closest(".scroll"), peek.closest(".scroll").querySelector(".paper")].map((one) => one.getBoundingClientRect());
+  return { under: paper.bottom <= peek.getBoundingClientRect().top, goesOn: peek.closest(".scroll").scrollHeight > Math.ceil(list.height) + 1 };
+});
 const title = async (app, text) => {
   await app.locator(".compose-title").click();
   await app.locator("#expense-title").fill(text);
@@ -311,8 +320,16 @@ await run({
           whole: seat.querySelector("b").scrollWidth <= seat.querySelector("b").clientWidth, up: seat.classList.contains("up") };
       });
       const [owed, owe] = [box(document.querySelector(".seesaw-side.owed")), box(document.querySelector(".seesaw-side.owe"))];
+      const [behind, before] = [...document.querySelectorAll(".seesaw-cloud")].map((cloud) => {
+        const parts = [...cloud.children].map(box).filter(({ width }) => width > 0);
+        return { left: Math.min(...parts.map((p) => p.left)), right: Math.max(...parts.map((p) => p.right)), top: Math.min(...parts.map((p) => p.top)), bottom: Math.max(...parts.map((p) => p.bottom)) };
+      });
       return {
         seats,
+        // The user's cat stands in a cloud that both sums are written on. The foremost puff of it is before the cat, no higher than its paws.
+        cloud: [owed, owe].every((sum) => sum.left >= behind.left && sum.right <= behind.right && sum.top >= behind.top && sum.bottom <= behind.bottom)
+          && before.left <= me.left && before.right >= me.right && before.top < me.bottom && before.top > me.bottom - me.height / 9
+          && Boolean(document.querySelector(".seesaw-me").compareDocumentPosition(document.querySelectorAll(".seesaw-cloud")[1]) & Node.DOCUMENT_POSITION_FOLLOWING),
         // No tag runs into another, or off the screen.
         apart: seats.every((a, i) => seats.every((b, j) => i >= j || a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top)),
         within: seats.every((seat) => seat.left >= 0 && seat.right <= innerWidth),
@@ -324,6 +341,7 @@ await run({
     const first = await drawn();
     same([first.seats.map((seat) => seat.over), first.seats.map((seat) => seat.whole), first.apart, first.within, first.sides],
       [[true, true, true, true], [true, true, true, true], true, true, true], "every name whole over its cat, the sides under the plank by the user's cat");
+    same(first.cloud, true, "a cloud under that cat, with its paws in it and the sums on it");
     same(first.seats.map((seat) => seat.up), [false, false, false, false], "short names stand in one row");
     // A long name: its first word, whole, a row over its neighbour instead of cut to its place.
     await app.locator(".home-page .list").first().locator(".row", { hasText: "Dan" }).click();
@@ -2240,11 +2258,12 @@ await run({
     await page.keyboard.type("2");
     await app.locator(".sheet").getByRole("button", { name: "Save" }).click();
     await becomes(text(app.locator(".paper-total")), "Total €2", "a receipt of one line");
-    await becomes(peeking(step(app)), PEEK, "now it can be split");
+    await becomes(peeking(app), PEEK, "now it can be split");
+    same(await under(app), { under: true, goesOn: false }, "right under the paper, which ends high above the button");
     same(page.errors, [], "errors");
   },
 
-  "friends look over the button under a receipt of one's own, and a tap on them hands its goods out": async () => {
+  "friends drop in under a receipt of one's own, and a tap on them hands its goods out": async () => {
     const { page, app } = await alex();
     const read = async () => {
       await scan(app);
@@ -2260,20 +2279,27 @@ await run({
     const asked = text(step(app).locator(".step-title"));
     await add(app);
     await read();
-    // There is one button under what was bought, as ever. The friends stand right over it, with their question.
-    await becomes(peeking(step(app)), PEEK, "they have come up from behind the button");
-    same(await step(app).locator(".step-foot .button").allInnerTexts(), ["Done"], "which says what it always says");
-    same(await step(app).locator(".step-foot").evaluate((foot) => { const { height, maskImage, pointerEvents } = getComputedStyle(foot, "::before"); return [height, /gradient/.test(maskImage), pointerEvents]; }),
-      ["24px", true, "none"], "and the list goes under them softly: a line over them isn't cut in half");
+    // There is one button under what was bought, as ever. The friends come in from the right, clear of it.
+    await becomes(peeking(app), PEEK, "they stand at the edge of the screen");
+    same(await step(app).locator(".step-foot .button").allInnerTexts(), ["Done"], "the button says what it always says");
+    // The receipt is longer than the screen has room for. It goes on under them, softly; at its end they are right under it, and haven't moved.
+    const top = () => step(app).locator(".peek").evaluate((peek) => Math.round(peek.getBoundingClientRect().top));
+    same(await under(app), { under: false, goesOn: true }, "the paper goes on under them");
+    const stood = await top();
+    same(await step(app).locator(".peek-room").evaluate((room) => { const { maskImage, height } = getComputedStyle(room, "::before"); return [/gradient/.test(maskImage), parseFloat(height) >= 60]; }), [true, true], "and fades out behind them: no line of it is cut in half");
+    await step(app).locator(".scroll").evaluate((list) => { list.scrollTop = list.scrollHeight; });
+    await becomes(() => under(app), { under: true, goesOn: true }, "its end is over them");
+    same(await top(), stood, "in the very same place");
     // One of them is as good as what they say.
     await step(app).locator(".peek-cats").click();
     await becomes(asked, "Who to split with", "who is in it comes next, without a turn of the ways");
     same([await text(step(app).locator(".step-note"))(), await low(app)], ["Then you say who had what.", true], "under the plank of the expense, with a word about what follows");
-    // Back from there the expense is the user's own still, with its receipt; and there they are again, in the same place.
+    // Back from there the expense is the user's own still, with its receipt. Nobody asks here once more: what was bought is where they do.
     await back();
-    same(await stands(), ["Your own expense", "Swipe to share it with friends", "Add €84.15"], "nothing was turned yet");
-    await becomes(peeking(app.locator(".compose-keys")), PEEK, "over the button that saves it");
-    await app.locator(".compose .peek-says").click();
+    same([await stands(), await app.locator(".peek").count()], [["Your own expense", "Swipe to share it with friends", "Add €84.15"], 0], "nothing was turned yet");
+    await app.locator(".compose-receipt").click();
+    await becomes(peeking(app), PEEK, "under the receipt they are, whenever it is looked at");
+    await step(app).locator(".peek-says").click();
     await becomes(asked, "Who to split with", "the same question again");
     await back();
     // The free place next to the cat leads to the same.
@@ -2294,7 +2320,11 @@ await run({
     await next(app);
     await person(app, "You");
     await becomes(stands, ["Split by items in receipt", "You paid, split between 2 people", "Split €84.15"], "that is what the expense is now");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await app.locator(".compose-receipt").click();
+    await becomes(asked, "Receipt", "what was bought");
     same(await app.locator(".peek").count(), 0, "nobody asks to be let in any more");
+    await back();
     await save(app);
     await becomes(() => app.locator(".podium-place").count(), 2, "saved as a split");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
@@ -2311,12 +2341,7 @@ await run({
     same([await step(app).locator(".peek").count(), await step(app).locator(".step-foot .button").allInnerTexts()], [0, ["Done"]], "one way on, and no question");
     await next(app);
     await app.locator(".flow").waitFor({ state: "detached" });
-    same([await stands(), await app.locator(".peek").count()], [["Split evenly", "You paid, split between 2 people", "Split €84.15"], 0], "as it was, with an amount");
-    // Nor under money that came in.
-    await turn(app, "Your own expense");
-    await becomes(() => app.locator(".compose .peek").count(), 1, "the user's own again");
-    await turn(app, "Income");
-    await becomes(() => app.locator(".compose .peek").count(), 0, "nobody splits an income");
+    same(await stands(), ["Split evenly", "You paid, split between 2 people", "Split €84.15"], "as it was, with an amount");
     same(page.errors, [], "errors");
 
     // Someone without friends here is asked by two that could be anybody.
@@ -2328,7 +2353,7 @@ await run({
     await app.locator(".tryout").waitFor();
     await add(app);
     await read();
-    await becomes(peeking(step(app)), { ...PEEK, cats: 2 }, "two grey ones");
+    await becomes(peeking(app), { ...PEEK, cats: 2 }, "two grey ones");
     same(page.errors, [], "errors");
   },
 
@@ -5421,6 +5446,18 @@ await run({
     // The last key puts the keys away: the amount is set, and the coin is there to be slid.
     await app.locator(".settle .keypad-done").click();
     await becomes(async () => [await app.locator(".settle .keypad").count(), await app.locator(".settle-note").count()], [0, 1], "the keys are gone, and what stood in their place is back");
+    // What is over the amount: the debts to choose from, or with a single one the heading itself. That close it read as a part of the heading: it keeps twice the distance.
+    const air = () => app.locator(".sheet").evaluate((sheet) => {
+      const over = (sheet.querySelector(".settle .chips") ?? sheet.querySelector("h2")).getBoundingClientRect().bottom;
+      return Math.round(sheet.querySelector(".settle-amount").getBoundingClientRect().top - over);
+    });
+    same(await air(), 14, "from the two debts");
+    await home();
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Mila" }).click();
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await app.locator(".coin").waitFor();
+    await rest(page, ".settle-amount");
+    same(await air(), 28, "from the heading alone");
     same(page.errors, [], "errors");
   },
 
@@ -6422,13 +6459,17 @@ await run({
     await about.getByRole("button", { name: "Copy" }).click();
     await becomes(clipboard, "Cash only.\nCard 0000 0000 0000 0000", "a key next to it copies all of it");
     await page.evaluate(() => navigator.clipboard.writeText("nothing yet"));
-    // Where the debt to her is settled it is a row, and a tap copies all of it.
+    // Where the debt to her is settled it is a row, and a tap copies all of it. The money goes out of sight of the app: what is left to do here is said from then on.
+    const left = async () => [await text(app.locator(".settle-note"))(), await text(app.locator(".coin-hint"))()];
+    const [NOTHING, SENT] = ["It counts at once. The other side gets a message and can cancel it.", ["Sent it? Slide the coin to count it: the transfer can’t be seen from here.", "Slide once it’s sent"]];
     await app.locator(".settle-key").click();
     const where = app.locator(".sheet .settle-where");
     await becomes(text(where), "Your note Cash only. · Card 0000 0000 0000 0000", "the note where the debt is paid");
+    same(await left(), [NOTHING, "Slide to pay Vera"], "the sheet as it opens");
     await where.click();
     await becomes(clipboard, "Cash only.\nCard 0000 0000 0000 0000", "on the clipboard, line by line");
     await becomes(text(app.locator(".toast")), "Copied the note", "and the app says so");
+    await becomes(left, SENT, "and what is left to do once the money is sent");
     await page.keyboard.press("Escape");
     await becomes(() => app.locator(".sheet").count(), 0, "the sheet is closed");
     // Taken away by the button for that.
@@ -6451,6 +6492,12 @@ await run({
     await page.evaluate(() => navigator.clipboard.writeText("nothing yet"));
     await where.click();
     await becomes(clipboard, "Revolut @boris.demo\nIBAN DE00 0000 0000 0000 0000 00", "copied from there as well");
+    await becomes(left, SENT, "what is left to do, as after paying with Telegram's wallet");
+    // It is this debt that is being paid. The one in dinars is another.
+    await app.locator(".sheet .chip", { hasText: "RSD" }).click();
+    await becomes(left, [NOTHING, "Slide to pay Boris"], "nothing was sent for the dinars");
+    await app.locator(".sheet .chip", { hasText: "€" }).click();
+    await becomes(left, SENT, "and the euros are still to be counted");
     same(await app.locator(".sheet .settle-wallet").count(), 2, "next to the way to pay with Telegram's wallet");
     same(page.errors, [], "errors");
   },

@@ -447,7 +447,7 @@ export const en = {
     removed: "Receipt removed",
     charges: "Shared by everyone in proportion",
     mismatch: (lines: string, total: string) => `The lines add up to ${lines}, the receipt says ${total}. Check the prices.`,
-    /** What the friends ask who look over the button under a receipt of the user's own: a bubble of a word or two, that is tapped for a yes. */
+    /** What the friends ask who drop in under a receipt of the user's own: a bubble of a word or two, that is tapped for a yes. */
     friends: "Split with friends?",
     line: {
       name: "Name", item: "Item", new: "New line",
@@ -553,7 +553,7 @@ export const en = {
       pay: "Pay with Telegram wallet",
       /** What it would send: that wallet has one coin, and the sum is turned into it at the market rate. "GRAM 23.52 at the market rate". */
       atRate: (sum: string) => `${sum} at the market rate`,
-      /** Under the coin once that form was opened: the app cannot see whether the money went. */
+      /** Under the coin once that form was opened, or once where to pay the friend was copied: the app cannot see whether the money went. */
       sent: "Sent it? Slide the coin to count it: the transfer can’t be seen from here.",
       slide: "Slide once it’s sent",
       /** In a browser there is no wallet to open. */

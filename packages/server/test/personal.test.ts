@@ -248,6 +248,80 @@ describe("the user's own name", () => {
   });
 });
 
+describe("where to pay a user", () => {
+  const seen = async (by: User, id: string) => {
+    const person = (await by.everything()).people.find((p) => p.id === id);
+    return person && { details: person.details, detailsAt: person.detailsAt };
+  };
+
+  it("is what they wrote, for the people they split with", async () => {
+    expect((await anna.call("sync")).me).toMatchObject({ details: "", detailsAt: 0 });
+    const person = await anna.add("Borya");
+    await anna.split("shared00", [["u1", 3000, 1000], [person, 0, 2000]]);
+    // A friend who is only a name has nothing of their own to show.
+    expect((await anna.everything()).people.find((p) => p.id === person)).not.toHaveProperty("details");
+    await boris.join((await anna.call("invite_create", { split: "shared00" })).token);
+    expect(await seen(boris, "u1")).toEqual({ details: undefined, detailsAt: undefined });
+
+    const at = world.now;
+    expect(await anna.call("details_save", { details: "  +381 60 000 00 00 \r\n  Revolut @anna\t(EUR)\n\n\n\nor cash  " }))
+      .toEqual({ details: "+381 60 000 00 00\nRevolut @anna (EUR)\n\nor cash", detailsAt: at });
+    expect((await anna.call("sync")).me).toMatchObject({ details: "+381 60 000 00 00\nRevolut @anna (EUR)\n\nor cash", detailsAt: at });
+    expect(await seen(boris, "u1")).toEqual({ details: "+381 60 000 00 00\nRevolut @anna (EUR)\n\nor cash", detailsAt: at });
+    // Her own name for him changes nothing about what he wrote, and he has written nothing.
+    expect(await seen(anna, "u2")).toEqual({ details: undefined, detailsAt: undefined });
+    // Someone who shares nothing with her doesn't have her at all.
+    const stranger = world.user(9, "Zoe");
+    expect(await seen(stranger, "u1")).toBeUndefined();
+
+    // Emptied, it is gone for everyone.
+    expect(await anna.call("details_save", { details: " \n " })).toEqual({ details: "", detailsAt: 0 });
+    expect((await anna.call("sync")).me).toMatchObject({ details: "", detailsAt: 0 });
+    expect((await boris.everything()).people.find((p) => p.id === "u1")).not.toHaveProperty("details");
+    expect(world.rows("SELECT details, details_at FROM users WHERE id = 1")).toEqual([{ details: null, details_at: null }]);
+  });
+
+  it("is said to be right again without being written again", async () => {
+    await anna.call("sync");
+    // With nothing written there is nothing to be right.
+    expect(await anna.call("details_save", { checked: true })).toEqual({ details: "", detailsAt: 0 });
+    const written = world.now;
+    await anna.call("details_save", { details: "IBAN XX00 0000" });
+    world.wait(5 * 86_400);
+    expect((await anna.call("sync")).me).toMatchObject({ details: "IBAN XX00 0000", detailsAt: written });
+    expect(await anna.call("details_save", { checked: true })).toEqual({ details: "IBAN XX00 0000", detailsAt: written + 5 * 86_400 });
+    expect((await anna.call("sync")).me.detailsAt).toBe(written + 5 * 86_400);
+    // Anything but a yes is no answer, and a new text is its own answer.
+    world.wait(60);
+    expect(await anna.call("details_save", { checked: "yes" })).toEqual({ details: "IBAN XX00 0000", detailsAt: written + 5 * 86_400 });
+    expect(await anna.call("details_save", { details: "Cash only", checked: true })).toEqual({ details: "Cash only", detailsAt: world.now });
+  });
+
+  it("is a few lines of text", async () => {
+    await anna.call("sync");
+    expect(await code(anna.call("details_save", { details: "x".repeat(301) }))).toBe("bad_request: details");
+    expect(await code(anna.call("details_save", { details: 5 }))).toBe("bad_request: details");
+    expect(await code(anna.call("details_save", { details: null }))).toBe("bad_request: details");
+    expect(await code(anna.call("details_save", { details: "1\n2\n3\n4\n5\n6\n7\n8\n9" }))).toBe("bad_request: details");
+    expect((await anna.call("details_save", { details: "x".repeat(300) })).details).toHaveLength(300);
+    expect((await anna.call("details_save", { details: "1\n2\n3\n4\n5\n6\n7\n8" })).details.split("\n")).toHaveLength(8);
+    // In the app it is text, whatever is in it.
+    expect((await anna.call("details_save", { details: "<b>card</b> &\u0000\u0007co\u2028next" })).details).toBe("<b>card</b> & co\nnext");
+  });
+
+  it("goes with the account", async () => {
+    await anna.call("sync");
+    const person = await anna.add("Borya");
+    await anna.split("shared00", [["u1", 3000, 1000], [person, 0, 2000]]);
+    await boris.join((await anna.call("invite_create", { split: "shared00" })).token);
+    await anna.call("details_save", { details: "Card 0000" });
+    expect((await seen(boris, "u1"))?.details).toBe("Card 0000");
+    await anna.call("me_delete", { confirm: true });
+    expect(world.rows("SELECT id FROM users WHERE details IS NOT NULL")).toEqual([]);
+    expect((await boris.everything()).people.every((p) => p.details === undefined)).toBe(true);
+  });
+});
+
 describe("the bot", () => {
   const write = (user: User, text: string) =>
     world.update({ message: { from: user.telegram, chat: { id: user.telegram.id, type: "private" }, text } });

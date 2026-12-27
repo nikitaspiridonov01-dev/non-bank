@@ -20,9 +20,11 @@ export interface SyncResult {
   /**
    * `name`: what friends see them as. `named`: they chose it themselves,
    * it no longer follows Telegram. `canWrite`: Telegram lets the bot write
-   * to them. `muted`: they don't want its messages.
+   * to them. `muted`: they don't want its messages. `details`: where to
+   * pay them, as the people they split with see it, empty for none;
+   * `detailsAt`: when they last said that it is right, in seconds.
    */
-  me: { id: string; name: string; named: boolean; canWrite: boolean; muted: boolean };
+  me: { id: string; name: string; named: boolean; canWrite: boolean; muted: boolean; details: string; detailsAt: number };
   /** Everyone the user can split with. Null: as they were, the app keeps what it has (see `light`). */
   people: Person[] | null;
   /** The user's plans, all of them: splits that will be made by themselves. Like `people`, only with the last page, and null when unchanged. */
@@ -60,7 +62,7 @@ export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
     else splits.push(toSplit(row));
   }
   return {
-    me: { id: ctx.me, name: ctx.name, named: ctx.named, canWrite: ctx.canWrite, muted: ctx.muted },
+    me: { id: ctx.me, name: ctx.name, named: ctx.named, canWrite: ctx.canWrite, muted: ctx.muted, details: ctx.details, detailsAt: ctx.detailsAt },
     people: more ? [] : same ? null : await listPeople(ctx),
     plans: more ? [] : same ? null : await listPlans(ctx),
     splits,
@@ -106,8 +108,11 @@ export async function visit(ctx: Context): Promise<void> {
   const lang = (ctx.user.language_code ?? "en").slice(0, 8);
   const allowed = ctx.user.allows_write_to_pm === true ? 1 : 0;
   const username = telegramUsername(ctx.user);
-  const known = await ctx.db.get<{ name: string; named: number; lang: string; can_write: number; muted: number; seen_at: number; username: string | null }>(
-    "SELECT name, named, lang, can_write, muted, seen_at, username FROM users WHERE id = :id",
+  const known = await ctx.db.get<{
+    name: string; named: number; lang: string; can_write: number; muted: number; seen_at: number; username: string | null;
+    details: string | null; details_at: number | null;
+  }>(
+    "SELECT name, named, lang, can_write, muted, seen_at, username, details, details_at FROM users WHERE id = :id",
     { id: ctx.user.id },
   );
   // A name they chose themselves stays; Telegram's follows Telegram.
@@ -131,4 +136,6 @@ export async function visit(ctx: Context): Promise<void> {
   ctx.named = known?.named === 1;
   ctx.canWrite = allowed === 1 || known?.can_write === 1;
   ctx.muted = known?.muted === 1;
+  ctx.details = known?.details ?? "";
+  ctx.detailsAt = ctx.details ? known?.details_at ?? 0 : 0;
 }

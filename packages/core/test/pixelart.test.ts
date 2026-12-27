@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { ownPicture } from "../src/lib/drawn.ts";
-import { CELLS, handDrawn, pixelArt } from "../src/lib/pixelart.ts";
+import { ownPicture } from "../src/drawn.ts";
+import { CELLS, PIXEL_ART_SCRIPT, type PixelArt, handDrawn, pixelArt } from "../src/pixelart.ts";
 
 /** A square picture painted by a function: a color for a pixel, or nothing there. */
 function picture(side: number, paint: (x: number, y: number) => [number, number, number] | null): Uint8ClampedArray {
@@ -114,5 +114,44 @@ describe("a picture drawn by hand", () => {
     expect(ownPicture("🍕")).toBeNull();
     // Every square is painted once: no stroke lies over another.
     expect(squares(cart!).flat().filter(Boolean).length).toBeGreaterThan(80);
+  });
+});
+
+describe("the same as a script, for a page sent without the app", () => {
+  // The page runs it as it is written: so does the test.
+  const script = new Function(`${PIXEL_ART_SCRIPT};return nbPixelArt;`)() as (rgba: ArrayLike<number>, side: number) => PixelArt | null;
+  /** A picture with soft edges and many colors, as a phone draws an emoji: the same every time. */
+  const drawn = (side: number, seed: number) => {
+    const rgba = new Uint8ClampedArray(side * side * 4);
+    for (let y = 0; y < side; y += 1) {
+      for (let x = 0; x < side; x += 1) {
+        const far = Math.hypot(x - side * 0.52, y - side * 0.47) / (side * 0.4);
+        const wave = Math.sin((x * (3 + seed) + y * 7) / 9) * 0.5 + 0.5;
+        const alpha = Math.max(0, Math.min(1, (1 - far) * 6)) * (Math.hypot(x - side * 0.4, y - side * 0.4) < side * 0.08 ? 0 : 1);
+        rgba.set([255 * wave, (x * 5 + seed * 40) % 256, (y * 9) % 256, alpha * 255], (y * side + x) * 4);
+      }
+    }
+    return rgba;
+  };
+
+  it("makes the art the app makes, square for square", () => {
+    const pictures: [Uint8ClampedArray, number][] = [
+      [drawn(96, 1), 96], [drawn(96, 2), 96], [drawn(64, 5), 64], [drawn(31, 3), 31],
+      [picture(96, (x, y) => (x >= 60 && x < 88 && y >= 4 && y < 32 ? [220, 40, 40] : null)), 96],
+      [picture(70, (x, y) => (Math.hypot(x - 35, y - 35) <= 34 ? [250, 200, 40] : null)), 70],
+      [picture(64, (x, y) => [x * 4, y * 4, (x + y) * 2]), 64],
+      [picture(64, (_, y) => (y < 20 ? [255, 255, 255] : y < 40 ? [0, 60, 200] : y < 60 ? [220, 30, 30] : null)), 64],
+    ];
+    for (const [rgba, side] of pictures) {
+      const art = pixelArt(rgba, side);
+      expect(art).not.toBeNull();
+      expect(script(rgba, side)).toEqual(art);
+    }
+  });
+
+  it("makes nothing of what the app makes nothing of", () => {
+    expect(script(picture(64, () => null), 64)).toBeNull();
+    expect(script(picture(64, (x, y) => (x > 10 && x < 30 && y > 20 && y < 44 ? [0, 0, 0] : null)), 64)).toBeNull();
+    expect(script(picture(64, (x, y) => (x > 10 && x < 30 && y > 20 && y < 44 ? [40, 40, 44] : null)), 64)).toBeNull();
   });
 });

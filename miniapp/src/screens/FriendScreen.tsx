@@ -12,6 +12,7 @@ import { Button, Empty, IconButton, Money, Row, Section, Sheet, Tap, Tile, typed
 import { hop } from "../ui/moves.ts";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
+import { FriendPapers } from "../people/Details.tsx";
 import { Coin, SettleSheet } from "./Settle.tsx";
 import { useShareSplit } from "./share.ts";
 import "./friend.css";
@@ -73,7 +74,7 @@ export function FriendScreen({ id }: { id: string }) {
   return (
     <div className="layer">
       <div className="scroll">
-        <div className="hero friend">
+        <div className="hero friend garden">
           <Sky />
           <Header plain title={name}>
             <IconButton icon="edit" label={t.friend.rename} onClick={() => setRenaming(true)} />
@@ -115,6 +116,8 @@ export function FriendScreen({ id }: { id: string }) {
               <Tap className="link" onClick={() => void copyAll()}><Icon name="link" size={18} />{t.friend.webLink}</Tap>
             </div>
           )}
+          {/* Where to pay them, in their words, and what the user noted about them. */}
+          <FriendPapers id={id} />
           <Section title={t.friend.together}>
             {together.length === 0 ? (
               <Empty picture={<Cat id={me} size={60} />} title={t.friend.nothing} note="">
@@ -130,7 +133,7 @@ export function FriendScreen({ id }: { id: string }) {
                       note={day(split.date)}
                       right={moved === 0 ? <small className="note">{t.split.even}</small> : (
                         <><small className="note">{payback ? (moved > 0 ? t.you : name) : moved > 0 ? t.split.youLent : t.split.youBorrowed}</small>
-                          <Money amount={Math.abs(moved)} currency={split.currency} className={payback ? "" : moved > 0 ? "plus" : "minus"} /></>
+                          <Money amount={Math.abs(moved)} currency={split.currency} className={payback || moved > 0 ? "" : "minus"} /></>
                       )}
                       onClick={() => nav.open({ name: "split", id: split.id })} />
                   );

@@ -3,8 +3,8 @@
 // first opened, not with the app. Amounts of coins need none of it: how they
 // are written is in the core, with the rest of money.
 
+import type { PixelArt } from "@nonbank/core";
 import { later, useLater } from "./later.ts";
-import type { PixelArt } from "./pixelart.ts";
 
 export interface CoinBook {
   /** What a coin is called: "Bitcoin". Its code, where it has no name. */

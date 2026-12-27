@@ -62,7 +62,7 @@ export function SplitRow({ split, onClick }: { split: Split; onClick: () => void
       right={
         <>
           {share > 0 && <Money amount={share} currency={split.currency} />}
-          {stand.kind === "lent" ? <small className="note plus">{t.split.lent(money(stand.amount, split.currency))}</small>
+          {stand.kind === "lent" ? <small className="note">{t.split.lent(money(stand.amount, split.currency))}</small>
             : stand.kind === "borrowed" ? <small className="note minus">{t.split.owe(money(stand.amount, split.currency))}</small>
             : <small className="note">{stand.kind === "even" ? t.split.even : t.split.notYours}</small>}
         </>

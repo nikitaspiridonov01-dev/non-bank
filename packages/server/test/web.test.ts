@@ -38,6 +38,19 @@ async function takeBack(user: User, payback: string): Promise<void> {
 }
 
 describe("the web page of a split", () => {
+  it("says where to pay whoever of its people has said so, in their words", async () => {
+    // A friend of Anna's who paid, and came to Telegram after the split was made: they are in it under the name they had then.
+    const bob = await anna.add("Bob");
+    await anna.split("split009", [["u1", 0, 1000], [bob, 3000, 1000], [borya, 0, 1000]]);
+    const link = (await anna.call("invite_create", { split: "split009" })).token;
+    await boris.join(link, "Bob");
+    const pays = async () => (await open(link)).members.map(({ id, pay }) => [id, pay]);
+    expect(await pays()).toEqual([["u1", undefined], ["u2", undefined], [borya, undefined]]);
+    await boris.call("details_save", { details: "+49 000 0000000" });
+    await anna.call("details_save", { details: "Card 0000" });
+    expect(await pays()).toEqual([["u1", "Card 0000"], ["u2", "+49 000 0000000"], [borya, undefined]]);
+  });
+
   it("has its own link next to the one for Telegram", async () => {
     expect(await anna.call("invite_create", { split: "split001" })).toEqual({
       token, url: `https://t.me/test_bot?startapp=i_${token}`, web: `https://site.test/s/${token}`,

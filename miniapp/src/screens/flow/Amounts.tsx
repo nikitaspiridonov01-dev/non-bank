@@ -212,7 +212,8 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
           ))}
         </div>
       ) : how === "time" ? (
-        <div className="shares-list" role="radiogroup">
+        // By time every row is as tall typed into as not (`timed`): the list stands still whichever of them the keys type into.
+        <div className="shares-list timed" role="radiogroup">
           {/* What the bill is for: so many days, weeks or months. Everyone has all of them until a row of their own says fewer. */}
           <div className={timeAt === WHOLE_TIME ? "share whole on" : "share whole"}>
             <Tap className="share-row" role="radio" aria-checked={timeAt === WHOLE_TIME} data-time="whole" aria-label={`${t.flow.time.whole}: ${days(whole)}`} feel={null} whileTap={{ scale: 0.985 }}
@@ -221,7 +222,7 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
               <span className="share-who"><span className="share-name">{t.flow.time.whole}</span></span>
               <span className="share-sum">{days(whole)}</span>
             </Tap>
-            {/* Always there, so that nothing under it moves when another row is typed into. */}
+            {/* Always there, and the row over them always as tall, so that nothing under it moves when another row is typed into. */}
             <div className="chips time-units" role="group" aria-label={t.flow.time.in}>
               {TIME_UNITS.map((unit) => (
                 <Tap key={unit} className={unit === timeUnit ? "chip on" : "chip"} aria-pressed={unit === timeUnit} feel={unit === timeUnit ? null : "select"}
@@ -233,7 +234,7 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
             <Share key={id} id={id} name={nameOf(state, id)} on={id === timeAt} off={false} even={false} shaking={id === timeAt ? shaking : 0}
               label={days(span(id))} under={under(id)} onPick={() => pickTime(id)} sum={<span className={less(id) ? undefined : "all-along"}>{days(span(id))}</span>}>
               {id === timeAt && (less(id)
-                ? <Tap className="share-status left" feel="select" onClick={() => allAlong(id)}>{t.flow.time.back}<Icon name="undo" size={14} /></Tap>
+                ? <Tap className="share-status back" feel="select" onClick={() => allAlong(id)}>{t.flow.time.back}<Icon name="undo" size={14} /></Tap>
                 : <span className="share-status">{t.flow.time.same}</span>)}
             </Share>
           ))}
@@ -274,6 +275,9 @@ function Typing({ text, currency }: { text: string; currency: string }) {
   return <>{parts.before}{parts.typed}<i>{parts.ghost}</i>{parts.after}</>;
 }
 
+/** How much of a row may be out of sight before the list moves to show it: the empty edge under what the row says. */
+const SLACK = 8;
+
 /** One person's row to type into. With percent, what it comes to stands under the name. */
 export function Share({ id, name, on, off, even, shaking, label, sum, under, onPick, children }: {
   id: string; name: string; on: boolean; off: boolean; even: boolean; shaking: number;
@@ -287,12 +291,13 @@ export function Share({ id, name, on, off, even, shaking, label, sum, under, onP
   useEffect(() => {
     if (shaking > 0 && on && value.current) animate(value.current, { x: [0, -8, 7, -5, 3, 0] }, { duration: 0.32 });
   }, [shaking, on]);
-  // A row tapped at the edge of a long list comes into view whole, with the line under it that says what is left.
+  // A row tapped at the edge of a long list comes into view whole, with the line under it that says what is left. One that is cut by no more than
+  // the empty edge under its words (`SLACK`) is left where it is: all of it can be read, and a list that moves for a few pixels reads as a jump.
   useEffect(() => {
     const list = row.current?.closest(".scroll");
     if (on && !was.current && row.current && list) {
       const [mine, around] = [row.current.getBoundingClientRect(), list.getBoundingClientRect()];
-      const by = mine.bottom > around.bottom ? mine.bottom - around.bottom + 8 : mine.top < around.top ? mine.top - around.top - 8 : 0;
+      const by = mine.bottom > around.bottom + SLACK ? mine.bottom - around.bottom + 8 : mine.top < around.top - SLACK ? mine.top - around.top - 8 : 0;
       if (by !== 0) list.scrollBy({ top: by, behavior: "smooth" });
     }
     was.current = on;

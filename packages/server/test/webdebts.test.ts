@@ -90,7 +90,7 @@ describe("the web page of everything shared", () => {
   it("shows what stands between the two, and what it comes from", async () => {
     world.queries = 0;
     expect(await open()).toEqual({
-      from: "Anna", name: "Borya", owner: "u1", person: borya, bot: "test_bot", joined: false,
+      from: "Anna", name: "Borya", owner: "u1", person: borya, bot: "test_bot", pay: "", joined: false,
       sums: [{ currency: "EUR", amount: 2600, canMark: true, last: null }],
       splits: [
         { id: "split002", kind: "expense", title: "Taxi", emoji: "🚕", date: world.now - 60, currency: "EUR", moved: 600 },
@@ -99,6 +99,20 @@ describe("the web page of everything shared", () => {
       more: 0,
     });
     expect(world.queries).toBeLessThanOrEqual(2);
+  });
+
+  it("says where to pay the one who sent the link, once they have said so themselves", async () => {
+    expect((await open()).pay).toBe("");
+    await anna.call("details_save", { details: "Revolut @anna\nIBAN DE00 0000" });
+    expect((await open()).pay).toBe("Revolut @anna\nIBAN DE00 0000");
+    // On the page of one of the splits as well, with the one who is owed.
+    const { view } = await openWebDebtSplit(world.platform, token, "split002");
+    expect(view.members).toEqual([
+      { id: "u1", name: "Anna", paid: 900, owed: 300, pay: "Revolut @anna\nIBAN DE00 0000" }, { id: borya, name: "Borya", paid: 0, owed: 600 },
+    ]);
+    // A page that has nothing to show says nothing of it either.
+    await boris.join(token);
+    expect((await open()).pay).toBe("");
   });
 
   it("is what the app says, a currency at a time, with what was paid back in it", async () => {
@@ -145,7 +159,7 @@ describe("the web page of everything shared", () => {
   it("has nothing to show once the friend is on Telegram: it is all in their app", async () => {
     await boris.join(token);
     expect(await open()).toEqual({
-      from: "Anna", name: "Borya", owner: "u1", person: borya, bot: "test_bot", joined: true, sums: [], splits: [], more: 0,
+      from: "Anna", name: "Borya", owner: "u1", person: borya, bot: "test_bot", pay: "", joined: true, sums: [], splits: [], more: 0,
     });
     expect((await pay()).marked).toBe(false);
     expect(await code(openWebDebtSplit(world.platform, token, "split001"))).toBe("invite_expired");

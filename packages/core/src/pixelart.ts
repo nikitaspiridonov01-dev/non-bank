@@ -142,3 +142,41 @@ function rimmed(grid: readonly (readonly (Color | null)[])[]): PixelArt {
   });
   return { size, shapes: [...paths] };
 }
+
+/**
+ * `pixelArt` once more, as the text of a script: for a page that is sent as
+ * it is, without the app (the page of a split for someone without Telegram),
+ * and so has to bring what it runs with it. `nbPixelArt(rgba, side)` gives
+ * what `pixelArt(rgba, side)` gives, square for square: the two are held
+ * together by a test. In the plain words an old browser knows.
+ */
+export const PIXEL_ART_SCRIPT = `function nbPixelArt(d,s){var C=${CELLS},l=s,t=s,r=-1,b=-1,x,y,i,j,row,col;
+for(y=0;y<s;y++)for(x=0;x<s;x++){if(d[(y*s+x)*4+3]<=24)continue;if(x<l)l=x;if(x>r)r=x;if(y<t)t=y;if(y>b)b=y}
+if(r<0)return null;
+var w=r-l+1,h=b-t+1,sp=Math.max(w,h),fx=l-(sp-w)/2,fy=t-(sp-h)/2,st=sp/C,g=[],f=[],bright=false;
+for(row=0;row<C;row++){var line=[];for(col=0;col<C;col++){
+var R=0,G=0,B=0,S=0,n=0,x0=Math.floor(fx+col*st),x1=Math.ceil(fx+(col+1)*st),y0=Math.floor(fy+row*st),y1=Math.ceil(fy+(row+1)*st);
+for(y=y0;y<y1;y++)for(x=x0;x<x1;x++){n++;if(x<0||y<0||x>=s||y>=s)continue;var a=(y*s+x)*4,al=d[a+3]/255;R+=d[a]*al;G+=d[a+1]*al;B+=d[a+2]*al;S+=al}
+if(n===0||S/n<${COVERED}){line.push(null);continue}
+var c=[R/S,G/S,B/S];if(Math.max(c[0],c[1],c[2])>70)bright=true;
+var gr=(c[0]+c[1]+c[2])/3;c=[0,1,2].map(function(k){return Math.max(0,Math.min(255,gr+(c[k]-gr)*1.15))});
+line.push(c);f.push(c)}g.push(line)}
+if(!f.length||!bright)return null;
+var far=function(p,q){return (p[0]-q[0])*(p[0]-q[0])+(p[1]-q[1])*(p[1]-q[1])+(p[2]-q[2])*(p[2]-q[2])},pal=[f[0]];
+while(pal.length<Math.min(6,f.length)){var next=f[0],most=-1;
+for(i=0;i<f.length;i++){var near=Infinity;for(j=0;j<pal.length;j++)near=Math.min(near,far(pal[j],f[i]));if(near>most){most=near;next=f[i]}}
+if(most<=0)break;pal.push(next)}
+var nearest=function(p){var best=0;for(var k=1;k<pal.length;k++)if(far(pal[k],p)<far(pal[best],p))best=k;return best};
+for(var round=0;round<6;round++){var sums=pal.map(function(){return [0,0,0,0]});
+for(i=0;i<f.length;i++){var sm=sums[nearest(f[i])];sm[0]+=f[i][0];sm[1]+=f[i][1];sm[2]+=f[i][2];sm[3]++}
+pal=pal.map(function(k,m){return sums[m][3]>0?[sums[m][0]/sums[m][3],sums[m][1]/sums[m][3],sums[m][2]/sums[m][3]]:k})}
+var q=g.map(function(ln){return ln.map(function(p){return p?pal[nearest(p)]:null})});
+var paint=function(p,dk){return "rgb("+[0,1,2].map(function(k){return Math.round(p[k]*dk)}).join(",")+")"};
+var size=C+2,sq=[];for(row=0;row<size;row++){sq.push([]);for(col=0;col<size;col++)sq[row].push(null)}
+var at=function(rw,cl){return rw<0||cl<0||rw>=C||cl>=C?null:q[rw][cl]};
+for(row=0;row<C;row++)for(col=0;col<C;col++)if(q[row][col])sq[row+1][col+1]=paint(q[row][col],1);
+for(row=-1;row<=C;row++)for(col=-1;col<=C;col++){if(at(row,col))continue;var bs=at(row,col-1)||at(row,col+1)||at(row-1,col)||at(row+1,col);if(bs)sq[row+1][col+1]=paint(bs,0.42)}
+var paths={},order=[];
+for(row=0;row<size;row++)for(col=0;col<size;col++){var ink=sq[row][col];if(!ink)continue;var run=1;while(col+run<size&&sq[row][col+run]===ink)run++;
+if(!(ink in paths)){paths[ink]="";order.push(ink)}paths[ink]+="M"+col+" "+row+"h"+run+"v1h-"+run+"z";col+=run-1}
+return {size:size,shapes:order.map(function(k){return [k,paths[k]]})}}`;

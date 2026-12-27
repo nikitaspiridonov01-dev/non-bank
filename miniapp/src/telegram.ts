@@ -139,8 +139,9 @@ export function onTheme(changed: () => void): () => void {
   };
 }
 
-/** Colors of Telegram's own bars around the app. */
+/** Colors of Telegram's own bars around the app. The page hears of the header's too: the demo draws that bar itself. */
 export function paintBars(header: string, background: string): void {
+  document.documentElement.style.setProperty("--bar", header);
   since("6.9", (tg) => {
     tg.setHeaderColor(header);
     tg.setBackgroundColor(background);

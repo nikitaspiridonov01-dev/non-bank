@@ -61,6 +61,15 @@ export function standing(before: readonly string[], ticked: readonly string[], l
   return [...stayed, ...list.filter((id) => ticked.includes(id) && !stayed.includes(id))];
 }
 
+/**
+ * The step that takes a receipt in is a sheet over the expense, not a
+ * screen: it is two or three buttons, and at the bottom of the screen a
+ * thumb reaches them. What it reads opens as a screen of its own.
+ */
+export function isSheet(step: Step): boolean {
+  return step.name === "scan";
+}
+
 export function isLow(step: Step): boolean {
   return step.name === "people" || step.name === "payer" || step.name === "payers" || step.name === "forPayer" || step.name === "forOther";
 }

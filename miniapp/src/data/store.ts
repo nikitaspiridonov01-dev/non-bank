@@ -1,7 +1,7 @@
 import {
   type Backup, Book, type ByCurrency, COPY_DAYS, type Category, type CloudStore, CloudLog, type Expense, type Fetch, type ImportedExpense,
   type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
-  DEFAULT_SETTINGS, balances, fetchRates, makeBackup, mergeMembers, randomId, reminders, renamed, restoreBackup, toCsv, writeBackup,
+  DEFAULT_SETTINGS, NOTE_KEY, balances, fetchRates, makeBackup, mergeMembers, randomId, reminders, renamed, restoreBackup, toCsv, writeBackup,
 } from "@nonbank/core";
 import type { DebtLink, Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
@@ -24,8 +24,10 @@ export interface State {
   /**
    * `name`: what friends see the user as. `named`: they chose it here, it is not the one from Telegram.
    * `canWrite`: Telegram lets the bot write to the user. `muted`: they turned its messages off here.
+   * `details`: where to pay them, in their own words, as the people they split with see it. Empty: they wrote nothing;
+   * null: not known yet, on a device that hasn't heard from the server. `detailsAt`: when they last said it is right, in seconds.
    */
-  me: { id: string; name: string; named: boolean; canWrite: boolean; muted: boolean };
+  me: { id: string; name: string; named: boolean; canWrite: boolean; muted: boolean; details: string | null; detailsAt: number };
   /** Everyone but the user. */
   people: readonly Person[];
   /** Newest first, with everyone under their current id. */
@@ -125,7 +127,8 @@ const QUIET_AFTER = 8;
  */
 const FULL_EVERY_MS = 30 * 60 * 1000;
 const sameMe = (a: State["me"], b: State["me"]) =>
-  a.id === b.id && a.name === b.name && a.named === b.named && a.canWrite === b.canWrite && a.muted === b.muted;
+  a.id === b.id && a.name === b.name && a.named === b.named && a.canWrite === b.canWrite && a.muted === b.muted
+  && a.details === b.details && a.detailsAt === b.detailsAt;
 /** As many photos as the scanner reads of one receipt. */
 const MAX_PHOTOS = 3;
 const RATES_MAX_AGE = 6 * 3600;
@@ -219,7 +222,7 @@ export class Store {
     this.#api = services.api;
     this.state = {
       ready: false, synced: false, trouble: null, gone: false,
-      me: { id: `u${services.user.id}`, name: services.user.first_name, named: false, canWrite: false, muted: false },
+      me: { id: `u${services.user.id}`, name: services.user.first_name, named: false, canWrite: false, muted: false, details: null, detailsAt: 0 },
       people: [], splits: [], plans: [], debts: new Map(), unsent: new Map(), rates: null,
       settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0, wallets: 0, personal: 0, welcomed: false,
     };
@@ -235,10 +238,12 @@ export class Store {
   /** Shows what this device remembers at once, then brings in what is new. */
   async start(): Promise<void> {
     const { local, cloud } = this.#services;
-    const [cached, rates, device, welcomed, likely, unsent] = await Promise.all([
+    const [cached, rates, device, welcomed, likely, unsent, paid] = await Promise.all([
       this.#cached<Cache>("splits"), this.#cached<Rates>("rates"), this.#device(), this.#cached<boolean>("welcomed"), this.#whereabouts(),
-      this.#cached<unknown>("unsent"),
+      this.#cached<unknown>("unsent"), this.#cached<Partial<Pick<State["me"], "details" | "detailsAt">>>("me"),
     ]);
+    // Where to pay the user, as this device last heard it: what is asked about it must not wait for the server, nor be asked wrongly.
+    if (typeof paid?.details === "string") this.#set({ me: { ...this.state.me, details: paid.details, detailsAt: Number(paid.detailsAt) || 0 } });
     this.#unsent = keptUnsent(unsent);
     this.#likely = likely;
     this.#book = new Book(new CloudLog({ cloud, local: prefixed(local, `${this.state.me.id}.`), device }));
@@ -340,6 +345,7 @@ export class Store {
       if (same) return;
       if (news) this.#polls = 0;
       if (page.people) this.#fullAt = Date.now();
+      this.#heard(page.me);
       this.#set({ me: page.me, synced: true, trouble: null });
       this.#showSplits();
       await this.#remember();
@@ -689,7 +695,10 @@ export class Store {
   }
 
   async removePerson(id: string): Promise<void> {
+    const person = this.state.people.find((one) => one.id === id);
     await this.#api("person_delete", { id });
+    // What the user wrote about them for themselves goes with them.
+    void this.note([], [id, ...person?.aliases ?? []].map((one) => NOTE_KEY + one)).catch(() => {});
     await this.sync();
   }
 
@@ -768,6 +777,23 @@ export class Store {
   }
 
   /**
+   * Where friends can pay the user: a few lines everyone they split with sees next to their name. Empty takes it away.
+   * `checked` alone says that what is there is still right: the app asks when a friend adds them to a split, see screens/Details.tsx.
+   */
+  async saveDetails(change: { details: string } | { checked: true }): Promise<void> {
+    const paid = await this.#api("details_save", change);
+    const me = { ...this.state.me, ...paid };
+    this.#heard(me);
+    this.#set({ me });
+  }
+
+  /** Keeps where to pay the user on this device as well, when it is not what was kept. */
+  #heard(me: State["me"]): void {
+    const { details, detailsAt } = this.state.me;
+    if (me.details !== details || me.detailsAt !== detailsAt) void this.#cache("me", { details: me.details, detailsAt: me.detailsAt }).catch(() => {});
+  }
+
+  /**
    * Deletes everything about the user: on the server, in their Telegram
    * cloud and on this device. The server goes first: that part is seen by
    * other people, and it happens in full or not at all. If the cloud then
@@ -781,6 +807,7 @@ export class Store {
     // What this device kept of the splits for a fast start, and that the user has been here before.
     await this.#services.local.set(`${this.state.me.id}.splits`, "");
     await this.#services.local.set(`${this.state.me.id}.welcomed`, "");
+    await this.#services.local.set(`${this.state.me.id}.me`, "");
     await this.#services.local.set(`${this.state.me.id}.unsent`, "");
     this.#unsent = [];
     this.#splits = new Map();

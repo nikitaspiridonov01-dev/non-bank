@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  type Books, type Known, type Mark, type Move, KNOWN_KEY, MARK_KEY, NETWORKS, TOKENS, WALLET_KEY, decodeKnown, decodeMark, decodeWallet, effect, encodeKnown,
-  encodeMark, encodeWallet, inBooks, mergeMoves, moveId, saysAnything, toApp, touches, walletId,
+  type Books, type Known, type Mark, type Move, KNOWN_KEY, MARK_KEY, NETWORKS, TOKENS, WALLET_KEY, alike, decodeKnown, decodeMark, decodeWallet, effect, encodeKnown,
+  encodeMark, encodeWallet, inBooks, marksAnything, mergeMoves, moveId, saysAnything, toApp, touches, walletId,
 } from "../../src/chains/index.ts";
 import { COINS, WALLET_LINES } from "../../src/index.ts";
 
@@ -110,6 +110,38 @@ describe("moves in the user's books", () => {
     expect(inBooks([earned], books({ marks: new Map([[earned.id, { title: "" }]]) }))[0]!.title).toBe("");
   });
 
+  it("count, or don't, as was said of any one that went the same way with the same address", () => {
+    const again = move({ hash: "d", time: 1500, from: [{ address: "boss", amount: 500 }], to: [{ address: ME, amount: 500 }] });
+    const back = move({ hash: "e", time: 1200, from: [{ address: ME, amount: 200 }], to: [{ address: "boss", amount: 200 }] });
+    const all = [spent, earned, again, back];
+    const kinds = (parts: Partial<Books>) => inBooks(all, books(parts)).map(({ move: { hash }, kind }) => `${hash} ${kind}`);
+    expect(kinds({})).toEqual(["a expense", "b income", "d income", "e expense"]);
+    // What comes from the address doesn't count: both that came. What went to it, and to anyone else, is as it was.
+    const quiet = new Map<string, Known>([["boss", { counts: { in: false } }]]);
+    expect(kinds({ known: quiet })).toEqual(["a expense", "b skip", "d skip", "e expense"]);
+    // Said by the user, so there is no other reason to give.
+    expect(inBooks(all, books({ known: quiet }))[1]!.why).toBeUndefined();
+    // The other way is said on its own.
+    expect(kinds({ known: new Map([["boss", { counts: { in: false, out: false } }]]) })).toEqual(["a expense", "b skip", "d skip", "e skip"]);
+    // What was said of one of them alone comes before what was said of them all.
+    expect(kinds({ known: quiet, marks: new Map([[again.id, { counts: true }]]) })).toEqual(["a expense", "b skip", "d income", "e expense"]);
+
+    // A trade counted after all counts each time that half of it goes the same way with the same address.
+    const gave = (hash: string, time: number) => move({ hash, time, currency: "USDT", from: [{ address: ME, amount: 2000 }], to: [{ address: "dex", amount: 2000 }] });
+    const got = (hash: string, time: number) => move({ hash, time, currency: "GRAM", from: [{ address: "dex", amount: 1500 }], to: [{ address: ME, amount: 1500 }] });
+    const trades = [gave("t1", 50), got("t1", 50), gave("t2", 40), got("t2", 40)];
+    const sold = inBooks(trades, books({ known: new Map([["dex", { counts: { out: true } }]]) }));
+    expect(sold.map(({ net, kind, why }) => [net > 0 ? "in" : "out", kind, why])).toEqual(
+      expect.arrayContaining([["out", "expense", undefined], ["in", "skip", "swap"]]));
+    expect(sold.filter(({ kind }) => kind === "expense")).toHaveLength(2);
+
+    // Which moves that holds for: the same address, the same way, and something moved.
+    const [paid, came, more, sent] = inBooks(all, books());
+    expect([alike(came!, more!), alike(came!, sent!), alike(paid!, sent!), alike(came!, came!)]).toEqual([true, false, false, true]);
+    const own = inBooks([move({ hash: "c", from: [{ address: ME, amount: 7 }], to: [{ address: "cold", amount: 7 }] })], books({ own: new Set([ME, "cold"]) }))[0]!;
+    expect(alike(own, own)).toBe(false);
+  });
+
   it("count as nothing between the user's own addresses, until the user says otherwise", () => {
     const across = move({ hash: "c", from: [{ address: ME, amount: 700 }], to: [{ address: "cold", amount: 700 }] });
     expect(inBooks([across], books())[0]).toMatchObject({ kind: "expense", who: "cold" });
@@ -188,6 +220,17 @@ describe("what is kept in the user's log", () => {
     expect(decodeKnown(JSON.parse(JSON.stringify(encodeKnown(known))))).toEqual(known);
     expect(decodeKnown(encodeKnown({}))).toEqual({});
     expect(decodeKnown("x")).toBeNull();
+    // Whether what goes each way counts: said of one way, of both, and not at all, which is a line as short as before.
+    for (const counts of [{ in: false }, { out: true }, { in: true, out: false }]) {
+      const said: Known = { name: "Dan", counts };
+      expect(decodeKnown(JSON.parse(JSON.stringify(encodeKnown(said))))).toEqual(said);
+    }
+    expect(encodeKnown({ name: "Dan" })).toHaveLength(4);
+    expect(encodeKnown({ name: "Dan", counts: {} })).toHaveLength(4);
+    expect(decodeKnown(["Dan", 0, "", "", "?", 7])).toEqual({ name: "Dan" });
+    // That something doesn't count is something said; an empty word for it is not.
+    expect([{ counts: { in: false } }, { counts: {} }, {}, { name: "" }, { mine: false }, { friend: "p1" }].map(saysAnything)).toEqual([true, false, false, false, false, true]);
+    expect([{ counts: false }, { title: "" }, { category: "food" }, { note: "x" }, {}, { category: "", note: "" }].map(marksAnything)).toEqual([true, true, true, true, false, false]);
     for (const mark of [{ counts: false }, { counts: true, category: "salary", title: "March", note: "late" }, { title: "" }, {}] as Mark[]) {
       expect(decodeMark(JSON.parse(JSON.stringify(encodeMark(mark))))).toEqual(mark);
     }

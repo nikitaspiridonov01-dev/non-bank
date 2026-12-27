@@ -34,6 +34,9 @@
 .settle-wallet .tile { background: var(--card); }
 .settle-wallet .row-note { color: var(--ink-2); }
 .settle-wallet > svg { flex: none; color: var(--ink-3); }
+/* Where to pay the friend: as much of it as a line holds, and all of it on the clipboard by a tap. */
+.settle-where .row-text { min-width: 0; }
+.settle-where .row-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settle-keys { display: grid; gap: 2px; }
 
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }

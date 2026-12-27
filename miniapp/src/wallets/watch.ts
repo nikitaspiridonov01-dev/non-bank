@@ -11,7 +11,7 @@
 import { GENERAL, categoryOf } from "@nonbank/core";
 import {
   type Ask, AskError, type Family, type Holding, KNOWN_KEY, type Known, MARK_KEY, type Mark, type Move, type Network, type Shown, WALLET_KEY, type Wallet,
-  decodeKnown, decodeMark, decodeWallet, encodeKnown, encodeMark, encodeWallet, inBooks, look, mergeMoves, saysAnything, touches, walletId,
+  alike, decodeKnown, decodeMark, decodeWallet, encodeKnown, encodeMark, encodeWallet, inBooks, look, marksAnything, mergeMoves, saysAnything, touches, walletId,
 } from "@nonbank/core/chains";
 import type { Desk, Store } from "../data/store.ts";
 import { Emitter } from "../lib/emitter.ts";
@@ -313,16 +313,41 @@ export class Watcher {
     else await this.#store.note([], [KNOWN_KEY + address]);
   }
 
-  /** What the user says about one move, over what was said before. */
+  /**
+   * What the user says about one move, over what was said before. Whether it
+   * counts is said of every move that goes the same way with the same
+   * address, so it is kept with the address: what was said of single ones of
+   * them before gives way to it. Only a move with nobody at its other end
+   * keeps that to itself.
+   */
   async mark(id: string, changes: Mark): Promise<void> {
-    const mark = { ...this.picture().marks.get(id), ...changes };
-    // A category chosen for a move is what its address is paid for from now on, where nothing else is said.
-    const who = this.picture().byId.get(id)?.who;
-    const lines: [string, unknown][] = [[MARK_KEY + id, encodeMark(mark)]];
-    if (changes.category && changes.category !== GENERAL && who) {
-      lines.push([KNOWN_KEY + who, encodeKnown({ ...this.picture().known.get(who), category: changes.category })]);
+    const { marks, known, byId, moves } = this.picture();
+    const shown = byId.get(id);
+    const who = shown?.who;
+    const mark: Mark = { ...marks.get(id), ...changes };
+    let about = who === undefined ? undefined : known.get(who);
+    const lines: [string, unknown][] = [];
+    const gone: string[] = [];
+    /** A mark that says nothing any more is no line of the log. */
+    const keep = (move: string, said: Mark) => {
+      if (marksAnything(said)) lines.push([MARK_KEY + move, encodeMark(said)]);
+      else if (marks.has(move)) gone.push(MARK_KEY + move);
+    };
+    if (changes.counts !== undefined && shown && who !== undefined && shown.net !== 0) {
+      about = { ...about, counts: { ...about?.counts, [shown.net > 0 ? "in" : "out"]: changes.counts } };
+      delete mark.counts;
+      for (const other of moves) {
+        const said = marks.get(other.move.id);
+        if (other.move.id === id || said?.counts === undefined || !alike(shown, other)) continue;
+        const { counts: _, ...rest } = said;
+        keep(other.move.id, rest);
+      }
     }
-    await this.#store.note(lines);
+    // A category chosen for a move is what its address is paid for from now on, where nothing else is said.
+    if (changes.category && changes.category !== GENERAL && who) about = { ...about, category: changes.category };
+    keep(id, mark);
+    if (who !== undefined && about && about !== known.get(who)) lines.push([KNOWN_KEY + who, encodeKnown(about)]);
+    await this.#store.note(lines, gone);
   }
 }
 

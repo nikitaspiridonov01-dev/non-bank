@@ -1,18 +1,17 @@
 import { MotionConfig } from "motion/react";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { t } from "./i18n/index.ts";
 import { walletsPart } from "./lib/chain.ts";
+import { peoplePart } from "./lib/people.ts";
+import { onSky, skyNow } from "./lib/sky.ts";
 import { type Later, bringTheRest, later, usePart } from "./lib/later.ts";
 import { Header, Navigation, type Route, useNav } from "./nav.tsx";
 import { Compose } from "./screens/Compose.tsx";
 import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
-import { FriendScreen } from "./screens/FriendScreen.tsx";
-import { FriendsScreen } from "./screens/Friends.tsx";
 import { Home } from "./screens/Home.tsx";
 import { InviteScreen } from "./screens/InviteScreen.tsx";
-import { NewFriend } from "./screens/NewFriend.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
 import { Cat } from "./ui/Cat.tsx";
@@ -55,11 +54,17 @@ function LaterScreen<T>({ part, children }: { part: Later<T>; children: (part: T
 /** `start` is what followed `?startapp=` in the link, see packages/server/src/bot.ts. */
 export function App({ store, start }: { store: Store; start: string | null }) {
   const shade = useSyncExternalStore(onTheme, theme);
+  // What Telegram draws over the app is of the sky under it: the pages of people have one of their own, see .garden,
+  // and so has each way of sharing a new expense, see scenes.css.
+  const [top, setTop] = useState<Route["name"] | null>(null);
+  const garden = top === "friend" || top === "person" || top === "group";
+  const way = useSyncExternalStore(onSky, skyNow);
+  const sky = top === "compose" && way ? `--sky-${way}` : garden ? "--garden" : "--field";
   useEffect(() => {
     document.documentElement.dataset.shade = shade;
     const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    paintBars(color("--field"), color("--card"));
-  }, [shade]);
+    paintBars(color(sky) || color("--field"), color("--card"));
+  }, [shade, sky]);
 
   useEffect(() => {
     void store.start();
@@ -89,7 +94,7 @@ export function App({ store, start }: { store: Store; start: string | null }) {
         {/* Browsers without `overflow: clip` scroll the app to a focused field: it goes back at once. */}
         <div className="app" ref={frame} onScroll={(event) => { event.currentTarget.scrollTop = 0; }}>
           <Ready>
-            <Navigation first={route} home={<Main due={due} />} screen={screen} />
+            <Navigation first={route} home={<Main due={due} />} screen={screen} onTop={setTop} />
           </Ready>
           <Toasts />
           <div id="sheets" />
@@ -156,10 +161,11 @@ function Due({ id }: { id: string }) {
 function screen(route: Route) {
   switch (route.name) {
     case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
-    case "friend": return <FriendScreen id={route.id} />;
-    case "friends": return <FriendsScreen />;
+    case "friend": return <LaterScreen part={peoplePart}>{({ FriendScreen }) => <FriendScreen id={route.id} />}</LaterScreen>;
+    case "friends": return <LaterScreen part={peoplePart}>{({ FriendsScreen }) => <FriendsScreen />}</LaterScreen>;
+    case "group": return <LaterScreen part={peoplePart}>{({ GroupScreen }) => <GroupScreen id={route.id} first={route.first} />}</LaterScreen>;
     case "expense": return <ExpenseScreen id={route.id} />;
-    case "person": return <NewFriend onAdded={route.onAdded} />;
+    case "person": return <LaterScreen part={peoplePart}>{({ NewFriend }) => <NewFriend onAdded={route.onAdded} />}</LaterScreen>;
     case "compose": return <Compose split={route.split} expense={route.expense} card={route.card} repeat={route.repeat} plan={route.plan} people={route.people} flow={route.flow} photo={route.photo} scan={route.scan} />;
     case "invite": return <InviteScreen token={route.token} />;
     case "settings": return <LaterScreen part={settings}>{({ Settings }) => <Settings />}</LaterScreen>;

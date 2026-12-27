@@ -1,4 +1,4 @@
-import { type Minor, convert, minorDigits, rate } from "@nonbank/core";
+import { type Minor, convert, minorDigits, noteAbout, rate } from "@nonbank/core";
 import { AnimatePresence, animate, motion, useMotionValue, useTransform } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
@@ -8,12 +8,12 @@ import { useCoinBook } from "../lib/coins.ts";
 import { day, marketRate, money } from "../lib/format.ts";
 import { GRAM, gramLink } from "../lib/gram.ts";
 import { type Key, press, retyped, typedAmount, typedParts, typing } from "../lib/typed.ts";
-import { haptic, openInTelegram } from "../telegram.ts";
+import { copyText, haptic, openInTelegram } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Erase, Keypad, Segmented, Sheet, Tap, TypedAmount, useShake } from "../ui/kit.tsx";
-import { Drawn } from "../ui/Pic.tsx";
+import { Drawn, Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet } from "./DateSheet.tsx";
@@ -95,8 +95,13 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
    * the coin, where it used to open a gap of its own, it pushed the sum up the screen.
    */
   const counted = worth === null ? null : <><b>{t.settle.counts(money(amount, currency))}</b><span>{t.settle.rate(...worth)}</span></>;
+  // Where to send it: what the friend wrote about that themselves, or else what the user noted about them. A tap copies it.
+  const friend = state.people.find(({ id }) => id === person);
+  const where = !iPay ? null
+    : friend?.details ? { title: t.friend.pay(name), text: friend.details, what: t.friend.payCopied }
+    : { title: t.friend.note, text: noteAbout((key) => store.desk.log.get(key), friend ?? { id: person, aliases: [] }), what: t.friend.noteCopied };
   // The wallet that is part of Telegram can send it: to a friend it knows by a username, and in its one coin, at the market rate.
-  const username = iPay ? state.people.find(({ id }) => id === person)?.username : undefined;
+  const username = iPay ? friend?.username : undefined;
   const gram = username === undefined ? null : pays === GRAM ? typed : convert(amount, currency, GRAM, rates);
   const book = useCoinBook(gram !== null);
   /** The debt Telegram's form was opened for: what is left with it is to say here that the money went. */
@@ -158,6 +163,19 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
                   It sends Gram, so the row says how much of it the sum is. Whether it went, the coin above says: the form tells nothing.
                   The row comes and goes with who pays, and the sheet grows for it without a jump. */}
               <AnimatePresence initial={false}>
+                {where?.text && (
+                  <motion.div key="where" className="settle-wallet-room" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}>
+                    <Tap className="settle-wallet settle-where" onClick={() => void copyText(where.text).then(() => toast(t.copied(where.what)), () => {})}>
+                      <span className="tile"><Pic emoji="💳" size={28} bare /></span>
+                      <span className="row-text">
+                        <span className="row-title">{where.title}</span>
+                        <span className="row-note">{where.text.split("\n").filter((line) => line.trim()).join(" · ")}</span>
+                      </span>
+                      <Icon name="copy" size={17} />
+                    </Tap>
+                  </motion.div>
+                )}
                 {gram !== null && (
                   <motion.div key="wallet" className="settle-wallet-room" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }}>

@@ -1,5 +1,5 @@
 import { AnimatePresence, type MotionValue, motion, motionValue, useIsPresent, useMotionValue, useTransform } from "motion/react";
-import { type ReactNode, createContext, useContext, useMemo, useRef, useState } from "react";
+import { type ReactNode, createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { t } from "./i18n/index.ts";
 import { goBack, useBack } from "./lib/back.ts";
 import { ASIDE, aside, dim } from "./lib/swipe.ts";
@@ -14,6 +14,8 @@ export type Route =
   | { name: "friend"; id: string }
   /** Everyone the user splits with: the first page lists only those it has rows for. */
   | { name: "friends" }
+  /** A group of friends to name and fill: a new one, with whoever it begins with, or the one with this id. */
+  | { name: "group"; id?: string; first?: readonly string[] }
   /** An expense or income of the user's own, to look at. */
   | { name: "expense"; id: string }
   /** A new friend, by name. Whoever asked for them hears who it is. */
@@ -47,11 +49,13 @@ let keys = 0;
 /** A screen of the pile, and where it stands: "100%" is out of sight to the right, "0%" is in place, "-22%" is aside under the next one. */
 const entry = (route: Route) => ({ key: ++keys, route, at: motionValue("100%") });
 
-/** The home screen at the bottom of the pile, screens sliding in over it. */
-export function Navigation({ first, home, screen }: {
-  first: Route | null; home: ReactNode; screen: (route: Route) => ReactNode;
+/** The home screen at the bottom of the pile, screens sliding in over it. `onTop` hears which one is on top: none is the home screen. */
+export function Navigation({ first, home, screen, onTop }: {
+  first: Route | null; home: ReactNode; screen: (route: Route) => ReactNode; onTop?: (name: Route["name"] | null) => void;
 }) {
   const [stack, setStack] = useState(() => (first ? [entry(first)] : []));
+  const top = stack.at(-1)?.route.name ?? null;
+  useEffect(() => onTop?.(top), [onTop, top]);
   const homeAt = useMotionValue("0%");
   const nav = useMemo<Nav>(() => ({
     open: (route) => setStack((now) => [...now, entry(route)]),

@@ -1,9 +1,9 @@
 import { pixelCat } from "@nonbank/core";
-import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
+import { type MotionValue, animate, motion, useMotionValue, useMotionValueEvent, useReducedMotion, useTransform } from "motion/react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Room } from "../lib/bench.ts";
 import type { Way } from "../lib/draft.ts";
-import { CAT, GROUND, SCENES, type SceneCoin, WIDE, firstPlace } from "../lib/scenes.ts";
+import { ARM, CAT, GROUND, LEVEL, PAN, SCENES, STRINGS, type SceneCoin, TILT, WIDE, firstPlace, lean, lift, skyShows } from "../lib/scenes.ts";
 import { TURN_SLOP, held, remember, sideways, speed, turns } from "../lib/swipe.ts";
 import { haptic } from "../telegram.ts";
 import { Cat, isGrey } from "../ui/Cat.tsx";
@@ -18,6 +18,58 @@ const STEP = 2;
 const coinTop = (at: number) => GROUND - 3 - at * STEP;
 
 const flight = { x: { type: "spring", stiffness: 240, damping: 24 }, y: { type: "spring", stiffness: 420, damping: 21 }, opacity: { duration: 0.18 } } as const;
+
+/** A rectangle of squares, as a piece of a path. */
+const box = (x: number, y: number, wide: number, tall: number) => `M${x} ${y}h${wide}v${tall}h${-wide}z`;
+
+/** The beam of the scales, drawn on a strip five squares tall: level, or in five steps down to the side it leans to. */
+const BEAM = 2 * ARM + 2;
+const beam = (side: -1 | 0 | 1): string => {
+  if (side === 0) return box(0, TILT, BEAM, 1);
+  const steps = [5, 5, BEAM - 20, 5, 5];
+  let from = 0;
+  return steps.map((wide, step) => {
+    // Leaning to the first pile, the left end is the low one.
+    const piece = box(from, side < 0 ? 2 * TILT - step : step, wide, 1);
+    from += wide;
+    return piece;
+  }).join("");
+};
+
+/** A pan and the two strings it hangs by, which meet at the end of the beam. */
+const STRING = Array.from({ length: STRINGS - 1 }, (_, row) => Math.round(PAN / 2 - 1 - ((row + 1) * (PAN / 2 - 1)) / (STRINGS - 1)));
+const PAN_STRINGS = [box(PAN / 2 - 1, 0, 2, 1), ...STRING.map((x, row) => box(x, row + 1, 1, 1) + box(PAN - 1 - x, row + 1, 1, 1))].join("");
+const PAN_PLATE = box(0, STRINGS, PAN, 1) + box(2, STRINGS + 1, PAN - 4, 1);
+
+/**
+ * A pair of scales with a pile of coins on each pan: it leans to the heavier
+ * one. The beam is a line of squares, level or in steps, and takes its new
+ * place at once; the pans come down and go up the way the coins on them do.
+ */
+function Scales({ post, side, unit }: { post: number; side: -1 | 0 | 1; unit: number }) {
+  const px = (squares: number) => squares * unit;
+  /** How far down from the top of the scene the end of the beam is on the side of a pile. */
+  const end = (pile: number) => GROUND - LEVEL - STRINGS - (pile === 0 ? 1 : -1) * side * TILT;
+  const top = GROUND - LEVEL - STRINGS - TILT;
+  return (
+    <>
+      <svg className="scene-scales" viewBox={`0 0 ${BEAM} ${GROUND - top}`} width={px(BEAM)} height={px(GROUND - top)} shapeRendering="crispEdges"
+        style={{ left: px(post - ARM), top: px(top) }}>
+        <path className="scene-post" d={box(ARM, 1, 2, GROUND - top - 3) + box(ARM - 3, GROUND - top - 2, 8, 2)} />
+        <path className="scene-beam" d={beam(side)} />
+      </svg>
+      {[0, 1].map((pile) => (
+        <motion.span key={pile} className="scene-pan" initial={false} transition={flight}
+          animate={{ x: px(post + 1 + (pile === 0 ? -ARM : ARM) - PAN / 2), y: px(end(pile)) }}>
+          <svg viewBox={`0 0 ${PAN} ${STRINGS + 2}`} width={px(PAN)} height={px(STRINGS + 2)} shapeRendering="crispEdges">
+            <path className="scene-strings" d={PAN_STRINGS} />
+            <path className="scene-plate" d={PAN_PLATE} />
+          </svg>
+        </motion.span>
+      ))}
+    </>
+  );
+}
 
 /**
  * A way of sharing as a scene that plays while it is looked at: cats on a
@@ -55,7 +107,11 @@ export function Stage({ way, cats, playing, unit }: {
 
   const who = scene.cats.map((_, i) => cats[i] ?? `p-somebody-${i}`);
   const px = (squares: number) => squares * unit;
-  const place = (coin: SceneCoin) => ({ x: px(coin.over ?? scene.piles[coin.pile]!), y: px(coinTop(coin.at)) });
+  // A coin that lies is as high as what its pile lies on; one in the air is where it flies.
+  const place = (coin: SceneCoin) => ({
+    x: px(coin.over ?? scene.piles[coin.pile]!),
+    y: px(coinTop(coin.at) - (coin.over === undefined ? lift(scene, frame, coin.pile) : 0)),
+  });
   return (
     <span className={`scene ${way}`} style={{ width: px(WIDE), height: px(GROUND) }}>
       {scene.receipt !== undefined && (
@@ -69,6 +125,7 @@ export function Stage({ way, cats, playing, unit }: {
           })}
         </svg>
       )}
+      {scene.scales !== undefined && <Scales post={scene.scales} side={lean(frame)} unit={unit} />}
       {who.map((id, i) => (
         <span key={i} ref={(seat) => { seats.current[i] = seat; }} className="scene-seat" style={{ left: px(scene.cats[i]!), top: px(GROUND - CAT * 0.9) }}>
           <Cat id={id} size={px(CAT)} />
@@ -98,6 +155,17 @@ export function Rain({ falling }: { falling: boolean }) {
       {[0, 1, 2, 3].map((coin) => <i key={coin}><Coin whole unit={3} /></i>)}
     </span>
   );
+}
+
+/**
+ * The sky of one scene. Every scene has one of its own colour, and they lie
+ * over one another in the order of the scenes: each is in sight as far as
+ * the row has turned to its scene, so the sky goes from one colour to the
+ * next under the finger that turns the row.
+ */
+function Tint({ turn, at, of }: { turn: MotionValue<number>; at: number; of: string }) {
+  const opacity = useTransform(turn, (now) => skyShows(now, at));
+  return <motion.span className="scenes-sky" data-sky={of} style={{ opacity }} />;
 }
 
 export interface SceneSlide {
@@ -134,6 +202,9 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
   const [room, setRoom] = useState<Room>({ wide: 360, tall: 120 });
   /** How far apart the scenes are, in pixels. */
   const pitch = useRef(1);
+  /** Which scene the row stands at, and how far it has turned to the next: the skies follow it. It is right before anything is measured. */
+  const turn = useMotionValue(at);
+  useMotionValueEvent(x, "change", (now) => turn.set(-now / pitch.current));
   /** When a finger last let go of the row after turning it: what follows at once is not a tap. */
   const turnedAt = useRef(-1000);
   const latest = useRef({ at, onAt, count: slides.length, still });
@@ -181,6 +252,8 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
     x.jump(to);
     const track = row.current?.querySelector<HTMLElement>(".scenes-track");
     if (track) track.style.transform = `translateX(${to}px)`;
+    // Its sky is there at once too.
+    row.current?.querySelectorAll<HTMLElement>(".scenes-sky").forEach((sky, i) => { sky.style.opacity = String(skyShows(at, i)); });
   }, [at, x]);
 
   useEffect(() => {
@@ -251,9 +324,10 @@ export function Scenes({ slides, at, onAt, still = false, sudden = false, childr
   return (
     <>
       {/* A browser that would scroll the row to something in it that got the focus is put back: the row moves only by the app. */}
-      <div className="hero scenes" ref={row} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }}
+      <div className="hero scenes" data-sky={slides[at]?.key} ref={row} onScroll={(event) => { event.currentTarget.scrollLeft = 0; }}
         // The finger that has just turned the row isn't tapping what it let go of.
         onClickCapture={(event) => { if (event.timeStamp - turnedAt.current < 120) { event.stopPropagation(); event.preventDefault(); } }}>
+        {slides.map((slide, i) => <Tint key={slide.key} turn={turn} at={i} of={slide.key} />)}
         <Sky />
         <motion.div className="scenes-track" style={{ x }}>
           {slides.map((slide, i) => (

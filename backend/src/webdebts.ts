@@ -15,7 +15,7 @@ import {
 } from "../../packages/server/src/index.ts";
 import { platformOf, send } from "./miniapp.ts";
 import {
-  DATES_SCRIPT, STYLE, TEXT as SHARED, type WebSplitEnv, cat, day, esc, failed, formOf, html, newNonce, notice, redirect, splitPage, tooBusy,
+  PAGE_SCRIPT, STYLE, TEXT as SHARED, type WebSplitEnv, cat, day, esc, failed, formOf, html, newNonce, notice, picture, redirect, splitPage, tooBusy, where,
 } from "./websplit.ts";
 
 /** The answer, or null when the path belongs to someone else. */
@@ -69,6 +69,7 @@ const TEXT = {
   owed: (from: string) => `${from} owes you`,
   even: (from: string) => `You and ${from} are even`,
   iPaid: (from: string) => `I paid ${from}`,
+  where: (from: string) => `Where to pay ${from}`,
   cancelled: (from: string, sum: string) => `${from} says your payment of ${sum} hasn’t arrived`,
   shared: "What you shared",
   nothing: "Nothing yet. What you split will be here.",
@@ -120,7 +121,7 @@ function page(view: WebDebts, token: string, origin: string, nonce: string): str
     const note = moved === 0 ? TEXT.rowEven
       : payback ? (moved < 0 ? TEXT.youPaid : TEXT.theyPaid(view.from))
       : moved > 0 ? TEXT.rowOwe : TEXT.rowOwed;
-    const inside = `<span class="tile">${esc(split.emoji)}</span><span class="name">${esc(title)}<small>${time(split.date)}</small></span>`
+    const inside = `<span class="tile">${picture(split.emoji, 32)}</span><span class="name">${esc(title)}<small>${time(split.date)}</small></span>`
       + `<span class="money${payback || moved === 0 ? "" : moved > 0 ? " minus" : " plus"}">${moved === 0 ? "" : money(moved, currency)}<small>${esc(note)}</small></span>`;
     // What was paid back has nothing more to show than its line.
     return payback ? `<div class="row">${inside}</div>` : `<a class="row" href="${path}/${esc(split.id)}">${inside}</a>`;
@@ -153,7 +154,8 @@ function page(view: WebDebts, token: string, origin: string, nonce: string): str
   <p class="from">${esc(TEXT.hello(view.name, view.from))}</p>
 </header>
 <section class="mine">
-  ${view.sums.length > 0 ? view.sums.map(sum).join("\n  ") : `<div class="card pad debt"><p class="state ok">✓ ${esc(TEXT.even(view.from))}</p></div>`}
+  ${view.sums.length > 0 ? view.sums.map(sum).join("\n  ") : `<div class="card pad debt"><p class="state ok">✓ ${esc(TEXT.even(view.from))}</p></div>`}${
+    view.pay && view.sums.some(({ amount }) => amount > 0) ? `\n  ${where(esc(TEXT.where(view.from)), view.pay)}` : ""}
 </section>
 <section>
   <h2>${TEXT.shared}</h2>
@@ -166,7 +168,7 @@ function page(view: WebDebts, token: string, origin: string, nonce: string): str
 </section>
 <footer><a href="/">${SHARED.tagline}</a> · <a href="/privacy">${SHARED.privacy}</a></footer>
 </div>
-<script nonce="${nonce}">${DATES_SCRIPT}</script>
+<script nonce="${nonce}">${PAGE_SCRIPT}</script>
 </body>
 </html>`;
 }

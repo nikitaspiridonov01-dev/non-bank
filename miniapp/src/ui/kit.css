@@ -100,6 +100,9 @@
 .keypad > .keypad-op .key-face { background: var(--accent-soft); color: var(--accent); font-size: 26px; font-weight: 500; }
 :root[data-shade="dark"] .keypad > .keypad-op .key-face { color: var(--on-field-2); }
 .keypad > .keypad-done.equals .key-face { font-size: 30px; }
+/* What a key does besides: small, in its corner, and faint, the way a second sign stands on the key of a keyboard. */
+.keypad > .keypad-op .key-face { position: relative; }
+.key-also { position: absolute; top: 5px; right: 7px; font: 600 11px/1 var(--text); opacity: 0.55; pointer-events: none; }
 /* What takes a digit back stands over the keys, at their right end: the row it is in ends where the keys do. */
 .erase { flex: none; display: grid; place-items: center; width: 52px; height: 44px; color: var(--ink-3); transition: opacity 0.15s; }
 .erase:disabled { opacity: 0.3; }
@@ -123,6 +126,8 @@
 /* Pulled up past its top, or standing on the keyboard, it must not show a gap below. */
 .sheet::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background: inherit; }
 .sheet-grip { flex: none; padding: 8px 4px 12px; touch-action: none; cursor: grab; }
+/* What follows the height of what it holds (Fit): on its way to a new height it shows as much of that as it is tall. */
+.fit { overflow: hidden; overflow: visible clip; }
 .sheet-grip i { display: block; width: 38px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--press); }
 .sheet-grip h2 { font: 600 21px/1.25 var(--display); }
 

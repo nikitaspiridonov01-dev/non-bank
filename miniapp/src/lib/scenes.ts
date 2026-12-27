@@ -29,6 +29,8 @@ export interface Scene {
   piles: readonly number[];
   /** Where the receipt stands, in the scene that has one. */
   receipt?: number;
+  /** Where the post of a pair of scales stands, in the scene that has one: its two piles lie on the pans, and the scales lean to the heavier. */
+  scales?: number;
   /** How long a moment lasts, in milliseconds. */
   beat: number;
   frames: readonly Frame[];
@@ -50,6 +52,26 @@ export const GROUND = 30;
  */
 export function sceneUnit(wide: number, tall: number): number {
   return Math.max(2, Math.min(4, Math.floor(wide / WIDE), Math.floor(tall / GROUND)));
+}
+
+/** A pair of scales: how wide a pan is, how high over the ground it hangs when both weigh the same, and how far it goes down under the heavier pile while the other goes up. */
+export const PAN = 14;
+export const LEVEL = 7;
+export const TILT = 2;
+/** How long the strings are that a pan hangs by, and how far the beam reaches to either side of the post, which is two squares wide. */
+export const STRINGS = 9;
+export const ARM = 12;
+
+/** Which way the scales lean at a moment: -1 to the first pile, 1 to the second, 0 when both hold the same. A coin in the air weighs nothing. */
+export function lean(frame: Frame): -1 | 0 | 1 {
+  const lying = (pile: number) => frame.coins.filter((coin) => coin?.pile === pile && coin.over === undefined).length;
+  return Math.sign(lying(1) - lying(0)) as -1 | 0 | 1;
+}
+
+/** How high over the ground a pile lies at a moment: on the ground, or on its pan where the scene has scales. */
+export function lift(scene: Scene, frame: Frame, pile: number): number {
+  if (scene.scales === undefined) return 0;
+  return LEVEL + (pile === 0 ? 1 : -1) * lean(frame) * TILT;
 }
 
 const whole = (pile: number, at: number): SceneCoin => ({ pile, at, whole: true });
@@ -97,6 +119,10 @@ const items: Scene = (() => {
  * share of the expense that is being typed under it, which nobody has set
  * yet; the piles alone say that one is larger. So they never rest the same:
  * the coins go over one at a time, and the middle is only passed through.
+ *
+ * The piles lie on a pair of scales between the two cats, which lean to the
+ * heavier: that is what this way has and no other, and it says "not the
+ * same" before a single coin is counted.
  */
 const amounts: Scene = (() => {
   const split = (mine: number) => [0, 1, 2, 3].map((coin) => (coin < mine ? whole(0, coin) : owed(1, 3 - coin)));
@@ -104,7 +130,7 @@ const amounts: Scene = (() => {
   const most = (mine: number, cat: number): Frame[] => [0, 1, 2, 3].map((moment) => ({ coins: split(mine), hops: moment === 0 ? [cat] : [] }));
   const passing: Frame = { coins: split(2), hops: [] };
   return {
-    cats: [14, 50], piles: [31, 67], beat: 475, still: 1,
+    cats: [4, 66], piles: [28, 52], scales: 44, beat: 475, still: 1,
     frames: [...most(3, 0), passing, ...most(1, 1), passing],
   };
 })();
@@ -133,6 +159,16 @@ const forSomeone: Scene = (() => {
 })();
 
 export const SCENES: Readonly<Record<Way, Scene>> = { own, equal, items, amounts, for: forSomeone };
+
+/**
+ * Every scene has a sky of its own colour, and the skies lie over one
+ * another in the order of the scenes. How much of the sky of the scene
+ * `at` shows while the row stands at `turn`, which is a scene's number or
+ * anything between two while it is turned: all of it from its own scene on,
+ * and before that as much as the row has turned to it. So the one under the
+ * scene in the middle is always whole, and the next comes over it.
+ */
+export const skyShows = (turn: number, at: number): number => Math.max(0, Math.min(1, turn - at + 1));
 
 /** Where a coin that isn't in the picture yet will first lie: it comes down onto that place. */
 export function firstPlace(scene: Scene, coin: number): SceneCoin | null {

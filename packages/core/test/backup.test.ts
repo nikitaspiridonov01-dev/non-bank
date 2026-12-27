@@ -142,6 +142,33 @@ describe("a copy of the user's data", () => {
     expect(readBackup({ ...JSON.parse(file), wallets: "all of them" })).not.toHaveProperty("wallets");
   });
 
+  it("takes along what the user keeps about friends: a note about each, and the groups", async () => {
+    const before = await filled();
+    expect(makeBackup(before, me, [], NOW)).not.toHaveProperty("friends");
+    const lines: [string, unknown][] = [
+      ["n:u7", "IBAN XX00 0000\nor cash"],
+      ["n:pAbcdefgh1234", "Pays late"],
+      ["g:trip2026", { name: "Trip", people: ["u7", "pAbcdefgh1234"] }],
+    ];
+    await before.log.put(lines);
+    const copy = makeBackup(before, me, [], NOW);
+    expect(new Map(copy.friends)).toEqual(new Map(lines));
+    const file = writeBackup(copy);
+    expect(file).toContain('\n["n:pAbcdefgh1234","Pays late"]');
+    const after = await open();
+    await restoreBackup(after, readBackup(JSON.parse(file)));
+    for (const [id, value] of lines) expect(after.log.get(id)).toEqual(value);
+
+    // A file changed by hand writes notes and groups only, about people only, and no longer than the app would.
+    const edited = readBackup({ ...JSON.parse(file), friends: [
+      ["s:settings", "x"], ["n:nobody", "x"], ["n:u7", ""], ["n:u7", 5], ["n:u8", "y".repeat(600)], "n:u9", null,
+      ["g:", { name: "x", people: [] }], ["g:ok0001", { name: "  " + "z".repeat(40), people: ["u7", "who?", 5, "u7"] }], ["g:ok0002", { name: "", people: [] }],
+      ["g:ok0003", { name: "No list" }], ["g:ok0004", "text"],
+    ] });
+    expect(edited.friends).toEqual([["n:u8", "y".repeat(500)], ["g:ok0001", { name: "z".repeat(24), people: ["u7", "u7"] }]]);
+    expect(readBackup({ ...JSON.parse(file), friends: "all of them" })).not.toHaveProperty("friends");
+  });
+
   it("replaces what it knows and leaves alone what it doesn't", async () => {
     const copy = makeBackup(await filled(), me, [], NOW);
     const book = await open();

@@ -91,6 +91,8 @@ export interface WebDebts {
   person: string;
   /** The bot's username, for the way into the app. */
   bot: string;
+  /** Where to pay the one who sent the link, in their words (account.ts); empty when they haven't said. */
+  pay: string;
   /** The friend is on Telegram by now: all of it is in their app, and the page has nothing to show. */
   joined: boolean;
   /** Currencies with something open, and those where the last thing was a payment marked here. */
@@ -105,6 +107,7 @@ interface Link {
   owner: number;
   person: string;
   sender: string;
+  details: string | null;
   name: string;
   user_id: number | null;
 }
@@ -209,7 +212,7 @@ async function open(platform: Platform, token: string): Promise<Opened> {
   const now = Math.floor(platform.now() / 1000);
   if (!ID.test(token)) throw new ApiError("invite_expired");
   const link = await db.get<Link>(
-    `SELECT i.owner, i.person, u.name AS sender, p.name, p.user_id
+    `SELECT i.owner, i.person, u.name AS sender, u.details, p.name, p.user_id
        FROM invites i JOIN users u ON u.id = i.owner JOIN people p ON p.id = i.person AND p.owner = i.owner
       WHERE i.token = :token AND i.expires_at > :now AND i.person IS NOT NULL`,
     { token, now },
@@ -217,7 +220,8 @@ async function open(platform: Platform, token: string): Promise<Opened> {
   if (!link) throw new ApiError("invite_expired");
   const owner = `u${link.owner}`;
   const view: WebDebts = {
-    from: link.sender, name: link.name, owner, person: link.person, bot: platform.bot, joined: link.user_id !== null, sums: [], splits: [], more: 0,
+    from: link.sender, name: link.name, owner, person: link.person, bot: platform.bot, pay: link.user_id === null ? link.details ?? "" : "",
+    joined: link.user_id !== null, sums: [], splits: [], more: 0,
   };
   if (view.joined) return { link, view, stamp: 0 };
 

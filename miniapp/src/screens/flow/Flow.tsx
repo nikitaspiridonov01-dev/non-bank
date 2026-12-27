@@ -1,25 +1,26 @@
 import { type Category, GENERAL, type Minor, recentSetups } from "@nonbank/core";
 import { AnimatePresence, type MotionValue, motion, useIsPresent, useMotionValue, useTransform } from "motion/react";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Scanned } from "../../data/store.ts";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { useBack } from "../../lib/back.ts";
 import { type Draft, type Way, draftPayers, draftTotal, paidEvenly, payingFor, withLines, withPeople } from "../../lib/draft.ts";
-import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isLow, payerSteps, standing, stepKey } from "../../lib/flow.ts";
+import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isLow, isSheet, payerSteps, standing, stepKey } from "../../lib/flow.ts";
 import { list } from "../../lib/format.ts";
 import { type Guess, filedBefore, guess, remembered } from "../../lib/guess.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Tap, settle, spring, useLetGo } from "../../ui/kit.tsx";
+import { Button, Sheet, Tap, settle, spring, useLetGo } from "../../ui/kit.tsx";
 import { type Pulling, usePull } from "../../ui/pull.ts";
+import { useGroups } from "../../lib/groups.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
 import { ItemsStep, ReviewStep } from "./Items.tsx";
 import { LineStep } from "./Line.tsx";
-import { ReceiptStep, ScanStep } from "./Receipt.tsx";
+import { ReceiptStep, ScanSheet } from "./Receipt.tsx";
 import { Step } from "./Step.tsx";
 import "./flow.css";
 
@@ -64,8 +65,13 @@ const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
  * middle of the expense. Where a step is only people to tap, it is a sheet
  * under the plank of the expense, and the cats on the plank are the ones
  * ticked so far (`onPreview`).
+ *
+ * The step that asks for a receipt is a sheet over the expense itself
+ * (`isSheet`): the run stands out of sight under the screen meanwhile, and
+ * rises from there with what was read. `onSheet` hears which of the two it
+ * is, so the expense under a sheet stays as it is.
  */
-export function Flow({ draft, way, start, photo, printed: firstPrinted, still = false, chosen = false, onPreview, onReceipt, onDone, onClose }: {
+export function Flow({ draft, way, start, photo, printed: firstPrinted, still = false, chosen = false, onPreview, onSheet, onReceipt, onDone, onClose }: {
   draft: Draft;
   /** The way in the middle of the expense. While nobody is in it, the draft alone doesn't tell which one it is. */
   way: Way;
@@ -82,6 +88,8 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
    * show beyond the expense itself. `asking` while that step asks who is in it: whoever is ticked next lands among the cats.
    */
   onPreview: (draft: Draft | null, asking: boolean) => void;
+  /** The step in front is a sheet over the expense, which shows whole around it, or a step that covers it. */
+  onSheet?: (sheet: boolean) => void;
   onReceipt: (changes: Partial<Draft>, printed: Minor | null) => void;
   onDone: (draft: Draft) => void;
   onClose: () => void;
@@ -113,9 +121,27 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   /** A sheet that is typed into takes the whole screen, and keeps it: its list needs the room above the keyboard. */
   const [raised, setRaised] = useState(false);
   const pulls = useRef(0);
+  /** The run on the page: the step in front is looked up in it. */
+  const run = useRef<HTMLDivElement>(null);
+  /**
+   * How far a step was scrolled when another came in front of it. Coming back, it is found as it was left: a line of a long
+   * receipt is looked into, and the list still stands at that line, not at its top. A step that is come to anew begins at its top.
+   */
+  const scrolls = useRef(new Map<string, number>());
   /** The run was opened to put right what the way asks: it ends as soon as that is done, who paid isn't asked again. */
   const fixing = endsEarly(start);
   const place = path[path.length - 1]!;
+  /** The step in front is a sheet over the expense: the run itself is out of sight meanwhile. */
+  const sheeted = isSheet(place);
+  /** The last step that had the screen: the run goes on showing it while it leaves for a sheet. */
+  const kept = useRef<Place | null>(null);
+  if (!sheeted) kept.current = place;
+  const shown = sheeted ? kept.current : place;
+  /** Every time the run comes from under a sheet it is a new one on the page: it rises from the bottom, wherever the last one left to. */
+  const [rise, setRise] = useState(0);
+  /** A photo is being read on the sheet: a stray tap around it doesn't end that. */
+  const [reading, setReading] = useState(false);
+  useLayoutEffect(() => { onSheet?.(sheeted); }, [sheeted, onSheet]);
   const total = draftTotal(work);
   const { currency } = work;
   /** A sheet under the plank of the expense, which shows the people ticked so far and who paid. Typed into, it has the whole screen. */
@@ -128,10 +154,17 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   const fresh = () => { leave(); setTicked(null); setRaised(false); };
   /** The step in front takes the whole screen, and the one that comes is a sheet: see `Turn`. */
   const sheetAfter = (steps: readonly Place[]) => !low && isLow(steps[steps.length - 1]!);
-  const go = (...steps: Place[]) => { fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath((now) => [...now, ...steps]); };
-  const jump = (steps: Place[]) => { fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath(steps); };
+  const go = (...steps: Place[]) => {
+    const list = run.current?.querySelector<HTMLElement>("[data-pull]:not([inert]) .scroll.step");
+    if (list) scrolls.current.set(stepKey(place), list.scrollTop);
+    for (const step of steps) scrolls.current.delete(stepKey(step));
+    if (sheeted) { setRise((count) => count + 1); setAway(null); runX.set(0); }
+    fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath((now) => [...now, ...steps]);
+  };
+  const jump = (steps: Place[]) => { scrolls.current.clear(); fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath(steps); };
   const back = (from = 0) => {
     if (path.length === 1) return onClose();
+    scrolls.current.delete(stepKey(place));
     fresh();
     if (place.name === "receipt" && beforeScan.current) {
       setWork({ ...work, ...beforeScan.current });
@@ -145,8 +178,8 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   const earlier = path.length > 1 ? path[path.length - 2]! : null;
   /** The step in front is a sheet, and the one before it takes the whole screen: see `Turn`. */
   const wholeBefore = low && earlier !== null && !isLow(earlier);
-  /** A step is pulled to the right to go back, like a screen. */
-  const pulling = (x: MotionValue<number>): Pulling => (earlier ? {
+  /** A step is pulled to the right to go back, like a screen. Over a sheet there is no step to show under it: the run goes aside as a whole, off the expense. */
+  const pulling = (x: MotionValue<number>): Pulling => (earlier && !isSheet(earlier) ? {
     start: () => { pulls.current += 1; setPeeked(stepKey(place)); },
     move: (by, width) => { x.set(by); pulled.set(by / width); },
     end: (gone, by, width) => {
@@ -221,21 +254,9 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   /** What a step shows. One that only shows under a finger isn't `live`: it doesn't read a photo or listen to the keys. */
   const screen = (place: Place, live: boolean) => {
     switch (place.name) {
+      // On a sheet of its own, see below.
       case "scan":
-        return (
-          <ScanStep given={live && start === "photo" && !leftScan.current ? photo : undefined}
-            onScanned={(result) => {
-              beforeScan.current = { lines: work.lines, currency };
-              setScanned(result);
-              setPrinted(result.total);
-              setWork({ ...work, lines: result.lines, currency: result.currency });
-              go({ name: "receipt", then: place.then });
-            }}
-            onType={() => {
-              beforeScan.current = { lines: work.lines, currency };
-              go({ name: "receipt", then: place.then });
-            }} />
-        );
+        return null;
       case "receipt":
         return (
           <ReceiptStep lines={work.lines} currency={currency} printed={printed} needed={place.then === "split"} byItems={place.then === "split" || work.mode === "items"}
@@ -335,41 +356,77 @@ export function Flow({ draft, way, start, photo, printed: firstPrinted, still = 
   const peeking = earlier !== null && peeked === stepKey(place);
   const whole = !low && !(peeking && isLow(earlier));
   return (
-    <motion.div className={whole ? "layer clear flow whole" : "layer clear flow"} inert={!here} style={{ x: runX, boxShadow: runShadow }} initial={still ? false : { y: "100%" }} animate={{ y: "0%" }}
-      exit={away === null ? { y: "100%" } : { x: away }} transition={spring.soft}
+    <>
+    <Sheet open={here && sheeted} onClose={() => back()} title={t.scan.title} held={reading}>
+      {place.name === "scan" && (
+        <ScanSheet given={start === "photo" && !leftScan.current ? photo : undefined} onBusy={setReading}
+          onScanned={(result) => {
+            beforeScan.current = { lines: work.lines, currency };
+            setScanned(result);
+            setPrinted(result.total);
+            setWork({ ...work, lines: result.lines, currency: result.currency });
+            go({ name: "receipt", then: place.then });
+          }}
+          onType={() => {
+            beforeScan.current = { lines: work.lines, currency };
+            go({ name: "receipt", then: place.then });
+          }} />
+      )}
+    </Sheet>
+    {/* Under a sheet the run is out of sight below the screen, or gone to the side it was pulled to. It leaves the page a moment after it is
+        told to, though nothing of it is seen: the sheet takes that long to go. */}
+    <motion.div key={rise} ref={run} className={whole ? "layer clear flow whole" : "layer clear flow"} inert={!here || sheeted} style={{ x: runX, boxShadow: runShadow }}
+      initial={still && rise === 0 ? false : { y: "100%" }} animate={sheeted ? (away === null ? { y: "100%" } : { x: away }) : { y: "0%" }}
+      exit={sheeted ? { opacity: 0.99, transition: { duration: 0.45 } } : away === null ? { y: "100%" } : { x: away }} transition={spring.soft}
       // A field that is typed into brings the phone's keyboard: the sheet makes room for the list above it.
       onFocusCapture={(event) => { if (isLow(place) && (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) setRaised(true); }}>
+      {shown && (
+      <>
       {/* The plank of the expense stays in sight over a sheet. A finger on it moves nothing: neither the scenes there nor the screen. */}
       <div className="flow-sky" data-holds="" />
       {/* What the steps slide over: the page from the plank down, or all of it. */}
       <div className="flow-back" />
       {peeking && (
-        <motion.div className={isLow(earlier) ? "layer low" : "layer"} inert style={wholeBefore ? { x: besideX } : { x: peekX, opacity: peekPale }}>{screen(earlier, false)}</motion.div>
+        <motion.div ref={(layer: HTMLDivElement | null) => scrollTo(layer, scrolls.current.get(stepKey(earlier)))} className={isLow(earlier) ? "layer low" : "layer"} inert
+          style={wholeBefore ? { x: besideX } : { x: peekX, opacity: peekPale }}>{screen(earlier, false)}</motion.div>
       )}
       <AnimatePresence initial={false} custom={turn.current}>
         {/* The frame of a step is clear: pulled aside, the step shows the one before it. */}
-        <motion.div key={stepKey(place)} className="layer clear" custom={turn.current} variants={slide} initial="enter" animate="rest" exit="exit"
+        <motion.div key={stepKey(shown)} className="layer clear" custom={turn.current} variants={slide} initial="enter" animate="rest" exit="exit"
           transition={{ ...spring.slide, zIndex: { duration: 0 } }}>
-          <Front pulling={pulling} low={low} level={wholeBefore}>{screen(place, true)}</Front>
+          <Front pulling={pulling} low={low} level={wholeBefore} scrolled={scrolls.current.get(stepKey(shown))}>{screen(shown, !sheeted)}</Front>
         </motion.div>
       </AnimatePresence>
+      </>
+      )}
     </motion.div>
+    </>
   );
+}
+
+/** Puts what a step scrolls where it was left. */
+function scrollTo(layer: HTMLElement | null, top: number | undefined): void {
+  const list = layer?.querySelector<HTMLElement>(".scroll.step");
+  if (list && top) list.scrollTop = top;
 }
 
 /**
  * A step, with the strip at its left edge it is pulled back by. On its way
  * out it no longer answers: a second tap meant for it would count twice.
  */
-function Front({ pulling, low, level = false, children }: {
+function Front({ pulling, low, level = false, scrolled, children }: {
   pulling: (x: MotionValue<number>) => Pulling;
   /** A sheet under the plank of the expense, not the whole screen. */
   low: boolean;
   /** The step before goes beside this one, not under it: it casts no shadow on that one. */
   level?: boolean;
+  /** How far it was scrolled when it was left for a step in front of it: it comes back as it was. */
+  scrolled?: number | undefined;
   children: ReactNode;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
+  // Before it is first drawn: it doesn't come at its top and jump from there.
+  useLayoutEffect(() => scrollTo(sheet.current, scrolled), []); // eslint-disable-line react-hooks/exhaustive-deps
   const x = useMotionValue(0);
   const shadow = useTransform(x, (by) => (level ? "none" : lifted(by)));
   usePull(sheet, pulling(x));
@@ -425,12 +482,22 @@ function People({ title, note, hint, first, recent = false, listed = false, onTi
   }, [recent, state.splits, state.people, me]);
   const names = (people: readonly string[]) => list(people.filter((id) => id !== me).map((id) => nameOf(state, id)));
   const same = (people: readonly string[]) => people.length === chosen.length && people.every((id) => picked.includes(id));
+  // The groups the user sorts friends into: one tap is the user and everyone of the group. A company of lately that is one of them is said once.
+  const saved = useGroups().filter((group) => group.people.length > 0).map((group) => ({ ...group, people: [me, ...group.people] }));
+  const lately = groups.filter((people) => !saved.some((group) => group.people.length === people.length && people.every((id) => group.people.includes(id))));
   return (
     <Step title={title} note={note}
       footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen)}>{chosen.length > 0 ? `${t.flow.next} · ${t.flow.people.selected(chosen.length)}` : t.flow.next}</Button>}>
-      {groups.length > 0 && !search.typed && (
+      {saved.length + lately.length > 0 && !search.typed && (
         <div className="step-recent" role="group" aria-label={t.flow.recent}>
-          {groups.map((people) => (
+          {saved.map((group) => (
+            <Tap key={group.id} className={same(group.people) ? "recent-group named on" : "recent-group named"} aria-pressed={same(group.people)} feel="select"
+              onClick={() => setPicked(group.people)}>
+              <Avatars ids={group.people.filter((id) => id !== me)} size={30} max={3} />
+              <span>{group.name}</span>
+            </Tap>
+          ))}
+          {lately.map((people) => (
             <Tap key={people.join()} className={same(people) ? "recent-group on" : "recent-group"} aria-pressed={same(people)} feel="select" onClick={() => setPicked(people)}>
               <Avatars ids={people.filter((id) => id !== me)} size={30} max={3} />
               <span>{names(people)}</span>

@@ -334,7 +334,9 @@ window.addEventListener("keydown", (event) => {
  * amount stands in a narrow column at their right, under the key that
  * takes a digit back, and the digits stay where they are on every screen.
  * While a sum stands (`equals`), the last key says what it comes to before
- * it ends the typing.
+ * it ends the typing. Where a sum can be by a percent (`onPercent`), the
+ * keys that add and take off carry a small percent sign in their corner:
+ * the offer itself comes under the sum once it is typed.
  */
 export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.done, active = true, onOperator, onPercent, equals = false }: {
   onKey: (key: Key) => void; decimals?: boolean; onDone: () => void; ready?: boolean; done?: string; active?: boolean;
@@ -360,7 +362,8 @@ export function Keypad({ onKey, decimals = true, onDone, ready = true, done = t.
       {/* At the end of each row of digits, one thing to do with the amount. Each has its place in the column: the keys before and after it fill the rest in their order. */}
       {onOperator && OPERATORS.map((op, row) => (
         <Tap key={op} className="keypad-op" style={{ gridArea: `${row + 1} / 4` }} aria-label={t.calc.operators[op]} whileTap="down" onClick={() => { restKeys(); onOperator(op); }}>
-          {face(OPERATOR_SIGN[op])}
+          {/* Adding and taking off can be by a percent as well (`onPercent`): a small sign in the corner of the two keys says so before the sum is typed. */}
+          {face(onPercent && (op === "+" || op === "-") ? <>{OPERATOR_SIGN[op]}<small className="key-also" aria-hidden="true">%</small></> : OPERATOR_SIGN[op])}
         </Tap>
       ))}
       <Tap key="done" className={`keypad-done${ready ? " ready" : ""}${equals ? " equals" : ""}`} aria-label={equals ? t.calc.equals : done} feel={null} whileTap="down" onClick={onDone}>
@@ -401,6 +404,38 @@ export function typedInto(field: HTMLInputElement | HTMLTextAreaElement | null):
   try {
     field.setSelectionRange(field.value.length, field.value.length);
   } catch { /* a field of a kind that has no caret to put */ }
+  caretAtRest(field);
+}
+
+/** For how many frames a field has to stand still to be in its place, and after how many it is taken to be there anyway. */
+const STILL_FRAMES = 3;
+const ARRIVED_FRAMES = 90;
+
+/**
+ * The caret of a field that arrives with its screen or its sheet. A phone
+ * draws the caret itself, over the page, and looks up where the field is
+ * only now and then: while the screen slides in, the caret follows it in
+ * jerks, from out of sight at the right. So it isn't shown until the field
+ * stands still, and is put anew then. What is typed meanwhile is typed.
+ */
+function caretAtRest(field: HTMLInputElement | HTMLTextAreaElement): void {
+  field.style.caretColor = "transparent";
+  let [last, still, frames] = ["", 0, 0];
+  const watch = () => {
+    if (!field.isConnected) return;
+    const { left, top } = field.getBoundingClientRect();
+    const at = `${left.toFixed(1)} ${top.toFixed(1)}`;
+    still = at === last ? still + 1 : 0;
+    last = at;
+    frames += 1;
+    if (still < STILL_FRAMES && frames < ARRIVED_FRAMES) return void requestAnimationFrame(watch);
+    field.style.caretColor = "";
+    if (document.activeElement !== field) return;
+    try {
+      field.setSelectionRange(field.selectionStart, field.selectionEnd);
+    } catch { /* no caret to put */ }
+  };
+  requestAnimationFrame(watch);
 }
 
 /**
@@ -427,7 +462,7 @@ export function useLetGo(holder: RefObject<HTMLElement | null>, away: boolean): 
  * that comes without a field of its own lets go of the one typed into under
  * it: it would stand behind that field's keyboard otherwise.
  */
-function SheetFrame({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+function SheetFrame({ onClose, held = false, children }: { onClose: () => void; held?: boolean; children: ReactNode }) {
   const present = useIsPresent();
   const frame = useRef<HTMLDivElement>(null);
   const born = useRef(0);
@@ -444,19 +479,21 @@ function SheetFrame({ onClose, children }: { onClose: () => void; children: Reac
     <div ref={frame} className={present ? "sheet-frame" : "sheet-frame leaving"} inert={!present} data-fresh={fresh ? "" : undefined}>
       <motion.div className="sheet-shade" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
         onMouseDown={(event) => { if (performance.now() - born.current <= FRESH_MS) event.preventDefault(); }}
-        onClick={() => { if (performance.now() - born.current > FRESH_MS) onClose(); }} />
+        onClick={() => { if (!held && performance.now() - born.current > FRESH_MS) onClose(); }} />
       {children}
     </div>
   );
 }
 
-export function Sheet({ open, onClose, title, label, tall = false, typed = false, children }: {
+export function Sheet({ open, onClose, title, label, tall = false, typed = false, held = false, children }: {
   open: boolean; onClose: () => void; title?: string;
   /** What it is called when it has no title to show. */
   label?: string;
   tall?: boolean;
   /** It opens with the keyboard: a field in it is typed into at once. */
   typed?: boolean;
+  /** Something is going on in it that a stray finger shouldn't end: a tap around it and a pull down leave it open. Going back closes it. */
+  held?: boolean;
   children: ReactNode;
 }) {
   const controls = useDragControls();
@@ -466,7 +503,7 @@ export function Sheet({ open, onClose, title, label, tall = false, typed = false
   return createPortal(
     <AnimatePresence>
       {open && (
-        <SheetFrame key="sheet" onClose={onClose}>
+        <SheetFrame key="sheet" onClose={onClose} held={held}>
           <motion.div
             className={`sheet${tall ? " tall" : ""}${typed ? " typed-into" : ""}`} role="dialog" aria-modal="true" aria-label={title ?? label}
             {...(typed ? atOnce : rising)}
@@ -475,7 +512,7 @@ export function Sheet({ open, onClose, title, label, tall = false, typed = false
               if (offset.y > 110 || velocity.y > 600) onClose();
             }}
           >
-            <div className="sheet-grip" onPointerDown={(event) => controls.start(event)}>
+            <div className="sheet-grip" onPointerDown={(event) => { if (!held) controls.start(event); }}>
               <i />
               {title && <h2>{title}</h2>}
             </div>
@@ -485,6 +522,42 @@ export function Sheet({ open, onClose, title, label, tall = false, typed = false
       )}
     </AnimatePresence>,
     root,
+  );
+}
+
+/**
+ * What it holds, as tall as that is, and on to a new height smoothly when
+ * what it holds changes: a sheet doesn't jump when its buttons give way to
+ * a picture.
+ */
+export function Fit({ children }: { children: ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const height = useMotionValue(0);
+  // Until it is measured it is as tall as what it holds, by itself. From then on its height is a number that moves to the next one.
+  const [measured, setMeasured] = useState(false);
+  useLayoutEffect(() => {
+    const box = inner.current;
+    if (!box) return;
+    let first = true;
+    let moving: { stop: () => void } | null = null;
+    const measure = () => {
+      const tall = box.offsetHeight;
+      moving?.stop();
+      moving = null;
+      if (first || isCalm()) height.jump(tall);
+      else if (Math.abs(height.get() - tall) >= 1) moving = animate(height, tall, spring.soft);
+      if (first) setMeasured(true);
+      first = false;
+    };
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(box);
+    return () => { watch.disconnect(); moving?.stop(); };
+  }, [height]);
+  return (
+    <motion.div className="fit" style={measured ? { height } : undefined}>
+      <div ref={inner}>{children}</div>
+    </motion.div>
   );
 }
 

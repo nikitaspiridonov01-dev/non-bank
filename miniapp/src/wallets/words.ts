@@ -97,6 +97,10 @@ export const w = {
   several: (n: number) => many(n, "and # more address", "and # more addresses"),
   counts: { expense: "Count as an expense", income: "Count as income" },
   countsNote: { own: "Between your own addresses, so it isn't counted.", swap: "One coin for another, so it isn't counted." },
+  /** Under the same switch: what it is switched for. Every transfer that comes from the address, or every one that goes to it. */
+  countsAll: { in: "The same for every transfer from this address.", out: "The same for every transfer to this address." },
+  /** Said once it is switched, when there are others it was switched for along with this one. */
+  countsAlike: (n: number) => many(n, "The same for # more transfer", "The same for # more transfers"),
   category: "Category",
   titleAndNote: "Title and note",
   titleHint: "What was it?",

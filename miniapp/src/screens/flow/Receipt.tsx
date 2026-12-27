@@ -5,23 +5,32 @@ import { t } from "../../i18n/index.ts";
 import { each, money } from "../../lib/format.ts";
 import { percentNote } from "../../lib/lines.ts";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, IconButton, Money, Tap } from "../../ui/kit.tsx";
+import { Button, Fit, IconButton, Money, Tap } from "../../ui/kit.tsx";
 import { toast } from "../../ui/toast.tsx";
 import { type LineAsked, LineSheet } from "../LineSheet.tsx";
 import { Scanner } from "../Scan.tsx";
 import { Step } from "./Step.tsx";
 import "../paper.css";
 
-/** A photo of the receipt, or its lines typed by hand. */
-export function ScanStep({ onScanned, onType, given }: {
+/**
+ * A photo of the receipt, or its lines typed by hand: what stands on the
+ * sheet that asks for one (see `isSheet`). While the photo is read the
+ * sheet shows that in place of its buttons, and grows to it smoothly.
+ */
+export function ScanSheet({ onScanned, onType, onBusy, given }: {
   onScanned: (result: Scanned) => void; onType: () => void;
+  /** A photo is being read, or no longer. */
+  onBusy: (busy: boolean) => void;
   /** A photo sent to the bot's chat, to read without asking. */
   given?: string | undefined;
 }) {
   return (
-    <Step className="scan-step" title={t.scan.title} note={t.scan.note}>
-      <Scanner onScanned={onScanned} given={given} more={<Tap className="link scan-type" onClick={onType}><Icon name="edit" size={18} />{t.receipt.type}</Tap>} />
-    </Step>
+    <div className="scan-sheet">
+      <p className="scan-note">{t.scan.note}</p>
+      <Fit>
+        <Scanner onScanned={onScanned} onBusy={onBusy} given={given} more={<Tap className="link scan-type" onClick={onType}><Icon name="edit" size={18} />{t.receipt.type}</Tap>} />
+      </Fit>
+    </div>
   );
 }
 
@@ -75,10 +84,11 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
             <Money amount={line.amount} currency={currency} />
           </Tap>
         ))}
-        {/* Two ways to add to it: a thing that was bought, and what no receipt prints, a tip left on top or what paying cost. */}
+        {/* Two ways to add to it: a thing that was bought, and what no receipt prints, a tip left on top or what paying cost. The second waits
+            for a first line: a tip on top of nothing is no way to begin a receipt. The first takes all of the row the second leaves. */}
         <div className="paper-adds">
           <Tap className="paper-add" onClick={() => setEditing("new")}><Icon name="plus" size={18} />{t.receipt.add}</Tap>
-          <Tap className="paper-extra" onClick={() => setEditing("extra")}><span aria-hidden="true">%</span>{t.receipt.extra}</Tap>
+          {lines.length > 0 && <Tap className="paper-extra" onClick={() => setEditing("extra")}><span aria-hidden="true">%</span>{t.receipt.extra}</Tap>}
         </div>
         {lines.length > 0 && <p className="paper-total"><span>{t.receipt.total}</span><Money amount={sum} currency={currency} /></p>}
       </div>

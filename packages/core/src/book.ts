@@ -77,9 +77,11 @@ export interface Settings {
   copies: boolean;
   /** Whether the bot writes when a planned or repeating expense is due. */
   remind: boolean;
+  /** Whether a split still hints at saying where friends can pay the user: until they do, or put the hint away. */
+  payTip: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true };
+export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true };
 
 /** Everything personal, on top of the synced log. */
 export class Book {

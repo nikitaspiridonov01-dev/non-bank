@@ -56,7 +56,12 @@ const LONGER_AT_MS = [15_000, 40_000];
  * shown while there is still a choice. `given` is a photo sent to the
  * bot's chat: it is fetched and read at once, nothing has to be chosen.
  */
-export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanned) => void; more?: React.ReactNode; given?: string | undefined }) {
+export function Scanner({ onScanned, onBusy, more, given }: {
+  onScanned: (result: Scanned) => void;
+  /** A photo is being read, or no longer. */
+  onBusy?: (busy: boolean) => void;
+  more?: React.ReactNode; given?: string | undefined;
+}) {
   const store = useStore();
   const [reading, setReading] = useState<{ photos: File[] } | "sample" | "fetching" | null>(given ? "fetching" : null);
   const [found, setFound] = useState<Scanned | null>(null);
@@ -66,6 +71,8 @@ export function Scanner({ onScanned, more, given }: { onScanned: (result: Scanne
     open.current = true;
     return () => { open.current = false; };
   }, []);
+  const busy = reading !== null;
+  useEffect(() => { onBusy?.(busy); }, [busy, onBusy]);
   // How long it has been read for, in the steps of what is said about it.
   const waiting = reading !== null && found === null;
   const [longer, setLonger] = useState(0);

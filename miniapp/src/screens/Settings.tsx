@@ -16,6 +16,9 @@ import { Button, Row, Section, Sheet, Switch, Tap, typedInto } from "../ui/kit.t
 import { Drawn } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { categoryTitle } from "../lib/categories.ts";
+import { firstLine } from "../lib/details.ts";
+import { DetailsSheet } from "../people/Details.tsx";
+import { f } from "../people/words.ts";
 import { door } from "../wallets/door.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { TipSheet } from "./Tip.tsx";
@@ -37,6 +40,7 @@ export function Settings() {
   const [naming, setNaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [thanking, setThanking] = useState(false);
+  const [paying, setPaying] = useState(false);
   /** Runs a change of a switch; what went wrong is said, not thrown. */
   const change = (work: () => Promise<unknown>) => void work().catch((error) => toast(explain(error)));
   // Two things have to agree before the bot writes: Telegram, and the user's own switch here.
@@ -57,6 +61,8 @@ export function Settings() {
           <div className="list">
             <Row left={<span className="tile"><Icon name="swap" /></span>} title={t.settings.currency} note={t.settings.currencyNote}
               right={<b className="settings-value">{settings.currency}</b>} onClick={() => setChoosing(true)} />
+            <Row left={<span className="tile"><Icon name="friend" /></span>} title={f.mine} note={me.details ? firstLine(me.details) : f.mineNone}
+              right={<Icon name="next" size={18} />} onClick={() => setPaying(true)} />
             <Row left={<span className="tile"><Icon name="tag" /></span>} title={t.category.title} note={t.category.settingsNote}
               right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "categories" })} />
             <Row left={<span className="tile"><Icon name="wallet" /></span>} title={door.title} note={door.note}
@@ -97,6 +103,7 @@ export function Settings() {
       </Sheet>
       <DeleteSheet open={deleting} onClose={() => setDeleting(false)} />
       <TipSheet open={thanking} onClose={() => setThanking(false)} />
+      <DetailsSheet open={paying} onClose={() => setPaying(false)} />
     </div>
   );
 }

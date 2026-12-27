@@ -7,7 +7,9 @@
 // messenger opens links in. What it shows and what "I paid" does is in
 // packages/server/src/web.ts. Off (404) until TELEGRAM_BOT_TOKEN is set.
 
-import { type LineKind, type SplitLine, breakdown, formatMoney, pixelCat, sharing } from "../../packages/core/src/index.ts";
+import {
+  type LineKind, type LineSharing, PIXEL_ART_SCRIPT, type PixelArt, type SplitLine, breakdown, formatMoney, ownPicture, pixelCat, sharing,
+} from "../../packages/core/src/index.ts";
 import {
   ApiError, type WebDebt, type WebPerson, type WebSplit, appLink, countWebVisit, markPaidOnWeb, openWebSplit,
 } from "../../packages/server/src/index.ts";
@@ -86,12 +88,16 @@ export const TEXT = {
   share: (name: string) => `${name}, your share`,
   notYou: "Not you?",
   had: "What you had",
-  /** One person's part of a line others have too: one of three who share it equally, two of three parts. */
-  sharedLine: (mine: number, whole: number) => `${mine} of ${whole}`,
+  /** One person's part of a line others have too, in the app's words (miniapp `split.line`): with how many it was shared, or how much of it was theirs. */
+  sharedBy: (people: number) => `shared by ${people}`,
+  part: (mine: number, whole: number) => `${mine} of ${whole} parts`,
+  /** A part next to the name of whoever has it, where the parts are not equal: "Ana 2 parts". */
+  parts: (count: number) => `${count} ${count === 1 ? "part" : "parts"}`,
   percent: (value: number) => `${value}%`,
   charge: { fee: "Service", tip: "Tip", discount: "Discount", markup: "Markup" } satisfies Record<Exclude<LineKind, "item">, string>,
   owe: (name: string, sum: string) => `You owe ${name} ${sum}`,
   iPaid: (name: string) => `I paid ${name}`,
+  where: (name: string) => `Where to pay ${name}`,
   notYet: "Not yet",
   ask: (name: string, sum: string) => `Mark ${sum} as paid to ${name}? They get a message, and can undo it if the money hasn’t arrived.`,
   yes: (sum: string) => `Yes, I paid ${sum}`,
@@ -103,9 +109,9 @@ export const TEXT = {
   settled: (name: string) => `Nothing to pay: you and ${name} are even`,
   getBack: (name: string, sum: string) => `${name} owes you ${sum}`,
   even: "You’re even in this split",
-  whoPaid: "Who paid",
+  /** Over the one list of everyone in the split: the share of each, and under the name what they paid and whom they owe. */
   shares: "Shares",
-  whoOwes: "Who owes whom",
+  paidUp: (sum: string) => `paid ${sum}`,
   owes: "owes",
   paidTo: (name: string) => `paid ${name}`,
   evenWith: (name: string) => `even with ${name}`,
@@ -157,11 +163,21 @@ export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPl
     return done ? `<span class="ok">✓ ${done(name(to))}</span>` : `${TEXT.owes} ${name(to)}`;
   };
 
+  // Everyone once: the share at the right, and under the name what they paid and whom they owe. A debt's sum is
+  // said only where it isn't the share next to it: who paid nothing and owes one person owes just that.
+  const about = (member: WebSplit["members"][number]) => {
+    const debts = view.transfers.filter(({ from }) => from === member.id);
+    return [
+      ...(member.paid > 0 ? [TEXT.paidUp(money(member.paid))] : []),
+      ...debts.map(({ to, amount }) => `${owing(member.id, to)}${debts.length === 1 && amount === member.owed ? "" : ` ${money(amount)}`}`),
+    ].join(" · ");
+  };
+
   const picker = me || view.people.length === 0 ? "" : `
 <section>
   <h2>${TEXT.who}</h2>
   <div class="card">${view.people.map((person) =>
-    `<a class="row" href="${path}?me=${person.id}">${cat(person.id, 44)}<span class="name">${esc(person.name)}</span><span class="money">${money(person.owed)}</span></a>`).join("")}
+    `<a class="row" href="${path}?me=${person.id}">${cat(person.id, 44)}<span class="name">${esc(person.name)}</span><span class="go" aria-hidden="true">›</span></a>`).join("")}
   </div>
   <p class="hint">${TEXT.whoNote}</p>
 </section>`;
@@ -189,24 +205,16 @@ export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPl
 <div class="wrap">
 <header class="hero">${above ? `
   <a class="back" href="${above.href}">‹ ${esc(above.text)}</a>` : ""}
-  <div class="emoji">${esc(view.emoji)}</div>
+  <div class="emoji">${picture(view.emoji, 64)}</div>
   <h1>${esc(title)}</h1>
   <p class="sum">${money(view.total)} · <time datetime="${new Date(view.date * 1000).toISOString()}" data-day>${day(view.date)}</time></p>
   <p class="from">${esc(TEXT.from(view.from))}</p>
 </header>
 ${picker}${me ? mine(view, me, path, money, name, above) : ""}
 <section>
-  <h2>${TEXT.whoPaid}</h2>
-  <div class="card">${view.members.filter((member) => member.paid > 0).map((member) => row(member.id, money(member.paid))).join("")}</div>
-</section>
-<section>
   <h2>${TEXT.shares}</h2>
-  <div class="card">${view.members.filter((member) => member.owed > 0).map((member) => row(member.id, money(member.owed))).join("")}</div>
+  <div class="card">${view.members.filter((member) => member.owed > 0 || member.paid > 0).map((member) => row(member.id, money(member.owed), about(member))).join("")}</div>
 </section>
-${view.transfers.length === 0 ? "" : `<section>
-  <h2>${TEXT.whoOwes}</h2>
-  <div class="card">${view.transfers.map(({ from, to, amount }) => row(from, money(amount), owing(from, to))).join("")}</div>
-</section>`}
 ${view.lines.length === 0 ? "" : `<section>
   <details class="card receipt">
     <summary>${TEXT.receipt(view.lines.length)}</summary>
@@ -265,16 +273,31 @@ function mine(
   });
   const back = view.transfers.filter(({ to }) => to === me.id)
     .map(({ from, amount }) => `<div class="card pad debt"><p class="state ok">${TEXT.getBack(name(from), money(amount))}</p></div>`);
-  const standing = [...debts, ...back];
+  // Where to send what is still owed, as those who are owed wrote it themselves.
+  const places = [...new Set(me.debts.filter((debt) => debt.left > 0).map((debt) => debt.to))].flatMap((to) => {
+    const pay = view.members.find((member) => member.id === to)?.pay;
+    return pay ? [where(TEXT.where(name(to)), pay)] : [];
+  });
+  const standing = [...debts, ...places, ...back];
+  const paid = view.members.find((member) => member.id === me.id)?.paid ?? 0;
 
   return `
 <section class="mine">
   <div class="card">
     <div class="me-head">${cat(me.id, 56)}<div class="me-sum"><small><span>${esc(TEXT.share(me.name))}</span>${
-      view.people.length > 1 ? `<a class="link" href="${path}?me=-">${TEXT.notYou}</a>` : ""}</small><b>${money(me.owed)}</b></div></div>${had}
+      view.people.length > 1 ? `<a class="link" href="${path}?me=-">${TEXT.notYou}</a>` : ""}</small><b>${money(me.owed)}</b>${
+      paid > 0 ? `<i>${TEXT.paidUp(money(paid))}</i>` : ""}</div></div>${had}
   </div>
   ${standing.length > 0 ? standing.join("\n  ") : `<div class="card pad debt"><p class="state ok">✓ ${TEXT.even}</p></div>`}
 </section>`;
+}
+
+/**
+ * Where to pay someone, in their own words, line by line as they wrote it.
+ * A tap takes all of it, to be copied. The title is already safe to print.
+ */
+export function where(title: string, text: string): string {
+  return `<div class="card pad where"><p class="sum-label">${title}</p><p class="where-text">${esc(text)}</p></div>`;
 }
 
 /** A page with one thing to say. */
@@ -313,15 +336,44 @@ export function cat(id: string, size: number): string {
     + `<svg width="${inner}" height="${inner * 0.9}" viewBox="0 0 10 9" shape-rendering="crispEdges" aria-hidden="true">${paths}</svg></span>`;
 }
 
+/**
+ * The picture of what a split was for, in squares as in the app: never the
+ * emoji as a phone draws it. One drawn by hand is in the page as it leaves
+ * here. Any other is made of the emoji by the page's script, in the
+ * visitor's own browser, the way the app makes it; where no script runs, or
+ * the browser won't let a page read what it drew, the emoji stays.
+ */
+export function picture(emoji: string, size: number): string {
+  const own = ownPicture(emoji);
+  const box = `class="pic" style="width:${size}px;height:${size}px"`;
+  return own ? `<span ${box} role="img" aria-label="${esc(emoji)}">${squares(own, size)}</span>`
+    : `<span ${box} data-pic="${esc(emoji)}" data-size="${size}">${esc(emoji)}</span>`;
+}
+
+const squares = (art: PixelArt, size: number): string =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 ${art.size} ${art.size}" shape-rendering="crispEdges" aria-hidden="true">${
+    art.shapes.map(([color, d]) => `<path fill="${color}" d="${d}"/>`).join("")}</svg>`;
+
 /** A percent that was typed, as it was typed: 30, 12.5. */
 const typedPercent = (hundredths: number) => TEXT.percent(Number((hundredths / 100).toFixed(2)));
 
-/** One person's part of a line that others have too: "1 of 3", "2 of 3", "30%". Nothing when the line is all theirs. */
+/** The way a line was shared, as the app tells them apart (miniapp/src/lib/lines.ts): parts of one size are equal ones, whatever they were counted in. */
+function wayOf(shared: LineSharing): "equal" | "parts" | "percent" {
+  if (shared.parts.every((part) => part.weight === shared.parts[0]!.weight)) return "equal";
+  return shared.unit === "percent" ? "percent" : "parts";
+}
+
+/**
+ * One person's part of a line that others have too, as the app says it on
+ * the card of a split: "shared by 3", "2 of 3 parts", "30%". Nothing when
+ * the line is all theirs.
+ */
 function partLabel(line: SplitLine, id: string, ids: readonly string[]): string {
   const shared = sharing(line, ids);
   const mine = shared.parts.find((part) => part.id === id);
   if (!mine || shared.parts.length < 2) return "";
-  return shared.unit === "percent" ? typedPercent(mine.weight) : TEXT.sharedLine(mine.weight, shared.whole);
+  const way = wayOf(shared);
+  return way === "equal" ? TEXT.sharedBy(shared.parts.length) : way === "parts" ? TEXT.part(mine.weight, shared.whole) : typedPercent(mine.weight);
 }
 
 /**
@@ -332,8 +384,9 @@ function partLabel(line: SplitLine, id: string, ids: readonly string[]): string 
 function whose(line: SplitLine, ids: readonly string[], name: (id: string) => string): string {
   const shared = sharing(line, ids);
   if (shared.parts.length === 0) return "";
-  const each = shared.parts.map((part) => (shared.unit === "equal" ? name(part.id)
-    : `${name(part.id)} ${shared.unit === "percent" ? typedPercent(part.weight) : TEXT.sharedLine(part.weight, shared.whole)}`));
+  const way = wayOf(shared);
+  const each = shared.parts.map((part) => (way === "equal" ? name(part.id)
+    : `${name(part.id)} ${way === "percent" ? typedPercent(part.weight) : TEXT.parts(part.weight)}`));
   return `<small>${each.join(", ")}</small>`;
 }
 
@@ -382,15 +435,37 @@ export function redirect(to: string): Response {
 const DATES = `document.querySelectorAll("time[data-day]").forEach(function(t){var d=new Date(t.dateTime);
 if(!isNaN(d))t.textContent=d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"})})`;
 
-/** The script of a page that only has dates to put right. The page is complete without it. */
-export const DATES_SCRIPT = `(function(){${DATES}})();`;
+/**
+ * Makes pictures in squares of the emoji that stand in their places
+ * (`picture`): draws each as the visitor's browser has it, and turns that
+ * into the art the app would make. First it draws a color and reads it back:
+ * a browser that guards what a page can read gives something else, and
+ * there the emoji stay as they are.
+ */
+const PICTURES = `(function(){var e=document.querySelectorAll("[data-pic]");if(!e.length)return;
+${PIXEL_ART_SCRIPT}
+try{var S=96,c=document.createElement("canvas");c.width=c.height=S;var p=c.getContext("2d",{willReadFrequently:true});if(!p)return;
+p.fillStyle="rgb(10,200,30)";p.fillRect(0,0,4,4);var o=p.getImageData(1,1,1,1).data;
+if(Math.abs(o[0]-10)>6||Math.abs(o[1]-200)>6||Math.abs(o[2]-30)>6||o[3]<250)return;
+p.fillStyle="#000";p.textAlign="center";p.textBaseline="middle";
+p.font=Math.round(S*0.72)+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
+var made={};
+for(var i=0;i<e.length;i++){var m=e[i].getAttribute("data-pic"),z=e[i].getAttribute("data-size");
+if(!(m in made)){p.clearRect(0,0,S,S);p.fillText(m,S/2,S/2);var a=nbPixelArt(p.getImageData(0,0,S,S).data,S),h="";
+if(a){for(var j=0;j<a.shapes.length;j++)h+='<path fill="'+a.shapes[j][0]+'" d="'+a.shapes[j][1]+'"/>';h=' viewBox="0 0 '+a.size+" "+a.size+'" shape-rendering="crispEdges" aria-hidden="true">'+h+"</svg>"}
+made[m]=h}
+if(!made[m])continue;
+e[i].innerHTML='<svg width="'+z+'" height="'+z+'"'+made[m];e[i].setAttribute("role","img");e[i].setAttribute("aria-label",m)}}catch(x){}})();`;
 
-// Remembers who the visitor said they are, and writes dates in their own time
-// zone. The page is complete without it.
+/** The script of a page that has only dates and pictures to put right. The page is complete without it. */
+export const PAGE_SCRIPT = `(function(){${DATES}})();${PICTURES}`;
+
+// Remembers who the visitor said they are, writes dates in their own time
+// zone, and makes the picture of the split. The page is complete without it.
 const SCRIPT = `(function(){var b=document.body,k=b.dataset.key,u=new URL(location.href),m=u.searchParams.get("me");
 try{if(m==="-")localStorage.removeItem(k);else if(m)localStorage.setItem(k,m);else{var s=localStorage.getItem(k);
 if(s&&b.dataset.people.split(" ").indexOf(s)>=0&&!document.querySelector(".mine")){u.searchParams.set("me",s);location.replace(u);return}}}catch(e){}
-${DATES}})();`;
+${DATES}})();${PICTURES}`;
 
 // The app's colors and shapes (miniapp/src/styles/base.css), light and dark by the browser's setting.
 export const STYLE = `
@@ -403,7 +478,9 @@ ul{list-style:none}
 a{color:inherit}
 .wrap{max-width:520px;margin:0 auto;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 36px)}
 .hero{padding:calc(env(safe-area-inset-top,0px) + 34px) 24px 28px;border-radius:0 0 32px 32px;background:linear-gradient(var(--field),var(--field-2));color:var(--on-field);text-align:center}
-.emoji{font-size:56px;line-height:1.1}
+.emoji{font-size:54px;line-height:1}
+.pic{display:inline-grid;place-items:center;vertical-align:top;line-height:1}
+.pic svg{display:block}
 .hero h1{margin-top:8px;font:650 28px/1.15 var(--display);overflow-wrap:anywhere}
 .sum{margin-top:6px;font:600 19px/1.25 var(--display)}
 .from{margin-top:10px;font-size:15px;color:var(--on-field-2)}
@@ -426,6 +503,8 @@ h2{margin:0 4px 8px;font:600 19px/1.2 var(--display)}
 .me-sum small{display:flex;justify-content:space-between;gap:12px;font-size:15px;color:var(--ink-2)}
 .me-sum small span{min-width:0;overflow-wrap:anywhere}
 .me-sum b{display:block;font:650 30px/1.15 var(--display);overflow-wrap:anywhere}
+.me-sum i{display:block;font-style:normal;font-size:14px;color:var(--ink-2)}
+.go{flex:none;font-size:22px;line-height:1;color:var(--ink-2)}
 .link{flex:none;font-size:15px;color:var(--on-soft);text-decoration:none}
 .lines li{display:flex;justify-content:space-between;gap:12px;padding:9px 16px;border-top:1px solid var(--line);font-size:15px}
 .lines span{min-width:0;overflow-wrap:anywhere}
@@ -456,6 +535,7 @@ h2{margin:0 4px 8px;font:600 19px/1.2 var(--display)}
 .plus{color:var(--plus)}
 .minus{color:var(--minus)}
 .sum-label{font-size:15px;color:var(--ink-2)}
+.where-text{margin-top:4px;font-size:17px;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}
 .warn+.sum-label{margin-top:12px}
 .sum-amount{display:block;font:650 34px/1.15 var(--display);overflow-wrap:anywhere}
 .receipt summary{padding:16px;font:600 17px/1.2 var(--display);cursor:pointer}

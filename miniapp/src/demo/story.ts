@@ -1,7 +1,7 @@
 // What happened before the demo opens: three weeks of splits between
 // friends, and Alex's own expenses.
 
-import { type Expense, type SplitLine, Book, CloudLog, breakdown, equalShares, itemShares } from "@nonbank/core";
+import { type Expense, type SplitLine, Book, CloudLog, breakdown, equalShares, groupLine, itemShares } from "@nonbank/core";
 import type { SplitData } from "@nonbank/server";
 import { RECEIPT, receiptLines } from "./receipt.ts";
 import { CAST, type World } from "./world.ts";
@@ -40,6 +40,8 @@ export async function fill(world: World): Promise<{ invite: string }> {
     split(title, emoji, category, total, date,
       [...equalShares(total, people)].map(([id, owed]) => ({ id, paid: id === payer ? total : 0, owed })), "equal", currency);
 
+  // Boris has said where to pay him: Alex, who owes him, sees it on his page and where the debt is settled.
+  await world.ago(20, () => boris("details_save", { details: "Revolut @boris.demo\nIBAN DE00 0000 0000 0000 0000 00" }));
   await world.ago(19, () => save(boris, equally("Weekend house", "🏡", "hotel", 36_000, at(19), BORIS, [ALEX, MILA, BORIS])));
   await world.ago(15, () => save(alex, equally("Concert tickets", "🎸", "entertainment", 9_600, at(15), ALEX, [ALEX, MILA, BORIS])));
   await world.ago(12, () => save(alex, payback(ALEX, BORIS, 5_000, at(12))));
@@ -118,4 +120,6 @@ async function personal(world: World, at: (days: number) => number): Promise<voi
   await book.save(...spent.map((entry) => expense(entry)), expense([22.2, 240_000, "salary", "Salary"], true));
   await book.saveRepeat(...repeats);
   await book.saveSettings({ currency: "EUR" });
+  // The two Alex shares most with are a group of their own: one tap where a split asks who is in it.
+  await book.log.put([groupLine({ id: "weekend", name: "Weekend crew", people: [MILA, BORIS] })]);
 }

@@ -15,6 +15,7 @@ import { bareMoney, day, money } from "../lib/format.ts";
 import { type Guess, filedBefore, told } from "../lib/guess.ts";
 import { type Named, namedBefore, namesFor } from "../lib/names.ts";
 import { sceneUnit } from "../lib/scenes.ts";
+import { setSky } from "../lib/sky.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
 import { shareWay } from "../lib/weights.ts";
@@ -156,6 +157,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean; as?: Way | undefined } | null>(
     // With a photo from the chat or without one, a receipt to split opens on the step that reads it.
     photo || scanning ? { start: "photo", run: 0, still: true } : null);
+  /** The step in front is a sheet over the expense (it asks for a receipt): the expense under it is whole, with all that stands in its sky. */
+  const [sheet, setSheet] = useState(false);
   /** What the steps would make of the expense with what is ticked in them right now: the plank shows it while they are open. */
   const [preview, setPreview] = useState<Draft | null>(null);
   /** The step in front asks who is in it: there is a place on the plank for whoever is ticked next. */
@@ -215,6 +218,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const stands = () => ({ about: standsAt(about.current, screen.current), sum: standsAt(sum.current, screen.current) });
   const going = useRef(0);
   useEffect(() => () => clearTimeout(going.current), []);
+  // What Telegram draws over the app is of the sky of the way in the middle.
+  useEffect(() => { setSky(slide); }, [slide]);
+  useEffect(() => () => setSky(null), []);
   /** Which run of working out the kind is the last one: an answer to an earlier one is not waited for any more. */
   const thought = useRef(0);
   const stopThinking = () => {
@@ -671,7 +677,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     <div ref={screen} className={`layer compose${income ? " income" : ""}${kinds ? " kinds" : ""}${wording ? " wording" : ""}`}>
       <Scenes slides={slides} at={SLIDES.indexOf(slide)} onAt={(at) => turnTo(SLIDES[at] ?? "own")} still={flow !== null || busy || kinds || wording} sudden={sudden.current}>
         {/* What a header would hold lies in the corners of the sky. While the steps are open they have their own way back. */}
-        {flow === null && (
+        {(flow === null || sheet) && (
           <div className="compose-tools">
             <span className="compose-head">
               {!framed && <IconButton icon="back" label={t.back} onClick={() => goBack()} />}
@@ -791,7 +797,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       <AnimatePresence>
         {flow && (
           <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
-            onPreview={onPreview}
+            onPreview={onPreview} onSheet={setSheet}
             onReceipt={(changes, read) => {
               if (changes.category !== undefined) printedKind.current = true;
               change(changes);

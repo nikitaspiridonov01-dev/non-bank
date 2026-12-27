@@ -1,11 +1,13 @@
 import { type Context, telegramName } from "./context.ts";
 import { pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
-import { type Input, text } from "./input.ts";
+import { type Input, lines, text } from "./input.ts";
 import { forget } from "./plans.ts";
 
 /** As long as a name the user gives a friend. */
 const MAX_NAME = 35;
+/** A phone number, an account and a word about each: a few lines. */
+export const MAX_DETAILS = 300;
 
 /**
  * What the user chose about themselves; only what is given changes.
@@ -31,6 +33,28 @@ export async function saveMe(ctx: Context, input: Input): Promise<{ name: string
     await ctx.db.run("UPDATE users SET name = :name, named = :named WHERE id = :id", { name: ctx.name, named: ctx.named ? 1 : 0, id: ctx.user.id });
   }
   return { name: ctx.name, named: ctx.named };
+}
+
+/**
+ * Where to pay the user: what the people they split with see next to their
+ * name (people.ts), in the user's own words. `details` is the text, and an
+ * empty one takes it away. `checked` is their answer that what is there is
+ * still right: the app asks when a friend adds them to a split, and stops
+ * asking until the next one does. Answers with what there is now.
+ *
+ * Friends get it with their next full look at the server, like a new name.
+ */
+export async function saveDetails(ctx: Context, input: Input): Promise<{ details: string; detailsAt: number }> {
+  if (input.details !== undefined) {
+    ctx.details = lines(input, "details", MAX_DETAILS);
+    ctx.detailsAt = ctx.details ? ctx.now : 0;
+    await ctx.db.run("UPDATE users SET details = :details, details_at = :at WHERE id = :id",
+      { details: ctx.details || null, at: ctx.details ? ctx.now : null, id: ctx.user.id });
+  } else if (input.checked === true && ctx.details) {
+    ctx.detailsAt = ctx.now;
+    await ctx.db.run("UPDATE users SET details_at = :at WHERE id = :id AND details IS NOT NULL", { at: ctx.now, id: ctx.user.id });
+  }
+  return { details: ctx.details, detailsAt: ctx.detailsAt };
 }
 
 /**

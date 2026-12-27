@@ -1,9 +1,9 @@
 // What each coin is called and how it is drawn. Fetched by coins.ts when
 // the list of coins is first looked at: it is long, and few need it.
 
+import type { PixelArt } from "@nonbank/core";
 import { COIN_NAMES } from "@nonbank/core/coins";
 import type { CoinBook } from "./coins.ts";
-import type { PixelArt } from "./pixelart.ts";
 
 /** Rows of squares: "." is none, "X" is the colour of the mark, "o" its second tone, and other letters are colours of their own (see `INK`). */
 type Glyph = readonly string[];

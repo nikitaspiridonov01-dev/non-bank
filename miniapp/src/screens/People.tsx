@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { t } from "../i18n/index.ts";
 import { nameOf, useApp } from "../data/view.ts";
 import { finder } from "../lib/find.ts";
+import { useGroups } from "../lib/groups.ts";
 import { useNav } from "../nav.tsx";
 import { Avatar, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -30,7 +31,9 @@ export function useFriendSearch(ids: readonly string[], id: string): { field: Re
   const state = useApp((s) => s);
   const [text, setText] = useState("");
   const found = finder(text);
-  const shown = found ? ids.filter((person) => found(nameOf(state, person))) : ids;
+  const groups = useGroups();
+  // By their name, or by the name of a group they are in.
+  const shown = found ? ids.filter((person) => found(nameOf(state, person), ...groups.filter(({ people }) => people.includes(person)).map(({ name }) => name))) : ids;
   const field = ids.length >= MANY ? <Search id={id} value={text} hint={t.home.findFriend} onChange={setText} /> : null;
   return { field, shown, typed: found !== null };
 }
@@ -49,7 +52,7 @@ export function Roster({ ids, picked, single = false, onPick }: {
         {ids.map((id) => {
           const on = picked.includes(id);
           return (
-            <motion.div key={id} layout="position" transition={spring.quick} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }}>
+            <motion.div key={id} className={on ? "on" : undefined} layout="position" transition={spring.quick} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }}>
               <Tap className={on ? "row on" : "row"} role={single ? "radio" : "checkbox"} aria-checked={on} feel="select" whileTap={{ scale: 0.985 }} onClick={() => onPick(id)}>
                 <Avatar id={id} />
                 <span className="row-text">

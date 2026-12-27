@@ -1,4 +1,4 @@
-import { handDrawn } from "./pixelart.ts";
+import { handDrawn } from "@nonbank/core";
 
 /**
  * A Star of Telegram's, what a thank-you to the makers is sent in: gold, lit

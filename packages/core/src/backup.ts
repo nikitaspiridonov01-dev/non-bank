@@ -46,11 +46,26 @@ export interface Backup {
    * are (chains/moves.ts). Not in a copy of someone who watches none.
    */
   wallets?: [id: string, value: unknown][];
+  /**
+   * What the user keeps about their friends for themselves: a note about
+   * each, and the groups they sort them into (friends.ts), as lines of
+   * their log too. Not in a copy of someone who keeps neither.
+   */
+  friends?: [id: string, value: unknown][];
 }
 
 /** The keys of those lines begin with one of these. */
 export const WALLET_LINES: readonly string[] = ["w:", "a:", "x:"];
 const WALLET_LINE = /^[wax]:[\w:-]{1,90}$/;
+
+/** A note about a friend is kept under this and their id; a group of friends under the other and an id of its own. */
+export const NOTE_KEY = "n:";
+export const GROUP_KEY = "g:";
+/** A note is a few lines: an account, a phone number, what they like to be paid in. */
+export const MAX_NOTE = 500;
+export const MAX_GROUP_NAME = 24;
+const PERSON = /^(u[1-9]\d{0,15}|p[0-9A-Za-z]{8,32})$/;
+const GROUP = /^g:[0-9A-Za-z]{6,24}$/;
 
 /** The file isn't a copy made by this app. */
 export class NotABackup extends Error {
@@ -67,6 +82,7 @@ export const COPY_DAYS = 30;
 export function makeBackup(book: Book, me: Backup["me"], splits: readonly BackupSplit[], now: number): Backup {
   const { currency, remind, copies } = book.log.get<Partial<Settings>>("s:settings") ?? {};
   const wallets = WALLET_LINES.flatMap((start) => [...book.log.list<unknown>(start)]);
+  const friends = [NOTE_KEY, GROUP_KEY].flatMap((start) => [...book.log.list<unknown>(start)]);
   return {
     app: BACKUP_APP, version: 1, madeAt: now, me,
     // Only what was chosen: a default may get better later.
@@ -75,6 +91,7 @@ export function makeBackup(book: Book, me: Backup["me"], splits: readonly Backup
     },
     categories: book.categories(), expenses: book.expenses(), repeats: book.repeats(), splits: [...splits],
     ...(wallets.length > 0 ? { wallets } : {}),
+    ...(friends.length > 0 ? { friends } : {}),
   };
 }
 
@@ -84,8 +101,8 @@ export function makeBackup(book: Book, me: Backup["me"], splits: readonly Backup
  * compared in any editor without being three times as long.
  */
 export function writeBackup(backup: Backup): string {
-  const { categories, expenses, repeats, splits, wallets, ...head } = backup;
-  const lists = Object.entries({ categories, expenses, repeats, splits, ...(wallets ? { wallets } : {}) }).map(([name, items]) =>
+  const { categories, expenses, repeats, splits, wallets, friends, ...head } = backup;
+  const lists = Object.entries({ categories, expenses, repeats, splits, ...(wallets ? { wallets } : {}), ...(friends ? { friends } : {}) }).map(([name, items]) =>
     `"${name}":[${items.map((item) => `\n${JSON.stringify(item)}`).join(",")}${items.length > 0 ? "\n" : ""}]`);
   return `{${JSON.stringify(head).slice(1, -1)},\n${lists.join(",\n")}}\n`;
 }
@@ -131,6 +148,14 @@ export function readBackup(value: unknown): Backup {
     const [id, kept] = Array.isArray(line) ? line as unknown[] : [];
     return typeof id === "string" && WALLET_LINE.test(id) && Array.isArray(kept) ? [[id, kept]] : [];
   });
+  const friends = (Array.isArray(value.friends) ? value.friends : []).flatMap((line: unknown): [string, unknown][] => {
+    const [id, kept] = Array.isArray(line) ? line as unknown[] : [];
+    if (typeof id !== "string") return [];
+    if (id.startsWith(NOTE_KEY)) return PERSON.test(id.slice(NOTE_KEY.length)) && typeof kept === "string" && kept.trim() ? [[id, kept.slice(0, MAX_NOTE)]] : [];
+    if (!GROUP.test(id) || !record(kept) || typeof kept.name !== "string" || !kept.name.trim() || !Array.isArray(kept.people)) return [];
+    const people = kept.people.filter((person: unknown): person is string => typeof person === "string" && PERSON.test(person)).slice(0, 500);
+    return [[id, { name: kept.name.trim().slice(0, MAX_GROUP_NAME), people }]];
+  });
   return {
     app: BACKUP_APP, version: 1, madeAt: whole(value.madeAt) ? value.madeAt : 0,
     me: { id: text(me.id, 40), name: text(me.name, 64) },
@@ -143,6 +168,7 @@ export function readBackup(value: unknown): Backup {
     // Nothing is done with them here: they are in the file for its owner to read.
     splits: [],
     ...(wallets.length > 0 ? { wallets } : {}),
+    ...(friends.length > 0 ? { friends } : {}),
   };
 }
 
@@ -167,6 +193,7 @@ export async function restoreBackup(book: Book, backup: Backup): Promise<void> {
     book.saveRepeat(...repeats),
     ...(Object.keys(backup.settings).length > 0 ? [book.saveSettings(backup.settings)] : []),
     ...(backup.wallets?.length ? [book.log.put(backup.wallets)] : []),
+    ...(backup.friends?.length ? [book.log.put(backup.friends)] : []),
   ]);
 }
 

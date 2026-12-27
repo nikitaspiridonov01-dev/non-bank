@@ -21,9 +21,6 @@
 @keyframes bench-leave { to { transform: scale(0); opacity: 0; } }
 @keyframes bench-pop { from { transform: scale(0); } }
 .bench-cat { display: grid; justify-items: center; gap: 3px; }
-/* Over the one who paid, as on the blocks of a split. */
-/* Over who paid: the plate of base.css. */
-.bench-paid { margin-bottom: -2px; }
 .bench-pile { display: flex; flex-direction: column-reverse; }
 .bench-coin, .coin-side { display: block; }
 /* A coin drops on its pile and bounces once; one taken away flies off. */

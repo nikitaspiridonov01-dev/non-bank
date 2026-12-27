@@ -6,8 +6,10 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { day, dayAndTime, each, list, money, percent } from "../lib/format.ts";
+import { day, dayAndTime, each, list, money, percent, plainAmount } from "../lib/format.ts";
+import { useLater } from "../lib/later.ts";
 import { lineWay, partOf as partOfLine, partText, percentNote } from "../lib/lines.ts";
+import { peoplePart } from "../lib/people.ts";
 import { shareSize } from "../lib/podium.ts";
 import { upshot } from "../lib/upshot.ts";
 import { keptShare, shareWay } from "../lib/weights.ts";
@@ -48,6 +50,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const [trying, setTrying] = useState(false);
   const hero = useRef<HTMLDivElement>(null);
   const share = useShareSplit();
+  /** What the card says about where to pay comes with the pages of people, a moment after the app. */
+  const tips = useLater(peoplePart);
   /** Made without a connection and not on the server yet: null while it waits, or why the server wouldn't take it. */
   const unsent = state.unsent.get(id);
   const version = split?.version;
@@ -196,7 +200,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           <p className="card-amount" style={{ fontSize: fit(money(split.total, currency), 48) }}><Money amount={split.total} currency={currency} /></p>
           {/* What it means for the one who looks, on a plate of its own over the blocks. Where one paid for the other, the line under the two of them says it with the name. */}
           {!payback && !told && (
-            <p className={`split-stand ${stand.kind}`}>
+            // Held for a moment, the plate gives its amount to the clipboard, like every other amount (see hold.ts).
+            <p className={`split-stand ${stand.kind}`} data-copy={stand.kind === "lent" || stand.kind === "borrowed" ? plainAmount(stand.amount, currency) : undefined}>
               {stand.kind === "lent" ? t.split.stand.lent(money(stand.amount, currency))
                 : stand.kind === "borrowed" ? t.split.stand.borrowed(money(stand.amount, currency))
                 : stand.kind === "even" ? t.split.stand.even : t.split.stand.none}
@@ -301,6 +306,10 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
         </div>
         {/* The button follows what the card says. Under a card longer than the screen it waits at the bottom. */}
         <div className="footer">
+          {/* Where friends can pay the one who looks: a hint to say so, or the question whether what they said is still right
+              (people/Details.tsx). It waits at the bottom with the button: under a card as long as the screen it would not be seen.
+              The hint waits for a card that has nothing else to say there. */}
+          {tips && <tips.DetailsTip split={split} quiet={unsent !== undefined || grey.length > 0} />}
           {payback
             ? <Button kind="danger" icon="undo" onClick={() => setDeleting(true)}>{t.split.cancelPayback}</Button>
             // It can be sent to friends once the server has it: until then the way there is to send it to the server.
@@ -406,8 +415,9 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
           <ul>
             {items.map(({ line, amount }) => (
               <li key={line.id}>
+                {/* How much of it is theirs stands under its name, always: after the name it was on its line or on the next, by how long the name was. */}
                 <span>{line.name}{line.quantity ? ` ×${formatQuantity(line.quantity)}` : ""}
-                  {part(line) && <small> {part(line)}</small>}</span>
+                  {part(line) && <small className="split-part-of">{part(line)}</small>}</span>
                 <i /><b>{money(amount, currency)}</b>
               </li>
             ))}
@@ -416,7 +426,7 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
                 {/* One that follows the items is theirs by what they had. One that was given to people says how much of it is theirs. */}
                 <span>
                   {charge.name || t.split.service[charge.kind]}{percentNote(charge) && <small> {percentNote(charge)}</small>}
-                  {charge.line && part(charge.line) && <small> {part(charge.line)}</small>}
+                  {charge.line && part(charge.line) && <small className="split-part-of">{part(charge.line)}</small>}
                 </span>
                 <i /><b>{money(charge.amount, currency)}</b>
               </li>

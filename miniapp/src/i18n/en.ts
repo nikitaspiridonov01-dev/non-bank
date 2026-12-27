@@ -80,6 +80,8 @@ export const en = {
     friends: "Friends",
     /** The way to everyone, under the few friends the first page lists. */
     allFriends: "All friends",
+    /** Next to the heading of the friends: the way to the page of all of them, where they are sorted into groups. */
+    groups: "Groups",
     /** Under it: who the list above has no row for. "2 more debts · 7 settled up". */
     restOfFriends: (debts: number, settled: number) =>
       [debts > 0 ? many(debts, { one: "# more debt", other: "# more debts" }) : "", settled > 0 ? `${settled} settled up` : ""].filter(Boolean).join(" · "),
@@ -122,7 +124,6 @@ export const en = {
 
   split: {
     paid: (who: string) => `${who} paid`,
-    paidShort: "paid",
     /** Over a cat on the blocks of a split: what they put in. The word and the amount are also written one under the other. */
     paidWord: "paid",
     to: "owes",
@@ -340,7 +341,7 @@ export const en = {
       whole: "The whole time",
       in: "Counted in",
       /** Under the name of whoever has no number of their own. */
-      same: "There all along. Type fewer if not.",
+      same: "All along. Type fewer if not.",
       back: "Back to the whole time",
       /** What one day costs one person: the number that makes time easy to read. */
       one: {
@@ -494,9 +495,13 @@ export const en = {
     /** A friend added by name, on a screen of their own. */
     new: "New friend",
     newNote: "A name is all it takes. Their cat stays grey until they open a link from you in Telegram.",
-    add: (who: string) => `Add ${who}`,
     /** On the block their cat stands on, before a name is typed. */
     noName: "?",
+    /** Where to pay a friend, as they wrote it themselves, and the user's own note about a friend: what the row that copies either is called. */
+    pay: (who: string) => `Where to pay ${who}`,
+    note: "Your note",
+    payCopied: "payment details",
+    noteCopied: "the note",
   },
 
   settle: {

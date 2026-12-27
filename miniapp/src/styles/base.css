@@ -44,6 +44,10 @@
   /* Safe areas: the phone's, plus what Telegram draws over a full-screen app. The one at the bottom is kept by
      ui/frame.ts (--safe-bottom): Telegram says there is none while the keyboard is up, and nothing here moves for that. */
   --top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+  /* Its two parts, for what stands in the row of Telegram's own buttons: where that row begins, under the phone's own strip, and how tall
+     it is. Telegram's names are read by the root alone (see above), so what is under the root reads these. */
+  --top-phone: var(--tg-safe-area-inset-top, 0px);
+  --top-row: var(--tg-content-safe-area-inset-top, 0px);
   --bottom: max(var(--safe-bottom, env(safe-area-inset-bottom, 0px)), 8px);
 
   color-scheme: light;
@@ -62,6 +66,14 @@
   --field-3: #e1d5fb;
   --on-field: #2f1b56;
   --on-field-2: #57417f;
+  /* Mint, for people: see .garden. */
+  --garden: #bfe9dc;
+  --garden-2: #a3dccb;
+  --garden-3: #d9f3ea;
+  --on-garden: #0f3d35;
+  --on-garden-2: #2f6157;
+  --grass: #7ccf4e;
+  --grass-2: #4f9e3a;
   --accent: #6e46b4;
   --on-accent: #ffffff;
   --accent-soft: #efe7fc;
@@ -93,6 +105,13 @@
   --field-3: #2b1f4a;
   --on-field: #f0e8ff;
   --on-field-2: #c3b2e6;
+  --garden: #12393b;
+  --garden-2: #1a4d4f;
+  --garden-3: #0d2c2e;
+  --on-garden: #e3fbf4;
+  --on-garden-2: #a5d3c8;
+  --grass: #5cae45;
+  --grass-2: #3a7d33;
   --accent: #8b66d4;
   --on-accent: #ffffff;
   --accent-soft: #2f2548;
@@ -185,10 +204,18 @@ input:focus { outline: none; }
 .edge { position: absolute; inset: 0 auto 0 0; width: 16px; touch-action: none; z-index: 6; }
 
 /* What lies under another screen, or beside the one in the middle, is not looked at: its cats don't blink there and its stars don't twinkle. Each of those is a little work on every frame, and under a screen that slides it is the slide that pays for it. */
-[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .bench-free.seat .cat) { animation-play-state: paused; }
+[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .friend-coin svg, .bench-free.seat .cat) { animation-play-state: paused; }
 
 /* The ground a card's sky ends with, where its cats stand: the wood of the plank and of the seesaw. */
 .hero-ground { position: relative; display: block; height: 8px; background: linear-gradient(var(--wood) 0 60%, var(--wood-2) 60%); }
+/* People have a place of their own. The page of a friend and the one a friend is made on are a garden: a mint sky where what was
+   paid for has a lavender one, and grass where that has a floor of wood, with blades that the cats stand in. A glance tells a
+   person from an expense: the two pages are laid out alike, a name, a sum and cats, and in one colour they read as the same thing. */
+.garden { --field: var(--garden); --field-2: var(--garden-2); --field-3: var(--garden-3); --on-field: var(--on-garden); --on-field-2: var(--on-garden-2); }
+.garden .hero-ground { background: linear-gradient(var(--grass) 0 60%, var(--grass-2) 60%); }
+.garden .hero-ground::before { content: ""; position: absolute; inset: auto 0 100%; height: 6px; background: var(--grass); pointer-events: none;
+  -webkit-mask: var(--blades) repeat-x; mask: var(--blades) repeat-x;
+  --blades: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='6' shape-rendering='crispEdges'%3E%3Cpath d='M3 3h3v3h-3zM12 0h3v6h-3zM15 3h3v3h-3zM27 3h3v3h-3zM36 3h3v3h-3zM39 0h3v6h-3z'/%3E%3C/svg%3E"); }
 /* A step of the way a coin goes, see Step.tsx. */
 .way-step { flex: none; opacity: 0.22; }
 /* Who put money in: a plate of the coin's gold over their cat, with corners in steps and a notch that points down at whose it is. The same wherever a cat has paid. */

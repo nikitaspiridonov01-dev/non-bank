@@ -43,7 +43,7 @@
 .stage.under > main { display: flex; flex-direction: column; }
 .stage-view { position: relative; flex: 1; min-height: 0; }
 .stage-view > .app { max-width: none; }
-.chrome.above { position: relative; inset: auto; flex: none; height: 68px; background: var(--field); pointer-events: auto; }
+.chrome.above { position: relative; inset: auto; flex: none; height: 68px; background: var(--bar, var(--field)); pointer-events: auto; }
 .chrome.above > i { top: 5px; }
 .chrome.above > button, .chrome.above > span { top: 18px; width: 44px; height: 44px; padding: 0; border-radius: 50%; font: 500 24px/44px var(--text); text-align: center; letter-spacing: 0; }
 .chrome.above > b { position: absolute; inset: 16px 70px auto; display: grid; justify-items: center; font: 600 16px/1.25 var(--text); color: var(--on-field); }

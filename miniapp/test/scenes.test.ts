@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAT, COIN, GROUND, SCENES, WIDE, firstPlace, sceneUnit } from "../src/lib/scenes.ts";
+import { ARM, CAT, COIN, GROUND, LEVEL, PAN, SCENES, STRINGS, TILT, WIDE, firstPlace, lean, lift, sceneUnit, skyShows } from "../src/lib/scenes.ts";
 
 const ways = Object.entries(SCENES);
 /** How many coins lie in each pile at a moment, and how many of them are paid. One in the air lies in none. */
@@ -16,12 +16,65 @@ describe("the scenes of the ways to share", () => {
       expect(cat + CAT).toBeLessThanOrEqual(WIDE);
       const next = scene.cats[i + 1];
       if (next !== undefined) expect(next).toBeGreaterThanOrEqual(cat + CAT);
-      // A pile stands at its own cat's side, before the next cat.
       const pile = scene.piles[i]!;
-      expect(pile).toBeGreaterThan(cat + CAT / 2);
       expect(pile + COIN).toBeLessThanOrEqual(WIDE);
+      // On scales the piles lie between the two cats, each on the pan at its own cat's side: see below.
+      if (scene.scales !== undefined) continue;
+      // A pile stands at its own cat's side, before the next cat.
+      expect(pile).toBeGreaterThan(cat + CAT / 2);
       if (next !== undefined) expect(pile + COIN).toBeLessThanOrEqual(next);
     }
+  });
+
+  it("only one way has scales: unevenly, where they stand between the two cats with a pile in the middle of each pan", () => {
+    expect(Object.entries(SCENES).filter(([, scene]) => scene.scales !== undefined).map(([way]) => way)).toEqual(["amounts"]);
+    const scene = SCENES.amounts;
+    const post = scene.scales!;
+    // The post is two squares wide; the beam reaches as far to either side, and a pan hangs under each end.
+    const pans = [post + 1 - ARM - PAN / 2, post + 1 + ARM - PAN / 2];
+    expect(scene.piles).toEqual(pans.map((pan) => pan + (PAN - COIN) / 2));
+    // Nothing of them is over a cat, or runs into the post.
+    expect(pans[0]).toBeGreaterThanOrEqual(scene.cats[0]! + CAT);
+    expect(pans[0]! + PAN).toBeLessThanOrEqual(post);
+    expect(pans[1]).toBeGreaterThanOrEqual(post + 2);
+    expect(pans[1]! + PAN).toBeLessThanOrEqual(scene.cats[1]!);
+    // The beam stays in the scene at its highest, and the lower pan clear of the ground.
+    expect(GROUND - LEVEL - STRINGS - TILT).toBeGreaterThanOrEqual(0);
+    expect(LEVEL - TILT).toBeGreaterThan(2);
+  });
+
+  it("the scales lean to the pile with more coins, level only while one is on its way, and each pile lies as high as its pan", () => {
+    const scene = SCENES.amounts;
+    for (const [moment, frame] of scene.frames.entries()) {
+      const [mine, theirs] = piles(scene, moment);
+      expect(lean(frame)).toBe(Math.sign(theirs!.coins - mine!.coins));
+      const heights = [lift(scene, frame, 0), lift(scene, frame, 1)];
+      // What one pan goes down by, the other goes up by.
+      expect(heights[0]! + heights[1]!).toBe(2 * LEVEL);
+      expect(heights[0]! - heights[1]!).toBe(2 * TILT * lean(frame));
+      // The tallest pile, on the lower pan, stays under the end of the beam over it.
+      for (const [pile, height] of heights.entries()) {
+        const coins = [mine, theirs][pile]!.coins;
+        const top = height + (coins > 0 ? 3 + (coins - 1) * 2 : 0);
+        expect(top).toBeLessThan(height + STRINGS);
+      }
+    }
+    // Standing still, they lean: that is what the way is.
+    expect(lean(scene.frames[scene.still]!)).not.toBe(0);
+    // Without scales a pile lies on the ground.
+    for (const [way, other] of Object.entries(SCENES)) {
+      if (way !== "amounts") for (const frame of other.frames) expect(other.piles.map((_, pile) => lift(other, frame, pile))).toEqual(other.piles.map(() => 0));
+    }
+  });
+
+  it("every scene has a sky of its own: the one under the scene in the middle is whole, and the next comes over it as the row is turned", () => {
+    // Standing at the third scene: its sky and those before it are whole, the rest not there.
+    expect([0, 1, 2, 3, 4, 5].map((at) => skyShows(2, at))).toEqual([1, 1, 1, 0, 0, 0]);
+    // A third of the way to the fourth: that much of its sky is over the third's.
+    expect([2, 3, 4].map((at) => skyShows(2 + 1 / 3, at))).toEqual([1, expect.closeTo(1 / 3, 9), 0]);
+    // Pulled past either end, nothing more comes and nothing goes.
+    expect([0, 1].map((at) => skyShows(-0.2, at))).toEqual([expect.closeTo(0.8, 9), 0]);
+    expect([4, 5].map((at) => skyShows(5.3, at))).toEqual([1, 1]);
   });
 
   it.each(ways)("%s: coins lie in piles without holes, no two in one place, and never change their number", (_, scene) => {

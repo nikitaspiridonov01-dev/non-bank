@@ -208,12 +208,41 @@ describe("what the user says", () => {
     await watcher.mark(usdc!.move.id, { title: undefined });
     expect(titleOf(watcher.picture().byId.get(usdc!.move.id)!)).toBe(titleOf(usdc!));
 
+    // Whether it counts is said of both that came from this sender: nobody says it again for each.
     const counted = watcher.feed().entries.length;
+    const kinds = () => [usdc, eth].map((one) => watcher.picture().byId.get(one!.move.id)!.kind);
     await watcher.mark(usdc!.move.id, { counts: false });
     expect(watcher.picture().byId.get(usdc!.move.id)).toMatchObject({ kind: "skip", note: "for March" });
     expect(watcher.picture().byId.get(usdc!.move.id)!.why).toBeUndefined();
-    expect(watcher.feed().entries.length).toBe(counted - 1);
+    expect(kinds()).toEqual(["skip", "skip"]);
+    expect(watcher.feed().entries.length).toBe(counted - 2);
+    // It is kept with the address, next to what it is usually paid for: the marks of the two say only what else was said of them.
+    expect(watcher.picture().known.get(SENDER)).toEqual({ category: "rent", counts: { in: false } });
     expect(lines(store, MARK_KEY).sort()).toEqual([MARK_KEY + usdc!.move.id, MARK_KEY + eth!.move.id].sort());
+    expect([usdc, eth].map((one) => watcher.picture().marks.get(one!.move.id)!.counts)).toEqual([undefined, undefined]);
+    // Said the other way of the other one, both count again.
+    await watcher.mark(eth!.move.id, { counts: true });
+    expect(kinds()).toEqual(["income", "income"]);
+    expect(watcher.feed().entries.length).toBe(counted);
+    expect(watcher.picture().known.get(SENDER)).toEqual({ category: "rent", counts: { in: true } });
+  });
+
+  it("lets what was said of single transfers before give way to what is said of them all", async () => {
+    const { store, watcher } = await phone().open();
+    await watcher.add(EVM.family, EVM.address, "");
+    await watcher.settled();
+    const [, , usdc, eth] = watcher.picture().moves;
+    // As a copy of the app from before kept it: each transfer with a word of its own, one of them with nothing else to say.
+    await store.note([[MARK_KEY + usdc!.move.id, [0, "", null, ""]], [MARK_KEY + eth!.move.id, [1, "", null, "kept"]]]);
+    expect([usdc, eth].map((one) => watcher.picture().byId.get(one!.move.id)!.kind)).toEqual(["skip", "income"]);
+    await watcher.mark(eth!.move.id, { counts: false });
+    expect([usdc, eth].map((one) => watcher.picture().byId.get(one!.move.id)!.kind)).toEqual(["skip", "skip"]);
+    // The mark that said nothing else is gone; the other keeps its note.
+    expect(lines(store, MARK_KEY)).toEqual([MARK_KEY + eth!.move.id]);
+    expect(watcher.picture().marks.get(eth!.move.id)).toEqual({ note: "kept" });
+    await watcher.mark(usdc!.move.id, { counts: true });
+    expect([usdc, eth].map((one) => watcher.picture().byId.get(one!.move.id)!.kind)).toEqual(["income", "income"]);
+    expect(lines(store, MARK_KEY)).toEqual([MARK_KEY + eth!.move.id]);
   });
 
   it("counts a trade or a move between their own wallets if they say so", async () => {

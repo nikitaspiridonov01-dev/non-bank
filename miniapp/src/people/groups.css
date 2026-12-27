@@ -1,0 +1,37 @@
+/* A group of friends on a screen of its own: whoever is in it stands in the grass, its name under them, and the friends to tick. */
+.group-hero { flex: none; }
+.group-place { position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 74px; padding: 0 16px; }
+.group-cat { display: block; margin-bottom: -1px; }
+.group-more { align-self: center; margin-left: 8px; padding: 6px 10px; border-radius: 12px; background: var(--field-3); color: var(--on-field); font: 600 16px/1 var(--display); }
+.group-none { align-self: center; color: var(--on-field-2); font-size: 15px; text-align: center; text-wrap: balance; }
+.group .moon { display: none; }
+.group-form { flex: none; display: grid; gap: 12px; padding: 18px 16px 12px; }
+.group-form h1 { padding: 2px 4px 0; font: 650 24px/1.2 var(--display); letter-spacing: -0.01em; }
+.group-form input { height: 56px; padding: 0 18px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font: 550 19px/1 var(--display); }
+.group-people { flex: 1; min-height: 0; padding: 0 16px 12px; }
+:where(:root[data-short]) .group-place { height: 58px; }
+:where(:root[data-short]) .group-place .cat { width: 50px; height: 46px; }
+:where(:root[data-short]) .group-form { padding-top: 12px; gap: 8px; }
+:where(:root[data-short]) .group-form h1 { font-size: 20px; }
+
+/* The groups over a list of friends: one row of chips, and next to it the pencil of the one that is picked. */
+/* The row is as tall with the pencil as without it: nothing under it moves when a group is picked. */
+.group-bar { display: flex; align-items: center; gap: 4px; height: 44px; margin: 0 -16px 8px; padding: 0 8px 0 16px; }
+.group-chips { flex: 1; min-width: 0; padding-right: 8px; touch-action: pan-x; }
+.group-chips .chip { display: inline-flex; align-items: center; gap: 6px; }
+.group-chips .chip small { font-size: 13px; opacity: 0.6; }
+.group-add { color: var(--accent); }
+.group-bar .icon-button { flex: none; }
+/* Under the chips, of the group that is picked: what all of its people come to together. */
+.group-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; padding: 0 6px; font-size: 14px; color: var(--ink-2); }
+.group-sum span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-sum b { flex: none; font-weight: 600; color: var(--ink); }
+.group-sum b.plus { color: var(--plus); }
+.group-sum b.minus { color: var(--minus); }
+
+/* On the page of a friend: the groups they are in, the way into another, and the way to a note. */
+.friend-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.friend-chips .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 10px; }
+.friend-chips .chip.in-group { background: color-mix(in srgb, var(--garden) 60%, var(--card)); color: var(--ink); }
+.group-pick .row-note .avatars { display: inline-flex; }
+.group-pick-new { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; margin-top: 8px; }

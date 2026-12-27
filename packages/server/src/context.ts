@@ -89,6 +89,9 @@ export class Context {
   canWrite = false;
   /** They turned the bot's messages off themselves; set by `visit`. A file they ask for still comes. */
   muted = false;
+  /** Where to pay them, in their own words, and when they last said it is right, in seconds; set by `visit`. Empty and 0: they wrote nothing. */
+  details = "";
+  detailsAt = 0;
   /** For what has to reach the user at once and must not wait in the database: a file with their data. */
   readonly telegram: Bot | null;
   /** See `Platform.think`. */

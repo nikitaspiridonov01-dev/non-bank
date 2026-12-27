@@ -111,7 +111,8 @@ export function Home() {
             {starting && <Starts />}
             {/* With something on the page already, friends have their place on it even before the first one. */}
             {(people.length > 0 || !starting) && (
-              <Section title={t.home.friends} ref={friends}>
+              <Section title={t.home.friends} ref={friends}
+                action={people.length > 1 ? <Tap className="link" onClick={() => nav.open({ name: "friends" })}>{t.home.groups}</Tap> : undefined}>
                 {people.length > 0 && (
                   <div className="list">
                     {open.filter(({ id }) => near.open.includes(id)).map(({ id, sums }, i) => (

@@ -1,6 +1,5 @@
 import { motion } from "motion/react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { t } from "../i18n/index.ts";
 import { LOW, MOST, type Pile, type Room, catSize, catSizeIn, coinUnit } from "../lib/bench.ts";
 import { short as shortPhone } from "../ui/frame.ts";
 import { Cat } from "../ui/Cat.tsx";
@@ -22,6 +21,8 @@ const MORE = "+more";
  * Who is in an expense, large: their cats on a plank like the one of the
  * first screen. Next to each lies their share in coins: whole ones where
  * they paid for it themselves, outlines where they owe it to whoever paid.
+ * That is all that says who paid: a word over the cat said it twice, and
+ * stood in the way of the day and the heading written in the sky over it.
  * While the user is alone on the plank, a free place at its end asks for
  * company. While the steps ask who is in it, that place is a seat: the
  * shape of a cat that isn't there yet, where whoever is ticked next lands.
@@ -30,7 +31,7 @@ export function Bench({ people, piles, payers, beat, free, nod = 0, label, room,
   people: readonly string[];
   /** The coins next to each, see `piles` of the bench. */
   piles: ReadonlyMap<string, Pile>;
-  /** Who put money in: among others they are marked, and they hop to the keys. */
+  /** Who put money in: they hop to the keys. */
   payers: readonly string[];
   /** Goes up with every key that changed the amount. */
   beat: number;
@@ -61,8 +62,8 @@ export function Bench({ people, piles, payers, beat, free, nod = 0, label, room,
   // Who has left is seen going, and who has come is seen landing. Nothing here is moved by a script frame by frame: see `moves`.
   const places = useLingering([...shown, ...(more > 0 ? [MORE] : []), ...(free === true || seat ? [FREE] : [])], SEAT_IN, SEAT_OFF);
   const row = useRef<HTMLSpanElement>(null);
-  // Whatever makes a seat wider or narrower moves the others: who is there, a pile where there was none, a word over a cat.
-  const widths = places.map(({ id, state }) => `${id}${state === "leaving" ? "-" : ""}${(piles.get(id)?.coins ?? 0) > 0 ? "c" : ""}${payers.includes(id) ? "p" : ""}`).join();
+  // Whatever makes a seat wider or narrower moves the others: who is there, a pile where there was none.
+  const widths = places.map(({ id, state }) => `${id}${state === "leaving" ? "-" : ""}${(piles.get(id)?.coins ?? 0) > 0 ? "c" : ""}`).join();
   useSlide(row, `${widths}|${people.length}|${short}|${free}`, cat);
   const scene = (
     <>
@@ -86,8 +87,6 @@ export function Bench({ people, piles, payers, beat, free, nod = 0, label, room,
             <span key={id} data-gone={gone} className="bench-seat">
               <span className={`bench-in${coming}`}>
                 <Hopping beat={(payers.includes(id) ? beat : 0) + nod}>
-                  {/* Alone, it goes without saying who paid; and a short screen has no room to say it. */}
-                  {payers.includes(id) && people.length > 1 && !short && <i className="bench-paid paid-tag">{t.split.paidShort}</i>}
                   <Cat id={id} size={cat} />
                 </Hopping>
                 <Coins pile={piles.get(id) ?? NONE} unit={unit} />

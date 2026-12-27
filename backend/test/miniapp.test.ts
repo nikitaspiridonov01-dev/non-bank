@@ -634,11 +634,13 @@ describe("the page of a split in a browser", () => {
     };
     expect((await app.call(ana, "split_save", { id: "split0000001", base: 1, split })).status).toBe(200);
     const { html } = await page(`?me=${friend}`);
-    expect(html).toContain("<li><span>Milk ×3<small>1 of 3</small></span><b>€1</b></li>");
+    // In the words of the app's card of a split, under the name of the line: never a bare "1 of 3".
+    expect(html).toContain("<li><span>Milk ×3<small>1 of 3 parts</small></span><b>€1</b></li>");
     expect(html).toContain("<li><span>Cake<small>70%</small></span><b>€7</b></li>");
-    expect(html).toContain('<li class="pale"><span>Tip<small>1 of 2</small></span><b>€0.50</b></li>');
+    expect(html).toContain('<li class="pale"><span>Tip<small>shared by 2</small></span><b>€0.50</b></li>');
+    expect(html).not.toMatch(/\d of \d(?! parts)/);
     // The receipt names everyone a line is shared by, each with their part.
-    expect(html).toMatch(/<li><span>Milk ×3<small>Ana 2 of 3, [^<]+ 1 of 3<\/small><\/span><b>€3<\/b><\/li>/);
+    expect(html).toMatch(/<li><span>Milk ×3<small>Ana 2 parts, [^<]+ 1 part<\/small><\/span><b>€3<\/b><\/li>/);
     expect(html).toMatch(/<li><span>Cake<small>Ana 30%, [^<]+ 70%<\/small><\/span><b>€10<\/b><\/li>/);
     expect(html).toMatch(/<li class="pale"><span>Tip<small>Ana, [^<]+<\/small><\/span><b>€1<\/b><\/li>/);
   });
@@ -663,6 +665,67 @@ describe("the page of a split in a browser", () => {
     expect(html).toContain('<li class="pale"><span>Markup 2%</span><b>€0.44</b></li>');
     expect(html).toContain('<li class="pale"><span>Tip 10%</span><b>€3</b></li>');
     expect(html).toContain('<li class="pale"><span>Markup 2%</span><b>€0.66</b></li>');
+  });
+
+  it("lists everyone once: the share of each, and under the name what they paid and whom they owe", async () => {
+    const { app, friend, page } = await shared();
+    const rows = (html: string) => [...html.matchAll(/<div class="row">.*?<span class="name">(.*?)<\/span><span class="money">(.*?)<\/span><\/div>/g)]
+      .map(([, name, money]) => `${name!.replace(/<small>/, " | ").replace(/<[^>]+>/g, "")} | ${money}`);
+    const first = (await page(`?me=${friend}`)).html;
+    expect(first.split("<h2>").length - 1).toBe(1);
+    expect(first).toContain("<h2>Shares</h2>");
+    expect(first).not.toContain("Who paid");
+    expect(first).not.toContain("Who owes whom");
+    // Who owes one person all of their share: the sum stands once, at the right.
+    expect(rows(first)).toEqual(["Ana | paid €30 | €10", "&#60;b&#62;Mila&#60;/b&#62; &#38; &#34;Co&#34; | owes Ana | €20"]);
+    expect(first).not.toContain("<i>paid");
+
+    // Who paid a part of it: what they paid, and what is still owed, which is not the share now.
+    const split = {
+      kind: "expense", mode: "amounts", title: "Dinner", emoji: "🛒", category: "food", note: "", currency: "EUR",
+      total: 3000, date: NOW - 60, members: [{ id: "u1001", paid: 2500, owed: 1000 }, { id: friend, paid: 500, owed: 2000 }],
+    };
+    expect((await app.call(ana, "split_save", { id: "split0000001", base: 1, split })).status).toBe(200);
+    const second = (await page(`?me=${friend}`)).html;
+    expect(rows(second)).toEqual(["Ana | paid €25 | €10", "&#60;b&#62;Mila&#60;/b&#62; &#38; &#34;Co&#34; | paid €5 · owes Ana €15 | €20"]);
+    // And under the visitor's own share, what they paid of it.
+    expect(second).toContain("<b>€20</b><i>paid €5</i>");
+  });
+
+  it("shows what the split was for as a picture in squares, not as the emoji a phone draws", async () => {
+    const { app, page } = await shared();
+    // Made of the emoji by the page's script, in the visitor's browser; the emoji is there until then, and for whoever reads the page aloud.
+    const pizza = (await page()).html;
+    expect(pizza).toContain('<div class="emoji"><span class="pic" style="width:64px;height:64px" data-pic="🍕" data-size="64">🍕</span></div>');
+    expect(pizza).toContain("function nbPixelArt(");
+    // One of the few drawn by hand is in the page as it is sent: nothing for the script to make.
+    const split = {
+      kind: "expense", mode: "amounts", title: "Groceries", emoji: "🛒", category: "food", note: "", currency: "EUR",
+      total: 3000, date: NOW - 60, members: [{ id: "u1001", paid: 3000, owed: 1000 }, { id: (await app.call(ana, "sync")).body.result.people[0].id, paid: 0, owed: 2000 }],
+    };
+    expect((await app.call(ana, "split_save", { id: "split0000001", base: 1, split })).status).toBe(200);
+    const cart = (await page()).html;
+    expect(cart).toMatch(/<div class="emoji"><span class="pic" style="width:64px;height:64px" role="img" aria-label="🛒"><svg width="64" height="64" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"><path fill="rgb\(/);
+    expect(cart).not.toContain(' data-pic="');
+  });
+
+  it("asks who the visitor is by name alone when several could be: the shares are in the list of everyone", async () => {
+    const { app, friend, page } = await shared();
+    const other = (await app.call(ana, "person_save", { name: "Boris" })).body.result.id as string;
+    const split = {
+      kind: "expense", mode: "amounts", title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR",
+      total: 3000, date: NOW - 60, members: [{ id: "u1001", paid: 3000, owed: 1000 }, { id: friend, paid: 0, owed: 1200 }, { id: other, paid: 0, owed: 800 }],
+    };
+    expect((await app.call(ana, "split_save", { id: "split0000001", base: 1, split })).status).toBe(200);
+    const { html } = await page();
+    expect(html).toContain("Who are you?");
+    const picker = html.slice(html.indexOf("Who are you?"), html.indexOf("<h2>Shares</h2>"));
+    expect(picker).toContain(`href="/s/`);
+    expect(picker).toContain("Boris");
+    expect(picker).not.toContain("€");
+    // Each amount once on the page: in the list of everyone.
+    expect(html.split("€12").length - 1).toBe(1);
+    expect(html.split("€8").length - 1).toBe(1);
   });
 
   it("writes names and titles as text, whatever is in them", async () => {
@@ -798,6 +861,17 @@ describe("the page of everything shared with a friend, in a browser", () => {
     expect(html).not.toContain("<b>Mila");
     expect(html).toContain("&#60;img src=x onerror=alert(1)&#62;");
     expect(html).toContain("Hi &#60;b&#62;Mila&#60;/b&#62; &#38; &#34;Co&#34;! This is everything you and Ana have split.");
+  });
+
+  it("says where to pay, in the words of the one who is owed, as text", async () => {
+    const { app, page } = await shared();
+    expect((await page()).html).not.toContain("Where to pay");
+    await app.call(ana, "details_save", { details: "Card 0000 0000\n<script>alert(1)</script>" });
+    for (const path of ["", "/split0000002"]) {
+      const { html } = await page(path);
+      expect(html, path).toContain('<p class="sum-label">Where to pay Ana</p><p class="where-text">Card 0000 0000\n&#60;script&#62;alert(1)&#60;/script&#62;</p>');
+      expect(html, path).not.toContain("<script>alert");
+    }
   });
 
   it("opens one of the splits to read, with the way back and nothing to mark there", async () => {

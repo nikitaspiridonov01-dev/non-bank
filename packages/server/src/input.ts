@@ -19,6 +19,20 @@ export function text(input: Input, field: string, max: number, { empty = false }
   return clean;
 }
 
+/**
+ * A text of a few lines, for what is written to be read as it was written:
+ * breaks between lines stay, any other control character becomes a space.
+ * Empty is allowed: that is how such a text is taken away.
+ */
+export function lines(input: Input, field: string, max: number, most = 8): string {
+  const value = input[field];
+  if (typeof value !== "string") throw bad(field);
+  const clean = value.replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/g, " ")
+    .split("\n").map((line) => line.trim()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (clean.length > max || clean.split("\n").length > most) throw bad(field);
+  return clean;
+}
+
 export function integer(input: Input, field: string, min = 0, max = Number.MAX_SAFE_INTEGER): number {
   const value = input[field];
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < min || value > max) throw bad(field);

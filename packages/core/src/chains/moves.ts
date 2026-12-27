@@ -8,7 +8,8 @@
 //  - the other end is an address until the user says who it is, once, and
 //    that is remembered for everything else to do with that address;
 //  - what it counts as, an expense, income or nothing, follows from where
-//    the money went, and can be said otherwise for any single one.
+//    the money went, and can be said otherwise: said of one, it is said of
+//    every one that goes the same way with the same address.
 
 import { GENERAL } from "../categories.ts";
 import { stableId } from "../id.ts";
@@ -136,6 +137,13 @@ export interface Known {
   friend?: string;
   /** What paying this address usually is. */
   category?: string;
+  /**
+   * Whether what comes from it (`in`) and what goes to it (`out`) counts.
+   * Said of one transfer, it is said of every one that goes the same way
+   * with this address, the ones still to come too: nobody says it again
+   * for each.
+   */
+  counts?: { in?: boolean; out?: boolean };
 }
 
 /** A move as it stands in the user's books. */
@@ -189,13 +197,15 @@ export function inBooks(moves: readonly Move[], books: Books): Shown[] {
     const who = [...others].sort((a, b) => b.amount - a.amount)[0]?.address;
     const known = who === undefined ? undefined : books.known.get(who);
     const why = internal ? "own" as const : move.swap || traded(move) ? "swap" as const : undefined;
+    // What was said of this one comes first; then what was said of all that go this way with its address.
+    const said = mark.counts ?? (net === 0 ? undefined : known?.counts?.[net > 0 ? "in" : "out"]);
     // What came to nothing counts as nothing, whatever is said of it.
-    const kind = net === 0 || !(mark.counts ?? !why) ? "skip" : net < 0 ? "expense" : "income";
+    const kind = net === 0 || !(said ?? !why) ? "skip" : net < 0 ? "expense" : "income";
     const name = who === undefined ? undefined : known?.name || books.nameOf?.(who) || move.names?.[who];
     return {
       move, net, others, fee, kind, who,
       ...(name ? { name } : {}),
-      ...(why && mark.counts === undefined ? { why } : {}),
+      ...(why && said === undefined ? { why } : {}),
       title: mark.title ?? move.comment ?? "",
       category: mark.category ?? known?.category ?? GENERAL,
       note: mark.note ?? "",
@@ -240,13 +250,22 @@ export function decodeWallet(id: string, value: unknown): Wallet | null {
   return { id, family: family as Family, address, name: text(name, MAX_WALLET_NAME), added: typeof added === "number" ? added : 0 };
 }
 
-export const encodeKnown = ({ name = "", mine = false, friend = "", category = "" }: Known): unknown[] =>
-  [name.slice(0, MAX_WALLET_NAME), mine ? 1 : 0, friend, category];
+const yesNo = (value: boolean | undefined): unknown => (value === undefined ? "" : value ? 1 : 0);
+
+/** Whether what goes each way counts is written only where it was said: a line without it stays as short as it was. */
+export const encodeKnown = ({ name = "", mine = false, friend = "", category = "", counts }: Known): unknown[] => [
+  name.slice(0, MAX_WALLET_NAME), mine ? 1 : 0, friend, category,
+  ...(counts?.in !== undefined || counts?.out !== undefined ? [yesNo(counts.in), yesNo(counts.out)] : []),
+];
 
 export function decodeKnown(value: unknown): Known | null {
   if (!Array.isArray(value)) return null;
-  const [name, mine, friend, category] = value as unknown[];
+  const [name, mine, friend, category, coming, going] = value as unknown[];
   const out: Known = {};
+  const counts: NonNullable<Known["counts"]> = {};
+  if (coming === 0 || coming === 1) counts.in = coming === 1;
+  if (going === 0 || going === 1) counts.out = going === 1;
+  if (counts.in !== undefined || counts.out !== undefined) out.counts = counts;
   if (text(name, MAX_WALLET_NAME)) out.name = text(name, MAX_WALLET_NAME);
   if (mine === 1) out.mine = true;
   if (text(friend, 64)) out.friend = text(friend, 64);
@@ -254,8 +273,16 @@ export function decodeKnown(value: unknown): Known | null {
   return out;
 }
 
-/** Whether there is anything in what was said about an address worth a line of the log. */
-export const saysAnything = (value: Known): boolean => Object.values(value).some((part) => part !== undefined && part !== "" && part !== false);
+/** Whether there is anything in what was said about an address worth a line of the log. That something doesn't count is something said. */
+export const saysAnything = ({ counts, ...rest }: Known): boolean =>
+  counts?.in !== undefined || counts?.out !== undefined || Object.values(rest).some((part) => part !== undefined && part !== "" && part !== false);
+
+/** The same of what was said about one move. A title taken away is something said: the guessed one is not wanted. */
+export const marksAnything = ({ counts, category, title, note }: Mark): boolean =>
+  counts !== undefined || title !== undefined || Boolean(category) || Boolean(note);
+
+/** Whether two moves go the same way with the same address: then what is said of one about counting is said of the other. */
+export const alike = (a: Shown, b: Shown): boolean => a.who !== undefined && a.who === b.who && a.net !== 0 && b.net !== 0 && a.net > 0 === b.net > 0;
 
 export const encodeMark = ({ counts, category = "", title, note = "" }: Mark): unknown[] =>
   [counts === undefined ? "" : counts ? 1 : 0, category, title ?? null, note];

@@ -1,6 +1,5 @@
 import { memo } from "react";
-import { ownPicture } from "../lib/drawn.ts";
-import { type PixelArt, pixelArt } from "../lib/pixelart.ts";
+import { type PixelArt, ownPicture, pixelArt } from "@nonbank/core";
 import "./pic.css";
 
 /** As large as the phone draws an emoji to be read from: more would only be thrown away again. */

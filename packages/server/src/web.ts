@@ -61,7 +61,8 @@ export interface WebSplit {
   from: string;
   /** The bot's username, for the way into the app. */
   bot: string;
-  members: { id: string; name: string; paid: number; owed: number }[];
+  /** `pay`: where to pay them, in their words (account.ts), if they have said. */
+  members: { id: string; name: string; paid: number; owed: number; pay?: string }[];
   transfers: Transfer[];
   lines: SplitLine[];
   people: WebPerson[];
@@ -206,8 +207,10 @@ export async function viewOf(platform: Platform, { split, owner, inviter }: Foun
   const now = Math.floor(platform.now() / 1000);
 
   // Names as the one who sent the link calls people, then as they call themselves.
-  const rows = await db.all<{ id: string; user_id: number | null; contact: string | null; owner: number | null; telegram: string | null; own: string | null }>(
-    `SELECT sp.person AS id, sp.user_id, p.name AS contact, p.owner, u.name AS telegram,
+  const rows = await db.all<{
+    id: string; user_id: number | null; contact: string | null; owner: number | null; telegram: string | null; details: string | null; own: string | null;
+  }>(
+    `SELECT sp.person AS id, sp.user_id, p.name AS contact, p.owner, u.name AS telegram, u.details,
             (SELECT c.name FROM people c WHERE c.owner = :owner AND c.user_id = sp.user_id ORDER BY c.created_at, c.id LIMIT 1) AS own
        FROM split_people sp LEFT JOIN people p ON p.id = sp.person LEFT JOIN users u ON u.id = sp.user_id
       WHERE sp.split_id = :split AND sp.gone = 0`,
@@ -229,6 +232,7 @@ export async function viewOf(platform: Platform, { split, owner, inviter }: Foun
     if (!known || rank < known.rank) names.set(current(row.id), { name, rank });
   }
   const nameOf = (id: string) => names.get(id)?.name ?? "Someone";
+  const pay = new Map(rows.flatMap((row) => (row.details ? [[current(row.id), row.details] as const] : [])));
 
   const members = mergeMembers(JSON.parse(split.members) as Member[], current);
   const owes = transfers(members);
@@ -292,7 +296,7 @@ export async function viewOf(platform: Platform, { split, owner, inviter }: Foun
     view: {
       id: split.id, kind: split.kind, mode: split.mode, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency,
       date: split.date, from: inviter, bot: platform.bot,
-      members: members.map((member) => ({ ...member, name: nameOf(member.id) })),
+      members: members.map((member) => ({ ...member, name: nameOf(member.id), ...(pay.has(member.id) ? { pay: pay.get(member.id) } : {}) })),
       transfers: owes, lines, people,
     },
   };

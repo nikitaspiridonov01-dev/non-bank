@@ -52,12 +52,9 @@ export function ItemsStep({ lines, people, at, currency, onChange, onNext, onSha
     <Step className="items" top={t.flow.step(at + 1, people.length)}
       title={<><span className="items-cat"><Cat id={person} size={60} /></span>{you ? t.flow.items.whichYou : t.flow.items.which(nameOf(state, person))}</>}
       note={you ? t.flow.items.noteYou : t.flow.items.note}
-      footer={
-        <>
-          {orphans.length > 0 && <p className="items-orphans">{t.flow.items.orphans(orphans.length)}</p>}
-          <Button disabled={orphans.length > 0} onClick={onNext}>{mine.length === 0 ? t.flow.items.skip : t.flow.next}</Button>
-        </>
-      }>
+      // What keeps the walk from going on is said by the button that would go on, in its own place: a line over it that came and went
+      // made the list under the finger taller and shorter by itself.
+      footer={<Button disabled={orphans.length > 0} onClick={onNext}>{orphans.length > 0 ? t.flow.items.orphans(orphans.length) : mine.length === 0 ? t.flow.items.skip : t.flow.next}</Button>}>
       <div className="step-tools">
         <span>{t.flow.items.count(mine.length, items.length)}</span>
         <Tap className="link" feel="select" onClick={() => give(new Set(items.map((line) => line.id)), !all)}>{all ? t.flow.people.none : t.flow.people.all}</Tap>
@@ -166,7 +163,7 @@ function Breakdown({ part, currency, label }: {
       <ul className="breakdown">
         {part.items.map(({ line, amount }) => (
           <li key={line.id}>
-            <span>{line.name || t.receipt.line.new}{label(line) && <small> {label(line)}</small>}</span>
+            <span>{line.name || t.receipt.line.new}{label(line) && <small className="breakdown-of">{label(line)}</small>}</span>
             <Money amount={amount} currency={currency} />
           </li>
         ))}
@@ -174,7 +171,7 @@ function Breakdown({ part, currency, label }: {
           <li key={line?.id ?? kind} className="pale">
             <span>
               {name ?? t.split.service[kind]}{percentNote({ name, percent }) && <small> {percentNote({ name, percent })}</small>}
-              {line && label(line) && <small> {label(line)}</small>}
+              {line && label(line) && <small className="breakdown-of">{label(line)}</small>}
             </span>
             <Money amount={amount} currency={currency} sign="auto" />
           </li>

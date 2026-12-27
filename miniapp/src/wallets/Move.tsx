@@ -1,5 +1,5 @@
 import { categoryOf, convert } from "@nonbank/core";
-import { type Known, type Shown, networkOf } from "@nonbank/core/chains";
+import { type Known, type Shown, alike, networkOf } from "@nonbank/core/chains";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { explain, useApp } from "../data/view.ts";
@@ -60,6 +60,13 @@ export function MoveScreen({ id }: { id: string }) {
   const text = money(net, move.currency, "always");
   const network = networkOf(move.network);
   const say = (action: Promise<unknown>) => void action.catch((error: unknown) => { haptic.error(); toast(explain(error)); });
+  // Whether it counts is said of every transfer that goes the same way with the same address: the switch says so, and how many more it was.
+  const way = net > 0 ? "in" as const : "out" as const;
+  const more = who === undefined ? 0 : picture.moves.filter((other) => other.move.id !== id && alike(shown, other)).length;
+  const count = (on: boolean) => {
+    say(watcher.mark(id, { counts: on }));
+    if (more > 0) toast(w.countsAlike(more));
+  };
 
   /** What an address is called: by the user, as a friend, as a wallet of theirs, by the network's index; or written short. */
   const called = (address: string): string => {
@@ -121,8 +128,9 @@ export function MoveScreen({ id }: { id: string }) {
             )}
             {net !== 0 && (
               <Row className="move-counts" left={<span className="tile"><Icon name={off ? "minus" : "check"} size={20} /></span>}
-                title={net < 0 ? w.counts.expense : w.counts.income} note={why ? w.countsNote[why] : undefined}
-                right={<Switch on={!off} label={net < 0 ? w.counts.expense : w.counts.income} onChange={(on) => say(watcher.mark(id, { counts: on }))} />} />
+                title={net < 0 ? w.counts.expense : w.counts.income}
+                note={[why ? w.countsNote[why] : "", who === undefined ? "" : w.countsAll[way]].filter(Boolean).join(" ") || undefined}
+                right={<Switch on={!off} label={net < 0 ? w.counts.expense : w.counts.income} onChange={count} />} />
             )}
             {/* What doesn't count has no category: its line folds away rather than drop out. */}
             <AnimatePresence initial={false}>

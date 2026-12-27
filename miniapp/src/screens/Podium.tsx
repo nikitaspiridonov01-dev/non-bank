@@ -17,7 +17,8 @@ export interface Place {
 }
 
 const LOW = 30;
-const HIGH = 104;
+/** The tallest block, with a cat on it and a mark over the cat, leaves air under what the card says above the blocks: a mark right under that read as one more line of it. */
+const HIGH = 88;
 
 /**
  * Shares as blocks with the cats standing on them: the taller the block, the

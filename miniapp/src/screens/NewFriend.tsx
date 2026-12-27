@@ -16,7 +16,8 @@ import "./newfriend.css";
  * A new friend, by name. Their cat is there before the name is: the app
  * gives the id a cat is drawn from, so the one on this screen is the one
  * that stands in the lists afterwards. It stands on a block that says the
- * name as it is typed, the way the people of a split stand on theirs.
+ * name as it is typed, the way the people of a split stand on theirs, and
+ * the block in the grass of the garden that the pages of people are.
  *
  * The name is typed at once, so the screen is laid out for a keyboard from
  * the start: the field and the button stand above where the keys come, and
@@ -54,7 +55,7 @@ export function NewFriend({ onAdded }: { onAdded?: ((id: string) => void) | unde
   };
 
   return (
-    <div className="layer newfriend">
+    <div className="layer newfriend garden">
       <div className="hero newfriend-hero">
         <Sky />
         <Header plain />
@@ -64,12 +65,14 @@ export function NewFriend({ onAdded }: { onAdded?: ((id: string) => void) | unde
           </motion.div>
           <b className={typed ? "newfriend-block" : "newfriend-block empty"}>{typed || t.friend.noName}</b>
         </div>
+        <span className="hero-ground" />
       </div>
       <form className="newfriend-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <h1>{t.friend.new}</h1>
         <input id="new-person" value={name} maxLength={35} placeholder={t.flow.people.newName} autoComplete="off" autoCapitalize="words" ref={typedInto} enterKeyHint="done"
           onChange={(event) => type(event.target.value)} />
-        <Button submit busy={busy} disabled={!typed}>{typed ? t.friend.add(typed.length > 18 ? `${typed.slice(0, 17)}…` : typed) : t.add}</Button>
+        {/* The name stands on the cat's block and in the field already: the button doesn't say it a third time. */}
+        <Button submit busy={busy} disabled={!typed}>{t.add}</Button>
         {/* Good to know, not needed to go on: on a small phone it is under the keys. */}
         <p>{t.friend.newNote}</p>
       </form>

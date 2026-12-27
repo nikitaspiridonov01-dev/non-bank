@@ -1,7 +1,7 @@
 import { Context, type Platform, type TelegramUser } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { type Input, object } from "./input.ts";
-import { deleteMe, saveMe } from "./account.ts";
+import { deleteMe, saveDetails, saveMe } from "./account.ts";
 import type { Bot } from "./bot.ts";
 import { sendFile } from "./files.ts";
 import { guessCategory } from "./guess.ts";
@@ -37,6 +37,7 @@ const METHODS = {
   plan_delete: deletePlan,
   import_ios: importIos,
   me_save: saveMe,
+  details_save: saveDetails,
   me_delete: deleteMe,
   file_send: sendFile,
   photo_file: photoFile,

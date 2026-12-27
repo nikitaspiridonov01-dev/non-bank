@@ -1,0 +1,27 @@
+/* Where to pay a friend and the user's note about them, on the friend's page: two papers under the keys. */
+.about { display: grid; gap: 12px; margin: 0 16px; }
+.about:empty { display: none; }
+.about-card { display: grid; gap: 6px; padding: 14px 16px 13px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }
+.about-head { display: flex; align-items: center; gap: 10px; min-height: 30px; }
+.about-head b { flex: 1; min-width: 0; font: 600 16px/1.25 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.about-head .link { flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 30px; font-size: 15px; }
+.about-text { display: block; width: 100%; padding: 0; font-size: 16px; line-height: 23px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.about-card small { font-size: 13px; color: var(--ink-3); }
+/* A few lines to write, on a sheet. */
+.written textarea { display: block; width: 100%; min-height: 108px; padding: 12px 14px; border: 0; border-radius: 16px; background: var(--fill); color: inherit; font: 16px/23px var(--text); resize: none; outline: none; }
+.written textarea::placeholder { color: var(--ink-3); opacity: 1; }
+.written .leave-note { padding: 0 4px; font-size: 14px; color: var(--ink-2); }
+
+/* On the card of a split, over its button: the hint to say where to pay, or the question whether what was said is still right.
+   A picture, two lines and what answers them, in one row: it is read at a glance and takes little from the card. */
+.pay-tip-room { overflow: hidden; }
+.pay-tip { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding: 9px 10px 9px 12px; border-radius: 18px; background: color-mix(in srgb, var(--garden) 55%, var(--card)); }
+.pay-tip > .pic { margin-right: 2px; }
+.pay-tip p { flex: 1; display: grid; gap: 1px; min-width: 0; font-size: 13px; line-height: 18px; color: var(--ink-2); }
+.pay-tip p b { font: 600 15px/20px var(--display); color: var(--ink); text-wrap: balance; }
+/* What the user wrote is long and theirs to know: its first line, as far as it fits. */
+.pay-tip[data-kind="ask"] p b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pay-tip .chip { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 13px; }
+/* The smaller of the two answers: a sign alone, with room around it for a finger. */
+.pay-tip-key { flex: none; display: grid; place-items: center; width: 34px; height: 36px; border-radius: 12px; color: var(--ink-2); }
+.pay-tip-key:last-child { margin-right: -4px; color: var(--ink-3); }

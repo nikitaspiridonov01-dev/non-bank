@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Room, type View, WIDE, arc, cloudAt, drop, glide, goal, leaves, spot } from "../src/lib/walk.ts";
+import { type Room, type View, WIDE, arc, cloudAt, cloudWay, drop, glide, goal, leaves, spot } from "../src/lib/walk.ts";
 
 const view = (top: number, taken = 100): View => ({ top, tall: 800, taken });
 
@@ -121,6 +121,17 @@ describe("a cloud behind the page", () => {
       const at = cloudAt(0.6, 0.18, top, 800);
       expect(at).toBeGreaterThanOrEqual(-60);
       expect(at).toBeLessThan(1540);
+    }
+  });
+  it("has the same way when a browser is told all of it at once", () => {
+    for (const most of [300, 3000, 48_000]) {
+      const way = cloudWay(0.6, 0.3, 800, most);
+      expect(way.every(({ offset }, i) => offset >= (way[i - 1]?.offset ?? 0) && offset <= 1)).toBe(true);
+      for (let top = 1; top < most; top += most / 97) {
+        const next = way.findIndex(({ offset }) => offset > top / most);
+        const [a, b] = [way[next - 1]!, way[next]!];
+        expect(a.y + ((b.y - a.y) * (top / most - a.offset)) / (b.offset - a.offset)).toBeCloseTo(cloudAt(0.6, 0.3, top, 800), 3);
+      }
     }
   });
 });

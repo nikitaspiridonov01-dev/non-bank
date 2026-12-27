@@ -2,7 +2,7 @@
 .air { animation: air 1.2s; }
 @keyframes air { from { opacity: 0; } }
 /* They stay where the page puts them, on their way of their own; and there are clouds in the night as well, dark ones. */
-.air .cloud { top: 0; animation: none; }
+.air .cloud { top: 0; animation: none; will-change: transform; }
 :root[data-shade="dark"] .air .cloud { display: block; opacity: 0.6; }
 
 /* The user's cat on its way over the page. Everything of it is in pixels of the page, and scrolls with it. */
@@ -23,7 +23,7 @@
 /* In the air it stays in one place of the screen while the page goes by. */
 .walk-air { position: sticky; top: 0; z-index: 6; height: 0; pointer-events: none; }
 .walk-air:is([data-is=""], :not([data-is])) { display: none; }
-.walk-flight { position: absolute; left: 0; top: 0; width: 50px; height: 45px; transform-origin: 50% 50%; }
+.walk-flight { position: absolute; left: 0; top: 0; width: 50px; height: 45px; transform-origin: 50% 50%; will-change: transform; }
 .walk-air[data-is="up"] .walk-flight { transform-origin: 50% -70px; }
 .walk-air[data-is="loose"] .walk-flight > .cat, .walk-air:not([data-is="down"]) .walk-wind, .walk-air[data-is="down"] .walk-balloon { display: none; }
 .walk-balloon { position: absolute; left: 1px; bottom: 38px; }

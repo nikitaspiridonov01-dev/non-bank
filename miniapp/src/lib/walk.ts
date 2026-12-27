@@ -68,6 +68,8 @@ export function spot({ from, to }: Room, was: number, dice: number): number {
   return Math.round(was - from > room / 2 ? Math.max(from, was - WIDE - room * 0.2 * dice) : Math.min(from + room, was + WIDE + room * 0.2 * dice));
 }
 
+/** How far over the upper edge a cloud is when it has left for certain. */
+const OVER = 60;
 /**
  * Where a cloud far behind the page is on the screen, `part` of its height
  * from the top when nothing is scrolled: it goes up more slowly than the
@@ -75,6 +77,18 @@ export function spot({ from, to }: Room, was: number, dice: number): number {
  * of clouds, one of them under the lower edge.
  */
 export function cloudAt(part: number, slow: number, top: number, tall: number): number {
-  const [all, over] = [tall * 2, 60];
-  return (((part * tall - top * slow + over) % all) + all) % all - over;
+  const all = tall * 2;
+  return (((part * tall - top * slow + OVER) % all) + all) % all - OVER;
+}
+
+/**
+ * The whole way of a cloud on a page that can be scrolled by `most`: where
+ * it is at which part of that. In between it goes evenly, and where two
+ * places have the same part, it is at the lower edge again from there on.
+ */
+export function cloudWay(part: number, slow: number, tall: number, most: number): { offset: number; y: number }[] {
+  const from = cloudAt(part, slow, 0, tall);
+  const way = [{ offset: 0, y: from }];
+  for (let top = (from + OVER) / slow; top < most; top += (tall * 2) / slow) way.push({ offset: top / most, y: -OVER }, { offset: top / most, y: tall * 2 - OVER });
+  return [...way, { offset: 1, y: cloudAt(part, slow, most, tall) }];
 }

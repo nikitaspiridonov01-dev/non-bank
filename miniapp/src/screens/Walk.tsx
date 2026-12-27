@@ -3,7 +3,7 @@ import { useApp } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { useWallets } from "../lib/chain.ts";
 import { fullDate } from "../lib/format.ts";
-import { AT_BEAM, type Arc, type Room, TALL, WIDE, arc, cloudAt, drop, glide, goal, leaves, spot } from "../lib/walk.ts";
+import { AT_BEAM, type Arc, type Room, TALL, WIDE, arc, cloudAt, cloudWay, drop, glide, goal, leaves, spot } from "../lib/walk.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { CLOUDS } from "../ui/Sky.tsx";
@@ -30,11 +30,24 @@ export function Air() {
   useEffect(() => {
     const page = box.current!.parentElement!.nextElementSibling!;
     const clouds = box.current!.querySelectorAll<SVGElement>(".cloud");
-    const drift = () => PUFFS.forEach(([, y, , slow], i) => {
-      clouds[i]!.style.transform = `translateY(${cloudAt(y / 100, slow, page.scrollTop, page.clientHeight).toFixed(1)}px)`;
-    });
+    const at = (y: number) => `translateY(${y.toFixed(1)}px)`;
+    const drift = () => PUFFS.forEach(([, y, , slow], i) => { clouds[i]!.style.transform = at(cloudAt(y / 100, slow, page.scrollTop, page.clientHeight)); });
     drift();
     if (calm) return;
+    // Chrome sorts the whole page into layers anew for everything that a page moves on it by itself, on every frame. Told the way of
+    // the clouds once, it moves them on its own. An iPhone is not that hard to please, and has only learned this with iOS 26.
+    if ("ScrollTimeline" in window && !("GestureEvent" in window)) {
+      const timeline = new ScrollTimeline({ source: page, axis: "block" });
+      let ways: Animation[] = [];
+      const lay = () => {
+        const [tall, most] = [page.clientHeight, page.scrollHeight - page.clientHeight];
+        for (const way of ways) way.cancel();
+        ways = most <= 0 ? [] : PUFFS.map(([, y, , slow], i) => clouds[i]!.animate(cloudWay(y / 100, slow, tall, most).map(({ offset, y }) => ({ offset, transform: at(y) })), { timeline, fill: "both" }));
+      };
+      const sized = new ResizeObserver(lay);
+      for (const one of [page, page.querySelector(".hero")!, page.querySelector(".home-page")!]) sized.observe(one);
+      return () => sized.disconnect();
+    }
     page.addEventListener("scroll", drift, { passive: true });
     return () => page.removeEventListener("scroll", drift);
   }, []);
@@ -112,6 +125,8 @@ const STILL_MS = 110;
 const ALOFT_MS = 260;
 /** It gathers itself before it jumps, and comes to rest after it has landed. */
 const [CROUCH_MS, LAND_MS] = [70, 200];
+/** What stands in a card feels the landing from this far, in pixels: the farther, the less. */
+const WAVE = 240;
 /** It lies down at the end of the page when nothing happens for a while. */
 const SLEEPY_MS = 1400;
 /** Up a thing slows down, and down it gets faster, by the square of the time. */
@@ -191,23 +206,36 @@ function walk(cat: HTMLElement, air: HTMLElement): () => void {
     return { from, to };
   };
 
-  /** The beam gives way a little and comes back. */
+  /** The beam gives way a little and comes back. Two such movements of one thing are more than a browser can leave to the screen: the one before is over. */
+  let swings: Animation | undefined;
   const swing = (by: number) => {
-    hero.querySelector(".seesaw-beam")?.animate([0, by, -0.62 * by, 0.34 * by, -0.14 * by, 0].map((deg) => ({ rotate: `${deg}deg` })), { duration: 1100, easing: "ease-in-out" });
+    swings?.cancel();
+    swings = hero.querySelector(".seesaw-beam")?.animate([0, by, -0.62 * by, 0.34 * by, -0.14 * by, 0].map((deg) => ({ rotate: `${deg}deg` })), { duration: 1100, easing: "ease-in-out" });
+  };
+  /**
+   * Several things hop for `ms` each, one after another: `high` pixels up,
+   * `wait` ms after the first. They set off and arrive all at once, and
+   * only stand still in between: with every beginning and every end a
+   * browser sorts the whole page into layers anew.
+   */
+  const hopping = (all: { one: Element; high: number; wait: number }[], ms: number) => {
+    const total = ms + Math.max(0, ...all.map(({ wait }) => wait));
+    for (const { one, high, wait } of all) {
+      const at = (y: number, when: number, easing = "linear") => ({ ...(one instanceof SVGElement ? { transform: `translateY(${y}px)` } : { translate: `0 ${y}px` }), offset: when / total, easing });
+      one.animate([at(0, 0), at(0, wait, RISING), at(-high, wait + ms / 2, FALLING), at(0, wait + ms), at(0, total)], total);
+    }
   };
   /** Everyone on the seesaw hops, one after another. */
-  const cheer = (high: number) => {
-    hero.querySelectorAll(".seesaw-seat > .cat, .seesaw-me").forEach((one, i) => {
-      one.animate([{ translate: "0 0", easing: RISING }, { translate: `0 ${-high}px`, easing: FALLING }, { translate: "0 0" }], { duration: 320, delay: i * 45 });
-    });
-  };
+  const cheer = (high: number) => hopping([...hero.querySelectorAll(".seesaw-seat > .cat, .seesaw-me > .cat")].map((one, i) => ({ one, high, wait: i * 45 })), 320);
 
-  /** What stands in a card feels it when the cat lands on it: the pictures of its rows, or the bars of the month, one after another from there. */
+  /** What stands in a card near by feels it when the cat lands on it: the pictures of its rows, or the bars of the month, one after another from there. */
   const wave = (on: HTMLElement) => {
     const from = cat.getBoundingClientRect();
-    const all = [...on.querySelectorAll(".avatar, .tile, .days-bars b")].slice(0, 31);
-    const far = all.map((one) => { const box = one.getBoundingClientRect(); return Math.hypot(box.left - from.left, box.top - from.bottom); });
-    all.forEach((one, i) => one.animate([{ translate: "0 0", easing: RISING }, { translate: "0 -4px", easing: FALLING }, { translate: "0 0" }], { duration: 240, delay: far[i]! * 0.8 }));
+    hopping([...on.querySelectorAll(".avatar, .tile, .days-bars b")].flatMap((one) => {
+      const box = one.getBoundingClientRect();
+      const far = Math.hypot(box.left - from.left, box.top - from.bottom);
+      return far < WAVE ? [{ one, high: Number((5 * (1 - far / WAVE)).toFixed(1)), wait: far * 0.8 }] : [];
+    }), 240);
   };
 
   const land = (on: HTMLElement | "beam", x: number) => {
@@ -236,6 +264,7 @@ function walk(cat: HTMLElement, air: HTMLElement): () => void {
     look();
   };
 
+  let pressed: Animation | undefined;
   /** From there to a card, to the ground or to its place under the seesaw. */
   const hop = (on: HTMLElement | "beam", from: { x: number; y: number }, falling = false) => {
     const end = on === "beam" ? beam : { x: spot(room(on), from.x, Math.random()), y: edge(on) };
@@ -261,12 +290,14 @@ function walk(cat: HTMLElement, air: HTMLElement): () => void {
     // It gathers itself, stretches out on the way and is pressed flat for a moment where it lands.
     const all = wait + way.ms + LAND_MS;
     const pose = (ms: number, wide: number, tall: number) => ({ transform: `scale(${wide}, ${tall})`, offset: ms / all, easing: "ease-out" });
-    body.animate([
+    pressed?.cancel();
+    pressed = body.animate([
       { transform: "none" }, ...(wait > 0 ? [pose(wait, 1.16, 0.78)] : []), pose(wait + way.ms * 0.18, 0.88, 1.14), pose(wait + way.ms * 0.9, 0.93, 1.09),
       pose(wait + way.ms + 40, 1.24, 0.7), pose(wait + way.ms + 120, 0.95, 1.06), { transform: "none" },
     ], { duration: all });
     // A long way is worth turning over once.
-    if (Math.abs(end.y - from.y) > 230) turn.animate([{ rotate: "0deg" }, { rotate: end.x < from.x ? "-360deg" : "360deg" }], { duration: way.ms * 0.86, delay: wait, easing: "ease-in-out" });
+    const round = end.x < from.x ? "-360deg" : "360deg";
+    if (Math.abs(end.y - from.y) > 230) turn.animate([{ rotate: "0deg", easing: "ease-in-out" }, { rotate: round, offset: 0.86 }, { rotate: round }], how);
     goes.finished.then(() => { if (state === mine) land(on, end.x); }, () => {});
   };
 

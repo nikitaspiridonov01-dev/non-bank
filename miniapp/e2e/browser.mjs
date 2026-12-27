@@ -4,7 +4,12 @@
 import { availableParallelism } from "node:os";
 import { chromium } from "playwright-core";
 
-export const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: "chrome" });
+export const browser = await chromium.launch({
+  ...(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : { channel: "chrome" }),
+  // The letters of a screen as coarse as this one are smoothed in colours, which takes a page that is one with what is behind it to be
+  // drawn anew for every pixel it is scrolled by. No phone has such a screen.
+  args: ["--disable-lcd-text"],
+});
 
 let failed = 0;
 
@@ -127,6 +132,20 @@ export const rest = (page, selector, limit = 5000) => page.evaluate(([selector, 
   };
   requestAnimationFrame(look);
 }), [selector, limit]);
+
+/** The same for one thing, before a finger is put on it: `locator` finds it where it stays, and it is no longer on its way there. */
+export const still = (locator, limit = 5000) => locator.evaluate((one, limit) => new Promise((resolve) => {
+  const place = () => { const { left, top, width, height } = one.getBoundingClientRect(); return [left, top, width, height].map((edge) => edge.toFixed(1)).join(); };
+  const until = performance.now() + limit;
+  let [last, unmoved] = [place(), 0];
+  requestAnimationFrame(function look() {
+    const now = place();
+    unmoved = now === last ? unmoved + 1 : 0;
+    last = now;
+    if (unmoved >= 6 || performance.now() > until) resolve();
+    else requestAnimationFrame(look);
+  });
+}), limit);
 
 /** Waits until `read` gives what is expected: screens settle in their own time. */
 export async function becomes(read, expected, what, timeout = 6000) {

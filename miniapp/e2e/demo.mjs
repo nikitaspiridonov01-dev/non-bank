@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { becomes, debtsOf, finish, open, ownClipboard, rest, run, same } from "./browser.mjs";
+import { becomes, debtsOf, finish, open, ownClipboard, rest, run, same, still } from "./browser.mjs";
 
 const html = readFileSync(new URL("../dist-demo/index.html", import.meta.url));
 const server = createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end(html)).listen(0);
@@ -42,10 +42,11 @@ async function touched() {
     if (!hold) await lift();
   };
   /**
-   * A tap of the finger on what `locator` finds. A finger is not a mouse: it is down and up first, and only then
-   * come the press, the release and the click, sent to whatever is under it by then.
+   * A tap of the finger on what `locator` finds, once that has come to where it stays. A finger is not a mouse: it is down
+   * and up first, and only then come the press, the release and the click, sent to whatever is under it by then.
    */
   const tap = async (locator) => {
+    await still(locator);
     const box = await locator.boundingBox();
     await touch("touchStart", box.x + box.width / 2, box.y + box.height / 2);
     await page.waitForTimeout(30);
@@ -1814,20 +1815,21 @@ await run({
   "more small things the iPhone app had: an amount is copied by holding it, a friend is looked up by name, what came by itself is marked": async () => {
     const { page, app } = await alex();
     await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-    /** A finger that rests on something for that long. */
+    /** A finger that rests on something for that long, or until the amount under it shows that it is taken. */
     const hold = async (locator, ms) => {
+      await still(locator);
       const box = await locator.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.mouse.down();
-      await page.waitForTimeout(ms);
+      if (ms) await page.waitForTimeout(ms);
+      else await becomes(() => locator.evaluate((element) => element.classList.contains("held")), true, "it shows that it is taken");
     };
     const clipboard = () => page.evaluate(() => navigator.clipboard.readText());
     await page.evaluate(() => navigator.clipboard.writeText("nothing yet"));
 
     // What Mila owes, held: it lights up, and lifting the finger copies it as a number a banking app takes.
     const owed = app.locator(".home-page .row", { hasText: "Mila" }).locator(".money").first();
-    await hold(owed, 650);
-    same(await owed.evaluate((element) => element.classList.contains("held")), true, "it shows that it is taken");
+    await hold(owed);
     await page.mouse.up();
     await becomes(text(app.locator(".toast")), "Copied 75.77", "the app says what it copied");
     same(await clipboard(), "75.77", "on the clipboard");
@@ -1849,7 +1851,7 @@ await run({
     await app.getByRole("button", { name: "Back", exact: true }).click();
     await app.locator(".friend-head").waitFor({ state: "detached" });
     // The total of the first screen too: all of it, as one number.
-    await hold(app.locator(".hero-head h1"), 650);
+    await hold(app.locator(".hero-head h1"));
     await page.mouse.up();
     await becomes(clipboard, "67.74", "the total");
 
@@ -3370,36 +3372,34 @@ await run({
   "while the page rushes by the cat falls beside it or hangs from a balloon, and lands on a card once it is slow again": async () => {
     const { page, app } = await alex();
     await app.locator(".walk-cat").waitFor({ state: "attached" });
-    /** The page goes on by itself as after a flick on a phone. Tells what became of the cat meanwhile, and the longest that nothing was drawn. */
+    /**
+     * The page goes on by itself as after a flick on a phone. Tells what became of the cat meanwhile. Until it stops, the time of the page
+     * goes by 16 ms with every frame, however long that took to draw: a busy machine shows the page in leaps, which is no page rushing by.
+     */
     const fling = (speed) => page.evaluate((speed) => new Promise((done) => {
       const list = document.querySelector(".scroll.home");
-      const seen = new Set();
-      let [at, was, slowest] = [list.scrollTop, performance.now(), 0];
-      requestAnimationFrame(function step(now) {
-        const kept = 0.998 ** (now - was);
+      const [real, seen, due] = [{ setTimeout, clearTimeout }, new Set(), new Map()];
+      let [at, time, last] = [list.scrollTop, performance.now(), 0];
+      performance.now = () => time;
+      window.setTimeout = (act, ms = 0) => { due.set(last -= 1, { act, when: time + ms }); return last; };
+      window.clearTimeout = (id) => { if (!due.delete(id)) real.clearTimeout.call(window, id); };
+      requestAnimationFrame(function step() {
+        const kept = 0.998 ** 16;
         at += (speed * (1 - kept)) / -Math.log(0.998);
-        slowest = Math.max(slowest, now - was);
-        [speed, was] = [speed * kept, now];
+        [speed, time] = [speed * kept, time + 16];
         list.scrollTop = at;
         seen.add(document.querySelector(".walk-air").dataset.is);
-        if (Math.abs(speed) > 0.03) requestAnimationFrame(step); else done({ seen: [...seen], slowest: Math.round(slowest) });
+        for (const [id, { act, when }] of [...due]) if (when <= time && due.delete(id)) act();
+        if (Math.abs(speed) > 0.05) return void requestAnimationFrame(step);
+        delete performance.now;
+        Object.assign(window, real);
+        for (const { act, when } of due.values()) setTimeout(act, when - time);
+        done([...seen].filter(Boolean));
       });
     }), speed);
-    const settled = () => becomes(async () => ["beam", "on a card"].includes(await walker(page)), true, "it has come to rest");
-    const flung = async (speed, way, what) => {
-      const from = await page.evaluate(() => document.querySelector(".scroll.home").scrollTop);
-      for (let tries = 1; ; tries++) {
-        const { seen, slowest } = await fling(speed);
-        if (seen.includes(way)) return;
-        // A machine too busy to draw the page as a phone does shows it in leaps, which are not a page rushing by: once more from the same place.
-        if (slowest < 60 || tries === 8) throw new Error(`${what}: it was "${seen}", with up to ${slowest} ms between two frames`);
-        await scrollHome(page, from);
-        await settled();
-      }
-    };
-    await flung(4, "down", "down the page it falls");
+    same((await fling(4))[0], "down", "down the page it falls");
     await becomes(() => walker(page), "on a card", "and lands");
-    await flung(-3, "up", "up the page a balloon takes it");
+    same((await fling(-3))[0], "up", "up the page a balloon takes it");
     await becomes(() => walker(page), "on a card", "which lets go of it");
     same(await page.evaluate(() => getComputedStyle(document.querySelector(".walk-air")).pointerEvents), "none", "nothing of it is in the way of a finger");
     same(page.errors, [], "errors");
@@ -5727,8 +5727,7 @@ await run({
       same(await typedInto(), id, `${what} is still typed into once the tap is over`);
     };
     await tap(app.locator(".fab"));
-    await app.locator(".compose").waitFor();
-    await page.waitForTimeout(600);
+    await arrived(app, ".compose");
     // The name of the expense, from a button that is tapped.
     await tap(app.locator(".compose-title"));
     await kept("expense-title", "the name of the expense");

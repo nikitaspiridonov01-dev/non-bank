@@ -14,8 +14,18 @@ export const browser = await chromium.launch({
 
 let failed = 0;
 
-/** What the check that is running has opened. */
-const opened = new AsyncLocalStorage();
+/** The check that is running: the pages it has opened, and how many times it was run before. */
+const running = new AsyncLocalStorage();
+
+/**
+ * How many times the check that asks was run before: none, as a rule. What
+ * a check leaves behind on a server is there when it is run once more, and
+ * whoever is new to it has to be somebody else then.
+ */
+export const before = () => running.getStore()?.before ?? 0;
+
+/** The machines of GitHub are slow, and shared: there everything is waited for longer. What doesn't come at all fails there too, a little later. */
+const PATIENCE = process.env.CI ? 2.5 : 1;
 
 /** Until the page draws its next frame. */
 export const frame = (page) => page.evaluate(() => new Promise((next) => { requestAnimationFrame(next); }));
@@ -45,6 +55,7 @@ const JOBS = Math.max(2, Number(process.env.JOBS) || Math.min(8, availableParall
  * One that fails while the others keep the machine busy has it to itself
  * once more in the end: what is wrong with the app is wrong then too. It is
  * told all the same, for a check should not mind how fast a machine is.
+ * AGAIN=1 runs every check once more, to see that each of them can be.
  *
  * The pages of a check are closed with it. Left open they went on moving
  * all of their cats and clouds, more and more of them, and the last checks
@@ -57,24 +68,31 @@ export async function run(checks) {
     const started = Date.now();
     const pages = [];
     try {
-      await opened.run(pages, check);
+      await running.run({ pages, before: again ? 1 : 0 }, check);
       console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)${again}`);
       return true;
     } catch (error) {
       console.log(`FAIL  ${name}${again}\n${String(error.stack ?? error).split("\n").slice(0, process.env.ONLY ? 60 : 8).join("\n")}`);
+      // A check sees only what it looks for. What the app has said besides, and what broke on its pages, may say why.
+      for (const page of pages.flatMap((context) => context.pages())) {
+        const toasts = await page.evaluate(() => window.toasts).catch(() => undefined) ?? [];
+        if (toasts.length || page.errors?.length) console.log(`      The app said ${JSON.stringify(toasts)}, and on its page went wrong ${JSON.stringify(page.errors ?? [])}.`);
+      }
       return false;
     } finally {
       await Promise.all(pages.map((page) => page.close()));
     }
   };
   await Promise.all(Array.from({ length: JOBS }, async () => {
-    for (let next = waiting.shift(); next; next = waiting.shift()) if (!(await tried(next))) lost.push(next);
+    for (let next = waiting.shift(); next; next = waiting.shift()) if (!(await tried(next)) || process.env.AGAIN) lost.push(next);
   }));
-  for (const one of lost) if (process.env.ONLY || !(await tried(one, ", alone"))) failed += 1;
+  for (const one of lost) if ((process.env.ONLY && !process.env.AGAIN) || !(await tried(one, ", alone"))) failed += 1;
 }
 
-export async function finish() {
+/** `about`: what else may say why, asked for when something has failed. */
+export async function finish(about = undefined) {
   await browser.close();
+  if (failed && about) console.log(about());
   console.log(failed ? `${failed} failed` : "all passed");
   process.exit(failed ? 1 : 0);
 }
@@ -87,15 +105,35 @@ export async function finish() {
  */
 export async function open(url, { before, where = { locale: "en-US", timezoneId: "UTC" } } = {}) {
   const context = await browser.newContext({ viewport: { width: 390, height: 780 }, reducedMotion: "no-preference", ...where });
-  opened.getStore()?.push(context);
+  running.getStore()?.pages.push(context);
   const page = await context.newPage();
-  page.setDefaultTimeout(8000);
+  page.setDefaultTimeout(8000 * PATIENCE);
   page.errors = [];
   page.on("pageerror", (error) => page.errors.push(error.message));
+  await page.addInitScript(() => {
+    window.toasts = [];
+    new MutationObserver((changes) => {
+      for (const { addedNodes } of changes) for (const node of addedNodes) {
+        if (!(node instanceof Element)) continue;
+        for (const toast of node.matches(".toast") ? [node] : node.querySelectorAll(".toast")) window.toasts.push(toast.firstElementChild?.textContent ?? "");
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   await before?.(page);
   await page.goto(url);
   return page;
 }
+
+/**
+ * Waits until the app has said this at the bottom of its page. Such a line is gone in three seconds, and on a busy machine nobody may
+ * have looked by then: the page keeps what was said, and what was asked for once, with all before it, is not found a second time.
+ */
+export const toasted = (at, words, timeout = 8000) => (at.page?.() ?? at).waitForFunction((words) => {
+  const found = window.toasts.findIndex((said) => said.includes(words));
+  return found >= 0 && window.toasts.splice(0, found + 1).length > 0;
+}, words, { timeout: timeout * PATIENCE }).catch(async (error) => {
+  throw new Error(`the app never said "${words}", but ${JSON.stringify(await (at.page?.() ?? at).evaluate(() => window.toasts))}`, { cause: error });
+});
 
 /**
  * What the page copies is kept in the page from here on, for it to paste as
@@ -182,7 +220,7 @@ export const still = (locator, limit = 5000) => locator.evaluate((one, limit) =>
 
 /** Waits until `read` gives what is expected: screens settle in their own time. */
 export async function becomes(read, expected, what, timeout = 6000) {
-  const until = Date.now() + timeout;
+  const until = Date.now() + timeout * PATIENCE;
   let last;
   do {
     last = await read().catch((error) => String(error).split("\n")[0]);

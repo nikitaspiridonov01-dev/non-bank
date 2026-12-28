@@ -2,7 +2,7 @@
 
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { becomes, debtsOf, finish, frame, glide, open, ownClipboard, rest, run, same, still } from "./browser.mjs";
+import { becomes, debtsOf, finish, frame, glide, open, ownClipboard, rest, run, same, still, toasted } from "./browser.mjs";
 
 const whole = readFileSync(new URL("../dist-demo/index.html", import.meta.url), "utf8");
 /** The picture the app opens with is there to be looked at for a while. Only the check about that waits for it. */
@@ -34,16 +34,23 @@ async function touched({ before, query = "" } = {}) {
   await app.locator(".home-page .row").first().waitFor();
   await page.waitForTimeout(900);
   const wire = await page.context().newCDPSession(page);
-  const touch = (type, x, y) => wire.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
+  /** When the finger did what it did last, in seconds: the page tells by this how fast it goes. */
+  let last = 0;
+  const touch = (type, x, y, at = Date.now() / 1000) => {
+    last = Math.max(last, at);
+    return wire.send("Input.dispatchTouchEvent", { type, timestamp: last, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
+  };
   const lift = () => touch("touchEnd");
+  /** A step of the finger takes a sixtieth of a second, however long the machine is busy with it: a flick is a flick on a slow one too. */
   const pull = async (x, y, dx, dy = 0, { steps = 14, hold = false, resting } = {}) => {
     await touch("touchStart", x, y);
     await resting?.();
+    const began = Date.now() / 1000;
     for (let i = 1; i <= steps; i += 1) {
       await frame(page);
-      await touch("touchMove", x + (dx * i) / steps, y + (dy * i) / steps);
+      await touch("touchMove", x + (dx * i) / steps, y + (dy * i) / steps, began + i / 60);
     }
-    if (!hold) await lift();
+    if (!hold) await touch("touchEnd", 0, 0, began + (steps + 0.2) / 60);
   };
   /**
    * A tap of the finger on what `locator` finds, once that has come to where it stays. A finger is not a mouse: it is down
@@ -659,7 +666,7 @@ await run({
     // A browser has no wallet to open: the app says what Telegram does here. From then on the sheet asks for the one thing left to do,
     // because nothing comes back from that form.
     await row.click();
-    await becomes(text(app.locator(".toast")), "Telegram opens its wallet here, with the sum filled in", "said in a browser");
+    await toasted(app, "Telegram opens its wallet here, with the sum filled in");
     same([await note(), await text(app.locator(".coin-hint"))()], ["Sent it? Slide the coin to count it: the transfer can’t be seen from here.", "Slide once it’s sent"], "what is left to do");
     same(await app.locator(".settle-worth").count(), 0, "the amount is still euros, and counts as itself");
     await app.locator(".coin").focus();
@@ -1821,7 +1828,7 @@ await run({
       const page = await open(`${url}?data=crowd`, { where: { locale: "en-US", timezoneId: "UTC", viewport: { width, height } } });
       const app = page.locator(".app");
       const at = `at ${width}`;
-      await app.locator(".home-page .row").nth(4).waitFor();
+      await app.locator(".home-page .row").nth(4).waitFor({ timeout: 30_000 });
       await page.waitForTimeout(900);
       // No words go past the edge of the screen, but in a row that scrolls sideways, and nobody on a plank stands past its ends.
       const out = () => page.evaluate(() => {
@@ -2455,7 +2462,7 @@ await run({
     const cost = await middleOf(price);
     same(await rests(page, cost.x, cost.y + cost.height / 2 + 6), "6", "what lights up under it is the amount");
     await becomes(copied, "6", "what it cost is on the clipboard");
-    await becomes(text(app.locator(".toast")), "Copied 6", "and it is said");
+    await toasted(app, "Copied 6");
     // What it all comes to for one of them is a sentence: it gives the amount in it, wherever the finger is.
     const upshot = slip.locator(".split-part-upshot > span");
     const mine = await middleOf(upshot);
@@ -2511,7 +2518,7 @@ await run({
     const owed = app.locator(".home-page .row", { hasText: "Mila" }).locator(".money").first();
     await hold(owed);
     await page.mouse.up();
-    await becomes(text(app.locator(".toast")), "Copied 75.77", "the app says what it copied");
+    await toasted(app, "Copied 75.77");
     same(await clipboard(), "75.77", "on the clipboard");
     // The tap that ended the hold opened nothing; a tap of its own still does.
     await page.waitForTimeout(450);
@@ -2660,7 +2667,7 @@ await run({
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
     await page.keyboard.type("0");
     await save(app);
-    await app.locator(".toast", { hasText: "Saved: the next is added" }).waitFor();
+    await toasted(app, "Saved: the next is added");
     await becomes(async () => / Flat €4,500 in \d+ days$/.test(await text(card)()), true, "the next one will be dearer");
     same(await app.locator(".plan.shared").count(), 1, "still one plan");
 
@@ -2672,7 +2679,7 @@ await run({
     same(await text(sheet.locator(".leave-note"))(), "Alex set this split up to come back. Each one is added on its day. Anyone in it can stop that.", "whose it is");
     same(await sheet.getByRole("button", { name: "Change what comes next" }).count(), 0, "only its owner changes it");
     await sheet.getByRole("button", { name: "Stop repeating" }).click();
-    await app.locator(".toast", { hasText: "It won’t be added again" }).waitFor();
+    await toasted(app, "It won’t be added again");
     await becomes(() => app.locator(".split-repeats").count(), 0, "the card no longer says so");
     await page.locator(".note-card", { hasText: "“Flat” won’t be added by itself any more: Boris stopped it." }).waitFor();
 
@@ -2698,7 +2705,7 @@ await run({
     await app.locator(".sheet").getByRole("button", { name: "Done" }).click();
     same([await dayOf(app)(), await text(app.locator(".compose-day"))()], ["Tomorrow", "Tomorrow"], "the day, read out and next to its leaf");
     await save(app);
-    await app.locator(".toast", { hasText: "Planned: it is added Tomorrow" }).waitFor();
+    await toasted(app, "Planned: it is added Tomorrow");
     const card = app.locator(".plan.shared", { hasText: "Karaoke" });
     await becomes(async () => (await text(card)()).endsWith(" Karaoke €30 Tomorrow"), true, "it waits among what is coming up");
     same(await card.locator(".plan-marks svg").count(), 1, "no sign of repeating: it comes once");
@@ -2710,7 +2717,7 @@ await run({
     await card.click();
     await app.getByRole("button", { name: "Delete" }).click();
     await yes(app, "Delete this planned split?");
-    await app.locator(".toast", { hasText: "It won’t be added any more" }).waitFor();
+    await toasted(app, "It won’t be added any more");
     await becomes(() => card.count(), 0, "gone");
     await app.locator(".toast").getByRole("button", { name: "Undo" }).click();
     await becomes(async () => (await text(card)()).endsWith(" Karaoke €30 Tomorrow"), true, "back");
@@ -3641,7 +3648,7 @@ await run({
     // Removed: the expense stays and counts as "Other". Undo brings the category back.
     await line("Fishing").click();
     await screen.getByRole("button", { name: "Delete" }).click();
-    await app.locator(".toast", { hasText: "“Fishing” is removed" }).waitFor();
+    await toasted(app, "“Fishing” is removed");
     await screen.waitFor({ state: "detached" });
     same(await line("Fishing").count(), 0, "gone from the list");
     // The screen on top is the one that goes back; the one under it has a button of its own.
@@ -3650,7 +3657,7 @@ await run({
     await line("Fishing").waitFor();
     await line("Fishing").click();
     await screen.getByRole("button", { name: "Delete" }).click();
-    await app.locator(".toast", { hasText: "“Fishing” is removed" }).waitFor();
+    await toasted(app, "“Fishing” is removed");
     await screen.waitFor({ state: "detached" });
     await back();
     await back();
@@ -3968,7 +3975,7 @@ await run({
     await becomes(text(move.locator(".card-amount")), "+ETH 0.10", "one of the two that came");
     same(await text(move.locator(".move-counts"))(), "Count as income The same for every transfer from this address.", "the switch says whom else it speaks for");
     await move.locator(".move-counts .switch").click();
-    await app.locator(".toast", { hasText: "The same for 1 more transfer" }).waitFor();
+    await toasted(app, "The same for 1 more transfer");
     await becomes(() => move.locator(".move-kind").count(), 0, "it doesn't count now");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await move.waitFor({ state: "detached" });
@@ -3990,7 +3997,7 @@ await run({
     await app.getByRole("button", { name: "Settings" }).click();
     await setting(app, "Export").click();
     await app.locator(".sheet .row", { hasText: "Everything" }).click();
-    await app.locator(".toast", { hasText: "The file is in your chat with the bot" }).waitFor();
+    await toasted(app, "The file is in your chat with the bot");
     const copy = JSON.parse(await sentFile(page, ".json"));
     same([copy.app, copy.me.name, copy.expenses.length, copy.repeats.length > 0, copy.splits.length > 3], ["non-bank-telegram", "Alex", 25, true, true], "what the copy holds");
     same(copy.splits.every(({ members }) => members.every(({ name }) => name !== "")), true, "everyone in the splits has a name");
@@ -3999,7 +4006,7 @@ await run({
     // The same person, the same minute: one file at a time.
     await setting(app, "Export").click();
     await app.locator(".sheet .row", { hasText: "Table" }).click();
-    await app.locator(".toast", { hasText: "One file at a time" }).waitFor();
+    await toasted(app, "One file at a time");
 
     // Boris asks for his table.
     await page.locator(".stage-people button:visible", { hasText: "Boris" }).click();
@@ -4054,7 +4061,7 @@ await run({
     await asked.waitFor({ state: "detached" });
 
     await file.locator(".foreign-foot .button").click();
-    await app.locator(".toast", { hasText: "Added 6 splits" }).waitFor();
+    await toasted(app, "Added 6 splits");
     await file.waitFor({ state: "detached" });
     // Boris is here, and hears of it once: of the five he is in.
     await page.locator(".note-card", { hasText: "Alex brought their history from another app, with 5 splits you are in. They are in your list now." }).waitFor();
@@ -4103,7 +4110,7 @@ await run({
     await file.locator(".brought", { hasText: "Flights to Lisbon" }).click();
     await becomes(text(file.locator(".foreign-foot .button")), "Add 2 splits", "a tick given by hand");
     await file.locator(".foreign-foot .button").click();
-    await app.locator(".toast", { hasText: "Everything in this file is here already" }).waitFor();
+    await toasted(app, "Everything in this file is here already");
     await file.waitFor({ state: "detached" });
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     same(await debt(app, "Alex")(), before, "between him and Alex nothing has changed");
@@ -4115,7 +4122,7 @@ await run({
     const copied = await ownClipboard(page);
     const HEAD = "nonbank-1,date,title,category,amount,currency,paid_by,for,note";
     const [ask, field, file] = [app.getByRole("dialog", { name: "With your AI" }), app.getByRole("dialog", { name: "Paste the answer" }), app.getByRole("dialog", { name: "Check before adding" })];
-    const said = (words) => app.locator(".toast", { hasText: words }).waitFor();
+    const said = (words) => toasted(app, words);
     await app.getByRole("button", { name: "Settings" }).click();
     await setting(app, "Import").click();
 
@@ -4369,7 +4376,7 @@ await run({
     await app.getByRole("button", { name: "Settings" }).click();
     await app.locator("#ios-backup").setInputFiles({ name: "history.csv", mimeType: "text/csv", buffer: Buffer.from(table) });
     await app.locator(".foreign-foot .button").click();
-    await app.locator(".toast", { hasText: "Added 280 splits" }).waitFor({ timeout: 60_000 });
+    await toasted(app, "Added 280 splits", 60_000);
     // The messages of the bot stay for a while and lie over the page.
     await page.addStyleTag({ content: ".note-card { display: none !important; }" });
     await app.locator(".foreign").waitFor({ state: "detached" });
@@ -4439,7 +4446,7 @@ await run({
     await app.locator(".currencies").waitFor({ state: "detached" });
     await becomes(text(currency), "Currency The file doesn’t name one USD", "dollars, then");
     await file.locator(".foreign-foot .button").click();
-    await app.locator(".toast", { hasText: "Added 3 splits" }).waitFor();
+    await toasted(app, "Added 3 splits");
     await file.waitFor({ state: "detached" });
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     // A hundred for the cabin, less fifteen for the firewood.
@@ -4450,13 +4457,13 @@ await run({
     // What it can't read, it says so of, and brings nothing: an AI can make it readable, and that is what comes up.
     await app.getByRole("button", { name: "Settings" }).click();
     await choose("notes.csv", "just some notes\nabout nothing");
-    await app.locator(".toast", { hasText: "The app can’t read this file by itself." }).waitFor();
+    await toasted(app, "The app can’t read this file by itself.");
     const ask = app.getByRole("dialog", { name: "With your AI" });
     await ask.waitFor();
     await page.keyboard.press("Escape");
     await ask.waitFor({ state: "detached" });
     await choose("group.csv", "Date,Description,Category,Currency,Cost,Original cost,Original currency,Conversion rate,Is Reimbursement,Split mode,Alex,Vera\n2026-12-06,Coffee,General,EUR,6.00,,,,No,Evenly,3.00,-3.00\n");
-    await app.locator(".toast", { hasText: "Spliit’s table leaves out who paid. Export the group as JSON there and bring that file." }).waitFor();
+    await toasted(app, "Spliit’s table leaves out who paid. Export the group as JSON there and bring that file.");
     same(await file.count(), 0, "and nothing is offered");
     same(page.errors, [], "errors");
   },
@@ -4478,7 +4485,7 @@ await run({
     await chips.filter({ hasText: "Boris" }).click();
     await becomes(count, "2 splits", "those with Boris alone");
     await sheet.locator(".row", { hasText: "Splitwise table" }).click();
-    await app.locator(".toast", { hasText: "The file is in your chat with the bot" }).waitFor();
+    await toasted(app, "The file is in your chat with the bot");
     await page.locator(".note-card", { hasText: "Your splits, written for another app. Open its import and choose this file." }).waitFor();
     const table = (await sentFile(page, "non-bank-splitwise")).split("\n");
     same(table[0], "Date,Description,Category,Cost,Currency,Alex,Boris", "the head Splitwise writes, with the two of them");
@@ -4492,7 +4499,7 @@ await run({
     await setting(app, "Export").click();
     await app.locator(".sheet .row", { hasText: "For another app" }).click();
     await sheet.locator(".row", { hasText: "IHateMoney bills" }).click();
-    await app.locator(".toast", { hasText: "One file at a time" }).waitFor();
+    await toasted(app, "One file at a time");
 
     // Boris asks for his bills: one who paid, and those it was for.
     await as(page, app, "Boris");
@@ -5065,7 +5072,7 @@ await run({
     await becomes(text(app.locator(".send-card p")), "Dan isn’t in Non Bank yet. Send a link so they see what you share.", "Dan is only a name");
     const copied = async () => {
       await app.locator(".send-card .link", { hasText: "No Telegram? All of it in a browser" }).click();
-      await app.locator(".toast", { hasText: "Link copied. It opens in any browser." }).waitFor();
+      await toasted(app, "Link copied. It opens in any browser.");
       return last();
     };
     const link = await copied();
@@ -7175,7 +7182,7 @@ await run({
     for (let i = 0; i < 4; i += 1) await page.keyboard.press("Enter");
     await page.keyboard.type("Revolut @alex.demo  ");
     await app.locator(".sheet").getByRole("button", { name: "Save", exact: true }).click();
-    await becomes(text(app.locator(".toast")), "Saved. Friends see it now.", "said once it is saved");
+    await toasted(app, "Saved. Friends see it now.");
     await becomes(() => tip.count(), 0, "the hint has done its work");
     await back();
     await open("Concert tickets");
@@ -7197,7 +7204,7 @@ await run({
     await app.getByRole("button", { name: "Settings" }).click();
     await setting(app, "Where to pay you").click();
     await app.locator(".sheet").getByRole("button", { name: "Remove", exact: true }).click();
-    await becomes(text(app.locator(".toast")), "Removed", "said once it is removed");
+    await toasted(app, "Removed");
     await becomes(text(setting(app, "Where to pay you")), "Where to pay you Not added", "nothing in Settings");
     same(page.errors, [], "errors");
   },
@@ -7333,7 +7340,7 @@ await run({
     await place.waitFor({ state: "detached" });
     await becomes(tiles, ["Weekend crew You owe €6", "New group"], "the group is gone, and so is its page");
     same(await list.locator(".list .row .row-title").allInnerTexts(), friends, "everyone is still there");
-    await becomes(text(app.locator(".toast")), "Party deleted", "the app says so");
+    await toasted(app, "Party deleted");
     same(page.errors, [], "errors");
   },
 
@@ -7356,7 +7363,7 @@ await run({
     await offered.filter({ hasText: "Coffee" }).click();
     await sheet.getByRole("button", { name: "Add 1 split" }).click();
     await becomes(said(place), { head: "You owe RSD 1,200 and €6", people: ["Boris you owe €38 RSD 1,200", mila], awake: ["Mila", "You", "Boris"], shared: ["Taxi to the airport", ...crew] }, "it is counted with the others, the larger sum first");
-    await becomes(text(app.locator(".toast")), "1 split added to the group", "the app says so");
+    await toasted(app, "1 split added to the group");
     await becomes(text(place.locator(".group-bring")), "Add an earlier split", "the one that was left out still can be");
     await page.keyboard.press("Escape");
     await place.waitFor({ state: "detached" });
@@ -7461,7 +7468,7 @@ await run({
 
     // Boris is in it by his Telegram. He isn't asked for anything, and is on the page of the group, with his side of what is owed there.
     await message.getByRole("button", { name: "Boris" }).click();
-    await becomes(text(app.locator(".toast")), "You’re in the group", "the app says where he is");
+    await toasted(app, "You’re in the group");
     await becomes(async () => { const { head, people, shared } = await said(place)(); return [head, people, shared]; },
       ["You get back €158", ["Mila owes you · not here yet €120", "Alex owes you €38"], ["Alex paid you back", "Concert tickets", "Weekend house"]], "what is his in it");
     same((await cats(place)).sort(), ["Alex", "Mila", "You"], "everyone is at the fire");
@@ -7480,7 +7487,7 @@ await run({
     await message.getByRole("button", { name: "Dan" }).click();
     await becomes(async () => [await text(app.locator(".join-head"))(), await text(app.locator(".invite-page h2"))(), await app.locator(".invite-page .link").innerText()], ["Weekend crew Alex invites you", "Are you Dan?", "That’s not me"], "whose name it is that he has");
     await app.getByRole("button", { name: "I’m Dan" }).click();
-    await becomes(text(app.locator(".toast")), "You’re in · 3 new friends", "the app says what that brought");
+    await toasted(app, "You’re in · 3 new friends");
     await becomes(async () => { const { head, people, shared } = await said(place)(); return [head, people, shared]; },
       ["All square", ["Alex settled up", "Mila settled up · not here yet", "Boris settled up"], []], "nothing in it is his yet");
     same((await note.last().getByRole("button").allInnerTexts()), ["Open", "That’s not them"], "Alex can still say that it is somebody else");
@@ -7853,7 +7860,7 @@ await run({
     same(await left(), [NOTHING, "Slide to pay Vera"], "the sheet as it opens");
     await where.click();
     await becomes(clipboard, "Cash only.\nCard 0000 0000 0000 0000", "on the clipboard, line by line");
-    await becomes(text(app.locator(".toast")), "Copied the note", "and the app says so");
+    await toasted(app, "Copied the note");
     await becomes(left, SENT, "and what is left to do once the money is sent");
     await page.keyboard.press("Escape");
     await becomes(() => app.locator(".sheet").count(), 0, "the sheet is closed");

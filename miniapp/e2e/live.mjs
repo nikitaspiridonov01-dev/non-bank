@@ -8,7 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { becomes, debtsOf, finish, open, ownClipboard, run, same } from "./browser.mjs";
+import { becomes, before, debtsOf, finish, open, ownClipboard, run, same, toasted } from "./browser.mjs";
 import { signedIn, standIn } from "./telegram.mjs";
 
 const TOKEN = "123456:local-test-token";
@@ -108,6 +108,8 @@ for (let i = 0; ; i++) {
   await new Promise((resolve) => setTimeout(resolve, 250));
 }
 
+/** A person of a check by their number in Telegram. The server keeps whom it has met: when the check is run once more, it is somebody else. */
+const who = (id) => id + 10_000 * before();
 /** Who of them has a username in Telegram: most have none here, as many have none there. */
 const USERNAMES = { 5201: "alex_nb" };
 /** The app opened by someone in Telegram; with `phone`, in Telegram on that kind of phone. */
@@ -116,7 +118,7 @@ const enter = (id, first_name, start, onCall, onRates = (route) => route.abort()
     if (onCall) await page.route("**/v2/**", onCall);
     await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
     await page.route(/^https:\/\/currency-backend\./, onRates);
-    await page.addInitScript(standIn, { ...signedIn(TOKEN, { id, first_name, language_code: "en", ...(USERNAMES[id] && { username: USERNAMES[id] }) }, start), phone });
+    await page.addInitScript(standIn, { ...signedIn(TOKEN, { id: who(id), first_name, language_code: "en", ...(USERNAMES[id] && { username: USERNAMES[id] }) }, start), phone });
   },
 });
 /** The market's rates as CC gives them, a few of them: a dollar is 1.36141 Gram. */
@@ -181,9 +183,6 @@ const split = async (page, friend, amount, title) => {
   await page.locator(".compose").waitFor({ state: "detached" });
 };
 
-/** How often the check of files has begun: each time it is two other people. */
-let begun = 0;
-
 await run({
   "two people split a taxi and settle it": async () => {
     const alex = await enter(5001, "Alex");
@@ -217,7 +216,7 @@ await run({
     await dan.keyboard.press("Enter");
     await becomes(text(dan.locator(".friend-head")), "You’re all square", "Dan paid");
     // His screen shows it at once; the server has it when the app says so.
-    await dan.locator(".toast", { hasText: "You paid Alex back" }).waitFor();
+    await toasted(dan, "You paid Alex back");
 
     await alex.evaluate(() => window.telegramBack());
     await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
@@ -291,7 +290,7 @@ await run({
     const [, ready] = (await calls(alex)).findLast(([name]) => name === "shareMessage");
     const { user_id, result, ...where } = botCalls[Number(ready.replace("ready", "")) - 1].params;
     const [[button]] = result.reply_markup.inline_keyboard;
-    same([user_id, where, result.input_message_content.message_text, button.text], [5301, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true }, "“Trip” in Non Bank: what we share, and who owes whom.", "Join the group"], "for people and groups");
+    same([user_id, where, result.input_message_content.message_text, button.text], [who(5301), { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true }, "“Trip” in Non Bank: what we share, and who owes whom.", "Join the group"], "for people and groups");
     const drawn = await fetch(result.input_message_content.link_preview_options.url);
     same([drawn.status, drawn.headers.get("content-type"), [...new Uint8Array(await drawn.arrayBuffer())].slice(16, 24)], [200, "image/png", [0, 0, 4, 176, 0, 0, 2, 118]], "the picture over it, 1200 by 630");
     const start = new URL(button.url).searchParams.get("startapp");
@@ -300,7 +299,7 @@ await run({
     // Called by its name in a chat, the bot offers the same group with the same link.
     const typed = await fetch(`${site}/tg/webhook`, {
       method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "a-secret-only-for-this-local-test-00" },
-      body: JSON.stringify({ update_id: 1, inline_query: { id: "typed-1", from: { id: 5301, first_name: "Alex", language_code: "en" }, query: "", offset: "" } }),
+      body: JSON.stringify({ update_id: 1, inline_query: { id: "typed-1", from: { id: who(5301), first_name: "Alex", language_code: "en" }, query: "", offset: "" } }),
     });
     same(typed.status, 200, "the bot took what was typed");
     const { results } = botCalls.findLast(({ method, params }) => method === "answerInlineQuery" && params.inline_query_id === "typed-1").params;
@@ -317,7 +316,7 @@ await run({
     await becomes(async () => (await calls(dan)).some(([name]) => name === "requestWriteAccess"), true, "and the bot asks to write");
     // Mila is nobody they know. Now no name is left to ask for: she is in at once, with everyone of it for friends.
     const mila = await enter(5303, "Mila", start);
-    await becomes(text(mila.locator(".toast")), "You’re in · 2 new friends", "who she knows from now on");
+    await toasted(mila, "You’re in · 2 new friends");
     await becomes(async () => (await people(mila)()).sort(), ["Alex settled up", "Dan settled up"], "the group");
     await mila.evaluate(() => window.telegramBack());
     const first = mila.locator(".home-page .section").first();
@@ -372,7 +371,7 @@ await run({
     await dan.locator(".coin").focus();
     await dan.keyboard.press("Enter");
     await becomes(text(dan.locator(".friend-head")), "You’re all square", "Dan said it was sent");
-    await dan.locator(".toast", { hasText: "You paid Alex back" }).waitFor();
+    await toasted(dan, "You paid Alex back");
 
     // Alex is the one who is paid, and Dan has no username: nothing of the kind on his side.
     await alex.evaluate(() => window.telegramBack());
@@ -465,7 +464,7 @@ await run({
     await alex.evaluate(() => window.telegramBack());
     await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await becomes(text(alex.locator(".hero-head h1").first()), "All square", "Alex sees it in the app");
-    const told = async () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === 5151).map(({ params }) => params.text);
+    const told = async () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === who(5151)).map(({ params }) => params.text);
     await becomes(told, ["💸 <b>Mila</b> marked $15 as paid back, on the web page of everything you share."], "and hears of it from the bot");
 
     const page = await fetch(link);
@@ -526,7 +525,7 @@ await run({
     await alex.waitForTimeout(1400);
     await alex.locator(".coin").focus();
     await alex.keyboard.press("Enter");
-    await alex.locator(".toast", { hasText: "Dan paid you back" }).waitFor();
+    await toasted(alex, "Dan paid you back");
     await becomes(text(alex.locator(".friend-head")), "You’re all square", "it counts at once");
     await alex.locator(".sheet").waitFor({ state: "detached" });
     await alex.evaluate(() => window.telegramBack());
@@ -592,10 +591,8 @@ await run({
   },
 
   "everything goes to the chat as a file, and comes back from it in another account": async () => {
-    // Two people the server hasn't met. It remembers whom it has written to: run once more, the check would find the first of them known already.
-    const [her, other] = [6101, 6102].map((id) => id + 10 * begun);
-    begun += 1;
-    const vera = await enter(her, "Vera");
+    const her = who(6101);
+    const vera = await enter(6101, "Vera");
     await vera.locator(".fab").click();
     await vera.keyboard.type("12.30");
     await vera.locator(".compose-title").click();
@@ -608,7 +605,7 @@ await run({
     await vera.getByRole("button", { name: "Settings" }).click();
     await setting(vera, "Export").click();
     await vera.locator(".sheet .row", { hasText: "Everything" }).click();
-    await vera.locator(".toast", { hasText: "The file is in your chat with the bot" }).waitFor();
+    await toasted(vera, "The file is in your chat with the bot");
     // The bot had never written to her: Telegram asked first, and the file went after her yes.
     same((await calls(vera)).filter(([name]) => name === "requestWriteAccess").length, 1, "Telegram asked whether the bot may write");
     const [file, ...more] = documents(her);
@@ -628,11 +625,11 @@ await run({
     });
     await setting(vera, "Export").click();
     await vera.locator(".sheet .row", { hasText: "Table" }).click();
-    await vera.locator(".toast", { hasText: "One file at a time" }).waitFor();
+    await toasted(vera, "One file at a time");
     same([gone > 0, documents(her).length], [true, gone], "the second one didn't go");
 
     // Another account with an empty cloud: the file brings the expense there.
-    const nina = await enter(other, "Nina");
+    const nina = await enter(6102, "Nina");
     await nina.getByRole("button", { name: "Settings" }).click();
     await nina.locator("#ios-backup").setInputFiles({ name: file.document.name, mimeType: "application/json", buffer: Buffer.from(file.document.text) });
     const sheet = nina.locator(".sheet", { hasText: "Bring this copy back?" });
@@ -640,7 +637,7 @@ await run({
     const note = await text(sheet)();
     same([note.includes("1 expense."), note.includes("another Telegram account, Vera’s")], [true, true], `what she is asked: ${note}`);
     await sheet.getByRole("button", { name: "Bring back" }).click();
-    await nina.locator(".toast", { hasText: "1 expense is back" }).waitFor();
+    await toasted(nina, "1 expense is back");
     await nina.evaluate(() => window.telegramBack());
     await becomes(text(nina.locator(".feed .row .money").first()), "$12.30", "Nina has the expense");
     same([...vera.errors, ...nina.errors], [], "errors");
@@ -694,12 +691,17 @@ await run({
     const sheet = zoe.locator(".sheet");
     await sheet.locator(".tip-size").first().waitFor();
     const opened = async () => (await calls(zoe)).filter(([name]) => name === "openInvoice").map(([, link]) => link);
-    const forms = () => botCalls.filter(({ method }) => method === "createInvoiceLink").map(({ params }) => params);
+    // Nobody else here asks for these, and every form has a number of its own.
+    const already = botCalls.length;
+    const asked = (method) => botCalls.slice(already).filter((call) => call.method === method).map(({ params }) => params);
+    const forms = () => asked("createInvoiceLink");
+    const first = botCalls.filter(({ method }) => method === "createInvoiceLink").length + 1;
+    const form = (n) => `https://t.me/$form${first + n}`;
 
     // The form is closed without a yes: it was the bot's own, and nothing else happened.
     await zoe.evaluate(() => { window.telegramPays = "cancelled"; });
     await sheet.getByRole("button", { name: "Send 50 Stars" }).click();
-    await becomes(opened, ["https://t.me/$form1"], "Telegram's form is opened on the link the bot was given");
+    await becomes(opened, [form(0)], "Telegram's form is opened on the link the bot was given");
     same(forms().map(({ title, currency, provider_token, payload, prices }) => [title, currency, provider_token, payload, prices]),
       [["Support Non Bank", "XTR", "", "tip", [{ label: "Thank you", amount: 50 }]]], "what the bot asked Telegram for: Stars, with no payment provider in between");
     await becomes(() => sheet.locator(".tip-size:disabled").count(), 0, "the sizes can be picked again");
@@ -708,7 +710,7 @@ await run({
     // Telegram couldn't take the payment: said, and no thanks.
     await zoe.evaluate(() => { window.telegramPays = "failed"; });
     await sheet.getByRole("button", { name: "Send 150 Stars" }).click();
-    await zoe.locator(".toast", { hasText: "Telegram didn’t take the payment. Nothing was sent." }).waitFor();
+    await toasted(zoe, "Telegram didn’t take the payment. Nothing was sent.");
     same(await sheet.locator(".tip-state.came").count(), 0, "no thanks for what didn't come");
 
     // Paid: the app says its thanks at once.
@@ -717,24 +719,23 @@ await run({
     await sheet.getByRole("button", { name: "Send 500 Stars" }).click();
     await becomes(text(sheet.locator(".tip-state.came h2")), "Thank you!", "the app's thanks");
     same(await text(sheet.locator(".tip-state.came .tip-text"))(), "500 Stars help keep Non Bank free for everyone.", "for what was sent");
-    same([await opened(), forms().map(({ prices }) => prices[0].amount)], [["https://t.me/$form1", "https://t.me/$form2", "https://t.me/$form3"], [50, 150, 500]], "a form of its own for every try");
+    same([await opened(), forms().map(({ prices }) => prices[0].amount)], [[form(0), form(1), form(2)], [50, 150, 500]], "a form of its own for every try");
 
     // The bot hears of the payment from Telegram, not from the app: first a question, then the Stars.
     const tell = async (update) => (await fetch(`${site}/tg/webhook`, {
       method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "a-secret-only-for-this-local-test-00" }, body: JSON.stringify(update),
     })).status;
-    const from = { id: 5801, first_name: "Zoe" };
-    const chat = { id: 5801, type: "private" };
+    const from = { id: who(5801), first_name: "Zoe" };
+    const chat = { id: from.id, type: "private" };
     const about = { currency: "XTR", total_amount: 500, invoice_payload: "tip" };
-    const said = () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === 5801).map(({ params }) => params.text);
-    const asked = (method) => botCalls.filter((call) => call.method === method).map(({ params }) => params);
-    const before = said().length;
+    const said = () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === chat.id).map(({ params }) => params.text);
+    const heard = said().length;
     same(await tell({ pre_checkout_query: { id: "q-1", from, ...about } }), 200, "Telegram asks before it takes the Stars");
     same(await tell({ pre_checkout_query: { id: "q-2", from, ...about, invoice_payload: "something else" } }), 200, "and about a form that isn't ours");
     same(asked("answerPreCheckoutQuery").map(({ pre_checkout_query_id, ok }) => [pre_checkout_query_id, ok]), [["q-1", true], ["q-2", false]], "yes to a thank-you, no to anything else");
-    const paid = { message: { message_id: 90, from, chat, successful_payment: { ...about, telegram_payment_charge_id: "charge-1" } } };
+    const paid = { message: { message_id: 90, from, chat, successful_payment: { ...about, telegram_payment_charge_id: `charge-${from.id}` } } };
     same([await tell(paid), await tell(paid)], [200, 200], "Telegram says the Stars are taken, and says it again");
-    same(said().slice(before), ["⭐ Thank you! 500 Stars received: it helps keep Non Bank free for everyone."], "the bot's thanks, once");
+    same(said().slice(heard), ["⭐ Thank you! 500 Stars received: it helps keep Non Bank free for everyone."], "the bot's thanks, once");
 
     // Telegram wants a bot that is paid to answer this.
     await tell({ message: { message_id: 91, from, chat, text: "/paysupport" } });
@@ -744,12 +745,14 @@ await run({
 
   "a photo sent to the bot's chat is on the screen of the app one tap later, and only for its sender": async () => {
     // Telegram tells the bot of a photo; the bot answers with a button.
-    const update = { message: { message_id: 77, from: { id: 5701, first_name: "Ira" }, chat: { id: 5701, type: "private" }, photo: [{ file_id: "thumb", file_size: 800 }, { file_id: "receipt-full", file_size: 140_000 }] } };
+    const already = botCalls.length;
+    const files = () => botCalls.slice(already).filter(({ method }) => method === "getFile").map(({ params }) => params.file_id);
+    const update = { message: { message_id: 77, from: { id: who(5701), first_name: "Ira" }, chat: { id: who(5701), type: "private" }, photo: [{ file_id: "thumb", file_size: 800 }, { file_id: "receipt-full", file_size: 140_000 }] } };
     const told = await fetch(`${site}/tg/webhook`, {
       method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "a-secret-only-for-this-local-test-00" }, body: JSON.stringify(update),
     });
     same(told.status, 200, "the bot took the update");
-    const answer = botCalls.find(({ method, params }) => method === "sendMessage" && params.chat_id === 5701);
+    const answer = botCalls.find(({ method, params }) => method === "sendMessage" && params.chat_id === who(5701));
     same([answer.params.text, answer.params.reply_parameters.message_id, answer.params.reply_markup.inline_keyboard[0][0].text],
       ["🧾 A receipt? I’ll read what is on it, and you say who had what.", 77, "Split it"], "its answer, under the photo");
     const start = new URL(answer.params.reply_markup.inline_keyboard[0][0].url).searchParams.get("startapp");
@@ -771,7 +774,7 @@ await run({
     same(asked, 1, "one photo, asked for once");
     // It was a picture the browser could open, and it went on to be read like one from the camera.
     same([uploads.length > 0, uploads.every((type) => type.startsWith("multipart/form-data"))], [true, true], "handed to the scanner");
-    same(botCalls.filter(({ method }) => method === "getFile").map(({ params }) => params.file_id), ["receipt-full"], "Telegram was asked for the largest size of it");
+    same(files(), ["receipt-full"], "Telegram was asked for the largest size of it");
     // From here it is the scanner as ever: another photo, or the lines by hand.
     same(await scanner(ira).locator(".scan-choose .button").count(), 2, "camera and gallery");
     // Other troubles have their own words: the day's scans used up, and no connection at all.
@@ -789,7 +792,7 @@ await run({
     // Someone else with the same button gets nothing, and is told so in the app's words.
     const eve = await enter(5702, "Eve", start);
     await becomes(text(scanner(eve).locator(".scan-failed b")), "That photo is no longer here", "not hers to see");
-    same(botCalls.filter(({ method }) => method === "getFile").length, 1, "Telegram was not asked on her behalf");
+    same(files().length, 1, "Telegram was not asked on her behalf");
     same([ira.errors, eve.errors], [[], []], "errors");
   },
 
@@ -798,7 +801,8 @@ await run({
     await split(alex, "Dan", "10", "First");
     await becomes(debtsOf(alex), ["Dan You $5"], "a friend to plan with");
     // The app plans for ten in the morning. Here the moment is three seconds away, so its request is made by hand.
-    const made = await alex.evaluate(async () => {
+    const plan = `planlive${who(5601)}`;
+    const made = await alex.evaluate(async (plan) => {
       const call = (method, input) => fetch(`/v2/${method}`, {
         method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: JSON.stringify(input),
       }).then((response) => response.json());
@@ -807,12 +811,12 @@ await run({
       const at = Math.floor(Date.now() / 1000) + 3;
       const members = [{ id: result.me.id, paid: 3000, owed: 1500 }, { id: result.people.find(({ name }) => name === "Dan").id, paid: 0, owed: 1500 }];
       const cinema = { kind: "expense", mode: "equal", title: "Cinema", emoji: "🎬", category: "entertainment", note: "", currency: "USD", total: 3000, members };
-      const saved = await call("plan_save", { id: "planlive0001", base: 0, rule: { every: "day", time: "10:00" }, split: cinema, at: [at, at + 86_400] });
+      const saved = await call("plan_save", { id: plan, base: 0, rule: { every: "day", time: "10:00" }, split: cinema, at: [at, at + 86_400] });
       const { result: after } = await call("sync", {});
       return { saved, plans: after.plans.map(({ id, made: count, next }) => [id, count, next === at]) };
-    });
-    same(made, { saved: { result: { version: 1 } }, plans: [["planlive0001", 0, true]] }, "the plan is taken, and its owner sees it");
-    const told = () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === 5601).map(({ params }) => params.text);
+    }, plan);
+    same(made, { saved: { result: { version: 1 } }, plans: [[plan, 0, true]] }, "the plan is taken, and its owner sees it");
+    const told = () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === who(5601)).map(({ params }) => params.text);
     same(told(), [], "nothing before its moment");
 
     // The moment passes. The run comes by every minute, and with every request that changes something.
@@ -835,7 +839,7 @@ await run({
     same(told().length, 1, "one split, one message");
     await alex.locator(".split-repeats").click();
     await alex.locator(".sheet").getByRole("button", { name: "Stop repeating" }).click();
-    await alex.locator(".toast", { hasText: "It won’t be added again" }).waitFor();
+    await toasted(alex, "It won’t be added again");
     same(await alex.evaluate(() => fetch("/v2/sync", {
       method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
     }).then((response) => response.json()).then(({ result }) => result.plans)), [], "stopped, on the server too");
@@ -857,20 +861,20 @@ await run({
     // She looks away and comes back, as anyone does: that is when the app counts its days from.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await becomes(() => page.evaluate(() => JSON.stringify(window.telegramStorage("cloud")).includes("backupAt")), true, "the wait began");
-    same(documents(6201), [], "nothing on the first day");
+    same(documents(who(6201)), [], "nothing on the first day");
 
     // Thirty-one days on, she opens the app again.
     await page.clock.setFixedTime(Date.now() + 31 * 86_400_000);
     await page.reload();
-    await becomes(async () => documents(6201).length, 1, "the copy came");
-    const [{ document, caption }] = documents(6201);
+    await becomes(async () => documents(who(6201)).length, 1, "the copy came");
+    const [{ document, caption }] = documents(who(6201));
     same([/^non-bank-copy-\d{4}-\d\d-\d\d\.json$/.test(document.name), caption.includes("every month")], [true, true], "named and explained as a copy");
     same(JSON.parse(document.text).expenses.map(({ amount }) => amount), [800], "with her expense in it");
     // And once: opening the app again the same day brings no second one.
     await page.reload();
     await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "open again");
     await page.waitForTimeout(700);
-    same(documents(6201).length, 1, "one copy");
+    same(documents(who(6201)).length, 1, "one copy");
     same(page.errors, [], "errors");
   },
 
@@ -996,7 +1000,7 @@ await run({
         await page.route("**/assets/Flow-*.js", later);
         await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
         await page.route(/^https:\/\/currency-backend\./, (route) => route.abort());
-        await page.addInitScript(standIn, signedIn(TOKEN, { id: 7004, first_name: "Lena", language_code: "en" }));
+        await page.addInitScript(standIn, signedIn(TOKEN, { id: who(7004), first_name: "Lena", language_code: "en" }));
       },
     });
     await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "the app stands");
@@ -1055,7 +1059,7 @@ await run({
         await page.addInitScript(() => new MutationObserver(() => { window.lettered ??= document.fonts.status; }).observe(document, { subtree: true, attributeFilter: ["data-over"] }));
         await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
         await page.route(/^https:\/\/currency-backend\./, (route) => route.abort());
-        await page.addInitScript(standIn, signedIn(TOKEN, { id: 7010, first_name: "Olga", language_code: "ru" }));
+        await page.addInitScript(standIn, signedIn(TOKEN, { id: who(7010), first_name: "Olga", language_code: "ru" }));
       },
     });
     const cat = page.locator("#splash .splash-cat > svg");
@@ -1111,7 +1115,7 @@ await run({
         await page.route("**/assets/index-*.js", (route) => (cut ? route.abort() : route.continue()));
         await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
         await page.route(/^https:\/\/currency-backend\./, (route) => route.abort());
-        await page.addInitScript(standIn, signedIn(TOKEN, { id: 7012, first_name: "Rosa", language_code: "es" }));
+        await page.addInitScript(standIn, signedIn(TOKEN, { id: who(7012), first_name: "Rosa", language_code: "es" }));
       },
     });
     await becomes(text(page.locator(".splash-note")), "Sin conexión Reintentar", "in the language of her Telegram");
@@ -1281,9 +1285,9 @@ await run({
     // Someone writes to the bot for the first time: Telegram finds the picture of its answer at the address it is given.
     await fetch(`${site}/tg/webhook`, {
       method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "a-secret-only-for-this-local-test-00" },
-      body: JSON.stringify({ message: { message_id: 1, from: { id: 5991, first_name: "Olja", language_code: "ru" }, chat: { id: 5991, type: "private" }, text: "/start" } }),
+      body: JSON.stringify({ message: { message_id: 1, from: { id: who(5991), first_name: "Olja", language_code: "ru" }, chat: { id: who(5991), type: "private" }, text: "/start" } }),
     });
-    const [hello, button] = ["sendAnimation", "setChatMenuButton"].map((name) => botCalls.find(({ method, params }) => method === name && params.chat_id === 5991)?.params);
+    const [hello, button] = ["sendAnimation", "setChatMenuButton"].map((name) => botCalls.find(({ method, params }) => method === name && params.chat_id === who(5991))?.params);
     const picture = await fetch(hello.animation);
     same([hello.caption.startsWith("Привет, Olja!"), picture.status, picture.headers.get("content-type"), (await picture.arrayBuffer()).byteLength > 100_000], [true, 200, "video/mp4", true], "hello, with a picture");
     same(button.menu_button, { type: "web_app", text: "Открыть", web_app: { url } }, "the button next to the text field, in her language");
@@ -1297,4 +1301,5 @@ await run({
 });
 
 stop();
-await finish();
+// What the Worker didn't manage, if anything failed.
+await finish(() => output.split("\n").filter((line) => /error|\b[45]\d\d\b/i.test(line)).slice(-40).join("\n"));

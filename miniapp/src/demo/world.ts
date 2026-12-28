@@ -2,7 +2,10 @@
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
-import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, handleUpdate, splitPicture } from "@nonbank/server";
+import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, splitPicture } from "@nonbank/server";
+import smallApp from "../../public/bot/app.png?inline";
+import smallGroup from "../../public/bot/group.png?inline";
+import hello from "../../public/bot/hello.png?inline";
 import { type Api, ApiFailure, zone } from "../data/api.ts";
 import { type Paid, type Scanned, type Services, Store } from "../data/store.ts";
 import { spoken, t } from "../i18n/index.ts";
@@ -82,9 +85,27 @@ export interface BotMessage {
 export interface ReadyMessage {
   text: string;
   button: string;
-  /** The picture as its file, a PNG. */
-  picture: Uint8Array;
+  /** Where the button leads. */
+  url: string;
+  /** An address to show the picture by. */
+  picture: string;
 }
+
+/** One of the messages the bot offers in the field of a chat, once its name stands there: what the list says of it. `id` is that of the ready message. */
+export interface Offer { id: string; title: string; about: string; small: string }
+
+/** A message of the bot's as Telegram is told of it, as far as we use that (packages/server's share.ts). */
+interface Prepared {
+  title: string;
+  description?: string;
+  thumbnail_url?: string;
+  input_message_content: { message_text: string; link_preview_options: { url: string } };
+  reply_markup: { inline_keyboard: [[{ text: string; url: string }]] };
+}
+/** The pictures among the files of the app that the bot names by their address. */
+const FILES: Record<string, string> = { "/app/bot/app.png": smallApp, "/app/bot/group.png": smallGroup, "/app/bot/hello.png": hello };
+/** The pictures it draws, by the first letter of the path: the server's own code, asked as Telegram asks. */
+const DRAWN = { d: debtsPicture, g: groupPicture, s: splitPicture };
 
 /** How long a request takes, so that the screens have to deal with it. */
 const LATENCY_MS = 120;
@@ -106,7 +127,9 @@ export class World {
   /** What the bot said when it was asked once more before the Stars were taken. */
   #agreed = false;
   /** The messages left for sending, by their ids: what they say, and where their picture is. */
-  readonly #ready = new Map<string, { text: string; button: string; picture: URL }>();
+  readonly #ready = new Map<string, ReadyMessage>();
+  /** What the bot has answered to its name in the field of a chat, by the question. */
+  readonly #offers = new Map<string, Offer[]>();
 
   private constructor(db: Platform["db"]) {
     this.#platform = {
@@ -124,13 +147,10 @@ export class World {
           return link;
         }
         if (method === "answerPreCheckoutQuery") this.#agreed = params.ok === true;
-        if (method === "savePreparedInlineMessage") {
-          const { input_message_content: says, reply_markup: under } = params.result as {
-            input_message_content: { message_text: string; link_preview_options: { url: string } }; reply_markup: { inline_keyboard: { text: string }[][] };
-          };
-          const id = `demo${this.#ready.size + 1}`;
-          this.#ready.set(id, { text: says.message_text, button: under.inline_keyboard[0]?.[0]?.text ?? "", picture: new URL(says.link_preview_options.url) });
-          return { id };
+        if (method === "savePreparedInlineMessage") return { id: this.#keep(params.result as Prepared) };
+        if (method === "answerInlineQuery") {
+          this.#offers.set(String(params.inline_query_id), (params.results as Prepared[]).map((each) => (
+            { id: this.#keep(each), title: each.title, about: each.description ?? "", small: FILES[new URL(each.thumbnail_url!).pathname]! })));
         }
         return true;
       },
@@ -202,12 +222,29 @@ export class World {
     return "paid";
   }
 
+  #keep({ input_message_content: says, reply_markup: { inline_keyboard: [[button]] } }: Prepared): string {
+    const id = `demo${this.#ready.size + 1}`;
+    this.#ready.set(id, { text: says.message_text, button: button.text, url: button.url, picture: says.link_preview_options.url });
+    return id;
+  }
+
   /** What a message the bot left for sending looks like in the chat, with its picture drawn as the server draws it when Telegram asks. */
   async ready(id: string): Promise<ReadyMessage | null> {
     const message = this.#ready.get(id);
-    const [, kind, token = ""] = message?.picture.pathname.split("/") ?? [];
     if (!message) return null;
-    return { ...message, picture: await (kind === "d" ? debtsPicture : splitPicture)(this.#platform, token) };
+    const { pathname } = new URL(message.picture);
+    const [, kind, token = ""] = pathname.split("/");
+    return { ...message, picture: FILES[pathname] ?? pngLink(await DRAWN[kind as keyof typeof DRAWN](this.#platform, token)) };
+  }
+
+  /** What the bot offers when someone types its name in the field of a chat, and `typed` after it. */
+  async offers(who: Who, typed: string): Promise<Offer[]> {
+    const id = this.newId();
+    await this.#speak();
+    await handleUpdate(this.#platform, this.#bot, { inline_query: { id, from: { ...CAST[who], language_code: spoken() }, query: typed } });
+    const offers = this.#offers.get(id) ?? [];
+    this.#offers.delete(id);
+    return offers;
   }
 
   storage(who: Who): { cloud: CloudStore; local: LocalStore } {
@@ -261,6 +298,11 @@ export class World {
   newId(): string {
     return randomId(16, this.#platform.random);
   }
+}
+
+/** A picture of the server's as an address to show it by. */
+function pngLink(png: Uint8Array): string {
+  return `data:image/png;base64,${btoa(Array.from(png, (byte) => String.fromCharCode(byte)).join(""))}`;
 }
 
 function memoryCloud(): CloudStore {

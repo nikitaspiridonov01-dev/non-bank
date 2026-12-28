@@ -1,15 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { type DebtsCard, type SplitCard, debtsCard, splitCard } from "../../core/src/card/index.ts";
+import { type DebtsCard, type GroupCard, type SplitCard, debtsCard, groupCard, splitCard } from "../../core/src/card/index.ts";
 import { DEFAULT_CATEGORIES, GENERAL } from "../../core/src/index.ts";
-import { BotError, debtsPicture, sharedSplitPicture, splitPicture } from "../src/index.ts";
+import { BotError, debtsPicture, groupPicture, sharedSplitPicture, splitPicture } from "../src/index.ts";
 import { SPOKEN, wordsFor } from "../src/words.ts";
 import { type User, World, code } from "./world.ts";
 
 // What is on a picture can't be read off it: these see what it is made of. That it is drawn is checked where it is
 // (packages/core/test/card.test.ts), and where it is served (backend/test/miniapp.test.ts).
-vi.mock("../../core/src/card/index.ts", () => ({ splitCard: vi.fn(() => new Uint8Array([1])), debtsCard: vi.fn(() => new Uint8Array([2])) }));
+vi.mock("../../core/src/card/index.ts", () => ({
+  splitCard: vi.fn(() => new Uint8Array([1])), debtsCard: vi.fn(() => new Uint8Array([2])), groupCard: vi.fn(() => new Uint8Array([3])),
+}));
 const drawnSplit = (): SplitCard => vi.mocked(splitCard).mock.lastCall![0];
 const drawnDebts = (): DebtsCard => vi.mocked(debtsCard).mock.lastCall![0];
+const drawnGroup = (): GroupCard => vi.mocked(groupCard).mock.lastCall![0];
 
 let world: World;
 let anna: User;
@@ -120,6 +123,40 @@ describe("the picture of what stands between two people", () => {
     await boris.join(token);
     expect(await code(debtsPicture(world.platform, token))).toBe("invite_expired");
     expect(await code(sharedSplitPicture(world.platform, token, "split001"))).toBe("invite_expired");
+  });
+});
+
+describe("the picture of a group", () => {
+  it("has its people as the one who sent the link calls them: first themselves, then those who see it, then the names", async () => {
+    await anna.split("split001", [["u1", 3000, 1000], [borya, 0, 2000]]);
+    await boris.join(await link("split001"), "Borya");
+    const [dan, vera] = [await anna.add("Dan"), world.user(3, "Vera")];
+    await anna.call("group_create", { id: "flat0001", name: "Flat", people: [dan, "u2"] });
+    const { token } = await anna.call("group_invite", { id: "flat0001" });
+    expect(await groupPicture(world.platform, token)).toEqual(new Uint8Array([3]));
+    expect(drawnGroup()).toEqual({ name: "Flat", people: [{ id: "u1", name: "Anna" }, { id: "u2", name: "Borya" }, { id: dan, name: "Dan" }], words: { untitled: "Group" } });
+    await vera.call("group_join", { token, person: null });
+    world.queries = 0;
+    await groupPicture(world.platform, token);
+    expect(world.queries).toBe(2);
+    expect(drawnGroup().people.map(({ name }) => name)).toEqual(["Anna", "Vera", "Borya", "Dan"]);
+    // By Boris's link it is Boris's: his own name is the one he has, and Dan is what Anna calls him.
+    await boris.call("group_join", { token });
+    await groupPicture(world.platform, (await boris.call("group_invite", { id: "flat0001" })).token);
+    expect(drawnGroup()).toEqual({
+      name: "Flat", people: [{ id: "u2", name: "Boris" }, { id: "u1", name: "Anna" }, { id: "u3", name: "Vera" }, { id: dan, name: "Dan" }], words: { untitled: "Группа" },
+    });
+  });
+
+  it("is there for a link to a group that works, and for no other", async () => {
+    await anna.split("split001", [["u1", 3000, 1000], [borya, 0, 2000]]);
+    await anna.call("group_create", { id: "flat0001", name: "Flat", people: [borya] });
+    const { token } = await anna.call("group_invite", { id: "flat0001" });
+    expect(await code(groupPicture(world.platform, "short"))).toBe("invite_expired");
+    expect(await code(groupPicture(world.platform, await link("split001")))).toBe("invite_expired");
+    expect(await code(splitPicture(world.platform, token))).toBe("invite_expired");
+    await anna.call("group_leave", { id: "flat0001" });
+    expect(await code(groupPicture(world.platform, token))).toBe("invite_expired");
   });
 });
 

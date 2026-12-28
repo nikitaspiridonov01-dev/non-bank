@@ -1,10 +1,11 @@
 import { inflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
-import { CARD_HIGH, CARD_WIDE, type SplitCard, debtsCard, splitCard } from "../src/card/index.ts";
+import { CARD_HIGH, CARD_WIDE, type GroupCard, type SplitCard, debtsCard, groupCard, splitCard } from "../src/card/index.ts";
 import { fitted, width, writable, written } from "../src/card/letters.ts";
 import { pictureOf } from "../src/card/pictures.ts";
 import { png } from "../src/card/png.ts";
 import { Sheet, blend, ink } from "../src/card/sheet.ts";
+import { pixelCat } from "../src/cat.ts";
 import { DEFAULT_CATEGORIES } from "../src/categories.ts";
 import { CURRENCIES } from "../src/currency.ts";
 import { formatMoney } from "../src/money.ts";
@@ -195,5 +196,56 @@ describe("the card of what stands between two people", () => {
     const sums = ["EUR", "RSD", "CHF", "RON", "USD", "GBP", "PLN"].map((currency, i) => ({ currency, amount: (i % 2 === 0 ? 1 : -1) * 123_456_789 }));
     const { wide, high } = read(debtsCard({ ...pair, sums, person: { id: "p1", name: "Константин Константинопольский" }, locale: "ru" }));
     expect([wide, high]).toEqual([CARD_WIDE, CARD_HIGH]);
+  });
+});
+
+describe("the card of a group", () => {
+  const group: GroupCard = { name: "Weekend crew", people: people.slice(0, 3), words: { untitled: "Group" } };
+  /** Whether a cat is on it, by the colors of its fur. */
+  const seen = (file: Uint8Array, id: string) => {
+    const { colors } = read(file);
+    return pixelCat(id).grid.flat().every((pixel) => pixel === null || colors.includes(ink(pixel.color)));
+  };
+  /** The plate that says how many more there are. */
+  const more = (file: Uint8Array) => count(file, "#5a3a44") > 0;
+
+  it("is as large as links are shown, light enough to be sent around, and has everyone at the fire", () => {
+    const file = groupCard(group);
+    const { wide, high, colors } = read(file);
+    expect([wide, high]).toEqual([CARD_WIDE, CARD_HIGH]);
+    expect(colors.length).toBeLessThan(256);
+    expect(file.length).toBeLessThan(60_000);
+    expect(["u1", "u2", "u3", "u4"].map((id) => seen(file, id))).toEqual([true, true, true, false]);
+    expect(more(file)).toBe(false);
+  });
+
+  it("counts those there is no place for", () => {
+    const many = (n: number) => groupCard({ ...group, people: Array.from({ length: n }, (_, i) => ({ id: `u${i + 1}`, name: `N${i + 1}` })) });
+    const [six, seven] = [many(6), many(7)];
+    expect([more(six), seen(six, "u6")]).toEqual([false, true]);
+    // The number has a place of its own: the sixth is among those it counts.
+    expect([more(seven), seen(seven, "u5"), seen(seven, "u6")]).toEqual([true, true, false]);
+  });
+
+  it("stands however many they are and whatever they are called", () => {
+    for (const change of [
+      { people: Array.from({ length: 50 }, (_, i) => ({ id: `u${i + 1}`, name: "Константин Константинопольский" })), name: "ШШШШШШШШШШШШШШШШШШШШШШШШ" },
+      { people: people.slice(0, 1), name: "W" },
+      { people: [], name: "🏕" },
+      { people: [{ id: "p1", name: "名前" }], name: "寿司" },
+    ] satisfies Partial<GroupCard>[]) {
+      const { wide, high, colors } = read(groupCard({ ...group, ...change }));
+      expect([wide, high, colors.length < 256]).toEqual([CARD_WIDE, CARD_HIGH, true]);
+    }
+    // What it can't write of the name is said in a word.
+    expect(Buffer.compare(groupCard({ ...group, name: "🏕" }), groupCard({ ...group, name: "Group" }))).toBe(0);
+  });
+
+  it("is another picture when something in it is another", () => {
+    const same = groupCard(group);
+    expect(Buffer.compare(same, groupCard({ ...group }))).toBe(0);
+    for (const change of [{ name: "Weekend crews" }, { people }, { people: [...group.people].reverse() }] satisfies Partial<GroupCard>[]) {
+      expect(Buffer.compare(same, groupCard({ ...group, ...change })), JSON.stringify(change)).not.toBe(0);
+    }
   });
 });

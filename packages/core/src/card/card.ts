@@ -18,8 +18,8 @@ export const CARD_WIDE = 1200;
 export const CARD_HIGH = 630;
 
 /** A square of what is pixelled. */
-const PX = 6;
-const EDGE = 48;
+export const PX = 6;
+export const EDGE = 48;
 
 /** The lavender everything about splits stands on, and the mint of people. */
 const LAVENDER = { sky: ink("#cfbdf5"), foot: ink("#bda7ee"), pale: ink("#e1d5fb"), ink: ink("#2f1b56"), quiet: ink("#57417f") };
@@ -232,9 +232,10 @@ function paidPlate(sheet: Sheet, card: SplitCard, paid: number | null, middle: n
   if (sum) drawn(sheet, sum, left + 28 + word, top + 36, GOLD.ink, "left");
 }
 
-function cat(sheet: Sheet, id: string, x: number, y: number, size: number): void {
+/** A cat, ten squares wide and nine tall. `turned`: it looks the other way. */
+export function cat(sheet: Sheet, id: string, x: number, y: number, size: number, turned = false): void {
   const { grid } = pixelCat(id, !id.startsWith("u"));
-  sheet.squares(grid.map((row) => row.map((pixel) => pixel && ink(pixel.color))), x, y, size);
+  sheet.squares(grid.map((row) => (turned ? [...row].reverse() : row).map((pixel) => pixel && ink(pixel.color))), x, y, size);
 }
 
 function picture(sheet: Sheet, emoji: string, x: number, y: number, size: number): void {

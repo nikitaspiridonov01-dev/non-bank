@@ -47,6 +47,13 @@ export class Sheet {
     for (let row = first; row <= last && row < this.high; row += 1) this.differs.fill(1, row * this.stretches + from, row * this.stretches + to);
   }
 
+  /** Whether a row is known to be the same as the one above it, from one of these pixels to the other. */
+  #same(row: number, left: number, right: number): boolean {
+    const last = row * this.stretches + ((right - 1) >> STRETCH);
+    for (let at = row * this.stretches + (left >> STRETCH); at <= last; at += 1) if (this.differs[at] !== 0) return false;
+    return true;
+  }
+
   /** The number of a color. Once there are as many as a picture can have, the nearest of those there are. */
   number(ink: Ink): number {
     const known = this.#numbers.get(ink);
@@ -116,6 +123,10 @@ export class Sheet {
     const { left, right, top, foot } = place;
     for (let row = top; row < foot; row += 1) {
       const end = row * this.wide + right;
+      if (row > top && this.#same(row, left, right)) {
+        pixels.copyWithin(end - (right - left), end - (right - left) - this.wide, end - this.wide);
+        continue;
+      }
       for (let from = row * this.wide + left; from < end;) {
         const under = pixels[from]!;
         let to = from + 1;
@@ -124,7 +135,9 @@ export class Sheet {
         from = to;
       }
     }
-    this.#differ(top, foot, left, right);
+    // Inside of it rows that were the same still are.
+    this.#differ(top, top, left, right);
+    this.#differ(foot, foot, left, right);
   }
 
   /** Squares of `size` pixels, row by row: a cat, a picture. */

@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { type Api, ApiFailure } from "../src/data/api.ts";
 import { type Group, type Split, type SplitData, Store } from "../src/data/store.ts";
 import { fill } from "../src/demo/story.ts";
-import { type BotMessage, CAST, World } from "../src/demo/world.ts";
+import { type BotMessage, CAST, type Who, World } from "../src/demo/world.ts";
 import { fromSplit, toSplit } from "../src/lib/draft.ts";
 import { atOnce, byUse, fitting, standings } from "../src/lib/groups.ts";
 
@@ -275,6 +275,120 @@ describe("changing a group", () => {
     await store.bringIntoGroup(CREW, free);
     expect(fitting(store.state.splits, store.state.groups[0]!, ALEX)).toHaveLength(0);
     expect(inside((await opened()).store, CREW)).toHaveLength(5);
+  });
+});
+
+describe("the link to a group", () => {
+  /** Someone else's app. */
+  const theirs = async (who: Who, api?: Api) => {
+    const { cloud, local } = world.storage(who);
+    const store = api ? new Store({ api, user: CAST[who], cloud, local, fetch: async () => { throw new Error("offline"); }, scan: async () => { throw new Error(); } }) : world.store(who);
+    await store.start();
+    return store;
+  };
+  const tokenOf = (url: string) => /startapp=j_(\w+)$/.exec(url)![1]!;
+
+  it("lets in whoever has it: the group is there, with what they shared in it", async () => {
+    const { store } = await opened();
+    const { url, token, message } = await store.inviteToGroup(CREW);
+    expect([tokenOf(url), await world.ready(message!)]).toEqual([token, { text: "“Weekend crew” in Non Bank: what we share, and who owes whom.", button: "Join the group", url, picture: expect.stringMatching(/^data:image\/png;base64,/) }]);
+    const boris = await theirs("boris");
+    const debts = all(boris);
+    expect(listed(boris)).toEqual([]);
+    expect(await boris.joinGroup(token)).toEqual({ group: { id: CREW, name: "Weekend crew" }, from: { id: ALEX, name: "Alex" }, which: [], fresh: true });
+    expect(listed(boris)).toEqual([["Weekend crew", ["Alex", "Mila"]]]);
+    expect([stands(boris, CREW), all(boris)]).toEqual([{ Alex: { EUR: 3800 }, Mila: { EUR: 12_000 } }, debts]);
+    // Opened once more, it is only the way to the group.
+    expect(await boris.joinGroup(token)).toMatchObject({ which: [], fresh: false });
+    await store.sync();
+    expect(store.state.groups.map(({ joined }) => joined)).toEqual([[BORIS]]);
+  });
+
+  it("asks whoever may be one of the names, and does nothing before they have said", async () => {
+    const { store } = await opened();
+    const { token } = await store.inviteToGroup(CREW);
+    const dan = await theirs("dan");
+    const { which } = await dan.joinGroup(token);
+    expect(which.map(({ name, likely }) => [name, likely])).toEqual([["Dan", true]]);
+    expect([listed(dan), dan.state.splits, dan.state.people]).toEqual([[], [], []]);
+    expect(await dan.joinGroup(token, which[0]!.id)).toMatchObject({ which: [], fresh: true });
+    // Everybody of the group is a friend from now on, and what was shared under that name is theirs.
+    expect(listed(dan)).toEqual([["Weekend crew", ["Alex", "Boris", "Mila"]]]);
+    expect(dan.state.splits.map(({ title }) => title)).toContain("Trattoria Gatto");
+    await store.sync();
+    expect(store.state.people.filter(({ name }) => name === "Dan")).toMatchObject([{ telegram: true }]);
+  });
+
+  it("lets in as they are whoever is none of the names", async () => {
+    const { store } = await opened();
+    const { token } = await store.inviteToGroup(CREW);
+    const dan = await theirs("dan");
+    expect(await dan.joinGroup(token, null)).toMatchObject({ which: [], fresh: true });
+    expect([listed(dan), dan.state.splits]).toEqual([[["Weekend crew", ["Alex", "Boris", "Mila"]]], []]);
+    await store.sync();
+    expect(store.state.people.filter(({ name }) => name === "Dan").map(({ telegram }) => telegram).sort()).toEqual([false, true]);
+  });
+
+  it("is only given once the server has the group", async () => {
+    const { store, network } = await opened();
+    network.on = false;
+    const id = await store.createGroup("Flat", [MILA]);
+    await expect(store.inviteToGroup(id)).rejects.toMatchObject({ code: "offline" });
+    Object.assign(network, { on: true, asked: [] });
+    await store.inviteToGroup(id);
+    expect(network.asked.filter((method) => method !== "sync")).toEqual(["group_create", "group_invite"]);
+  });
+
+  it("isn't fooled by a look for news that was asked before", async () => {
+    const { store } = await opened();
+    const { token } = await store.inviteToGroup(CREW);
+    const api = world.api(CAST.boris);
+    let held: Promise<void> | null = null;
+    // What the server says is what it knew when it was asked, however long the answer is on its way.
+    const boris = await theirs("boris", (async (method, input) => {
+      const answer = await api(method, input);
+      if (method === "sync") await held;
+      return answer;
+    }) as Api);
+    let arrive = () => {};
+    held = new Promise((resolve) => { arrive = resolve; });
+    const look = boris.sync();
+    await settle();
+    const joining = boris.joinGroup(token);
+    await settle();
+    held = null;
+    arrive();
+    await look;
+    expect(await joining).toMatchObject({ fresh: true });
+    expect(listed(boris)).toEqual([["Weekend crew", ["Alex", "Mila"]]]);
+  });
+
+  it("can be opened again when the connection went before the group was here", async () => {
+    const { store } = await opened();
+    const { token } = await store.inviteToGroup(CREW);
+    const api = world.api(CAST.boris);
+    let on = true;
+    const boris = await theirs("boris", (async (method, input) => {
+      if (!on && method === "sync") throw new ApiFailure("offline");
+      return api(method, input);
+    }) as Api);
+    on = false;
+    await expect(boris.joinGroup(token)).rejects.toMatchObject({ code: "offline" });
+    on = true;
+    expect(await boris.joinGroup(token)).toMatchObject({ which: [], fresh: false });
+    expect(listed(boris)).toEqual([["Weekend crew", ["Alex", "Mila"]]]);
+    await expect(boris.joinGroup("nobodyHasEverSentThis")).rejects.toMatchObject({ code: "invite_expired" });
+  });
+
+  it("is offered by the bot in any chat, and to whoever has no group the app itself", async () => {
+    await (await opened()).store.createGroup("Flat", [MILA]);
+    const offers = async (who: Who, typed: string) => (await world.offers(who, typed)).map(({ title, about, small }) => [title, about, small.slice(0, 22)]);
+    const png = "data:image/png;base64,";
+    expect(await offers("alex", "")).toEqual([["Flat", "2 people", png], ["Weekend crew", "3 people", png]]);
+    expect(await offers("alex", "week")).toEqual([["Weekend crew", "3 people", png]]);
+    const [offer] = await world.offers("dan", "");
+    expect(offer).toMatchObject({ title: "Invite to Non Bank" });
+    expect(await world.ready(offer!.id)).toMatchObject({ button: "Join Non Bank", url: "https://t.me/nonbank_bot?startapp=home" });
   });
 });
 

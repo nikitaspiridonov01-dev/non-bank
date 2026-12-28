@@ -20,6 +20,8 @@
 }
 :where(:root[data-short]) .group-scene { min-height: 176px; }
 
+/* By the heading of who is in it. */
+.group-invite { display: inline-flex; align-items: center; gap: 6px; }
 /* Under the heading of what was shared: what all of it came to. */
 .group-spent { margin: -4px 0 8px; padding: 0 4px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
 .group-bring { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin-top: 12px; }

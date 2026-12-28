@@ -5,9 +5,10 @@ import { ApiError } from "./errors.ts";
 import { ID, type Input, PERSON, matching } from "./input.ts";
 import type { SplitRow } from "./splits.ts";
 
-const LIFETIME = 30 * 86_400;
+/** How long a link to a split or to a group is good for. */
+export const LIFETIME = 30 * 86_400;
 /** A link that expires within this time is replaced by a fresh one. */
-const RENEW = 7 * 86_400;
+export const RENEW = 7 * 86_400;
 
 /** The same split by one token: `url` opens it in the app, `web` in a browser, for someone without Telegram. */
 export interface Invite {
@@ -77,8 +78,11 @@ export async function acceptInvite(ctx: Context, input: Input): Promise<{ split:
   return { split: split.id };
 }
 
-/** Ties a name to a Telegram user. Only the first one succeeds. */
-export async function link(ctx: Context, person: string, user: number): Promise<void> {
+/**
+ * Ties a name to a Telegram user. Only the first one succeeds. Whoever gave
+ * them the name gets a message, unless they are `told` in another way.
+ */
+export async function link(ctx: Context, person: string, user: number, told: number | null = null): Promise<void> {
   const [linked] = await ctx.db.batch([
     { sql: "UPDATE people SET user_id = :user WHERE id = :person AND user_id IS NULL", params: { person, user } },
     {
@@ -106,9 +110,9 @@ export async function link(ctx: Context, person: string, user: number): Promise<
       sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at)
             SELECT p.owner || '/person/' || p.id, p.owner, 'joined', p.id, :user, :now FROM people p
               JOIN users u ON u.id = p.owner
-             WHERE p.id = :person AND p.user_id = :user AND p.owner <> :user
+             WHERE p.id = :person AND p.user_id = :user AND p.owner <> :user AND p.owner IS NOT :told
             ON CONFLICT (key) DO NOTHING`,
-      params: { person, user, now: ctx.now },
+      params: { person, user, told, now: ctx.now },
     },
     ctx.count("people_joined"),
   ]);

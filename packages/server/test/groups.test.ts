@@ -25,13 +25,10 @@ async function befriend(one: User, other: User, name: string, id: string): Promi
   await other.join((await one.call("invite_create", { split: id })).token, name);
 }
 
-/** What someone's link would do, until there is one: they see the group from now on. */
-function comes(user: User, group: string, person = user.id): void {
-  world.sqlite.prepare(`INSERT INTO group_people (group_id, person, user_id, joined) VALUES (:group, :person, :user, 1)
-    ON CONFLICT (group_id, person) DO UPDATE SET user_id = :user, joined = 1`).run({ group, person, user: user.telegram.id });
-  world.sqlite.prepare(`UPDATE split_people SET group_id = :group, changed_at = :ms WHERE user_id = :user AND split_id IN (SELECT split_id FROM split_people WHERE group_id = :group)`)
-    .run({ group, user: user.telegram.id, ms: world.ms });
-  world.sqlite.prepare("UPDATE groups SET changed_at = :ms WHERE id = :group").run({ group, ms: world.ms });
+/** Comes into a group by Anna's link to it: by the name in it that is known to be theirs, or as themselves. */
+async function comes(user: User, group: string): Promise<void> {
+  const { token } = await anna.call("group_invite", { id: group });
+  expect(await user.call("group_join", { token, person: null })).toMatchObject({ which: [], fresh: true });
 }
 
 const groupsOf = async (user: User): Promise<Group[]> => (await user.everything()).groups;
@@ -46,7 +43,7 @@ describe("a group", () => {
     expect(await groupsOf(anna)).toEqual([{ id: "flat0001", name: "The  flat", at: expect.any(Number), people: [dan, "u2"], joined: [] }]);
     expect(await groupsOf(boris)).toEqual([]);
 
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     expect(await groupsOf(anna)).toMatchObject([{ people: [dan, "u2"], joined: ["u2"] }]);
     expect(await groupsOf(boris)).toEqual([{ id: "flat0001", name: "The  flat", at: expect.any(Number), people: [dan, "u1"], joined: ["u1"] }]);
   });
@@ -87,7 +84,7 @@ describe("a group", () => {
   it("is changed by anyone who sees it, each saying only what they changed", async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: ["u2"] });
     expect(await code(boris.call("group_change", { id: "flat0001", name: "Mine" }))).toBe("not_found: group");
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     const goran = await boris.add("Goran");
     await Promise.all([
       anna.call("group_change", { id: "flat0001", add: [dan] }),
@@ -110,7 +107,7 @@ describe("a group", () => {
     expect(await names(boris)).toEqual(["Anna"]);
     expect(await code(boris.split("split001", [["u2", 100, 50], ["u4", 0, 50]]))).toBe("bad_request: members: u4");
 
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     expect(await names(boris)).toEqual(["Anna", "Dan", "Lena"]);
     const met = (await boris.everything()).people.find(({ id }) => id === "u4");
     expect(met).toEqual({ id: "u4", name: "Lena", telegram: true, own: false, aliases: [] });
@@ -144,7 +141,7 @@ describe("a split of a group", () => {
     expect(await places(anna)).toMatchObject({ split001: "flat0001", known001: null });
     // Boris isn't in the group yet: he has a split, and doesn't learn of any list.
     expect(await places(boris)).toMatchObject({ split001: null });
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     expect(await places(boris)).toMatchObject({ split001: "flat0001", known001: null });
     await boris.split("split002", [["u2", 300, 100], ["u1", 0, 200]], { group: "flat0001" });
     expect(await places(anna)).toMatchObject({ split002: "flat0001" });
@@ -163,7 +160,7 @@ describe("a split of a group", () => {
   });
 
   it("goes into it and out of it without being a change of the split", async () => {
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     const date = world.now - 3600;
     await anna.split("split001", [["u1", 200, 100], ["u2", 0, 100]], { date });
     await world.messages();
@@ -182,7 +179,7 @@ describe("a split of a group", () => {
   });
 
   it("moves to another group with those who see that one", async () => {
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     await anna.call("group_create", { id: "trip0001", name: "Trip", people: ["u2"] });
     await anna.split("split001", [["u1", 200, 100], ["u2", 0, 100]], { group: "flat0001" });
     const move = (user: User, base: number, group: string) =>
@@ -193,7 +190,7 @@ describe("a split of a group", () => {
     // Boris doesn't see that group: he can't put anything into it, and what he says of it is left out.
     await move(boris, 2, "trip0001");
     expect(await places(boris)).toMatchObject({ split001: null });
-    comes(boris, "trip0001");
+    await comes(boris, "trip0001");
     await move(boris, 3, "flat0001");
     expect(await places(anna)).toMatchObject({ split001: "flat0001" });
     expect(await places(boris)).toMatchObject({ split001: "flat0001" });
@@ -206,19 +203,19 @@ describe("a split of a group", () => {
     expect(await places(anna)).toMatchObject({ split001: "flat0001" });
     expect(await places(boris)).toMatchObject({ split001: "home0001" });
     // Until one of them comes to the other: the group they both see has it, for both.
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     expect(await places(boris)).toMatchObject({ split001: "flat0001" });
   });
 
   it("is in it for someone who comes into the split later", async () => {
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     await anna.split("split001", [["u1", 200, 100], [dan, 0, 100]], { group: "flat0001" });
     await anna.call("split_save", { id: "split001", base: 1, split: splitOf(world, [["u1", 300, 100], [dan, 0, 100], ["u2", 0, 100]]) });
     expect(await places(boris)).toMatchObject({ split001: "flat0001" });
   });
 
   it("is settled in it, all currencies at once", async () => {
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     await anna.split("split001", [["u1", 200, 100], ["u2", 0, 100]], { group: "flat0001" });
     const payback = (currency: string) => splitOf(world, [["u2", 100, 0], ["u1", 0, 100]], { kind: "payback", currency, group: "flat0001" });
     await boris.call("settle_all", { id: "settled1", paybacks: [{ id: "settled1-0", split: payback("EUR") }, { id: "settled1-1", split: payback("USD") }] });
@@ -258,7 +255,7 @@ describe("bringing splits of before into a group", () => {
   it("takes those the user is in and has in none, for everyone who sees the group", async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: ["u2"] });
     await anna.call("group_create", { id: "trip0001", name: "Trip", people: ["u2"] });
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     await anna.split("split001", [["u1", 200, 100], ["u2", 0, 100]]);
     await anna.split("split002", [["u1", 200, 100], ["u2", 0, 100]], { group: "trip0001" });
     await befriend(boris, vera, "Vera", "others01");
@@ -276,7 +273,7 @@ describe("bringing splits of before into a group", () => {
 describe("going out of a group", () => {
   beforeEach(async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: ["u2", dan] });
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     await anna.split("split001", [["u1", 200, 100], ["u2", 0, 100]], { group: "flat0001" });
   });
 
@@ -312,7 +309,7 @@ describe("going out of a group", () => {
     await anna.call("group_change", { id: "flat0001", remove: ["u2"] });
     expect(await groupsOf(boris)).toEqual([]);
     expect(await places(boris)).toMatchObject({ split001: "~flat0001" });
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     expect(await places(boris)).toMatchObject({ split001: "flat0001" });
   });
 });
@@ -320,7 +317,7 @@ describe("going out of a group", () => {
 describe("the look every half a minute", () => {
   it("brings the groups when one of them has changed, and is silent about them when none has", async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: ["u2"] });
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     world.wait(60);
     const { cursor } = await boris.everything();
     world.wait(60);
@@ -358,7 +355,7 @@ describe("a friend in a group", () => {
     await anna.split("split001", [["u1", 200, 100], [dan, 0, 100]], { group: "flat0001" });
     const { token } = await anna.call("invite_create", { split: "split001" });
     await vera.join(token, "Dan");
-    comes(vera, "flat0001", dan);
+    await comes(vera, "flat0001");
     expect(await places(vera)).toEqual({ split001: "flat0001" });
     await vera.call("invite_refuse", { person: dan });
     expect(await groupsOf(vera)).toEqual([]);
@@ -368,7 +365,7 @@ describe("a friend in a group", () => {
 
   it("who comes to a split of a group they see has it in the group", async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: [dan] });
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     const borya = await anna.add("Borya from work");
     await anna.split("split001", [["u1", 200, 100], [borya, 0, 100]], { group: "flat0001" });
     await boris.join((await anna.call("invite_create", { split: "split001" })).token, "Borya from work");
@@ -382,7 +379,7 @@ describe("a friend in a group", () => {
     expect(await names(anna)).toEqual(["Borya"]);
     const goran = await anna.add("Goran");
     await anna.call("group_change", { id: "flat0001", add: [goran] });
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     expect(await code(anna.call("person_delete", { id: goran }))).toBe("in_use");
     await anna.call("group_change", { id: "flat0001", remove: [goran] });
     await anna.call("person_delete", { id: goran });
@@ -394,7 +391,7 @@ describe("deleting the account", () => {
   it("leaves the name in groups that others see, and takes along those that nobody does", async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: ["u2", dan] });
     await anna.call("group_create", { id: "mine0001", name: "Mine", people: ["u2"] });
-    comes(boris, "flat0001");
+    await comes(boris, "flat0001");
     await anna.split("split001", [["u1", 200, 100], ["u2", 0, 100]], { group: "flat0001" });
     await anna.call("me_delete", { confirm: true });
     expect(world.rows("SELECT id, created_by FROM groups")).toEqual([{ id: "flat0001", created_by: 0 }]);

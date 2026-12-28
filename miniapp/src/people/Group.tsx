@@ -7,9 +7,12 @@
 //
 // It takes nothing away from elsewhere: what is owed in a group is in what
 // the first page and the page of a friend say as well.
+//
+// The others see the group once they have come by its link, which goes to a
+// chat from here: Join.tsx is what it opens for them.
 
 import { type ByCurrency, addSums, inCurrency } from "@nonbank/core";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Group, Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
@@ -21,7 +24,9 @@ import { SettleKey } from "../screens/FriendScreen.tsx";
 import { useRanked } from "../screens/People.tsx";
 import { SplitRow, Sums, standing } from "../screens/rows.tsx";
 import { SettleSheet } from "../screens/Settle.tsx";
-import { haptic } from "../telegram.ts";
+import { toChat } from "../screens/share.ts";
+import { haptic, requestWriteAccess } from "../telegram.ts";
+import { burst } from "../ui/burst.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Empty, IconButton, Money, Row, Rows, Said, Section, Sheet, Swipe, Tap, Tile } from "../ui/kit.tsx";
@@ -29,8 +34,10 @@ import { Long } from "../ui/Long.tsx";
 import { hop } from "../ui/moves.ts";
 import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
+import { uncovered } from "../ui/splash.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Campfire } from "./Campfire.tsx";
+import { leap } from "./leap.ts";
 import { f } from "./words.ts";
 import "../screens/friend.css";
 import "../screens/split.css";
@@ -45,11 +52,17 @@ const SUMS_FIRST = 3;
 /** More splits of before than this take a sheet as tall as the screen. */
 const SHEET_FULL = 6;
 const NOTHING: ByCurrency = {};
+/** What the fire throws up when somebody comes to it. */
+const SPARKS = ["#ff8a2b", "#ffc93f", "#fff1ae", "#e2562b"];
 /** A group that isn't there any more is said to be gone after this long: whoever has left it themselves is on their way out by then. */
 const GONE_MS = 700;
+/** Whoever has just come into the group runs to the fire once the page itself is there, everyone stays awake for them this long, and Telegram's own question waits until ours has been read. */
+const [PAGE_MS, AWAKE_MS, READ_MS] = [450, 4000, 1600];
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export function GroupScreen({ id }: { id: string }) {
+export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
   const nav = useNav();
+  const store = useStore();
   const state = useApp((s) => s);
   const { me, splits, settings, rates } = state;
   const now = state.groups.find((one) => one.id === id);
@@ -72,6 +85,7 @@ export function GroupScreen({ id }: { id: string }) {
   /** Splits of before are being picked, and there are so many of them that the sheet is as tall as the screen. It stays so while it goes. */
   const [bringing, setBringing] = useState(false);
   const [full, setFull] = useState(false);
+  const [inviting, setInviting] = useState(false);
   const ranked = useRanked();
   const shared = useMemo(() => splits.filter((split) => split.group === id), [splits, id]);
   const days = useMemo(() => byDay(shared, ({ date }) => date), [shared]);
@@ -88,6 +102,23 @@ export function GroupScreen({ id }: { id: string }) {
     );
   }
   const bring = () => { setFull(free.length > SHEET_FULL); setBringing(true); };
+  const invite = async () => {
+    setInviting(true);
+    try {
+      toChat(store, await store.inviteToGroup(id), f.groupInviteText(group.name));
+    } catch (error) {
+      toast(explain(error));
+    } finally {
+      setInviting(false);
+    }
+  };
+  const welcome = async () => {
+    toast(f.joined(fresh ?? 0));
+    if (store.state.me.canWrite) return;
+    // The bot can tell about changes only if it is allowed to write.
+    await wait(READ_MS);
+    await store.setCanWrite(await requestWriteAccess()).catch(() => {});
+  };
   const name = (person: string) => nameOf(state, person);
   const worth = (sums: ByCurrency) => Math.abs(inCurrency(sums, settings.currency, rates).amount);
   // Whoever has something open here comes first, the largest first, also when they are no longer in the group: a debt doesn't leave with them.
@@ -98,7 +129,7 @@ export function GroupScreen({ id }: { id: string }) {
   const listed = everyone || all.length <= PEOPLE_FIRST + 1 ? all : all.slice(0, PEOPLE_FIRST);
   const rest = all.length - listed.length;
   const about = (person: string, sums: ByCurrency) =>
-    [standing(sums), !group.people.includes(person) ? f.groupLeft : group.joined.length > 0 && !group.joined.includes(person) ? f.groupNotIn : ""].filter(Boolean).join(" · ");
+    [standing(sums), !group.people.includes(person) ? f.groupLeft : group.joined.length > 0 && !group.joined.includes(person) ? t.flow.people.notHere : ""].filter(Boolean).join(" · ");
 
   // What it all came to, and the user's part of it: in the currency it was in, or in their own when there are several.
   const spent = shared.filter((split) => split.kind === "expense" && split.date <= Date.now() / 1000);
@@ -118,7 +149,7 @@ export function GroupScreen({ id }: { id: string }) {
           </Header>
           <div className="group-scene">
             <Head open={open.map(([, sums]) => sums)} />
-            <Fireside people={[me.id, ...ranked.filter((person) => group.people.includes(person))]} awake={open.map(([person]) => person)} name={name} />
+            <Fireside people={[me.id, ...ranked.filter((person) => group.people.includes(person))]} awake={open.map(([person]) => person)} name={name} onArrived={fresh === undefined ? undefined : () => void welcome()} />
           </div>
           <span className="hero-ground" />
         </div>
@@ -129,8 +160,15 @@ export function GroupScreen({ id }: { id: string }) {
             </Tap>
             {open[0] && <SettleKey quiet onClick={() => (open.length === 1 ? setSettling(open[0]![0]) : setAsking(true))} />}
           </div>
+          {/* Until somebody has come, that is what the group is waiting for. After that the way to invite more is by the heading of who is in it. */}
+          {group.joined.length === 0 && (
+            <div className="send-card">
+              <p>{f.groupAlone}</p>
+              <Button kind="quiet" icon="send" busy={inviting} onClick={() => void invite()}>{f.groupInvite}</Button>
+            </div>
+          )}
           {all.length > 0 && (
-            <Section title={f.groupPeople}>
+            <Section title={f.groupPeople} action={group.joined.length > 0 && <Tap className="link group-invite" disabled={inviting} onClick={() => void invite()}><Icon name="send" size={17} />{f.groupInvite}</Tap>}>
               <div className="list">
                 {listed.map(([person, sums]) => {
                   const row = (
@@ -224,17 +262,49 @@ function Head({ open }: { open: readonly ByCurrency[] }) {
 /**
  * Everyone of the group at the fire, the user next to it. Who is even with
  * the user is asleep; the others are awake, and so is the user while there
- * is anything to settle. A cat that is tapped jumps.
+ * is anything to settle. A cat that is tapped jumps. With `onArrived` the
+ * user has only now come into the group: their cat leaps to its place over
+ * whoever sits there, the fire throws sparks, and everyone is awake for it.
  */
-function Fireside({ people, awake, name }: { people: readonly string[]; awake: readonly string[]; name: (id: string) => string }) {
+function Fireside({ people, awake, name, onArrived }: { people: readonly string[]; awake: readonly string[]; name: (id: string) => string; onArrived?: () => void }) {
   const [me, ...others] = people as [string, ...string[]];
+  const place = useRef<HTMLDivElement>(null);
+  const [greeting, setGreeting] = useState(onArrived !== undefined);
+  useLayoutEffect(() => {
+    if (!onArrived) return;
+    const around = place.current!;
+    const [mine, fire] = [".group-mate.me", ".campfire"].map((each) => around.querySelector<HTMLElement>(each)!) as [HTMLElement, HTMLElement];
+    let gone = false;
+    const come = async () => {
+      mine.style.visibility = "hidden";
+      // Not under the picture the app opens with, nor while the page is still sliding in.
+      await uncovered();
+      await wait(PAGE_MS);
+      mine.style.visibility = "";
+      if (gone) return;
+      // From beyond the edge of the screen, however far that is.
+      await leap(mine, mine.getBoundingClientRect().right - around.getBoundingClientRect().left + 24);
+      if (gone) return;
+      haptic.success();
+      const box = fire.getBoundingClientRect();
+      burst(box.left + box.width / 2, box.top + box.height / 2, SPARKS, 36);
+      around.querySelectorAll(".group-mate:not(.me) > span").forEach((cat, i) => setTimeout(hop, i * 90, cat, 14, 320));
+      onArrived();
+      await wait(AWAKE_MS);
+      if (!gone) setGreeting(false);
+    };
+    void come();
+    return () => { gone = true; };
+    // Once, as they come.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const shown = people.length > SEATS ? others.slice(0, SEATS - 2) : others;
   const half = Math.floor(shown.length / 2);
   const seat = (id: string, right: boolean) => (
-    <Mate key={id} id={id} name={name(id)} right={right} asleep={id === me ? awake.length === 0 : !awake.includes(id)} />
+    <Mate key={id} id={id} name={name(id)} side={id === me ? "me" : right ? "right" : ""} asleep={!greeting && (id === me ? awake.length === 0 : !awake.includes(id))} />
   );
   return (
-    <div className={people.length > 4 ? "group-fireside many" : "group-fireside"}>
+    <div ref={place} className={people.length > 4 ? "group-fireside many" : "group-fireside"}>
       {shown.slice(0, half).map((id) => seat(id, false))}
       {seat(me, false)}
       <Campfire />
@@ -244,10 +314,10 @@ function Fireside({ people, awake, name }: { people: readonly string[]; awake: r
   );
 }
 
-function Mate({ id, name, right, asleep }: { id: string; name: string; right: boolean; asleep: boolean }) {
+function Mate({ id, name, side, asleep }: { id: string; name: string; side: "me" | "right" | ""; asleep: boolean }) {
   const cat = useRef<HTMLSpanElement>(null);
   return (
-    <button type="button" className={right ? "group-mate right" : "group-mate"} aria-label={name} onClick={() => { haptic.tap(); hop(cat.current, 18, 380); }}>
+    <button type="button" className={`group-mate ${side}`} aria-label={name} onClick={() => { haptic.tap(); hop(cat.current, 18, 380); }}>
       <span ref={cat}><Cat id={id} size={60} asleep={asleep} /></span>
     </button>
   );

@@ -30,6 +30,17 @@
 .stage-pay p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; font: 550 17px/1.2 var(--display); }
 .stage-pay p span { display: flex; align-items: center; gap: 5px; }
 .stage-pay button:last-child { background: var(--accent); color: var(--on-accent); }
+/* What the bot offers over the field of a chat, and the field. */
+.stage-field ul { display: grid; max-height: 264px; margin: 10px -4px; overflow-y: auto; }
+.stage-field li button:last-child { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 6px 4px; border-radius: 12px; background: none; color: var(--ink); text-align: left; }
+.stage-field li + li { border-top: 1px solid var(--line); }
+.stage-field img { flex: none; width: 48px; height: 48px; border-radius: 10px; image-rendering: pixelated; }
+.stage-field li span { display: grid; gap: 4px; min-width: 0; }
+.stage-field li b { overflow: hidden; font: 600 16px/1.2 var(--text); text-overflow: ellipsis; white-space: nowrap; }
+.stage-field label { display: flex; align-items: center; gap: 6px; padding: 0 14px; border-radius: 19px; background: var(--fill); font: 16px/38px var(--text); }
+.stage-field label span { color: var(--accent); }
+.stage-field input { flex: 1; width: 100%; border: 0; background: none; color: var(--ink); font: inherit; outline: none; }
+.stage-field > div button:last-child { background: var(--accent-soft); color: var(--ink); }
 /* A message as it will be in the chat: the picture, the words under it, and the button of the bot under both. */
 .stage-chat figure { display: grid; gap: 4px; margin: 10px -4px 12px; padding: 10px; border-radius: 18px; background: color-mix(in srgb, var(--field) 55%, var(--card)); }
 .stage-chat img { display: block; width: 100%; aspect-ratio: 1200 / 630; border-radius: 14px 14px 4px 4px; background: var(--fill); }

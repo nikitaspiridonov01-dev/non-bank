@@ -10,6 +10,7 @@ import { type Later, bringTheRest, later, usePart } from "./lib/later.ts";
 import { Header, Navigation, type Route, useNav } from "./nav.tsx";
 import { Compose } from "./screens/Compose.tsx";
 import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
+import { Failed } from "./screens/Failed.tsx";
 import { Home } from "./screens/Home.tsx";
 import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { language, onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
@@ -18,7 +19,7 @@ import "./ui/anchor.ts";
 import { stands } from "./ui/frame.ts";
 import { useCopyOnHold } from "./ui/hold.ts";
 import { Icon } from "./ui/Icon.tsx";
-import { Button, Empty, Tap } from "./ui/kit.tsx";
+import { Empty, Tap } from "./ui/kit.tsx";
 import { boards, lands } from "./ui/splash.tsx";
 import { Toasts, toast } from "./ui/toast.tsx";
 
@@ -42,18 +43,8 @@ const categories = later(() => import("./screens/Categories.tsx"), true);
  */
 function LaterScreen<T>({ part, children }: { part: Later<T>; children: (part: T) => React.ReactNode }) {
   const { here, failed, again } = usePart(part);
-  const me = useApp((state) => state.me.id);
   if (here) return children(here);
-  return (
-    <div className="layer" data-coming={failed ? undefined : ""}>
-      <Header />
-      {failed && (
-        <Empty picture={<Cat id={me} size={80} asleep />} title={t.later.title} note={t.later.note}>
-          <Button onClick={again}>{t.tryAgain}</Button>
-        </Empty>
-      )}
-    </div>
-  );
+  return <div className="layer" data-coming={failed ? undefined : ""}><Header />{failed && <Failed again={again} />}</div>;
 }
 
 /** `start` is what followed `?startapp=` in the link, see packages/server/src/bot.ts. */
@@ -61,7 +52,7 @@ export function App({ store, start }: { store: Store; start: string | null }) {
   const shade = useSyncExternalStore(onTheme, theme);
   // What Telegram draws over the app is of the sky under it: the pages of people have one of their own, and so have those of groups, see .garden.
   const [top, setTop] = useState<Route["name"] | null>(null);
-  const sky = top === "friend" || top === "person" ? "--garden" : top === "group" || top === "groupEdit" ? "--camp" : "--field";
+  const sky = top === "friend" || top === "person" ? "--garden" : top === "group" || top === "groupEdit" || top === "join" ? "--camp" : "--field";
   useEffect(() => {
     document.documentElement.dataset.shade = shade;
     const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -115,7 +106,10 @@ export function App({ store, start }: { store: Store; start: string | null }) {
 
   const [{ route, due }] = useState(() => place(start));
   // On its way while the app is still being told who is who.
-  useEffect(() => { if (route?.name === "invite") void invitation.load().catch(() => {}); }, [route]);
+  useEffect(() => {
+    const part = route?.name === "invite" ? invitation : route?.name === "join" ? peoplePart : null;
+    void part?.load().catch(() => {});
+  }, [route]);
   return (
     <StoreContext value={store}>
       <MotionConfig reducedMotion="user">
@@ -194,7 +188,8 @@ function screen(route: Route) {
     case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
     case "friend": return <LaterScreen part={peoplePart}>{({ FriendScreen }) => <FriendScreen id={route.id} />}</LaterScreen>;
     case "friends": return <LaterScreen part={peoplePart}>{({ FriendsScreen }) => <FriendsScreen />}</LaterScreen>;
-    case "group": return <LaterScreen part={peoplePart}>{({ GroupScreen }) => <GroupScreen id={route.id} />}</LaterScreen>;
+    case "group": return <LaterScreen part={peoplePart}>{({ GroupScreen }) => <GroupScreen id={route.id} fresh={route.fresh} />}</LaterScreen>;
+    case "join": return <LaterScreen part={peoplePart}>{({ JoinScreen }) => <JoinScreen token={route.token} />}</LaterScreen>;
     case "groupEdit": return <LaterScreen part={peoplePart}>{({ GroupEdit }) => <GroupEdit id={route.id} first={route.first} />}</LaterScreen>;
     case "expense": return <ExpenseScreen id={route.id} />;
     case "person": return <LaterScreen part={peoplePart}>{({ NewFriend }) => <NewFriend onAdded={route.onAdded} />}</LaterScreen>;
@@ -207,15 +202,16 @@ function screen(route: Route) {
   }
 }
 
-/** Where a link leads: `s_<split>`, `p_<person>`, `g_<group>`, `i_<invite>`, `r_<reminder>`. */
+/** Where a link leads: `s_<split>`, `p_<person>`, `g_<group>`, `i_<invite>` to a split and `j_<invite>` to a group, `r_<reminder>`. */
 function place(start: string | null): { route: Route | null; due: string | null } {
-  const [, kind, id = ""] = /^([spgirf])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
+  const [, kind, id = ""] = /^([spgijrf])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
   if (kind === "s") return { route: { name: "split", id }, due: null };
   // A photo of a receipt from the bot's chat: straight to reading it.
   if (kind === "f") return { route: { name: "compose", photo: id }, due: null };
   if (kind === "p") return { route: { name: "friend", id }, due: null };
   if (kind === "g") return { route: { name: "group", id }, due: null };
   if (kind === "i") return { route: { name: "invite", token: id }, due: null };
+  if (kind === "j") return { route: { name: "join", token: id }, due: null };
   // What a reminder is about is the user's own, and may not have come from their cloud yet.
   return { route: null, due: kind === "r" ? id : null };
 }

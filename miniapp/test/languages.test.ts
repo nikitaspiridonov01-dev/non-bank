@@ -174,6 +174,7 @@ describe("the app in each of the others", () => {
     expect(card.kinds, `for "${general}" there is none`).toEqual(kinds);
     expect(share.split("Taxi")).toBe(t.split.sendText("Taxi"));
     expect(share.debts).toBe(t.friend.linkText);
+    expect(share.group("Flat")).toBe(f.groupInviteText("Flat"));
   });
 });
 

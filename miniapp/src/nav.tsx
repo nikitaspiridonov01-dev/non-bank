@@ -16,8 +16,8 @@ export type Route =
   | { name: "friend"; id: string }
   /** Everyone the user splits with: the first page lists only those it has rows for. */
   | { name: "friends" }
-  /** A group of friends: who is in it, what stands between them and the user, what they shared. */
-  | { name: "group"; id: string }
+  /** A group of friends: who is in it, what stands between them and the user, what they shared. `fresh`: the user has just come into it, and that many friends of theirs with it. */
+  | { name: "group"; id: string; fresh?: number }
   /** The same to name and fill: a new one, with whoever it begins with, or the one with this id. */
   | { name: "groupEdit"; id?: string; first?: readonly string[] }
   /** An expense or income of the user's own, to look at. */
@@ -26,7 +26,9 @@ export type Route =
   | { name: "person"; onAdded?: (id: string) => void }
   /** A new expense, or one to change: the user's own or a split. */
   | ({ name: "compose" } & Composing)
+  /** A link that somebody sent: to a split, and to a group. */
   | { name: "invite"; token: string }
+  | { name: "join"; token: string }
   | { name: "settings" }
   | { name: "categories" }
   /** A category to name and give a picture: a new one, or the one with this id. Whoever asked for it hears what it is. */

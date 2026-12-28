@@ -29,6 +29,11 @@ export function boards(id: string): void {
   if (seat && !seat.firstChild) createRoot(seat).render(<Cat id={id} size={SIZE} />);
 }
 
+/** What is worth being seen from its beginning waits for this: that the picture is no longer over the app. */
+export async function uncovered(): Promise<void> {
+  while (picture()) await new Promise((later) => setTimeout(later, 60));
+}
+
 /**
  * There is something to show: the sky of the picture clears, and what is
  * under it can be used at once. If that is the first page, the balloon

@@ -15,7 +15,7 @@ import { door } from "../wallets/door.ts";
 import { w } from "../wallets/words.ts";
 import { crowd } from "./crowd.ts";
 import { fill } from "./story.ts";
-import { type BotMessage, CAST, type ReadyMessage, type Who, World } from "./world.ts";
+import { type BotMessage, CAST, type Offer, type ReadyMessage, type Who, World } from "./world.ts";
 import "./stage.css";
 
 const PEOPLE: readonly Who[] = ["alex", "boris", "dan"];
@@ -52,6 +52,7 @@ const tries = (): string[] => [
   "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой, и приложение открывается уже на чтении чека.",
   `Новая трата → листок календаря → «${t.repeat.short.month}»: она повторяется сама. Или дата завтра: ждёт в «${t.expenses.planned}».`,
   `Отправьте сплит («${t.split.sendIn}»): видно, каким он придёт в чат, с картинкой. И откройте ссылку как Dan: он ещё не в приложении.`,
+  "Кнопка «Бот в чате» ниже: в любом чате Telegram наберите имя бота, и он предложит ваши группы. Выберите одну и откройте приглашение как Boris: его котик прибежит к костру. А Dan сначала скажет, он ли это.",
   `Новая трата → категория → плюс: своя категория с картинкой. Переименовать или удалить её можно в «${t.settings.title}» → «${t.category.title}».`,
   `«${t.home.groups}» над списком друзей: группы, и на странице друга — заметка о нём и его реквизиты.`,
   `«${t.settings.title}» → «${t.settings.language}»: язык приложения и сообщений бота. Здесь он один на всех, чьими глазами вы смотрите.`,
@@ -65,8 +66,10 @@ const tries = (): string[] => [
 /** How long the picture the app opens with is looked at when it is asked for: here there is nothing to wait for. */
 const LOOK_MS = 2600;
 
-/** A split on its way to a chat: where its link leads, and the message it goes with, if there is one. */
-interface Sharing { token: string; message: ReadyMessage | null }
+/** Something on its way to a chat: where its link leads, and the message it goes with, if there is one. */
+interface Sharing { url: string; message: ReadyMessage | null }
+/** What the app is started with by a link. */
+const startOf = (url: string): string | null => new URL(url).searchParams.get("startapp");
 /** A store that is not there yet has nothing to tell. */
 const nothing = () => () => {};
 /** Telegram's payment form, which the draft stands in for: whose it is, what it asks for, and where the answer goes. */
@@ -78,6 +81,8 @@ export function Stage() {
   const [view, setView] = useState<{ who: Who; start: string | null; visit: number }>({ who: "alex", start: null, visit: 0 });
   const [notes, setNotes] = useState<BotMessage[]>([]);
   const [sharing, setSharing] = useState<Sharing | null>(null);
+  /** The field of a chat is on the stage, with the name of the bot in it. */
+  const [typing, setTyping] = useState(false);
   const [help, setHelp] = useState(false);
   const [data, setData] = useState<Data>(asked);
   const [form, setForm] = useState<PayForm | null>(null);
@@ -148,6 +153,7 @@ export function Stage() {
     void closeForm(false);
     setNotes([]);
     setSharing(null);
+    setTyping(false);
     setHelp(false);
     setView((now) => ({ who, start, visit: now.visit + 1 }));
   };
@@ -157,7 +163,7 @@ export function Stage() {
     if (!store) {
       store = world.store(who, {
         quiet: rest,
-        onShare: ({ token, message }) => void Promise.resolve(message && world.ready(message)).then((ready) => setSharing({ token, message: ready || null })),
+        onShare: ({ url, message }) => void Promise.resolve(message && world.ready(message)).then((ready) => setSharing({ url, message: ready || null })),
         device: thisDevice(),
         // Telegram's form asks for a yes before anything is paid: here a card of the draft does.
         pay: (link) => new Promise((answer) => setForm({ who, link, stars: world.invoice(link) ?? 0, answer })),
@@ -173,7 +179,7 @@ export function Stage() {
       await world!.press(message.to, button.callback_data);
       await stores.current.get(view.who)?.refresh();
     } else if (button.url) {
-      look(message.to, new URL(button.url).searchParams.get("startapp"));
+      look(message.to, startOf(button.url));
     }
   };
 
@@ -225,6 +231,7 @@ export function Stage() {
     <>
       <ol>{tries().map((text) => <li key={text}>{text}</li>)}</ol>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); void world?.sendPhoto(view.who); }}>Фото чека боту</button>
+      <button type="button" className="stage-reset" onClick={() => { setHelp(false); setTyping(true); }}>Бот в чате</button>
       <button type="button" className="stage-reset" onClick={lookAtPicture}>Заставка</button>
     </>
   );
@@ -259,20 +266,24 @@ export function Stage() {
             ))}
           </AnimatePresence>
         </div>
+        {typing && world && (
+          <ChatField ask={(typed) => world.offers(view.who, typed)} onClose={() => setTyping(false)}
+            onPick={async ({ id }) => { const message = await world.ready(id); setTyping(false); if (message) setSharing({ url: message.url, message }); }} />
+        )}
         {sharing && (
           <div className="stage-pay">
             <div className="note-card stage-chat" role="dialog" aria-label="Сообщение в чат">
               <small>Здесь Telegram покажет выбор чата. В чат придёт:</small>
               {sharing.message && (
                 <figure>
-                  <img src={pictureLink(sharing.message.picture)} alt="" />
+                  <img src={sharing.message.picture} alt="" />
                   <figcaption>{sharing.message.text}</figcaption>
                   <span>{sharing.message.button}</span>
                 </figure>
               )}
               <small>Кто откроет ссылку?</small>
               <div>
-                {PEOPLE.filter((who) => who !== view.who).map((who) => <button key={who} type="button" onClick={() => look(who, `i_${sharing.token}`)}>{CAST[who].first_name}</button>)}
+                {PEOPLE.filter((who) => who !== view.who).map((who) => <button key={who} type="button" onClick={() => look(who, startOf(sharing.url))}>{CAST[who].first_name}</button>)}
                 <button type="button" onClick={() => setSharing(null)}>Закрыть</button>
               </div>
             </div>
@@ -301,9 +312,31 @@ function bold(html: string): React.ReactNode[] {
   return html.split(/<b>(.*?)<\/b>/).map((part, i) => (i % 2 === 1 ? <b key={i}>{plain(part)}</b> : plain(part)));
 }
 
-/** A picture of the server's as an address to show it by. */
-function pictureLink(png: Uint8Array): string {
-  return `data:image/png;base64,${btoa(Array.from(png, (byte) => String.fromCharCode(byte)).join(""))}`;
+/** The field of a chat with the name of the bot in it, and over it what the bot offers there. Telegram draws both itself. */
+function ChatField({ ask, onPick, onClose }: { ask: (typed: string) => Promise<Offer[]>; onPick: (offer: Offer) => void; onClose: () => void }) {
+  const [typed, setTyped] = useState("");
+  const [offers, setOffers] = useState<Offer[]>([]);
+  useEffect(() => {
+    let current = true;
+    void ask(typed).then((next) => { if (current) setOffers(next); });
+    return () => { current = false; };
+    // The one who asks is the same for as long as the field is there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed]);
+  return (
+    <div className="stage-pay">
+      <div className="note-card stage-field" role="dialog" aria-label="Бот в чате">
+        <small>В любом чате Telegram: наберите имя бота и выберите, куда позвать</small>
+        <ul>
+          {offers.map((offer) => (
+            <li key={offer.id}><button type="button" onClick={() => onPick(offer)}><img src={offer.small} alt="" /><span><b>{offer.title}</b><small>{offer.about}</small></span></button></li>
+          ))}
+        </ul>
+        <label><span>@nonbank_bot</span><input value={typed} aria-label="Сообщение" autoComplete="off" onChange={(event) => setTyped(event.target.value)} /></label>
+        <div><button type="button" onClick={onClose}>Закрыть</button></div>
+      </div>
+    </div>
+  );
 }
 
 /** A document from the bot, to save and look into: in Telegram it would be in the chat. */

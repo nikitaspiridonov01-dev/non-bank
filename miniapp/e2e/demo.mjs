@@ -7337,6 +7337,92 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a group goes to a chat from its page: whoever is known in it comes to the fire at once, somebody else says who they are, and both have its people for friends": async () => {
+    const { page, app } = await alex();
+    const place = await group(app, "Weekend crew");
+    const cats = (page) => page.locator(".group-fireside .group-mate").evaluateAll((all) => all.map((mate) => mate.getAttribute("aria-label")));
+    // Nobody else sees it yet: a card says so, with the button that changes it.
+    const card = place.locator(".send-card");
+    same([await text(card.locator("p"))(), await place.locator(".group-invite").count()], ["So far only you see this group. Send it to your chat: whoever taps the button is in.", 0], "who sees it");
+    await card.getByRole("button", { name: "Invite" }).click();
+    const message = page.locator(".stage-chat");
+    const comes = () => becomes(() => message.locator("img").evaluate(async (img) => { await img.decode(); return [img.naturalWidth, img.naturalHeight]; }), [1200, 630], "with a picture of the group");
+    await comes();
+    same([await text(message.locator("figcaption"))(), await text(message.locator("figure > span"))()], ["“Weekend crew” in Non Bank: what we share, and who owes whom.", "Join the group"], "a line about it, and the button");
+
+    // Boris is in it by his Telegram. He isn't asked for anything, and is on the page of the group, with his side of what is owed there.
+    await message.getByRole("button", { name: "Boris" }).click();
+    await becomes(text(app.locator(".toast")), "You’re in the group", "the app says where he is");
+    await becomes(async () => { const { head, people, shared } = await said(place)(); return [head, people, shared]; },
+      ["You get back €158", ["Mila owes you · not here yet €120", "Alex owes you €38"], ["Alex paid you back", "Concert tickets", "Weekend house"]], "what is his in it");
+    same((await cats(place)).sort(), ["Alex", "Mila", "You"], "everyone is at the fire");
+    await becomes(() => place.locator(".group-mate.me").evaluate((node) => [getComputedStyle(node).visibility, node.getAnimations({ subtree: true }).filter(({ effect }) => effect.getTiming().iterations !== Infinity).length]), ["visible", 0], "he has come to it, and sits still");
+
+    // Alex hears of it, and gets there from the message. The card is gone; another way to invite is next to the members.
+    const note = page.locator(".note-card", { hasText: "joined" });
+    same([await text(note.locator("p"))(), await note.getByRole("button").allInnerTexts()], ["👋 Boris joined “Weekend crew”.", ["Open"]], "what the bot says");
+    await note.getByRole("button", { name: "Open" }).click();
+    await becomes(async () => { const { head, people } = await said(place)(); return [head, people]; }, ["You owe €6", ["Boris you owe €38", "Mila owes you · not here yet €32"]], "his own page of it");
+    same(await place.locator(".send-card").count(), 0, "he isn't the only one who sees it");
+    await place.locator(".group-invite").click();
+    await comes();
+
+    // Dan isn't in it. He may be the Dan of Alex's, and says so himself.
+    await message.getByRole("button", { name: "Dan" }).click();
+    await becomes(async () => [await text(app.locator(".join-head"))(), await text(app.locator(".invite-page h2"))(), await app.locator(".invite-page .link").innerText()], ["Weekend crew Alex invites you", "Are you Dan?", "That’s not me"], "whose name it is that he has");
+    await app.getByRole("button", { name: "I’m Dan" }).click();
+    await becomes(text(app.locator(".toast")), "You’re in · 3 new friends", "the app says what that brought");
+    await becomes(async () => { const { head, people, shared } = await said(place)(); return [head, people, shared]; },
+      ["All square", ["Alex settled up", "Mila settled up · not here yet", "Boris settled up"], []], "nothing in it is his yet");
+    same((await note.last().getByRole("button").allInnerTexts()), ["Open", "That’s not them"], "Alex can still say that it is somebody else");
+    await clearNotes(page);
+    await page.keyboard.press("Escape");
+    await place.waitFor({ state: "detached" });
+    await becomes(async () => (await everyone(app)()).sort(), ["Alex you owe €33.31", "Boris settled up", "Mila settled up"], "all of them are friends of his now, and what Alex wrote down for him is his");
+    same(await text(app.locator(".home-page .group-tile"))(), "Weekend crew All square", "and the group stands over them");
+    same(page.errors, [], "errors");
+  },
+
+  "in any chat the bot offers the groups of whoever calls it, by what is typed; whoever has none can invite to the app": async () => {
+    const { page, app } = await alex();
+    const field = page.locator(".stage-field");
+    const call = async () => {
+      await page.locator(".stage-bar button", { hasText: "?" }).click();
+      await page.locator(".stage-help").getByRole("button", { name: "Бот в чате" }).click();
+      await field.waitFor();
+    };
+    const offers = () => field.locator("li button").evaluateAll((all) => all.map((offer) => [offer.querySelector("b").innerText, offer.querySelector("span small").innerText, offer.querySelector("img").naturalWidth]));
+    const message = page.locator(".stage-chat");
+
+    // A second group, so that there is something to choose from.
+    await app.locator(".home-page .section header .link", { hasText: "Groups" }).click();
+    await app.locator(".friends-page .group-add").click();
+    await page.keyboard.type("Flat");
+    await app.locator(".layer.group .footer .button").click();
+    await app.locator(".layer:has(.group-scene)").last().waitFor();
+    await call();
+    await becomes(offers, [["Flat", "Only you so far", 192], ["Weekend crew", "3 people", 192]], "the groups, the last one used first");
+    await field.locator("input").fill("week");
+    await becomes(offers, [["Weekend crew", "3 people", 192]], "what is typed picks among them");
+    await field.locator("li button").click();
+    await becomes(async () => [await text(message.locator("figcaption"))(), await text(message.locator("figure > span"))(), await message.locator("img").evaluate((img) => img.naturalWidth)],
+      ["“Weekend crew” in Non Bank: what we share, and who owes whom.", "Join the group", 1200], "the same message as from the page of the group");
+    await message.getByRole("button", { name: "Закрыть" }).click();
+    await message.waitFor({ state: "detached" });
+
+    // Nobody to share with and nothing shared yet: there is the app itself.
+    await page.locator(".stage-bar button", { hasText: "?" }).click();
+    await page.getByRole("radio", { name: "С чистого листа" }).last().click();
+    await app.locator(".starts").waitFor();
+    await call();
+    await becomes(async () => (await offers()).map(([title]) => title), ["Invite to Non Bank"], "the app");
+    await field.locator("li button").click();
+    await becomes(async () => [await text(message.locator("figure > span"))(), await message.locator("img").evaluate((img) => [img.naturalWidth, img.naturalHeight])], ["Join Non Bank", [1280, 720]], "with a picture and a button of its own");
+    await message.getByRole("button", { name: "Boris" }).click();
+    await becomes(text(app.locator(".hero-head h1").first()), "Who owes whom?", "it opens the app");
+    same(page.errors, [], "errors");
+  },
+
   "a finger moves the row of groups along, moves the page up and down from it, and pulls the screen back only where the row begins": async () => {
     const { page, app, pull, lift } = await touched({ query: "?data=crowd" });
     await app.locator(".home-page .section header .link", { hasText: "Groups" }).click();

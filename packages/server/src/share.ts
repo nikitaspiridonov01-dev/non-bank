@@ -31,26 +31,27 @@ export interface Shared extends Invite {
 export async function shareSplit(ctx: Context, input: Input): Promise<Shared> {
   const words = wordsFor(ctx.lang);
   const id = matching(input, "split", ID);
+  // The picture is of this moment: its address is one that nobody has been given before.
+  const ready = ({ token, url, web }: Invite, text: string) =>
+    leaveMessage(ctx, linkMessage(token, text, pictureLink(web, ctx.now), { text: words.open, url }));
   if (input.person !== undefined) {
     const link = await createDebtLink(ctx, { person: matching(input, "person", PERSON) }).catch((error: unknown) => {
       if (error instanceof ApiError && error.code === "not_found") return null;
       throw error;
     });
-    if (link) return { ...link, message: await ready(ctx, link, words.share.debts) };
+    if (link) return { ...link, message: await ready(link, words.share.debts) };
   }
   const { invite, split } = await splitLink(ctx, id);
   // What was paid back has no page of its own, and so no picture.
-  return { ...invite, message: split.kind === "payback" ? null : await ready(ctx, invite, words.share.split(split.title || words.split)) };
+  return { ...invite, message: split.kind === "payback" ? null : await ready(invite, words.share.split(split.title || words.split)) };
 }
 
-/** Leaves the message with Telegram and gives its id, or null when it can't be left there: nobody has to stay without the link for that. */
-async function ready(ctx: Context, { token, url, web }: Invite, text: string): Promise<string | null> {
+/** Leaves a message with Telegram for the user to send, and gives its id, or null when it can't be left there: nobody has to stay without the link for that. */
+export async function leaveMessage(ctx: Context, result: Record<string, unknown>): Promise<string | null> {
   if (!ctx.telegram || !(await ctx.paced(`share/${ctx.user.id}`, EVERY, AT_ONCE))) return null;
   try {
-    // The picture is of this moment: its address is one that nobody has been given before.
     const { id } = (await ctx.telegram.call("savePreparedInlineMessage", {
-      user_id: ctx.user.id, result: linkMessage(token, text, pictureLink(web, ctx.now), { text: wordsFor(ctx.lang).open, url }),
-      allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true,
+      user_id: ctx.user.id, result, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true,
     })) as { id: string };
     return id;
   } catch (error) {
@@ -59,10 +60,14 @@ async function ready(ctx: Context, { token, url, web }: Invite, text: string): P
   }
 }
 
+/** What a message is in a list of several, before it is sent: only whoever picks one of them sees that. `small`: a square picture and its side. */
+export interface Shown { title: string; about: string; small: { url: string; side: number } }
+
 /** A message with a large picture over its text and one button under it, as an answer of the bot (core.telegram.org/bots/api#inlinequeryresultarticle). */
-export function linkMessage(id: string, text: string, picture: string, button: { text: string; url: string }): Record<string, unknown> {
+export function linkMessage(id: string, text: string, picture: string, button: { text: string; url: string }, shown?: Shown): Record<string, unknown> {
   return {
-    type: "article", id, title: text,
+    type: "article", id, title: shown?.title ?? text,
+    ...(shown && { description: shown.about, thumbnail_url: shown.small.url, thumbnail_width: shown.small.side, thumbnail_height: shown.small.side }),
     input_message_content: { message_text: text, link_preview_options: { url: picture, prefer_large_media: true, show_above_text: true } },
     reply_markup: { inline_keyboard: [[button]] },
   };

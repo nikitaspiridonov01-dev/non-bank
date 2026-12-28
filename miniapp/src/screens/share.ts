@@ -1,9 +1,16 @@
 import { useState } from "react";
 import { t } from "../i18n/index.ts";
-import type { Split } from "../data/store.ts";
+import type { Split, Store } from "../data/store.ts";
 import { explain, useStore } from "../data/view.ts";
 import { copyLink, haptic, shareLink, shareMessage } from "../telegram.ts";
 import { toast } from "../ui/toast.tsx";
+
+/** Opens the choice of a chat for a message the bot has made ready. Where there is none, or Telegram can't show it, the link goes by itself, with `text`. */
+export function toChat(store: Store, { url, message }: { url: string; message: string | null }, text: string): void {
+  haptic.tap();
+  if (store.onShare) store.onShare({ url, message });
+  else shareMessage(message, () => shareLink(url, text));
+}
 
 /**
  * `send` opens the choice of a chat to send a split to, or to one friend,
@@ -18,10 +25,7 @@ export function useShareSplit(): { busy: boolean; send: (split: Split, to?: stri
   const send = async (split: Split, to?: string) => {
     setBusy(true);
     try {
-      const shared = await store.share(split.id, to);
-      haptic.tap();
-      if (store.onShare) store.onShare(shared);
-      else shareMessage(shared.message, () => shareLink(shared.url, t.split.sendText(split.title || t.split.payback)));
+      toChat(store, await store.share(split.id, to), t.split.sendText(split.title || t.split.payback));
     } catch (error) {
       toast(explain(error));
     } finally {

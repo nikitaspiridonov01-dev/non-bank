@@ -1,10 +1,11 @@
 export { type Method, type Result, call } from "./api.ts";
-export { debtsPicture, sharedSplitPicture, splitPicture } from "./cards.ts";
+export { debtsPicture, groupPicture, sharedSplitPicture, splitPicture } from "./cards.ts";
 export { type Platform, type TelegramUser, appLink, debtsLink, pictureLink, webLink } from "./context.ts";
 export { type Db, type Params, type Statement, positional } from "./db.ts";
 export { ApiError, type ErrorCode } from "./errors.ts";
 export { type Bot, BotError, type CallBot, type Update, Upload, deliver, handleUpdate } from "./bot.ts";
 export { MAX_FILE_SIZE } from "./files.ts";
+export type { GroupInvite, Joining } from "./grouplinks.ts";
 export type { Group } from "./groups.ts";
 export { GUESS_SYSTEM, type Think, guessQuestion, guessedOf } from "./guess.ts";
 export { MAX_PHOTO_SIZE } from "./photos.ts";

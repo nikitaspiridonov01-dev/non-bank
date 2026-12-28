@@ -43,7 +43,7 @@ import { handleTestProviders } from "./test_providers.ts";
 import { isAdminRequest } from "./admin.ts";
 import { handleMiniApp, send as sendBotMessages, type MiniAppEnv } from "./miniapp.ts";
 import { handleWebDebts } from "./webdebts.ts";
-import { handleWebSplit } from "./websplit.ts";
+import { handleGroupPicture, handleWebSplit } from "./websplit.ts";
 import { initDataOf, verifyInitData } from "./telegram.ts";
 import {
   issueChallenge,
@@ -167,7 +167,7 @@ export default {
       const miniApp = await handleMiniApp(req, env, ctx);
       if (miniApp) return withCors(miniApp, cors);
       // A split, or everything shared with a friend, in a browser: for someone without Telegram. Pages of their own: no CORS.
-      const webSplit = await handleWebSplit(req, env, ctx) ?? await handleWebDebts(req, env, ctx);
+      const webSplit = await handleWebSplit(req, env, ctx) ?? await handleWebDebts(req, env, ctx) ?? await handleGroupPicture(req, env);
       if (webSplit) return webSplit;
       if (url.pathname === "/v1/parse-receipt" && req.method === "POST") {
         return withCors(await handleParseReceipt(req, env), cors);

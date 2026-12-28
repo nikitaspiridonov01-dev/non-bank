@@ -25,7 +25,7 @@ import { ID, type Input, PERSON, bad, list, matching, text } from "./input.ts";
 import { resolvePeople } from "./people.ts";
 
 /** As the app makes them. */
-const GROUP = /^[0-9A-Za-z]{8,32}$/;
+export const GROUP = /^[0-9A-Za-z]{8,32}$/;
 /** What a split says about its group: also one that its owner has left. */
 const GROUP_OF_SPLIT = new RegExp(`^${LEFT_GROUP}?[0-9A-Za-z]{8,32}$`);
 /** Splits brought into a group in one call. */
@@ -46,7 +46,7 @@ interface Row { person: string; user_id: number | null; joined: number }
 
 const nowOf = ({ person, user_id }: Pick<Row, "person" | "user_id">): string => (user_id === null ? person : userPerson(user_id));
 /** Whether someone sees a group, as a piece of SQL: `group` and `user` are parameters or columns. */
-const sees = (group: string, user: string): string =>
+export const sees = (group: string, user: string): string =>
   `EXISTS (SELECT 1 FROM group_people gp WHERE gp.group_id = ${group} AND gp.user_id = ${user} AND gp.joined = 1)`;
 
 /** The groups the user sees, by name. */
@@ -94,7 +94,7 @@ const leaving = (ctx: Context, id: string, users: readonly number[]): Statement 
 });
 
 /** Everyone who sees the group hears of the change with their next look: see `visit` in sync.ts. */
-const stamped = (ctx: Context, id: string): Statement => ({ sql: "UPDATE groups SET changed_at = :ms WHERE id = :id", params: { id, ms: ctx.ms } });
+export const stamped = (ctx: Context, id: string): Statement => ({ sql: "UPDATE groups SET changed_at = :ms WHERE id = :id", params: { id, ms: ctx.ms } });
 
 /**
  * Makes a group, under an id of the app's. Sent again it is the same group,
@@ -160,7 +160,8 @@ export async function changeGroup(ctx: Context, input: Input): Promise<Record<st
       sql: "DELETE FROM group_people WHERE group_id = :id AND person IN (SELECT value FROM json_each(:gone))",
       params: { id, gone: JSON.stringify(gone.map((row) => row.person)) },
     }]),
-    ...(out.length === 0 ? [] : [leaving(ctx, id, out), { sql: "DELETE FROM invites WHERE group_id = :id AND owner IN (SELECT value FROM json_each(:out))", params: { id, out: JSON.stringify(out) } }]),
+    // The links that went out until now would let them in again.
+    ...(out.length === 0 ? [] : [leaving(ctx, id, out), { sql: "DELETE FROM invites WHERE group_id = :id", params: { id } }]),
     ...(added.length === 0 ? [] : [coming(id, added)]),
     stamped(ctx, id),
   ]);

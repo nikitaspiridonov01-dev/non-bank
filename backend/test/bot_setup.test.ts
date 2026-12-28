@@ -13,14 +13,14 @@ const TOKEN = `12345678:${"a".repeat(35)}`;
 
 let server: Server;
 let calls: { method: string; type: string; body: Buffer }[];
-/** How many pictures the bot has, and what Telegram says when it is given one. */
+/** How many pictures the bot has, and what Telegram says no to, by the method. */
 let pictures: number;
-let taken: { ok: boolean; result?: unknown; description?: string };
+let refused: Record<string, string>;
 
 beforeEach(async () => {
   calls = [];
   pictures = 0;
-  taken = { ok: true, result: true };
+  refused = {};
   server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -31,7 +31,7 @@ beforeEach(async () => {
       : method === "getWebhookInfo" ? { url: "https://site.test/tg/webhook", pending_update_count: 0 }
       : true;
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(method === "setMyProfilePhoto" ? taken : { ok: true, result }));
+    res.end(JSON.stringify(method in refused ? { ok: false, description: refused[method] } : { ok: true, result }));
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 });
@@ -72,8 +72,18 @@ describe("setting the bot up", () => {
     expect(of("setMyProfilePhoto")).toHaveLength(1);
   });
 
+  it("lets it answer in any chat, and says who else can when Telegram doesn't take that from here", async () => {
+    expect(await setup()).not.toContain("::warning::");
+    expect(sent("setMySettings")).toEqual([{ supports_inline_queries: true, inline_query_placeholder: "Invite friends to a group" }]);
+    expect(sent("setWebhook")[0]!.allowed_updates).toContain("inline_query");
+    refused = { setMySettings: "Not Found: method not found" };
+    const said = await setup();
+    expect(said).toContain("::warning::The bot doesn't answer in other chats yet: send /setinline to @BotFather. setMySettings: Not Found: method not found");
+    expect(said).toContain("@test_bot is set up for https://site.test");
+  });
+
   it("goes on without a picture that Telegram doesn't take, and says so", async () => {
-    taken = { ok: false, description: "Bad Request: PHOTO_INVALID" };
+    refused = { setMyProfilePhoto: "Bad Request: PHOTO_INVALID" };
     const said = await setup();
     expect(said).toContain("::warning::The bot's picture is not set. setMyProfilePhoto: Bad Request: PHOTO_INVALID");
     expect(said).toContain("@test_bot is set up for https://site.test");

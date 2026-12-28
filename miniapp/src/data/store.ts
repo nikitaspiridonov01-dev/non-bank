@@ -3,7 +3,7 @@ import {
   type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
   DEFAULT_SETTINGS, GROUP_KEY, LEFT_GROUP, NOTE_KEY, balances, fetchRates, mergeMembers, randomId, readGroups, reminders, renamed,
 } from "@nonbank/core";
-import type { DebtLink, Group, Invite, InvitePreview, Person, Plan, Shared, Split, SplitData, SplitDetails } from "@nonbank/server";
+import type { DebtLink, Group, GroupInvite, Invite, InvitePreview, Joining, Person, Plan, Shared, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
 import { later } from "../lib/later.ts";
 import { titleKey } from "../lib/names.ts";
@@ -11,7 +11,7 @@ import { moreMoments } from "../lib/plan.ts";
 import { type Device, likelyCurrency } from "../lib/where.ts";
 import { type Api, ApiFailure, type FailureCode } from "./api.ts";
 
-export type { Group, InvitePreview, Person, Plan, Split, SplitData, SplitDetails };
+export type { Group, InvitePreview, Joining, Person, Plan, Split, SplitData, SplitDetails };
 
 export interface State {
   /** False until there is something to show: from this device or from the server. */
@@ -87,8 +87,8 @@ export interface Services {
   photo?: (id: string, n: number) => Promise<{ file: File; count: number }>;
   /** A receipt to try the scanner on, in the demo. */
   sample?: Scanned;
-  /** What happens to a split that is sent to a friend instead of sending it, in the demo. */
-  onShare?: (shared: Shared) => void;
+  /** What happens to a link that is on its way to a chat instead of sending it, in the demo. */
+  onShare?: (sent: Pick<Shared, "url" | "message">) => void;
   /** What the device tells about where it is: a newcomer's amounts start in the money of that country. */
   device?: Device;
   /** Shows Telegram's payment form for a link of the bot's, and says what came of it. Left out where there is no Telegram to show it. */
@@ -330,6 +330,17 @@ export class Store {
     this.#asked = true;
     this.#hurry();
     return this.#look(light);
+  }
+
+  /**
+   * Brings back what the user has just done, with whatever came of it. A look
+   * that was under way may have been asked before that: this one comes after
+   * it. `all` reads everything once more, not only what is new.
+   */
+  async #afterwards(all = false): Promise<void> {
+    if (this.#syncing) await this.sync(true).catch(() => {});
+    if (all) this.#cursor = undefined;
+    await this.sync();
   }
 
   /** The same without being asked: what it brings waits for a quiet moment. */
@@ -614,7 +625,7 @@ export class Store {
       this.#splits.set(id, { ...this.#splits.get(id)!, version });
     } catch (error) {
       this.#put(id, before);
-      if (error instanceof ApiFailure && error.code === "conflict") await this.sync();
+      if (error instanceof ApiFailure && error.code === "conflict") await this.#afterwards();
       throw error;
     }
   }
@@ -703,7 +714,7 @@ export class Store {
 
   async restoreSplit(id: string, version: number): Promise<void> {
     await this.#api("split_restore", { id, base: version });
-    await this.sync();
+    await this.#afterwards();
   }
 
   #put(id: string, split: Split | undefined): void {
@@ -752,7 +763,7 @@ export class Store {
   async stopPlan(split: string): Promise<void> {
     await this.#api("plan_delete", { split });
     this.#details.delete(split);
-    await this.sync();
+    await this.#afterwards();
   }
 
   /** A repeating plan goes on for as long as its owner's app keeps coming back with more moments. */
@@ -798,7 +809,7 @@ export class Store {
 
   async renamePerson(id: string, name: string): Promise<void> {
     await this.#api("person_save", { id, name });
-    await this.sync();
+    await this.#afterwards();
   }
 
   async removePerson(id: string): Promise<void> {
@@ -806,7 +817,7 @@ export class Store {
     await this.#api("person_delete", { id });
     // What the user wrote about them for themselves goes with them.
     void this.note([], [id, ...person?.aliases ?? []].map((one) => NOTE_KEY + one)).catch(() => {});
-    await this.sync();
+    await this.#afterwards();
   }
 
   // Groups
@@ -1018,15 +1029,36 @@ export class Store {
   async acceptInvite(token: string, person: string): Promise<string> {
     const { split } = await this.#api("invite_accept", { token, person });
     // Their name in older splits is this user now: everything has to be read anew.
-    this.#cursor = undefined;
-    await this.sync();
+    await this.#afterwards(true);
     return split;
   }
 
   /** "That's not me": the name a link was opened for is free again, and what came with it leaves the app. */
   async refuseInvite(person: string): Promise<void> {
     await this.#api("invite_refuse", { person });
-    await this.sync();
+    await this.#afterwards();
+  }
+
+  /** The link to a group, on its way to a chat. */
+  async inviteToGroup(id: string): Promise<GroupInvite> {
+    // One that was only made here is not there to be come into yet.
+    await this.#send();
+    await this.#reach(id);
+    return this.#api("group_invite", { id });
+  }
+
+  /**
+   * Into a group by the link to it. While there are names to choose from
+   * (`which`) nothing has come of it yet: `person` is the one that is the
+   * user's, or null for none of them.
+   */
+  async joinGroup(token: string, person?: string | null): Promise<Joining> {
+    const came = await this.#api("group_join", { token, ...(person !== undefined && { person }) });
+    if (came.which.length > 0) return came;
+    await this.#afterwards();
+    // In it, and nothing of it is here to be seen: asked once more, it is.
+    if (!this.state.groups.some(({ id }) => id === came.group.id)) throw new ApiFailure("offline");
+    return came;
   }
 
   /** What the user answered when Telegram asked whether the bot may write to them. */
@@ -1338,8 +1370,7 @@ export class Store {
         book.saveRepeat(...data.repeats.map(({ id, rule, start, template }) => ({ id: `ios${id}`, rule, template, done: Math.max(start, seconds()) }))),
       ]);
     });
-    this.#cursor = undefined;
-    await this.sync();
+    await this.#afterwards(true);
   }
 
   // Currencies

@@ -63,8 +63,6 @@ const en = {
   groupRest: (n: number) => `${n} more`,
   /** Next to the debt of someone who took part in something here, and isn't in the group, or isn't any more. */
   groupLeft: "not in the group",
-  /** Of a friend who hasn't come by the group's link yet, once others have. */
-  groupNotIn: "doesn’t see the group yet",
   /** Under the heading of what was shared: what all of it came to, and the user's part. */
   groupSpent: (all: string, mine: string) => `${all} together, your share ${mine}`,
   groupNone: "Nothing shared here yet",
@@ -74,6 +72,21 @@ const en = {
   groupBringNote: "Only people of the group took part in these. They stay as they are, and from now on count in the group too.",
   groupBringYes: (n: number) => `Add ${n} ${n === 1 ? "split" : "splits"}`,
   groupBrought: (n: number) => `${n} ${n === 1 ? "split" : "splits"} added to the group`,
+  // Others come into it by a link.
+  groupInvite: "Invite",
+  /** Until somebody has. */
+  groupAlone: "So far only you see this group. Send it to your chat: whoever taps the button is in.",
+  /** What goes to the chat with the link where there is no message of the bot's: the same as that says (packages/server's words). */
+  groupInviteText: (name: string) => `“${name}” in Non Bank: what we share, and who owes whom.`,
+  joinFrom: (who: string) => `${who} invites you`,
+  joinAre: (who: string) => `Are you ${who}?`,
+  joinOther: "I’m not in the list",
+  /** The page of the group it is said on has its name. `friends`: how many people came to the user's friends with it. */
+  joined: (friends: number) => (friends === 0 ? "You’re in the group" : `You’re in · ${friends} new ${friends === 1 ? "friend" : "friends"}`),
+  joinFull: "This group is full",
+  joinFullNote: "There is room for 50 people in one. Ask for another group.",
+  joinMany: "You’re in 50 groups already",
+  joinManyNote: "Leave one you no longer need, and open the link again.",
   groupGone: "This group isn’t here any more",
   groupGoneNote: "It was deleted, or you are no longer in it. Everything you shared is still in your list.",
   noteShort: "Note",

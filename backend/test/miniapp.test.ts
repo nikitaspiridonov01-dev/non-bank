@@ -1220,3 +1220,60 @@ describe("POST /v2/category_guess", () => {
     expect(app.asked() - before).toBeLessThan(DB_CALLS_PER_RUN / 4);
   });
 });
+
+describe("a group and the link to it", () => {
+  const [anna, vera] = [initData(1001, "Anna"), initData(1002, "Vera")];
+  const inGroup = async (overrides: Partial<Env> = {}) => {
+    const app = setup(overrides);
+    const dan = (await app.call(anna, "person_save", { name: "Dan" })).body.result.id as string;
+    await app.call(anna, "group_create", { id: "flat0001", name: "Flat", people: [dan] });
+    await app.settle();
+    telegram = [];
+    return { app, dan };
+  };
+  const typed = (query = "") => ({ inline_query: { id: "77", from: { id: 1001, first_name: "Anna" }, query, offset: "", chat_type: "group" } });
+
+  it("is offered where the bot's name is typed, with a picture that is there and a button that lets others in", async () => {
+    const { app, dan } = await inGroup();
+    const before = app.asked();
+    expect((await app.webhook(typed())).status).toBe(200);
+    // It is asked with every letter: who it is, their groups, the links they have, and once a new link.
+    expect(app.asked() - before).toBeLessThanOrEqual(4 + 2);
+    const [{ method, params }] = telegram as [{ method: string; params: Record<string, any> }];
+    expect(method).toBe("answerInlineQuery");
+    expect(params).toMatchObject({ inline_query_id: "77", is_personal: true, results: [{ type: "article", title: "Flat", description: "2 people" }] });
+    const { input_message_content: content, reply_markup: markup } = params.results[0];
+    const picture = await app.fetch(new Request(content.link_preview_options.url));
+    expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);
+    expect(sizeOf(await picture.arrayBuffer())).toEqual([1200, 630]);
+
+    const token = /^https:\/\/t\.me\/test_bot\?startapp=j_(\w+)$/.exec(markup.inline_keyboard[0][0].url)![1]!;
+    expect((await app.call(vera, "group_join", { token })).body.result).toMatchObject({ group: { name: "Flat" }, from: { id: "u1001", name: "Anna" }, which: [{ id: dan, name: "Dan" }] });
+    expect((await app.call(vera, "group_join", { token, person: dan })).body.result).toMatchObject({ which: [], fresh: true });
+    expect((await app.call(vera, "sync")).body.result.groups).toMatchObject([{ id: "flat0001", joined: ["u1001"] }]);
+  });
+
+  it("has no picture where the link leads nowhere, and no page at all", async () => {
+    const { app } = await inGroup();
+    const { token } = (await app.call(anna, "group_invite", { id: "flat0001" })).body.result as { token: string };
+    const get = async (path: string, method = "GET") => { const res = await app.fetch(new Request(`https://non-bank.app${path}`, { method })); return [res.status, res.headers.get("content-type")]; };
+    expect(await get(`/g/${token}/card.png`)).toEqual([200, "image/png"]);
+    expect(await get(`/g/${token}/card.png`, "HEAD")).toEqual([200, "image/png"]);
+    for (const path of ["/g/nothing-here/card.png", `/g/${token}`, `/g/${token}/card.png/card.png`]) expect((await get(path))[0], path).toBe(404);
+    expect((await get(`/g/${token}/card.png`, "POST"))[0]).toBe(404);
+    const off = setup({ TELEGRAM_BOT_TOKEN: undefined });
+    expect((await off.fetch(new Request(`https://non-bank.app/g/${token}/card.png`))).status).toBe(404);
+  });
+
+  it("answers Telegram with a 200 even when the answer came too late, or something is wrong with us", async () => {
+    const { app } = await inGroup({ LOG_LEVEL: "info" });
+    const lines: string[] = [];
+    const log = vi.spyOn(console, "error").mockImplementation((line: string) => void lines.push(line));
+    answer = () => Response.json({ ok: false, error_code: 400, description: "Bad Request: query is too old and response timeout expired or query ID is invalid" }, { status: 400 });
+    expect((await app.webhook(typed("fl"))).status).toBe(200);
+    app.raw.exec("DROP TABLE group_people");
+    expect((await app.webhook(typed("fla"))).status).toBe(200);
+    log.mockRestore();
+    expect(lines.map((line) => JSON.parse(line))).toMatchObject([{ level: "warn", route: "bot" }, { level: "error", route: "/tg/webhook", error: expect.stringContaining("group_people") }]);
+  });
+});

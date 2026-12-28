@@ -17,6 +17,7 @@ export const es: Words = {
   someone: "Alguien",
   split: "sin nombre",
   plannedExpense: "un gasto programado",
+  group: "Grupo",
   quote: (title) => `«${title}»`,
 
   open: "Abrir",
@@ -25,6 +26,8 @@ export const es: Words = {
   splitIt: "Repartir",
   notThem: "No es esa persona",
   wrong: "Es un error",
+  join: "Unirse al grupo",
+  joinApp: "Unirse a Non Bank",
 
   added: (emoji, who, title, total) => `${emoji} ${who} te añadió al reparto ${title}: ${total} en total.`,
   repeated: (who, title, total) => `🔁 Vuelve el reparto ${title}, de ${who}: ${total} en total.`,
@@ -64,6 +67,7 @@ export const es: Words = {
 
   reminder: (emoji, what) => `${emoji} Hoy toca: ${what}.`,
   joined: (who, name) => `👋 ${who} se unió${name === null ? "" : ` como ${name}`} y ya ve los repartos en común.`,
+  groupJoined: (who, group, name) => `👋 ${who} se unió al grupo ${group}${name === null ? "" : ` como ${name}`}.`,
   nudge: (who, sum) => `👋 ${who} te recuerda que debes ${sum}.`,
   imported: (who, count) => `📥 ${who} trajo su historial de otra app, con ${many(count, {
     one: "# reparto en el que participas. Ya está",
@@ -77,10 +81,11 @@ export const es: Words = {
     `¡Hola, ${name}! Non Bank reparte cuentas entre amigos: a partes iguales, por importe ` +
     "o producto por producto, con la foto del recibo. Siempre sabe quién le debe a quién, en cualquier moneda.\n\n" +
     "¿Tienes un recibo? Envíame una foto aquí mismo y te lo leo.",
-  help:
+  help: (bot) =>
     "Abre la app, toca + y añade un reparto. Desde ahí, envíalo a tus amigos: abren el enlace, eligen su nombre " +
     "y ven su parte. Te escribo aquí cuando alguien te añade a un reparto, lo cambia o te paga.\n\n" +
-    "Si envías a este chat la foto de un recibo, la app se abre con las líneas ya leídas: un toque y dices qué es de quién.",
+    "Si envías a este chat la foto de un recibo, la app se abre con las líneas ya leídas: un toque y dices qué es de quién.\n\n" +
+    `Para invitar a tus amigos a un grupo, escribe @${bot} en cualquier chat y elige el grupo: quien toque el botón ya está dentro.`,
   receipt: "🧾 ¿Un recibo? Yo lo leo y tú dices qué es de quién.",
   done: "Listo",
   undone: "Anulado. La deuda vuelve a ser la de antes.",
@@ -116,5 +121,12 @@ export const es: Words = {
   share: {
     split: (title) => `Reparto «${title}» en Non Bank. Ábrelo para ver tu parte.`,
     debts: "Todo lo que hemos repartido en Non Bank y cómo van las cuentas.",
+    group: (name) => `Grupo «${name}» en Non Bank: los gastos en común y quién le debe a quién.`,
+    app: "Repartamos las cuentas con Non Bank: siempre sabe quién le debe a quién, en cualquier moneda.",
+  },
+  inline: {
+    people: (n) => (n === 1 ? "Por ahora solo tú" : many(n, { one: "# persona", other: "# personas" })),
+    app: "Invitar a Non Bank",
+    noGroups: "Aún no tienes grupos. Esto invita a la app en sí.",
   },
 };

@@ -3,6 +3,7 @@ import { type Button, type Pending, escape, render } from "./messages.ts";
 import { ApiError } from "./errors.ts";
 import { type Pictured, keepPhoto, pictureIn } from "./photos.ts";
 import { runPlans } from "./plans.ts";
+import { type InlineQuery, answerInline } from "./inline.ts";
 import { queueReminders } from "./reminders.ts";
 import { unsettle } from "./settle.ts";
 import { setDeleted } from "./splits.ts";
@@ -147,12 +148,14 @@ export interface Update {
   callback_query?: { id: string; from: TelegramUser; data?: string; message?: { chat: { id: number }; message_id: number } };
   my_chat_member?: { from: TelegramUser; chat: { type: string }; new_chat_member: { status: string } };
   pre_checkout_query?: Checkout & { from: TelegramUser };
+  inline_query?: InlineQuery;
 }
 
 export async function handleUpdate(platform: Platform, bot: Bot, update: Update): Promise<void> {
-  const { message, callback_query: query, my_chat_member: membership, pre_checkout_query: checkout } = update;
+  const { message, callback_query: query, my_chat_member: membership, pre_checkout_query: checkout, inline_query: typed } = update;
   // Telegram waits ten seconds for this answer and no longer: it goes before anything that asks the database.
   if (checkout) return answerCheckout(bot, checkout, wordsFor(checkout.from.language_code));
+  if (typed) return answerInline(platform, bot, typed);
   if (membership?.chat.type === "private") {
     // Blocked or unblocked the bot.
     await platform.db.run("UPDATE users SET can_write = :can WHERE id = :id", {
@@ -196,7 +199,7 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
     await (platform.site ? bot.call("sendAnimation", { ...under(open), animation: `${platform.site}${path}`, ...size, caption: hello }).catch(() => say(hello)) : say(hello));
     await openButton(platform, bot, message.chat.id, w);
   } else if (command === "/help") {
-    await say(w.help);
+    await say(w.help(platform.bot));
   } else if (command === "/paysupport") {
     await say(paySupport(w), []);
   } else if (command === "/stats" && bot.owners.includes(message.from.id)) {

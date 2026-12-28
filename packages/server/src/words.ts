@@ -29,6 +29,8 @@ export interface Words {
   /** In place of the title of a split that has none, and of an expense that was planned without one. */
   split: string;
   plannedExpense: string;
+  /** In place of the name of a group on its picture, where that is in letters a picture can't be written with. */
+  group: string;
   /** A title as it stands in a sentence. */
   quote: (title: string) => string;
 
@@ -39,6 +41,9 @@ export interface Words {
   splitIt: string;
   notThem: string;
   wrong: string;
+  /** Under an invitation to a group, and under one to the app itself (inline.ts). */
+  join: string;
+  joinApp: string;
 
   // What happened to a split, told to someone in it. `who` did it.
   added: (emoji: string, who: string, title: string, total: string) => string;
@@ -80,6 +85,8 @@ export interface Words {
   reminder: (emoji: string, what: string) => string;
   /** `name`: what the reader called them before they came. */
   joined: (who: string, name: string | null) => string;
+  /** Someone came into a group by the reader's link. `name`: what the reader calls them, where it isn't `who`. */
+  groupJoined: (who: string, group: string, name: string | null) => string;
   nudge: (who: string, sum: string) => string;
   imported: (who: string, count: number) => string;
   planStopped: (emoji: string, title: string, who: string) => string;
@@ -88,7 +95,8 @@ export interface Words {
 
   // What the bot answers in its chat.
   start: (name: string) => string;
-  help: string;
+  /** `bot`: its username, without the @. */
+  help: (bot: string) => string;
   receipt: string;
   /** Under a button of a message, once it is pressed. */
   done: string;
@@ -125,7 +133,12 @@ export interface Words {
   share: {
     split: (title: string) => string;
     debts: string;
+    group: (name: string) => string;
+    /** To the app itself. It may be read by one friend or by many. */
+    app: string;
   };
+  /** What the user sees of the invitations before one is sent (inline.ts): how many are in a group, themselves among them, and where they have none. */
+  inline: { people: (count: number) => string; app: string; noGroups: string };
 }
 
 const stars = (n: number) => (n === 1 ? "1 Star" : `${n} Stars`);
@@ -135,6 +148,7 @@ const en: Words = {
   someone: "Someone",
   split: "Split",
   plannedExpense: "A planned expense",
+  group: "Group",
   quote: (title) => `“${title}”`,
 
   open: "Open",
@@ -143,6 +157,8 @@ const en: Words = {
   splitIt: "Split it",
   notThem: "That’s not them",
   wrong: "That’s wrong",
+  join: "Join the group",
+  joinApp: "Join Non Bank",
 
   added: (emoji, who, title, total) => `${emoji} ${who} added you to ${title}, ${total} in total.`,
   repeated: (who, title, total) => `🔁 ${title} from ${who} is here again, ${total} in total.`,
@@ -182,6 +198,7 @@ const en: Words = {
 
   reminder: (emoji, what) => `${emoji} ${what} is due today.`,
   joined: (who, name) => `👋 ${who} joined as ${name ?? "your friend"} and now sees the splits you share.`,
+  groupJoined: (who, group, name) => `👋 ${who} joined ${group}${name === null ? "" : ` as ${name}`}.`,
   nudge: (who, sum) => `👋 ${who} reminds you: you owe ${sum}.`,
   imported: (who, count) =>
     `📥 ${who} brought their history from another app, with ${count === 1 ? "a split you are in. It is" : `${count} splits you are in. They are`} in your list now.`,
@@ -193,10 +210,11 @@ const en: Words = {
     `Hi, ${name}! Non Bank splits bills with friends: by equal shares, by amounts, ` +
     "or item by item from a photo of the receipt. It remembers who owes whom in any currency.\n\n" +
     "Got a receipt? Send me a photo of it right here, and I’ll read it for you.",
-  help:
+  help: (bot) =>
     "Open the app, tap + and add a split. Send it to your friends from there: they open the link, pick their name, " +
     "and see their share. I write here when someone adds you to a split, changes it or pays you back.\n\n" +
-    "A photo of a receipt sent to this chat opens the app with its lines read: one tap, and you say who had what.",
+    "A photo of a receipt sent to this chat opens the app with its lines read: one tap, and you say who had what.\n\n" +
+    `To invite friends to a group, type @${bot} in any chat and pick the group: whoever taps the button is in it.`,
   receipt: "🧾 A receipt? I’ll read what is on it, and you say who had what.",
   done: "Done",
   undone: "Removed. The debt is back as it was.",
@@ -232,6 +250,13 @@ const en: Words = {
   share: {
     split: (title) => `“${title}” is split in Non Bank. Open it to see your share.`,
     debts: "Everything we’ve split in Non Bank, and how we stand.",
+    group: (name) => `“${name}” in Non Bank: what we share, and who owes whom.`,
+    app: "Let’s split bills in Non Bank: it remembers who owes whom, in any currency.",
+  },
+  inline: {
+    people: (n) => (n === 1 ? "Only you so far" : `${n} people`),
+    app: "Invite to Non Bank",
+    noGroups: "You have no groups yet. This invites to the app itself.",
   },
 };
 

@@ -76,6 +76,16 @@ export interface Settled {
   paid: { currency: string; amount: number; mine: boolean } | null;
 }
 
+/** What a "group_joined" row of the outbox carries: someone came into a group by the reader's link. */
+export interface GroupJoined {
+  id: string;
+  name: string;
+  /** What the reader has them as, where it isn't their own name. */
+  as: string | null;
+  /** The reader's friend they say they are, if they have just said so: they may be wrong. */
+  said: string | null;
+}
+
 /** The message, or null when there is nothing left to say. */
 export function render(row: Pending): Message | null {
   const w = wordsFor(row.lang);
@@ -91,6 +101,13 @@ export function render(row: Pending): Message | null {
     return {
       text: w.joined(who, row.person_name === null ? null : escape(row.person_name)),
       buttons: [{ text: w.open, open: "home" }, { text: w.notThem, action: `unlink ${row.ref}` }],
+    };
+  }
+  if (row.kind === "group_joined") {
+    const { id, name, as, said } = JSON.parse(row.ref) as GroupJoined;
+    return {
+      text: w.groupJoined(who, w.quote(escape(name)), as === null ? null : escape(as)),
+      buttons: [{ text: w.open, open: `g_${id}` }, ...(said === null ? [] : [{ text: w.notThem, action: `unlink ${said}` }])],
     };
   }
   if (row.kind === "web_paid") {

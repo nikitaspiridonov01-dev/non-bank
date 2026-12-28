@@ -269,6 +269,80 @@ await run({
     same(alex.errors, [], "errors");
   },
 
+  "friends come into a group by one link, sent from its page or by the bot in any chat, and land on its page": async () => {
+    const alex = await enter(5301, "Alex");
+    await split(alex, "Dan", "48.50", "Taxi");
+    await alex.evaluate(() => window.telegramBack());
+    await alex.locator(".layer.split").waitFor({ state: "detached" });
+    await alex.locator(".home-page .section header .link", { hasText: "Groups" }).click();
+    await alex.locator(".group-add").click();
+    await alex.locator("#group-name").fill("Trip");
+    await alex.locator(".layer.group .roster .row", { hasText: "Dan" }).click();
+    await alex.locator(".layer.group .footer .button").click();
+    const page = (who) => who.locator(".layer:has(.group-scene)").last();
+    const people = (who) => () => page(who).locator(".section").first().locator(".row").evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
+    await page(alex).getByRole("button", { name: "Add an earlier split" }).click();
+    await alex.getByRole("button", { name: "Add 1 split" }).click();
+    await becomes(people(alex), ["Dan owes you $24.25"], "what was shared before is in it");
+
+    // The bot makes the message ready, with a picture that Telegram asks our server for.
+    await alex.getByRole("button", { name: "Invite" }).click();
+    await becomes(async () => (await calls(alex)).filter(([name]) => name === "shareMessage").length, 1, "the choice of a chat");
+    const [, ready] = (await calls(alex)).findLast(([name]) => name === "shareMessage");
+    const { user_id, result, ...where } = botCalls[Number(ready.replace("ready", "")) - 1].params;
+    const [[button]] = result.reply_markup.inline_keyboard;
+    same([user_id, where, result.input_message_content.message_text, button.text], [5301, { allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true }, "“Trip” in Non Bank: what we share, and who owes whom.", "Join the group"], "for people and groups");
+    const drawn = await fetch(result.input_message_content.link_preview_options.url);
+    same([drawn.status, drawn.headers.get("content-type"), [...new Uint8Array(await drawn.arrayBuffer())].slice(16, 24)], [200, "image/png", [0, 0, 4, 176, 0, 0, 2, 118]], "the picture over it, 1200 by 630");
+    const start = new URL(button.url).searchParams.get("startapp");
+    same(/^j_\w{22}$/.test(start), true, "its button opens the app on the group");
+
+    // Called by its name in a chat, the bot offers the same group with the same link.
+    const typed = await fetch(`${site}/tg/webhook`, {
+      method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "a-secret-only-for-this-local-test-00" },
+      body: JSON.stringify({ update_id: 1, inline_query: { id: "typed-1", from: { id: 5301, first_name: "Alex", language_code: "en" }, query: "", offset: "" } }),
+    });
+    same(typed.status, 200, "the bot took what was typed");
+    const { results } = botCalls.findLast(({ method, params }) => method === "answerInlineQuery" && params.inline_query_id === "typed-1").params;
+    same(results.map((one) => [one.title, one.description, new URL(one.reply_markup.inline_keyboard[0][0].url).searchParams.get("startapp")]), [["Trip", "2 people", start]], "what it offers");
+    // The small pictures of that list are files next to the app.
+    const small = await fetch(results[0].thumbnail_url);
+    same([small.status, small.headers.get("content-type")], [200, "image/png"], "its small picture");
+
+    // Dan is only a name so far: he is asked, for a whole chat has the link.
+    const dan = await enter(5304, "Dan", start);
+    await becomes(text(dan.locator(".invite-page h2")), "Are you Dan?", "whether it is him");
+    await dan.getByRole("button", { name: "I’m Dan" }).click();
+    await becomes(people(dan), ["Alex you owe $24.25"], "the group, with what he owes in it");
+    await becomes(async () => (await calls(dan)).some(([name]) => name === "requestWriteAccess"), true, "and the bot asks to write");
+    // Mila is nobody they know. Now no name is left to ask for: she is in at once, with everyone of it for friends.
+    const mila = await enter(5303, "Mila", start);
+    await becomes(text(mila.locator(".toast")), "You’re in · 2 new friends", "who she knows from now on");
+    await becomes(async () => (await people(mila)()).sort(), ["Alex settled up", "Dan settled up"], "the group");
+    await mila.evaluate(() => window.telegramBack());
+    const first = mila.locator(".home-page .section").first();
+    await becomes(async () => [await text(first.locator(".group-tile"))(), (await first.locator(".list .row .row-title").allInnerTexts()).sort()], ["Trip All square", ["Alex", "Dan"]], "and her first page begins with the group and them, not with how to begin");
+    same(await mila.locator(".home-page .section").nth(1).locator(".starts").count(), 1, "which stands under it");
+
+    await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(async () => (await people(alex)()).sort(), ["Dan owes you $24.25", "Mila settled up"], "Alex has both of them in it, and it is Dan who owes");
+    same([alex.errors, dan.errors, mila.errors], [[], [], []], "errors");
+  },
+
+  "a link that is no good any more says so, and one that is opened without a connection can be tried again": async () => {
+    for (const [i, kind] of ["i", "j"].entries()) {
+      let cut = true;
+      const page = await enter(5311 + i, "Pavel", `${kind}_BBBBBBBBBBBBBBBBBBBBBB`, (route) => (cut && /(invite_open|group_join)$/.test(route.request().url()) ? route.abort() : route.continue()));
+      await becomes(text(page.locator(".layer").last().locator(".empty")), "No connection This screen couldn’t be loaded. Try again, or close the app and open it again. Try again", `${kind}: nothing went out`);
+      cut = false;
+      await page.getByRole("button", { name: "Try again" }).click();
+      await becomes(text(page.locator(".layer").last().locator(".empty")), "This link no longer works Ask your friend to send a new one.", `${kind}: the server knows nothing of it`);
+      await page.evaluate(() => window.telegramBack());
+      await becomes(text(page.locator(".hero-head h1").first()), "Who owes whom?", `${kind}: and under it is the app`);
+      same(page.errors, [], "errors");
+    }
+  },
+
   "a debt is sent with the wallet of Telegram: its form is opened for the friend, with the sum in Gram": async () => {
     const alex = await enter(5201, "Alex", undefined, undefined, someRates);
     await split(alex, "Dan", "48.50", "Taxi");

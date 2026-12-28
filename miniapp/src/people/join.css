@@ -1,0 +1,8 @@
+/* The link to a group, for whoever is asked which of its names is theirs (Join.tsx). What is under the fire is laid out as on the invitation to a split (screens/invite.css). */
+.join-head { position: relative; display: grid; justify-items: center; gap: 4px; padding: 34px 20px 0; text-align: center; }
+.join-head h1 { font: 650 27px/1.15 var(--display); overflow-wrap: anywhere; }
+.join-head p { color: var(--on-field-2); }
+.join-fireside { margin-top: 34px; }
+/* Nobody's yet: as pale as it can be while it is still a cat. */
+.join-free .cat { opacity: 0.4; }
+.join-free b { position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%); font: 700 22px/1 var(--display); color: var(--on-field); }

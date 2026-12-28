@@ -11,7 +11,9 @@ import { Cat } from "../ui/Cat.tsx";
 import { Button, Empty, Tap, spring } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { Sky } from "../ui/Sky.tsx";
+import { uncovered } from "../ui/splash.tsx";
 import { toast } from "../ui/toast.tsx";
+import { LinkFailed } from "./Failed.tsx";
 import "./invite.css";
 
 type Person = InvitePreview["people"][number];
@@ -40,7 +42,9 @@ export function InviteScreen({ token }: { token: string }) {
   const nav = useNav();
   const me = useApp((s) => s.me);
   const [invite, setInvite] = useState<InvitePreview | null>(null);
-  const [failed, setFailed] = useState(false);
+  /** Why it didn't open, if it didn't; and how many times it was tried. */
+  const [failed, setFailed] = useState<{ error: unknown } | null>(null);
+  const [tries, setTries] = useState(0);
   const [chosen, setChosen] = useState<string | null>(null);
   /** The one who is left, while there is nothing to ask. */
   const [sure, setSure] = useState<Person | null>(null);
@@ -57,7 +61,8 @@ export function InviteScreen({ token }: { token: string }) {
     try {
       const joining = store.acceptInvite(token, person.id);
       taking.current = joining;
-      const [id] = await Promise.all([joining, known ? wait(BEFORE_MS) : null]);
+      // Not under the picture the app opens with: that may stay for longer than this takes.
+      const [id] = await Promise.all([joining, known ? uncovered().then(() => wait(BEFORE_MS)) : null]);
       if (refused.current) return;
       haptic.success();
       setJoined(true);
@@ -111,20 +116,13 @@ export function InviteScreen({ token }: { token: string }) {
       setSure(only);
       setChosen(only.id);
       void accept(only, true);
-    }, () => current && setFailed(true));
+    }, (error: unknown) => current && setFailed({ error }));
     return () => { current = false; };
     // Once for a link: what comes of it is on this screen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store, token, nav]);
+  }, [store, token, nav, tries]);
 
-  if (failed) {
-    return (
-      <div className="layer">
-        <Header />
-        <Empty picture={<Cat id="p-late" size={80} asleep />} title={t.invite.expired} note={t.invite.expiredNote} />
-      </div>
-    );
-  }
+  if (failed) return <div className="layer"><Header /><LinkFailed error={failed.error} again={() => { setFailed(null); setTries(tries + 1); }} /></div>;
   if (!invite) return <div className="layer" data-coming=""><Header /></div>;
 
   const { split, people, from } = invite;

@@ -55,6 +55,11 @@ export function debtsLink(site: string, token: string): string {
   return `${site}/d/${token}`;
 }
 
+/** A group, by a link to it. There is nothing to read there: only the picture that goes with the link. */
+export function groupLink(site: string, token: string): string {
+  return `${site}/g/${token}`;
+}
+
 /** The picture the page of a link is shown with where links are shown with one (cards.ts). It changes its address with what is on it: a messenger keeps what it was given once. */
 export function pictureLink(page: string, version: number): string {
   return `${page}/card.png?v=${version}`;

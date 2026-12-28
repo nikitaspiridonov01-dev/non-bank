@@ -87,13 +87,40 @@ export function Home() {
   const first = played ? t.home.square : trying ? t.welcome.question : t.home.nothingYet;
   const title = !synced ? t.appName : newcomer ? first : open.length === 0 ? t.home.square : null;
 
+  // With something on the page already, friends have their place on it even before the first one.
+  const circle = (people.length > 0 || groups.length > 0 || !starting) && (
+    <Section title={t.home.friends} ref={friends} action={<Tap className="link" onClick={() => nav.open({ name: "friends" })}>{t.home.groups}</Tap>}>
+      <GroupTiles />
+      {people.length > 0 && (
+        <div className="list">
+          {/* The rows are there with the page. They used to come up one after another: while a phone was busy opening the app, those
+              that had yet to come were empty places in the list. */}
+          {open.filter(({ id }) => near.open.includes(id)).map(({ id, sums }) => (
+            <Swipe key={id} label={t.friend.settle} icon="check" onSwipe={() => settle(id)}>
+              <PersonRow id={id} sums={sums} onClick={() => nav.open({ name: "friend", id })} />
+            </Swipe>
+          ))}
+          {near.settled.map((id) => <PersonRow key={id} id={id} sums={debts.get(id) ?? {}} onClick={() => nav.open({ name: "friend", id })} />)}
+          {/* Everyone else is a tap away, with a word about who they are: nobody the page left out is owed or owing unseen. */}
+          {near.rest.length > 0 && (
+            <Row className="all-friends" left={<span className="tile all-friends-tile"><Icon name="people" /></span>} title={t.home.allFriends}
+              note={t.home.restOfFriends(farDebts, near.rest.length - farDebts)} right={<Icon name="next" size={18} />}
+              onClick={() => nav.open({ name: "friends" })} />
+          )}
+        </div>
+      )}
+      {/* Someone to split with later: a friend needs no split to be one. */}
+      <div className="home-add"><AddFriend onAdded={(id) => setFresh((ids) => [...ids, id])} /></div>
+    </Section>
+  );
+
   return (
     <>
       <div className="home-sky">{lively && <lively.Air />}</div>
       <div className="scroll home">
         <i className="home-veil" /><i className="home-veil top" />
         {lively && <lively.Walk me={me.id} />}
-        <div className="hero">
+        <div className={title === t.home.square && !newcomer ? "hero level" : "hero"}>
           <Sky />
           <div className="hero-head">
             <div>
@@ -129,33 +156,10 @@ export function Home() {
               <AnimatePresence initial={false}>
                 {trying && <Tryout key="tryout" amount={sum} currency={currency} onPaid={landExample} onEnd={endExample} />}
               </AnimatePresence>
-              {starting && <Starts />}
-              {/* With something on the page already, friends have their place on it even before the first one. */}
-              {(people.length > 0 || groups.length > 0 || !starting) && (
-                <Section title={t.home.friends} ref={friends} action={<Tap className="link" onClick={() => nav.open({ name: "friends" })}>{t.home.groups}</Tap>}>
-                  <GroupTiles />
-                  {people.length > 0 && (
-                    <div className="list">
-                      {/* The rows are there with the page. They used to come up one after another: while a phone was busy opening the app, those
-                          that had yet to come were empty places in the list. */}
-                      {open.filter(({ id }) => near.open.includes(id)).map(({ id, sums }) => (
-                        <Swipe key={id} label={t.friend.settle} icon="check" onSwipe={() => settle(id)}>
-                          <PersonRow id={id} sums={sums} onClick={() => nav.open({ name: "friend", id })} />
-                        </Swipe>
-                      ))}
-                      {near.settled.map((id) => <PersonRow key={id} id={id} sums={debts.get(id) ?? {}} onClick={() => nav.open({ name: "friend", id })} />)}
-                      {/* Everyone else is a tap away, with a word about who they are: nobody the page left out is owed or owing unseen. */}
-                      {near.rest.length > 0 && (
-                        <Row className="all-friends" left={<span className="tile all-friends-tile"><Icon name="people" /></span>} title={t.home.allFriends}
-                          note={t.home.restOfFriends(farDebts, near.rest.length - farDebts)} right={<Icon name="next" size={18} />}
-                          onClick={() => nav.open({ name: "friends" })} />
-                      )}
-                    </div>
-                  )}
-                  {/* Someone to split with later: a friend needs no split to be one. */}
-                  <div className="home-add"><AddFriend onAdded={(id) => setFresh((ids) => [...ids, id])} /></div>
-                </Section>
-              )}
+              {/* Whoever has come into a group has that first: it is what they came for. */}
+              {starting && groups.length === 0 && <Starts />}
+              {circle}
+              {starting && groups.length > 0 && <Starts />}
               {/* The wallets come in a file of their own: their place is kept meanwhile, so that nothing below moves when they are here. */}
               {wallets ? <wallets.Section /> : watched > 0 && (
                 <section className="section"><header /><div className="list" style={{ height: Math.min(watched, 3) * 64 }} /></section>

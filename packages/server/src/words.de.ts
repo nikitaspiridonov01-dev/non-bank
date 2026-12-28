@@ -20,6 +20,7 @@ export const de: Words = {
   someone: "Jemand",
   split: "Split",
   plannedExpense: "eine geplante Ausgabe",
+  group: "Gruppe",
   quote: (title) => `„${title}“`,
 
   open: "Öffnen",
@@ -28,6 +29,8 @@ export const de: Words = {
   splitIt: "Teilen",
   notThem: "Falsche Person",
   wrong: "Stimmt nicht",
+  join: "Gruppe beitreten",
+  joinApp: "Bei Non Bank mitmachen",
 
   added: (emoji, who, title, total) => `${emoji} ${who} hat dich zu ${title} hinzugefügt, insgesamt ${total}.`,
   repeated: (who, title, total) => `🔁 ${title} von ${who} ist wieder da, insgesamt ${total}.`,
@@ -67,6 +70,7 @@ export const de: Words = {
 
   reminder: (emoji, what) => `${emoji} Heute fällig: ${what}.`,
   joined: (who, name) => `👋 ${who} ist jetzt ${name === null ? "" : `als ${name} `}dabei und sieht eure gemeinsamen Splits.`,
+  groupJoined: (who, group, name) => `👋 ${who} ist jetzt in der Gruppe ${group}${name === null ? "" : `, bei dir als ${name}`}.`,
   nudge: (who, sum) => `👋 ${who} erinnert dich: Du schuldest ${sum}.`,
   imported: (who, count) => `📥 ${who} hat den Verlauf aus einer anderen App mitgebracht. ${manyDe(count, {
     one: "# Split mit dir ist jetzt in deiner Liste",
@@ -80,10 +84,11 @@ export const de: Words = {
     `Hallo ${name}! Mit Non Bank teilst du Rechnungen mit Freunden: gleichmäßig, nach Beträgen ` +
     "oder Posten für Posten per Foto vom Beleg. Die App merkt sich, wer wem was schuldet, in jeder Währung.\n\n" +
     "Hast du einen Beleg? Schick mir einfach hier ein Foto davon, und ich lese ihn für dich.",
-  help:
+  help: (bot) =>
     "Öffne die App, tippe auf + und füge einen Split hinzu. Von dort schickst du ihn an deine Freunde: Sie öffnen den Link, wählen ihren Namen " +
     "und sehen ihren Anteil. Ich schreibe hier, wenn dich jemand zu einem Split hinzufügt, ihn ändert oder dir etwas zurückzahlt.\n\n" +
-    "Schick ein Foto vom Beleg in diesen Chat, und die App öffnet sich mit allen Zeilen: einmal tippen, und du sagst, wer was hatte.",
+    "Schick ein Foto vom Beleg in diesen Chat, und die App öffnet sich mit allen Zeilen: einmal tippen, und du sagst, wer was hatte.\n\n" +
+    `Um Freunde in eine Gruppe einzuladen, gib in einem beliebigen Chat @${bot} ein und wähle die Gruppe: Wer auf den Button tippt, ist dabei.`,
   receipt: "🧾 Ein Beleg? Ich lese, was draufsteht, und du sagst, wer was hatte.",
   done: "Erledigt",
   undone: "Storniert. Die Schulden sind wieder wie vorher.",
@@ -119,5 +124,12 @@ export const de: Words = {
   share: {
     split: (title) => `„${title}“ ist in Non Bank geteilt. Öffne den Link, um deinen Anteil zu sehen.`,
     debts: "Alles, was wir in Non Bank geteilt haben, und wer wem was schuldet.",
+    group: (name) => `Gruppe „${name}“ in Non Bank: gemeinsame Ausgaben und wer wem was schuldet.`,
+    app: "Rechnungen teilen wir am besten mit Non Bank: Die App merkt sich, wer wem was schuldet, in jeder Währung.",
+  },
+  inline: {
+    people: (n) => (n === 1 ? "Bisher nur du" : manyDe(n, { one: "# Person", other: "# Personen" })),
+    app: "Zu Non Bank einladen",
+    noGroups: "Du hast noch keine Gruppen. Das hier lädt zur App selbst ein.",
   },
 };

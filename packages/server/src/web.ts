@@ -211,17 +211,37 @@ export async function findSplit(platform: Platform, token: string): Promise<Foun
 
 const open = async (platform: Platform, token: string): Promise<Opened> => viewOf(platform, await findSplit(platform, token));
 
+/** Somebody in a split or in a group, with every name there is for them. */
+export interface NamedRow { id: string; user_id: number | null; contact: string | null; owner: number | null; telegram: string | null; own: string | null }
+
+/**
+ * What everyone is called on what a link shows, by the ids of today: what
+ * the one who sent the link (`owner`) calls them, then what they call
+ * themselves.
+ */
+export function namesFor(rows: readonly NamedRow[], owner: number): ReadonlyMap<string, { name: string }> {
+  const names = new Map<string, { name: string; rank: number }>();
+  for (const row of rows) {
+    const id = row.user_id === null ? row.id : `u${row.user_id}`;
+    const [name, rank] =
+      row.owner === owner && row.contact ? [row.contact, 0]
+      : row.own ? [row.own, 1]
+      : row.telegram ? [row.telegram, 2]
+      : [row.contact ?? "Someone", 3];
+    const known = names.get(id);
+    if (!known || rank < known.rank) names.set(id, { name, rank });
+  }
+  return names;
+}
+
 /**
  * Who is in a split, each of them once, however many of their names are in
- * it. They are called what the one who sent its link (`owner`) calls them,
- * then what they call themselves. `pay`: where to pay those who have said.
+ * it. `names`: see `namesFor`. `pay`: where to pay those who have said.
  */
 export async function membersOf(platform: Platform, split: SplitRow, owner: number): Promise<{
   members: Member[]; current: (id: string) => string; names: ReadonlyMap<string, { name: string }>; pay: ReadonlyMap<string, string>;
 }> {
-  const rows = await platform.db.all<{
-    id: string; user_id: number | null; contact: string | null; owner: number | null; telegram: string | null; details: string | null; own: string | null;
-  }>(
+  const rows = await platform.db.all<NamedRow & { details: string | null }>(
     `SELECT sp.person AS id, sp.user_id, p.name AS contact, p.owner, u.name AS telegram, u.details,
             (SELECT c.name FROM people c WHERE c.owner = :owner AND c.user_id = sp.user_id ORDER BY c.created_at, c.id LIMIT 1) AS own
        FROM split_people sp LEFT JOIN people p ON p.id = sp.person LEFT JOIN users u ON u.id = sp.user_id
@@ -233,18 +253,8 @@ export async function membersOf(platform: Platform, split: SplitRow, owner: numb
     const user = users.get(id);
     return user === null || user === undefined ? id : `u${user}`;
   };
-  const names = new Map<string, { name: string; rank: number }>();
-  for (const row of rows) {
-    const [name, rank] =
-      row.owner === owner && row.contact ? [row.contact, 0]
-      : row.own ? [row.own, 1]
-      : row.telegram ? [row.telegram, 2]
-      : [row.contact ?? "Someone", 3];
-    const known = names.get(current(row.id));
-    if (!known || rank < known.rank) names.set(current(row.id), { name, rank });
-  }
   const pay = new Map(rows.flatMap((row) => (row.details ? [[current(row.id), row.details] as const] : [])));
-  return { members: mergeMembers(JSON.parse(split.members) as Member[], current), current, names, pay };
+  return { members: mergeMembers(JSON.parse(split.members) as Member[], current), current, names: namesFor(rows, owner), pay };
 }
 
 /**

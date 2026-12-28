@@ -1,8 +1,10 @@
 // The pictures of the bot, all drawn here from one scene and one balloon:
 //
-//   CHROMIUM=/path/to/chrome node scripts/bot-pictures.mjs      (needs ffmpeg)
+//   CHROMIUM=/path/to/chrome node scripts/bot-pictures.mjs [part of a name…]      (needs ffmpeg)
 //
 //   public/bot/hello.mp4          over the bot's first message; Telegram fetches it from our site (packages/server/src/bot.ts)
+//   public/bot/hello.png          a still of it, over an invitation to the app, and what stands in the list
+//   public/bot/{app,group}.png    of invitations before one is sent (packages/server/src/inline.ts)
 //   ../backend/scripts/bot.jpg    the bot's picture: the icon of the iPhone app, set by backend/scripts/bot.mjs
 //   ../docs/bot/description.gif   for the empty chat, and the same as a still picture. Only @BotFather takes these,
 //   ../docs/bot/description.png   and the icon of the screen Telegram shows while the app opens: docs/telegram-bots.md
@@ -15,15 +17,19 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { pixelCat } from "../../packages/core/src/cat.ts";
+import { FIRE_COLORS, FIRE_SIZE, FLAMES, LOGS, LOGS_AT } from "../../packages/core/src/fire.ts";
 
 const file = (path) => fileURLToPath(new URL(path, import.meta.url));
 for (const folder of ["../public/bot/", "../../docs/bot/"]) mkdirSync(file(folder), { recursive: true });
+/** All of them, or only those asked for. */
+const parts = process.argv.slice(2);
+const wanted = (target) => parts.length === 0 || parts.some((part) => target.includes(part));
 
 // The balloon of the icon: eight squares by eight, and the light on it.
 
 const BALLOON = "M2 0h4v1h-4zM1 1h6v1h-6zM0 2h8v3h-8zM1 5h6v1h-6zM2 6h4v1h-4zM3 7h2v1h-2z";
 const LIGHT = "M2 1h1v1h-1zM1 2h1v1h-1z";
-const [ORANGE, PEACH] = ["#f69d5f", "#ffc2a1"];
+const [ORANGE, PEACH, NIGHT] = ["#f69d5f", "#ffc2a1", "#241a14"];
 
 // The scene: friends on the seesaw throw each other a coin. Whoever has it is
 // down, and throws it back. After six seconds all is as it was: it goes round.
@@ -153,6 +159,7 @@ const drawn = async (width, height, body, deviceScaleFactor = 1) => {
 };
 /** Films the scene, so many pictures a second and points to a pixel, into a file. */
 const film = async (rate, points, args, target) => {
+  if (!wanted(target)) return;
   const page = await drawn(WIDE, TALL, scene, points);
   const ffmpeg = spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(rate), "-i", "-", ...args, file(target)], { stdio: ["pipe", "inherit", "inherit"] });
   const done = new Promise((resolve, reject) => ffmpeg.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg: ${code}`)))));
@@ -164,14 +171,27 @@ const film = async (rate, points, args, target) => {
   await done;
 };
 
-const still = async () => {
-  const page = await drawn(WIDE, TALL, scene);
+const still = async (points, target) => {
+  if (!wanted(target)) return;
+  const page = await drawn(WIDE, TALL, scene, points);
   await page.evaluate(show, 0.95);
-  await page.screenshot({ path: file("../../docs/bot/description.png") });
+  await page.screenshot({ path: file(target) });
 };
+/** A square picture of 192 pixels, drawn in squares: `ground` behind, and the paths over it moved and made larger as a whole. */
+const small = async (ground, body, target) => {
+  if (!wanted(target)) return;
+  const page = await drawn(192, 192, `<svg width="192" height="192" viewBox="0 0 192 192" style="display:block" shape-rendering="crispEdges">${ground}${body}</svg>`);
+  await page.screenshot({ path: file(target) });
+};
+/** The fire of a group's page in the evening, with the light around it. */
+const FIRE = [...LOGS.map((row, y) => [row, y + LOGS_AT]), ...FLAMES[0].map((row, y) => [row, y])]
+  .flatMap(([row, y]) => [...row].map((letter, x) => (letter === "." ? "" : `<path fill="${FIRE_COLORS[letter]}" d="M${x} ${y}h1v1h-1z"/>`))).join("");
+const EVENING = `<path fill="#4b2a34" d="M0 0h192v192h-192z"/><path fill="#6b3a38" d="M48 12h96v12h24v24h12v96h-12v24h-24v12h-96v-12h-24v-24h-12v-96h12v-24h24z"/>`
+  + `<path fill="#8f4c3b" d="M60 36h72v12h24v24h12v60h-12v24h-24v12h-72v-12h-24v-24h-12v-60h12v-24h24z"/>`;
 // The icon as it is on the iPhone: squares of 56 pixels in the middle of 640, the size in which Telegram keeps a picture.
 const photo = async () => {
-  const page = await drawn(640, 640, `<svg width="640" height="640" viewBox="0 0 640 640" style="display:block;background:#241a14" shape-rendering="crispEdges"><g transform="translate(96 96) scale(56)"><path fill="${ORANGE}" d="${BALLOON}"/><path fill="${PEACH}" d="${LIGHT}"/></g></svg>`);
+  if (!wanted("bot.jpg")) return;
+  const page = await drawn(640, 640, `<svg width="640" height="640" viewBox="0 0 640 640" style="display:block;background:${NIGHT}" shape-rendering="crispEdges"><g transform="translate(96 96) scale(56)"><path fill="${ORANGE}" d="${BALLOON}"/><path fill="${PEACH}" d="${LIGHT}"/></g></svg>`);
   const ffmpeg = spawn("ffmpeg", ["-y", "-loglevel", "error", "-i", "-", "-pix_fmt", "yuvj444p", "-q:v", "2", file("../../backend/scripts/bot.jpg")], { stdio: ["pipe", "inherit", "inherit"] });
   ffmpeg.stdin.end(await page.screenshot());
   await new Promise((resolve) => ffmpeg.on("exit", resolve));
@@ -183,7 +203,9 @@ writeFileSync(file("../../docs/bot/loading.svg"), `<svg xmlns="http://www.w3.org
   + `"/></svg>\n`);
 
 await Promise.all([
-  still(), photo(),
+  still(1, "../../docs/bot/description.png"), still(2, "../public/bot/hello.png"), photo(),
+  small(`<path fill="${NIGHT}" d="M0 0h192v192h-192z"/>`, `<g transform="translate(32 32) scale(16)"><path fill="${ORANGE}" d="${BALLOON}"/><path fill="${PEACH}" d="${LIGHT}"/></g>`, "../public/bot/app.png"),
+  small(EVENING, `<g transform="translate(${(192 - FIRE_SIZE * 10) / 2} 18) scale(10)">${FIRE}</g>`, "../public/bot/group.png"),
   film(30, 2, ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "slow", "-crf", "20", "-movflags", "+faststart", "-an"], "../public/bot/hello.mp4"),
   film(20, 1, ["-vf", "split[a][b];[a]palettegen=stats_mode=full:max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"], "../../docs/bot/description.gif"),
 ]);

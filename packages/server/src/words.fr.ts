@@ -19,6 +19,7 @@ export const fr: Words = {
   someone: "Quelqu’un",
   split: "Partage",
   plannedExpense: "une dépense sans titre",
+  group: "Groupe",
   quote: (title) => `«\u00a0${title}\u00a0»`,
 
   open: "Ouvrir",
@@ -27,6 +28,8 @@ export const fr: Words = {
   splitIt: "Partager",
   notThem: "Mauvaise personne",
   wrong: "C’est une erreur",
+  join: "Rejoindre le groupe",
+  joinApp: "Rejoindre Non Bank",
 
   added: (emoji, who, title, total) => `${emoji} ${who} partage ${title} avec vous, ${total} au total.`,
   repeated: (who, title, total) => `🔁 ${who} partage à nouveau ${title} avec vous, ${total} au total.`,
@@ -66,6 +69,7 @@ export const fr: Words = {
 
   reminder: (emoji, what) => `${emoji} C’est prévu aujourd’hui\u00a0: ${what}.`,
   joined: (who, name) => `👋 ${who} a rejoint Non Bank${name === null ? "" : ` («\u00a0${name}\u00a0» dans vos partages)`} et voit maintenant ce que vous partagez.`,
+  groupJoined: (who, group, name) => `👋 ${who} a rejoint le groupe ${group}${name === null ? "" : ` («\u00a0${name}\u00a0» chez vous)`}.`,
   nudge: (who, sum) => `👋 ${who} vous rappelle que vous devez ${sum}.`,
   imported: (who, count) => `📥 ${who} a importé son historique depuis une autre appli\u00a0: ${many(count, {
     one: "# partage qui vous concerne est maintenant dans votre liste",
@@ -79,10 +83,11 @@ export const fr: Words = {
     `Bonjour ${name}\u00a0! Non Bank partage les dépenses entre amis\u00a0: à parts égales, par montants, ` +
     "ou article par article à partir d’une photo du ticket. Il retient qui doit combien à qui, dans toutes les devises.\n\n" +
     "Un ticket sous la main\u00a0? Envoyez sa photo ici même, et je le lis pour vous.",
-  help:
+  help: (bot) =>
     "Ouvrez l’appli, touchez + et ajoutez un partage. De là, envoyez-le à vos amis\u00a0: ils ouvrent le lien, choisissent leur nom " +
     "et voient leur part. Je vous écris ici quand quelqu’un vous ajoute à un partage, le modifie ou vous rembourse.\n\n" +
-    "Envoyez la photo d’un ticket dans cette discussion\u00a0: l’appli s’ouvre avec les lignes déjà lues, il ne reste qu’à dire qui a pris quoi.",
+    "Envoyez la photo d’un ticket dans cette discussion\u00a0: l’appli s’ouvre avec les lignes déjà lues, il ne reste qu’à dire qui a pris quoi.\n\n" +
+    `Pour inviter des amis dans un groupe, tapez @${bot} dans n’importe quelle discussion et choisissez le groupe\u00a0: il suffit de toucher le bouton pour en faire partie.`,
   receipt: "🧾 Un ticket\u00a0? Je lis ce qu’il y a dessus, et vous dites qui a pris quoi.",
   done: "C’est fait",
   undone: "C’est annulé. La dette est redevenue comme avant.",
@@ -118,5 +123,12 @@ export const fr: Words = {
   share: {
     split: (title) => `«\u00a0${title}\u00a0» est partagé dans Non Bank. Le lien montre la part de chacun.`,
     debts: "Tout ce qu’on a partagé dans Non Bank, et où on en est.",
+    group: (name) => `Groupe «\u00a0${name}\u00a0» dans Non Bank\u00a0: les dépenses communes et qui doit quoi à qui.`,
+    app: "Partageons les dépenses avec Non Bank\u00a0: il retient qui doit combien à qui, dans toutes les devises.",
+  },
+  inline: {
+    people: (n) => (n === 1 ? "Rien que vous pour l’instant" : many(n, { one: "# personne", other: "# personnes" })),
+    app: "Inviter sur Non Bank",
+    noGroups: "Vous n’avez pas encore de groupe. Ceci invite à rejoindre l’appli elle-même.",
   },
 };

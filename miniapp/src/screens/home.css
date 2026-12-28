@@ -24,8 +24,10 @@
 }
 .home-veil.top::before { height: calc(var(--top) + 6px); }
 .home > .hero { z-index: 5; background: none; }
-/* Over the line the heading stands on: a long one would lie across it. */
-.home .moon { top: min(13%, calc(var(--top) * 0.45 + 3px)); }
+/* Over the line the heading stands on: a long one would lie across it. With nobody to weigh the line over the heading is a long one as
+   well: the moon has come down to the empty plank. */
+.home .moon { top: min(13%, calc(var(--top) * 0.45 + 3px)); transition: transform 1.2s cubic-bezier(0.3, 0.7, 0.3, 1); }
+.home .hero.level .moon { transform: translateY(calc(var(--top) * 0.55 + 104px)); }
 .home-page { position: relative; flex: 1 0 auto; display: flex; flex-direction: column; padding: 32px 0 120px; color: var(--on-field); }
 /* What has no card of its own stands in the sky: its words are the sky's, its buttons light as a cloud. */
 .home .link, .home .add-friend { color: var(--on-field); }

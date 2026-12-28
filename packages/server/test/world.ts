@@ -34,6 +34,8 @@ export class World {
   invoices: { title: string; payload: string; currency: string; token: unknown; stars: number }[] = [];
   /** Messages left with Telegram for someone to send: whose, what they say, the picture over it and the button under it. */
   prepared: { id: string; to: number; text: string; picture: string; button: { text: string; url: string } }[] = [];
+  /** What the bot offers whoever types its name in a chat: the answer to each such question. */
+  offered: { id: string; items: { title: string; about: string; text: string; picture: string; button: { text: string; url: string } }[] }[] = [];
   /** What the bot said when Telegram asked before taking the Stars. */
   checkouts: { id: string; ok: boolean; error?: string }[] = [];
   /** Makes the bot fail the next time: an error to throw. */
@@ -102,14 +104,25 @@ export class World {
           this.invoices.push({ title: params.title as string, payload: params.payload as string, currency: params.currency as string, token: params.provider_token, stars: price!.amount });
           return `https://t.me/$form${this.invoices.length}`;
         }
-        if (method === "savePreparedInlineMessage") {
-          const { user_id, result } = params as { user_id: number; result: Record<string, any> };
+        const messageOf = (result: Record<string, any>) => {
           const { message_text: text, link_preview_options: shown } = result.input_message_content;
           // As Telegram has it: large, and over the text.
           if (shown.prefer_large_media !== true || shown.show_above_text !== true) throw new Error("a small picture");
+          return { text: text as string, picture: shown.url as string, button: result.reply_markup.inline_keyboard[0][0] as { text: string; url: string } };
+        };
+        if (method === "savePreparedInlineMessage") {
+          const { user_id, result } = params as { user_id: number; result: Record<string, any> };
           const id = `ready${this.prepared.length + 1}`;
-          this.prepared.push({ id, to: user_id, text, picture: shown.url, button: result.reply_markup.inline_keyboard[0][0] });
+          this.prepared.push({ id, to: user_id, ...messageOf(result) });
           return { id, expiration_date: this.now + 600 };
+        }
+        if (method === "answerInlineQuery") {
+          const results = params.results as Record<string, any>[];
+          // As Telegram has it: up to fifty of them, each under an id of its own of up to 64 bytes; and what is one user's own is shown to nobody else.
+          if (results.length > 50 || new Set(results.map(({ id }) => id)).size < results.length || results.some(({ id }) => !id || id.length > 64)) throw new Error("bad results");
+          if (params.is_personal !== true) throw new Error("shown to everyone");
+          this.offered.push({ id: params.inline_query_id as string, items: results.map((result) => ({ title: result.title, about: result.description, ...messageOf(result) })) });
+          return true;
         }
         if (method === "answerPreCheckoutQuery") {
           this.checkouts.push({ id: params.pre_checkout_query_id as string, ok: params.ok as boolean, ...(typeof params.error_message === "string" && { error: params.error_message }) });

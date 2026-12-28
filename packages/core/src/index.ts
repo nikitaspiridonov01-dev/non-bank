@@ -17,3 +17,4 @@ export * from "./ios.ts";
 export * from "./cat.ts";
 export * from "./pixelart.ts";
 export * from "./drawn.ts";
+export * from "./fire.ts";

@@ -1,5 +1,6 @@
 // Tells Telegram about the bot: where its updates go, its commands, texts,
-// menu button and picture. Safe to repeat.
+// menu button and picture, and that it answers in the text field of any chat.
+// Safe to repeat.
 //
 //   TELEGRAM_BOT_TOKEN=… TELEGRAM_WEBHOOK_SECRET=… node scripts/bot.mjs setup https://staging.non-bank.app [--photo]
 //   TELEGRAM_BOT_TOKEN=… node scripts/bot.mjs status
@@ -70,12 +71,16 @@ async function putPictureUp() {
   console.log(`@${username} has its picture`);
 }
 
+/** Typed in any chat, the bot's name brings up its user's groups to invite to (packages/server/src/inline.ts). `inline_query_placeholder` stands after the name until something else does. */
+const answerAnywhere = () => call("setMySettings", { supports_inline_queries: true, inline_query_placeholder: "Invite friends to a group" });
+
 if (action === "setup") {
   if (!/^https:\/\/[\w.-]+$/.test(site ?? "") || !/^[\w-]{32,256}$/.test(secret ?? "")) {
     throw new Error("Usage: bot.mjs setup https://<site>, with TELEGRAM_WEBHOOK_SECRET of 32 or more characters");
   }
   await call("setWebhook", {
-    url: `${site}/tg/webhook`, secret_token: secret, allowed_updates: ["message", "callback_query", "my_chat_member", "pre_checkout_query"],
+    url: `${site}/tg/webhook`, secret_token: secret,
+    allowed_updates: ["message", "callback_query", "my_chat_member", "pre_checkout_query", "inline_query"],
   });
   for (const [language, { about, short, commands }] of Object.entries(TEXTS)) {
     const theirs = language ? { language_code: language } : {};
@@ -85,7 +90,8 @@ if (action === "setup") {
   }
   // One for everyone: whoever writes /start gets it in their language (packages/server/src/bot.ts).
   await call("setChatMenuButton", { menu_button: { type: "web_app", text: "Open", web_app: { url: `${site}/app/` } } });
-  // The bot does its work without a picture as well: that it has none is worth a warning, not a stop.
+  // The bot does its work without these as well: that one of them is missing is worth a warning, not a stop.
+  await answerAnywhere().catch((error) => console.log(`::warning::The bot doesn't answer in other chats yet: send /setinline to @BotFather. ${error.message}`));
   await putPictureUp().catch((error) => console.log(`::warning::The bot's picture is not set. ${error.message}`));
   console.log(`@${username} is set up for ${site}`);
 } else if (action === "username") {

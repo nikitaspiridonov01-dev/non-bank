@@ -4,6 +4,11 @@
 //   POST /s/<token>/paid       the form of that page; answers with a redirect back
 //   GET  /s/<token>/card.png   the picture messengers show the link with (packages/server/src/cards.ts)
 //
+// And the picture of a link to a group, which has no page of its own: it
+// leads into Telegram (packages/server/src/grouplinks.ts).
+//
+//   GET  /g/<token>/card.png
+//
 // Plain HTML and a form, so it works without scripts and in the browser a
 // messenger opens links in. What it shows and what "I paid" does is in
 // packages/server/src/web.ts. Off (404) until TELEGRAM_BOT_TOKEN is set.
@@ -16,7 +21,7 @@ import {
 } from "../../packages/core/src/index.ts";
 import { CARD_HIGH, CARD_WIDE } from "../../packages/core/src/card/index.ts";
 import {
-  ApiError, type WebDebt, type WebPerson, type WebSplit, appLink, countWebVisit, markPaidOnWeb, openWebSplit, pictureLink, splitPicture,
+  ApiError, type WebDebt, type WebPerson, type WebSplit, appLink, countWebVisit, groupPicture, markPaidOnWeb, openWebSplit, pictureLink, splitPicture,
 } from "../../packages/server/src/index.ts";
 import { logEvent } from "./log.ts";
 import { type MiniAppEnv, platformOf, send } from "./miniapp.ts";
@@ -62,6 +67,13 @@ export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: Execut
     if (paying && error instanceof ApiError && error.code === "not_found") return redirect(`/s/${token}`);
     return failed(env, "/s", error, TEXT);
   }
+}
+
+/** The picture of a group, or null when the path belongs to someone else. */
+export async function handleGroupPicture(req: Request, env: WebSplitEnv): Promise<Response | null> {
+  const token = /^\/g\/([^/]+)\/card\.png$/.exec(new URL(req.url).pathname)?.[1];
+  if (token === undefined || !env.TELEGRAM_BOT_TOKEN || (req.method !== "GET" && req.method !== "HEAD")) return null;
+  return picturePage(env, "/g", groupPicture(platformOf(env), token));
 }
 
 /** The words for whoever asks: in the language their browser reads, or in the one of who sent them the link when they say none. */

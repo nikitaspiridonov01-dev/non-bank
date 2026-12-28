@@ -11,7 +11,7 @@ import { Cat } from "../ui/Cat.tsx";
 import { rest } from "../ui/idle.ts";
 import { Drawn, Pic } from "../ui/Pic.tsx";
 import { boards } from "../ui/splash.tsx";
-import { door } from "../wallets/door.ts";
+import { more } from "../screens/settings-words.ts";
 import { w } from "../wallets/words.ts";
 import { crowd } from "./crowd.ts";
 import { fill } from "./story.ts";
@@ -58,7 +58,7 @@ const tries = (): string[] => [
   `«${t.settings.title}» → «${t.settings.language}»: язык приложения и сообщений бота. Здесь он один на всех, чьими глазами вы смотрите.`,
   `«${t.settings.title}» → «${t.settings.export}»: бот пришлёт файл со всеми данными, таблицу для Excel или файл для другого сплит-сервиса. Файл можно открыть прямо из сообщения.`,
   `«${t.settings.title}» → «${t.settings.import}»: история из Splitwise и других сплит-сервисов; для пробы там есть готовые файлы. Свой экспорт из iOS откройте с чистого листа и сверьте балансы. Файл остаётся в браузере.`,
-  `«${t.settings.title}» → «${door.title}» → «${w.add}» → «${w.samples}»: баланс по адресу и переводы в общей ленте. Откройте перевод и скажите, кто это; у биткоина сдача ушла на другой адрес: отметьте его как свой.`,
+  `«${t.settings.title}» → «${more.wallets}» → «${w.add}» → «${w.samples}»: баланс по адресу и переводы в общей ленте. Откройте перевод и скажите, кто это; у биткоина сдача ушла на другой адрес: отметьте его как свой.`,
   `«${t.settings.title}» → «${t.tip.row}»: «спасибо» звёздами Telegram. В Telegram откроется его форма оплаты; здесь её заменяет карточка с «Оплатить» и «Отмена».`,
   `«${t.settings.title}» → нажмите на имя и назовитесь иначе: Boris увидит новое имя. Внизу настроек можно удалить аккаунт и зайти заново.`,
 ];

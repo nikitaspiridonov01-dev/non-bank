@@ -64,7 +64,7 @@ describe("the web page of a split", () => {
       from: "Anna", lang: "en", version: 1, bot: "test_bot",
       members: [{ id: "u1", name: "Anna", paid: 3000, owed: 1000 }, { id: borya, name: "Borya", paid: 0, owed: 2000 }],
       transfers: [{ from: borya, to: "u1", amount: 2000 }],
-      lines: [],
+      lines: [], bought: null,
       people: [{
         id: borya, name: "Borya", owed: 2000, paid: 0,
         debts: [{ to: "u1", amount: 2000, state: "open", left: 2000, paid: 0, paidAt: null, canMark: true }],
@@ -90,9 +90,9 @@ describe("the web page of a split", () => {
       { id: "l1", name: "Pizza", amount: 2000, kind: "item", assignees: [borya] },
       { id: "l2", name: "Salad", amount: 1000, kind: "item", assignees: ["u1"] },
     ];
-    await anna.split("split003", [["u1", 3000, 1000], [borya, 0, 2000]], { mode: "items", lines });
+    await anna.split("split003", [["u1", 3000, 1000], [borya, 0, 2000]], { mode: "items", lines, bought: "2026-12-24T19:42" });
     const link = (await anna.call("invite_create", { split: "split003" })).token;
-    expect(await open(link)).toMatchObject({ mode: "items", lines });
+    expect(await open(link)).toMatchObject({ mode: "items", lines, bought: "2026-12-24T19:42" });
   });
 
   it("has the receipt of a split that was shared another way, and says so", async () => {
@@ -102,7 +102,7 @@ describe("the web page of a split", () => {
     ];
     await anna.split("split004", [["u1", 3000, 1500], [borya, 0, 1500]], { mode: "equal", lines });
     const link = (await anna.call("invite_create", { split: "split004" })).token;
-    expect(await open(link)).toMatchObject({ mode: "equal", lines });
+    expect(await open(link)).toMatchObject({ mode: "equal", lines, bought: null });
   });
 
   it("doesn't open by a link that is wrong, too old, or to a split that is gone", async () => {

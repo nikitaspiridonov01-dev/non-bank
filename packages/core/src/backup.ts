@@ -2,6 +2,7 @@
 // an empty Telegram cloud, and a table for a spreadsheet.
 
 import { type Book, type Expense, type ExpenseTemplate, type Repeat, type Settings, receiptOf } from "./book.ts";
+import { isBought } from "./bought.ts";
 import { type Category, DEFAULT_CATEGORIES } from "./categories.ts";
 import { isCurrency } from "./currency.ts";
 import { GROUP_KEY, MAX_GROUP_NAME, MAX_NOTE, NOTE_KEY } from "./keys.ts";
@@ -130,7 +131,7 @@ export function readBackup(value: unknown): Backup {
     if (!parts || typeof item.id !== "string" || !ID.test(item.id) || !whole(item.date)) return [];
     // A receipt that no longer comes to the amount, after a change by hand, stays in the file.
     const lines = Array.isArray(item.lines) ? receiptOf(item.lines, parts.amount) : undefined;
-    return [{ id: item.id, date: item.date, ...parts, ...(lines ? { lines } : {}) }];
+    return [{ id: item.id, date: item.date, ...parts, ...(lines ? { lines, ...(isBought(item.bought) ? { bought: item.bought } : {}) } : {}) }];
   });
   const repeats = list(value.repeats).flatMap((item): Repeat[] => {
     const parts = record(item.template) ? template(item.template) : null;

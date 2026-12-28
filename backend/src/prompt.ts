@@ -488,6 +488,14 @@ export const PART_NOTE = `This image is ONE OF SEVERAL PHOTOS of the same receip
 - This photo may show NO products at all — only the header, or only the totals, taxes and payment details. Then return an empty items list: totals, tax lines and payment lines are never items.
 Extract every other product in full. Set totalAmount only when the grand-total line is inside this photo; otherwise set it to 0.`;
 
+/**
+ * Added to the user prompt when the app says what day it is (multipart
+ * `today`). A model doesn't know: the year of a date printed as "24.12." or
+ * "24.12.26" it took from its own past. And the time is asked for only here,
+ * so that nothing changes for the apps that have no use for it.
+ */
+export const dateNote = (today: string) => `The date: today is ${today}, and a receipt is usually photographed within days of the purchase. Let that settle what the print leaves open: a year that is missing or has two digits, or which of two numbers is the day and which is the month. When the time of the purchase is printed too, put it after the date, in 24 hours: "YYYY-MM-DD HH:MM". When no date is printed on this image, \`date\` is null: never put today's date in its place.`;
+
 // Used by Gemini's responseSchema and by our local validator after parsing
 // any provider's JSON. Note: Gemini's schema dialect is OpenAPI-3.0 subset,
 // so no `oneOf`/`$ref`. We keep this intentionally simple.
@@ -542,6 +550,14 @@ export const RECEIPT_JSON_SCHEMA = {
   required: ["items"],
 } as const;
 
+/** The schema for a request: with the time after the date when it says what day it is. */
+export function receiptSchema({ today }: { today?: string }) {
+  if (!today) return RECEIPT_JSON_SCHEMA;
+  const { properties } = RECEIPT_JSON_SCHEMA;
+  const date = { ...properties.date, description: "YYYY-MM-DD HH:MM, or YYYY-MM-DD when no time is printed, or null when no date is" };
+  return { ...RECEIPT_JSON_SCHEMA, properties: { ...properties, date } };
+}
+
 // Per-field length caps for user-controlled text that ends up inside the
 // LLM prompt. Two purposes:
 //   1. Bound token cost — a malicious 1 MB category name would inflate
@@ -581,6 +597,7 @@ export function buildUserPrompt(
   categories: Array<{ name: string; emoji?: string }>,
   localeHint?: string,
   slice: boolean | "part" = false,
+  today?: string,
 ): string {
   // Defense-in-depth: even if a future caller forgets to pre-sanitize at
   // the request boundary, the prompt builder enforces the rules itself.
@@ -603,5 +620,5 @@ export function buildUserPrompt(
   return `Extract the receipt from the attached image.${sliceNote}
 
 User's existing categories — pick the best match for suggestedCategory:
-${list}${locale}`;
+${list}${locale}${today ? `\n\n${dateNote(today)}` : ""}`;
 }

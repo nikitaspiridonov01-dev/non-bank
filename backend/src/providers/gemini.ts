@@ -1,5 +1,5 @@
 import { toBase64 } from "../lib/bytes.ts";
-import { RECEIPT_JSON_SCHEMA, buildUserPrompt, receiptSystemPrompt } from "../prompt.ts";
+import { buildUserPrompt, receiptSchema, receiptSystemPrompt } from "../prompt.ts";
 import { ProviderError, type ProviderId } from "../types.ts";
 import { type Provider, coerceReceipt, refusal } from "./base.ts";
 import { MAX_OUTPUT_TOKENS } from "./chat.ts";
@@ -32,13 +32,13 @@ function gemini({ id, model, dailyLimit, generation }: GeminiSettings): Provider
           contents: [{
             role: "user",
             parts: [
-              { text: buildUserPrompt(req.categories, req.localeHint, req.slice) },
+              { text: buildUserPrompt(req.categories, req.localeHint, req.slice, req.today) },
               { inline_data: { mime_type: req.imageMime, data: toBase64(req.imageBytes) } },
             ],
           }],
           generationConfig: {
             responseMimeType: "application/json",
-            responseSchema: RECEIPT_JSON_SCHEMA,
+            responseSchema: receiptSchema(req),
             maxOutputTokens: MAX_OUTPUT_TOKENS,
             ...generation,
           },

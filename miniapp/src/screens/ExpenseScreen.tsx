@@ -11,17 +11,14 @@ import { Header, useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Confirm, Empty, IconButton, Money, Row, Section, Sheet, fit } from "../ui/kit.tsx";
+import { Button, Confirm, Empty, IconButton, Money, Row, Section, fit } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Bench } from "./Bench.tsx";
 import { CardHead } from "./CardHead.tsx";
 import { repeatLabel } from "./DateSheet.tsx";
-import { Paper } from "./SplitScreen.tsx";
+import { Receipt } from "./SplitScreen.tsx";
 import "./expense.css";
-
-/** Lines of a receipt on the card itself; the rest is one tap away. */
-const RECEIPT_FIRST = 3;
 
 /**
  * An expense or income of the user's own, to look at: what it was, what it
@@ -34,7 +31,6 @@ export function ExpenseScreen({ id }: { id: string }) {
   const nav = useNav();
   const state = useApp((s) => s);
   const expense = state.expenses.find((one) => one.id === id);
-  const [whole, setWhole] = useState(false);
   const [deleting, setDeleting] = useState(false);
   if (!expense) {
     // Deleted on another device while it was open here.
@@ -91,12 +87,7 @@ export function ExpenseScreen({ id }: { id: string }) {
                 right={<>{repeatLabel(repeat.rule, expense.date)}<Icon name="next" size={18} /></>} onClick={() => nav.open({ name: "compose", repeat })} />
             </div>
           )}
-          {lines.length > 0 && (
-            <Section title={t.split.receipt}>
-              <Paper lines={lines.slice(0, RECEIPT_FIRST)} currency={currency}
-                more={lines.length > RECEIPT_FIRST ? { count: lines.length - RECEIPT_FIRST, onOpen: () => setWhole(true) } : undefined} />
-            </Section>
-          )}
+          {lines.length > 0 && <Receipt lines={lines} bought={expense.bought} currency={currency} />}
           {note && <Section><p className="split-note">{note}</p></Section>}
           {!repeat && lines.length === 0 && !note && <p className="expense-none">{income ? t.expense.plainIncome : t.expense.plain}</p>}
         </div>
@@ -107,9 +98,6 @@ export function ExpenseScreen({ id }: { id: string }) {
           </div>
         )}
       </div>
-      <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
-        <div className="scroll"><Paper lines={lines} currency={currency} total /></div>
-      </Sheet>
       <Confirm open={deleting} title={income ? t.expenses.deleteIncomeAsk : t.expenses.deleteAsk} note={t.expenses.deleteNote} yes={t.delete}
         onYes={remove} onClose={() => setDeleting(false)} />
     </div>

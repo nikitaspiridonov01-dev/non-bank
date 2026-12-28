@@ -136,6 +136,15 @@ export function dayAndTime(unix: number): string {
   return `${day(unix)}, ${date(unix, { hour: "2-digit", minute: "2-digit" })}`;
 }
 
+/** When something was bought, as its receipt says (core's bought.ts): what the clock of the shop showed, whatever the time is here. The year where it is not this one. */
+export function onReceipt(bought: string): string {
+  const time = bought.length > 10;
+  return dates({
+    day: "numeric", month: "short", ...(Number(bought.slice(0, 4)) === new Date().getFullYear() ? {} : { year: "numeric" }),
+    ...(time ? { hour: "2-digit", minute: "2-digit" } : {}), timeZone: "UTC",
+  }).format(Date.parse(time ? `${bought}Z` : bought));
+}
+
 export function month(unix: number, long = true): string {
   return date(unix, { month: long ? "long" : "short" });
 }

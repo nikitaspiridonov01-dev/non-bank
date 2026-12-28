@@ -48,6 +48,7 @@ export const de: WebWords = {
   paidTo: (name) => `an ${name} gezahlt`,
   evenWith: (name) => `quitt mit ${name}`,
   receipt: (lines) => `Beleg · ${lines} ${deLines(lines)}`,
+  bought: "Datum auf dem Beleg",
   telegram: "Hast du Telegram?",
   telegramNote: "Öffne diesen Split in Non Bank: Dort bleibt er bei deinen anderen Splits, und du kannst eigene Rechnungen teilen.",
   openTelegram: "In Telegram öffnen",

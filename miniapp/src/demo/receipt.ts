@@ -1,4 +1,4 @@
-import type { SplitLine } from "@nonbank/core";
+import { type SplitLine, localDay } from "@nonbank/core";
 
 /** The dinner of the story, and what "Try a sample receipt" reads. */
 export const RECEIPT = {
@@ -16,6 +16,9 @@ export const RECEIPT = {
     { name: "Service 10%", amount: 765, kind: "fee" as const },
   ],
 };
+
+/** What a receipt says that was printed on the evening before: it was added to the app the day after, and the two dates are not the same. */
+export const evening = (unix: number): string => `${localDay(unix - 86_400)}T20:47`;
 
 export function receiptLines(): SplitLine[] {
   return RECEIPT.lines.map((line, i) => ({ kind: "item", assignees: [], ...line, id: `r${i}` }));

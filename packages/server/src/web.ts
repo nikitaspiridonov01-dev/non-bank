@@ -68,6 +68,8 @@ export interface WebSplit {
   members: { id: string; name: string; paid: number; owed: number; pay?: string }[];
   transfers: Transfer[];
   lines: SplitLine[];
+  /** When it was bought, as the receipt says (core's bought.ts). */
+  bought: string | null;
   people: WebPerson[];
 }
 
@@ -328,7 +330,7 @@ export async function viewOf(platform: Platform, { split, owner, inviter, lang }
       id: split.id, kind: split.kind, mode: split.mode, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency,
       date: split.date, from: inviter, lang, version: split.version, bot: platform.bot,
       members: members.map((member) => ({ ...member, name: nameOf(member.id), ...(pay.has(member.id) ? { pay: pay.get(member.id) } : {}) })),
-      transfers: owes, lines, people,
+      transfers: owes, lines, bought: split.bought, people,
     },
   };
 }

@@ -1,4 +1,4 @@
-import { DEFAULT_CATEGORIES } from "@nonbank/core";
+import { DEFAULT_CATEGORIES, localDay } from "@nonbank/core";
 import { type ParsedReceipt, makeItem } from "@nonbank/core/receipt";
 import { describe, expect, it } from "vitest";
 import { tallBands } from "../src/receipt/picture.ts";
@@ -53,9 +53,13 @@ it("turns what was read into lines of a split", () => {
   };
   const hints = { currency: "EUR", categories: DEFAULT_CATEGORIES };
   const { lines, ...rest } = toLines(receipt, hints);
-  expect(rest).toEqual({ store: "Maxi", currency: "RSD", category: DEFAULT_CATEGORIES[0], total: 120_050 });
+  expect(rest).toEqual({ store: "Maxi", currency: "RSD", category: DEFAULT_CATEGORIES[0], total: 120_050, bought: null });
   expect(lines.map(({ name, amount, kind, quantity }) => [name, amount, kind, quantity])).toEqual([
     ["Mleko", 30_000, "item", 2], ["Hleb", 10_050, "item", undefined], ["Popust", -5_000, "discount", undefined], ["Service charge", 8_000, "fee", undefined],
   ]);
   expect(toLines({ ...receipt, currency: "???" }, { ...hints, currency: "JPY" })).toMatchObject({ currency: "JPY", total: 1201 });
+  // When it was bought is read against the day it is on this phone: what is still to come is misread.
+  const day = (days: number) => localDay(Date.now() / 1000 + days * 86_400);
+  expect(toLines({ ...receipt, date: `${day(-2)} 19:42` }, hints).bought).toBe(`${day(-2)}T19:42`);
+  expect(toLines({ ...receipt, date: `${day(400)} 19:42` }, hints).bought).toBeNull();
 });

@@ -112,8 +112,8 @@ export function ItemsStep({ lines, people, at, currency, onChange, onNext, onSha
  * who had it, as the card of the split will show it. How a line is shared
  * is changed where it is handed out, on the steps before this one.
  */
-export function ReviewStep({ lines, people, currency, onConfirm }: {
-  lines: readonly SplitLine[]; people: readonly string[]; currency: string; onConfirm: () => void;
+export function ReviewStep({ lines, bought, people, currency, onConfirm }: {
+  lines: readonly SplitLine[]; bought: string | null | undefined; people: readonly string[]; currency: string; onConfirm: () => void;
 }) {
   const state = useApp((s) => s);
   const [shown, setShown] = useState<string | null>(null);
@@ -144,7 +144,7 @@ export function ReviewStep({ lines, people, currency, onConfirm }: {
         <Icon name="next" size={18} />
       </Tap>
       <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
-        <div className="scroll"><Paper lines={lines} currency={currency} total people={people} name={name} /></div>
+        <div className="scroll"><Paper lines={lines} bought={bought} currency={currency} total people={people} name={name} /></div>
       </Sheet>
       <Sheet open={part !== undefined} onClose={() => setShown(null)} title={shown === null ? "" : name(shown)}>
         {part && shown !== null && <Breakdown part={part} currency={currency} label={(line) => partOf(line, shown, people)} />}

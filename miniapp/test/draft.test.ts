@@ -112,6 +112,19 @@ describe("a receipt", () => {
     expect(toSplit(draft({ mode: "items", total: "", lines }), 1000).lines).toEqual(lines);
   });
 
+  it("keeps when it was bought for as long as it is there itself", () => {
+    const read = draft({ total: "", lines, bought: "2026-12-24T19:42" });
+    const saved = toSplit(read, 1000);
+    expect(saved.data).toMatchObject({ date: 1000, bought: "2026-12-24T19:42" });
+    expect(fromSplit(saved.data, saved.lines).bought).toBe("2026-12-24T19:42");
+    // A receipt that doesn't say when: nothing is made up for it, and what an earlier one said is not kept.
+    expect(toSplit(draft({ total: "", lines }), 1000).data.bought).toBeNull();
+    // One line fewer is the same receipt; with no line left there is no receipt to say anything.
+    expect(withLines(read, lines.slice(1)).bought).toBe("2026-12-24T19:42");
+    const typed = withLines(read, []);
+    expect([typed.bought, "bought" in toSplit({ ...typed, total: "10" }, 1000).data]).toEqual([undefined, false]);
+  });
+
   it("shares a line unevenly, and a tip between the people it was given to", () => {
     const milk = line("m", 300, ["me", "ana"], { quantity: 3, weights: { unit: "parts", of: { me: 2, ana: 1 } } });
     const cake = line("c", 1000, ["ana", "bo"], { weights: { unit: "percent", of: { ana: 3000, bo: 7000 } } });

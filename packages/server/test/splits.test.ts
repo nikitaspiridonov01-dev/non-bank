@@ -76,6 +76,37 @@ describe("a new split", () => {
     }) }))).toBe("bad_request: lines.0.assignees");
   });
 
+  it("keeps when it was bought, as the receipt says, for as long as there is a receipt", async () => {
+    const person = await anna.add("Borya");
+    const lines = [{ id: "l1", name: "Pizza", amount: 2000, kind: "item", assignees: ["u1", person] }];
+    const members: [string, number, number][] = [["u1", 2000, 1000], [person, 0, 1000]];
+    const save = (base: number, more: object) => anna.call("split_save", { id: "split001", base, split: splitOf(world, members, { mode: "items", lines, ...more }) });
+    const bought = async () => (await anna.call("split_get", { id: "split001" })).bought;
+    await save(0, { bought: "2026-12-24T19:42" });
+    expect(await bought()).toBe("2026-12-24T19:42");
+    // The date of the split is another one. A list has neither the receipt nor its date.
+    expect((await anna.everything()).splits[0]).not.toHaveProperty("bought");
+
+    // The app of a friend that has never heard of it changes something else: it stays. What is no date is as good as not said.
+    await save(1, { note: "by the river" });
+    expect(await bought()).toBe("2026-12-24T19:42");
+    await save(2, { note: "at the sea", bought: "2026-02-31" });
+    expect(await bought()).toBe("2026-12-24T19:42");
+
+    // Read from another photo: the history says that the receipt was changed. This one doesn't say when.
+    expect(await save(3, { note: "at the sea", bought: "2026-12-23" })).toEqual({ version: 4 });
+    expect((await anna.call("split_get", { id: "split001" })).history[0]!.changes).toEqual([["lines", 1, 1]]);
+    await save(4, { note: "at the sea", bought: null });
+    expect(await bought()).toBeNull();
+
+    // With the receipt it goes, whatever is said, and doesn't come back with the next one.
+    await save(5, { note: "at the sea", bought: "2026-12-23" });
+    await save(6, { mode: "amounts", lines: [], bought: "2026-12-23" });
+    expect(await bought()).toBeNull();
+    await save(7, {});
+    expect(await bought()).toBeNull();
+  });
+
   it("keeps how a line is shared when that is not equally, and who a tip or a discount is for", async () => {
     const person = await anna.add("Borya");
     const lines = [

@@ -1,4 +1,4 @@
-import { type Category, GENERAL, type Minor, recentSetups } from "@nonbank/core";
+import { type Category, GENERAL, type Minor, dateOfReceipt, localDay, recentSetups } from "@nonbank/core";
 import { AnimatePresence, type MotionValue, motion, useIsPresent, useMotionValue, usePresence, useTransform } from "motion/react";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Scanned } from "../../data/store.ts";
@@ -114,7 +114,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   const [scanned, setScanned] = useState<Scanned | null>(null);
   const [printed, setPrinted] = useState(firstPrinted);
   /** What the receipt was before a new photo or typed lines, in case the user turns back from them. */
-  const beforeScan = useRef<Pick<Draft, "lines" | "currency"> | null>(null);
+  const beforeScan = useRef<Pick<Draft, "lines" | "currency" | "bought"> | null>(null);
   const turn = useRef<Turn>({ forward: true, from: 0, beside: false });
   const [here, gone] = usePresence();
   /** Where the whole run stands. On its first step a finger pulls all of it: there is no step before that one to show, the expense under the run is. */
@@ -263,13 +263,32 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once each time a receipt is asked for
   }, [sheeted]);
 
+  /**
+   * The date of the receipt becomes the one of the expense, where the user
+   * has asked for that. Not over a date they have picked, or one that was
+   * saved: only over none, or the one the receipt before this gave it.
+   */
+  const dated = ({ bought }: Draft): Partial<Draft> => {
+    if (!bought || !state.settings.receiptDate || (!scanned && bought === draft.bought)) return {};
+    if (draft.date !== null && localDay(draft.date) !== draft.bought?.slice(0, 10)) return {};
+    const now = Math.floor(Date.now() / 1000);
+    const date = dateOfReceipt(bought, now);
+    // Bought right now: like any other, it gets the moment it is saved at.
+    return { date: date < now ? date : null };
+  };
+
   const keepReceipt = (then: "split" | "done") => {
     // Without a receipt there is nothing to share by items.
     const receipt: Draft = work.lines.length === 0 && work.mode === "items" ? { ...work, mode: "equal" } : work;
     const shop = scanned?.store ?? "";
     // A receipt names the expense unless the user already has, and with the name says what it is: unless the user has said that too.
-    const named: Partial<Draft> = receipt.title || !scanned ? {} : { title: shop, ...(chosen ? {} : kindFrom(shop, scanned.category)) };
-    const changes: Partial<Draft> = { lines: receipt.lines, currency: receipt.currency, total: receipt.total, mode: receipt.mode, ...named };
+    const named: Partial<Draft> = {
+      ...(receipt.title || !scanned ? {} : { title: shop, ...(chosen ? {} : kindFrom(shop, scanned.category)) }),
+      ...dated(receipt),
+    };
+    const changes: Partial<Draft> = {
+      lines: receipt.lines, bought: receipt.bought, currency: receipt.currency, total: receipt.total, mode: receipt.mode, ...named,
+    };
     beforeScan.current = null;
     onReceipt(changes, printed, then === "split");
     if (then === "done") return done({ ...receipt, ...named }, false);
@@ -302,9 +321,9 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
         return null;
       case "receipt":
         return (
-          <ReceiptStep lines={work.lines} currency={currency} printed={printed} needed={place.then === "split"} byItems={place.then === "split" || work.mode === "items"}
+          <ReceiptStep lines={work.lines} bought={work.bought} currency={currency} printed={printed} needed={place.then === "split"} byItems={place.then === "split" || work.mode === "items"}
             next={place.then === "split" ? t.flow.next : t.done} onFriends={own && place.then === "done" ? () => keepReceipt("split") : undefined}
-            onChange={(lines) => setWork(withLines(work, lines))} onNext={() => keepReceipt(place.then)} />
+            onChange={(lines) => setWork(withLines(work, lines))} onBought={(bought) => setWork({ ...work, bought })} onNext={() => keepReceipt(place.then)} />
         );
       case "people": {
         // Only to be confirmed, with the people it was shared between so far that is all, where the way asks no more of them. With anybody else, who paid is asked again as well.
@@ -353,7 +372,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       }
       case "review":
         return (
-          <ReviewStep lines={work.lines} people={work.people} currency={currency}
+          <ReviewStep lines={work.lines} bought={work.bought} people={work.people} currency={currency}
             onConfirm={() => (fixing ? done(work) : go(...payerSteps(work, total)))} />
         );
       case "payer":
@@ -408,14 +427,14 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       {place.name === "scan" && (
         <ScanSheet given={start === "photo" && !leftScan.current ? photo : undefined} onBusy={setReading}
           onScanned={(result) => {
-            beforeScan.current = { lines: work.lines, currency };
+            beforeScan.current = { lines: work.lines, currency, bought: work.bought };
             setScanned(result);
             setPrinted(result.total);
-            setWork({ ...work, lines: result.lines, currency: result.currency });
+            setWork({ ...work, lines: result.lines, currency: result.currency, bought: result.bought });
             go({ name: "receipt", then: place.then });
           }}
           onType={() => {
-            beforeScan.current = { lines: work.lines, currency };
+            beforeScan.current = { lines: work.lines, currency, bought: work.bought };
             go({ name: "receipt", then: place.then });
           }} />
       )}

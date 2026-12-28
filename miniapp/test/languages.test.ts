@@ -6,7 +6,7 @@ import { LANGUAGES, type Language, languageFor, remember, remembered, setLanguag
 import { leaf, money, monthAndYear, titled, weekdayHead } from "../src/lib/format.ts";
 import { percentParts, pointOf, typedParts, typedPercent } from "../src/lib/typed.ts";
 import { f } from "../src/people/words.ts";
-import { door } from "../src/wallets/door.ts";
+import { more } from "../src/screens/settings-words.ts";
 import { w } from "../src/wallets/words.ts";
 
 /** What stands in for whatever a text is made of: names and sums, numbers that take every plural form, a list, a kind of wallet. */
@@ -43,7 +43,7 @@ function said(words: object, path = ""): Map<string, unknown[]> {
 }
 
 /** The English of the whole app: what comes with its first script, and the words of the parts that come later. */
-const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, door, people: f, exchange: x } });
+const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, more, people: f, exchange: x } });
 
 /** What is no text to read: how numbers and days are written. */
 const SETTINGS = new Set(["words.locale", "words.weekdays"]);
@@ -196,7 +196,7 @@ describe("the app in Russian", () => {
   it("says everything in it at once: the first script's words and those of the parts that came later", () => {
     expect(spoken()).toBe("ru");
     expect(page.documentElement.lang).toBe("ru");
-    expect([t.today, t.settings.language, f.copy, door.title, w.refresh, x.samples]).toEqual(["Сегодня", "Язык", "Скопировать", "Криптокошельки", "Обновить", "Попробуйте:"]);
+    expect([t.today, t.settings.language, f.copy, more.wallets, w.refresh, x.samples]).toEqual(["Сегодня", "Язык", "Скопировать", "Криптокошельки", "Обновить", "Попробуйте:"]);
   });
 
   it("writes money and numbers the Russian way", () => {
@@ -224,7 +224,7 @@ describe("the app in Russian", () => {
 
   it("goes back to English with everything it says", async () => {
     expect(await setLanguage("pl")).toBe(true);
-    expect([spoken(), page.documentElement.lang, t.today, f.copy, door.title, w.refresh, x.samples]).toEqual(["en", "en", "Today", "Copy", "Crypto wallets", "Refresh", "Try one:"]);
+    expect([spoken(), page.documentElement.lang, t.today, f.copy, more.wallets, w.refresh, x.samples]).toEqual(["en", "en", "Today", "Copy", "Crypto wallets", "Refresh", "Try one:"]);
     expect(monthAndYear(new Date(2026, 11, 1))).toBe("December 2026");
     expect([0, 1, 2, 3, 4, 5, 6].map(weekdayHead)).toEqual(["M", "T", "W", "T", "F", "S", "S"]);
     expect(await setLanguage("ru")).toBe(true);

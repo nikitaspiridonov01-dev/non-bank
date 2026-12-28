@@ -3,7 +3,7 @@ import { BACKUP_APP, type Backup, type IosImport, NotABackup, readBackup } from 
 import { NotAnIosBackup, importIos } from "@nonbank/core/ios";
 import type { Foreign } from "@nonbank/core/exchange";
 import { classifyKind } from "@nonbank/core/receipt";
-import { useRef, useState } from "react";
+import { type MouseEvent, useRef, useState } from "react";
 import { LANGUAGES, languageFor, spoken, t } from "../i18n/index.ts";
 import { ApiFailure } from "../data/api.ts";
 import type { Store } from "../data/store.ts";
@@ -25,9 +25,9 @@ import { categoryTitle } from "../lib/categories.ts";
 import { firstLine } from "../lib/details.ts";
 import { DetailsSheet } from "../people/Details.tsx";
 import { f } from "../people/words.ts";
-import { door } from "../wallets/door.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { TipSheet } from "./Tip.tsx";
+import { more } from "./settings-words.ts";
 import "./settings.css";
 
 /** What reads the files of other apps for splitting expenses, and writes files for them: fetched when it is asked for (exchange/). */
@@ -38,6 +38,11 @@ async function allowWriting(store: Store): Promise<boolean> {
   const allowed = await requestWriteAccess();
   if (allowed) await store.setCanWrite(true);
   return allowed;
+}
+
+/** All of a row with a switch turns it, not only the switch at its end. */
+function flip({ target }: MouseEvent) {
+  if (target instanceof Element && !target.closest("button")) target.closest(".row")?.querySelector<HTMLElement>('[role="switch"]')?.click();
 }
 
 export function Settings() {
@@ -68,7 +73,7 @@ export function Settings() {
           <Tap className="settings-name" aria-label={t.account.name} onClick={() => setNaming(true)}><b>{me.name}</b><Icon name="edit" size={16} /></Tap>
         </div>
         <Section>
-          <div className="list">
+          <div className="list" onClick={flip}>
             <Row left={<span className="tile"><Icon name="swap" /></span>} title={t.settings.currency} note={t.settings.currencyNote}
               right={<b className="settings-value">{settings.currency}</b>} onClick={() => setChoosing(true)} />
             <Row left={<span className="tile"><Icon name="globe" /></span>} title={t.settings.language}
@@ -77,8 +82,10 @@ export function Settings() {
               right={<Icon name="next" size={18} />} onClick={() => setPaying(true)} />
             <Row left={<span className="tile"><Icon name="tag" /></span>} title={t.category.title} note={t.category.settingsNote}
               right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "categories" })} />
-            <Row left={<span className="tile"><Icon name="wallet" /></span>} title={door.title} note={door.note}
+            <Row left={<span className="tile"><Icon name="wallet" /></span>} title={more.wallets} note={more.walletsNote}
               right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "wallets" })} />
+            <Row left={<span className="tile"><Icon name="calendar" /></span>} title={more.receiptDate} note={more.receiptDateNote}
+              right={<Switch on={settings.receiptDate} label={more.receiptDate} onChange={(on) => change(() => store.saveSettings({ receiptDate: on }))} />} />
             <Row left={<span className="tile"><Icon name="send" /></span>} title={t.settings.messages} note={t.settings.messagesNote}
               right={<Switch on={messages} label={t.settings.messages} onChange={(on) => change(() => setMessages(on))} />} />
             <Row left={<span className="tile"><Icon name="bell" /></span>} title={t.settings.remind}
@@ -94,7 +101,7 @@ export function Settings() {
           </div>
         </Section>
         <Section>
-          <div className="list">
+          <div className="list" onClick={flip}>
             <Row left={<span className="tile"><Icon name="upload" /></span>} title={t.settings.export} note={t.settings.exportNote}
               right={<Icon name="next" size={18} />} onClick={() => setExporting(true)} />
             <Row left={<span className="tile"><Icon name="box" /></span>} title={t.settings.copies} note={t.settings.copiesNote}

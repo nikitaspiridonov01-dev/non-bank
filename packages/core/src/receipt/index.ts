@@ -18,3 +18,4 @@ export {
 export { mergePhotos } from "./photos.ts";
 export { type Confidence, totalsMatch } from "./total.ts";
 export { type ReceiptWarning, receiptWarning } from "./warning.ts";
+export { boughtOf } from "./when.ts";

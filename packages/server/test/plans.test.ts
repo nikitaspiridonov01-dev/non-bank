@@ -230,11 +230,14 @@ describe("a split planned for a day ahead", () => {
 
   it("carries its receipt", async () => {
     const lines = [{ id: "l1", name: "Tent", amount: 90_000, kind: "item", assignees: ["u1", "u2"] }];
-    await plan("tripplan", days(1), { rule: null, split: { ...rent({ mode: "items" }), lines } });
-    expect((await anna.call("sync")).plans[0]!.lines).toEqual(lines);
+    // But not when it was bought: what the plan makes is of another day.
+    await plan("tripplan", days(1), { rule: null, split: { ...rent({ mode: "items" }), lines, bought: "2026-12-24" } });
+    const [waiting] = (await anna.call("sync")).plans;
+    expect(waiting!.lines).toEqual(lines);
+    expect(waiting!.split).not.toHaveProperty("bought");
     world.wait(DAY + 1);
     await world.messages();
-    expect((await boris.call("split_get", { id: made("tripplan")[0]!.id })).lines).toEqual(lines);
+    expect(await boris.call("split_get", { id: made("tripplan")[0]!.id })).toMatchObject({ lines, bought: null });
   });
 });
 

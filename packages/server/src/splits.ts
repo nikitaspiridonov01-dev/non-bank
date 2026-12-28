@@ -1,5 +1,5 @@
 import {
-  type LineKind, type LineUnit, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, type TimeUnit, LINE_UNITS, TIME_UNITS, checkSplit, isCurrency, isLinePercent, mergeMembers,
+  type LineKind, type LineUnit, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, type TimeUnit, LINE_UNITS, TIME_UNITS, checkSplit, isBought, isCurrency, isLinePercent, mergeMembers,
   renamed, tidyLine, weightsFit, withHonestPercents,
 } from "../../core/src/index.ts";
 import type { Context } from "./context.ts";
@@ -32,6 +32,13 @@ export interface SplitData {
    * (`sync`): the card and the editor get it with `split_get`.
    */
   weights?: ShareWeights | null;
+  /**
+   * When it was bought, as its receipt says (core's bought.ts); not the date
+   * above, which is when it counts. Not in lists either. In a save, null is
+   * for a receipt that doesn't say, and without it the split keeps what it
+   * has: for as long as it has a receipt.
+   */
+  bought?: string | null;
   /**
    * The group it is in, for whoever reads or saves it (groups.ts). In a
    * save, null is none, and without it the split stays where it is.
@@ -69,14 +76,14 @@ export interface SplitDetails extends Split {
 
 export interface SplitRow {
   id: string; kind: SplitKind; mode: SplitMode; title: string; emoji: string; category: string; note: string;
-  currency: string; total: number; date: number; members: string; lines: string | null; weights: string | null;
+  currency: string; total: number; date: number; members: string; lines: string | null; weights: string | null; bought: string | null;
   created_by: number; created_at: number; updated_by: number; changed_at: number; version: number; deleted_at: number | null;
 }
 
 /** A split as one of the people in it has it: with the group it is in for them. */
 type OwnRow = SplitRow & { group_id: string | null };
 
-export function toSplit(row: Omit<OwnRow, "lines" | "weights"> & { has_lines: number }): Split {
+export function toSplit(row: Omit<OwnRow, "lines" | "weights" | "bought"> & { has_lines: number }): Split {
   return {
     id: row.id, kind: row.kind, mode: row.mode, title: row.title, emoji: row.emoji, category: row.category,
     note: row.note, currency: row.currency, total: row.total, date: row.date,
@@ -107,6 +114,7 @@ export async function getSplit(ctx: Context, input: Input): Promise<SplitDetails
   return {
     ...toSplit({ ...row, has_lines: row.lines ? 1 : 0 }),
     weights: row.weights ? (JSON.parse(row.weights) as ShareWeights) : null,
+    bought: row.bought,
     lines: row.lines ? (JSON.parse(row.lines) as SplitLine[]) : [],
     history: history.map((h) => ({
       version: h.version, at: h.at, by: `u${h.by_user}`, kind: h.kind, changes: JSON.parse(h.diff) as Change[],
@@ -158,10 +166,13 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
   // Only where there are any: a split without them looks as it always did, also as the template of a plan.
   const weights = kind === "expense" && mode === "amounts" ? readWeights(input.weights, total, members) : null;
   const group = readGroup(input);
+  // What is no date is as good as not said.
+  const bought = lines.length === 0 ? null : isBought(input.bought) || input.bought === null ? input.bought : undefined;
   return {
     data: {
       kind, mode, currency, total, members,
       ...(weights ? { weights } : {}),
+      ...(bought === undefined ? {} : { bought }),
       ...(group === undefined ? {} : { group }),
       title: text(input, "title", 60, { empty: true }),
       emoji: text(input, "emoji", 16),
@@ -219,6 +230,7 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
   data.members = data.members.map((m) => ({ ...m, id: current(m.id) }));
   if (data.weights) data.weights = { ...data.weights, of: Object.fromEntries(Object.entries(data.weights.of).map(([person, weight]) => [current(person), weight])) };
   const linked = relabel(lines, current);
+  if (data.bought === undefined) data.bought = before?.bought ?? null;
   if (new Set(data.members.map((m) => m.id)).size !== data.members.length) throw bad("members: duplicate_person");
   if (!before && data.kind === "payback" && !data.members.some((m) => m.id === ctx.me)) throw bad("members: bad_payback");
 
@@ -229,23 +241,23 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
     kind: data.kind, mode: data.mode, title: data.title, emoji: data.emoji, category: data.category, note: data.note,
     currency: data.currency, total: data.total, date: data.date,
     members: JSON.stringify(data.members), lines: linked.length > 0 ? JSON.stringify(linked) : null,
-    weights: data.weights ? JSON.stringify(data.weights) : null,
+    weights: data.weights ? JSON.stringify(data.weights) : null, bought: data.bought,
   };
   const save: Statement = before
     ? {
         sql: `UPDATE splits SET kind = :kind, mode = :mode, title = :title, emoji = :emoji, category = :category, note = :note,
-                currency = :currency, total = :total, date = :date, members = :members, lines = :lines, weights = :weights,
+                currency = :currency, total = :total, date = :date, members = :members, lines = :lines, weights = :weights, bought = :bought,
                 updated_by = :user, changed_at = :ms, version = :version, write_id = :write
               WHERE id = :id AND version = :base AND deleted_at IS NULL`,
-        params: pick(values, "id write version base user ms kind mode title emoji category note currency total date members lines weights".split(" ")),
+        params: pick(values, "id write version base user ms kind mode title emoji category note currency total date members lines weights bought".split(" ")),
       }
     : {
-        sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines, weights,
+        sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines, weights, bought,
                 created_by, created_at, updated_by, changed_at, version, write_id)
-              VALUES (:id, :kind, :mode, :title, :emoji, :category, :note, :currency, :total, :date, :members, :lines, :weights,
+              VALUES (:id, :kind, :mode, :title, :emoji, :category, :note, :currency, :total, :date, :members, :lines, :weights, :bought,
                 :user, :now, :user, :ms, :version, :write)
               ON CONFLICT (id) DO NOTHING`,
-        params: pick(values, "id write version user now ms kind mode title emoji category note currency total date members lines weights".split(" ")),
+        params: pick(values, "id write version user now ms kind mode title emoji category note currency total date members lines weights bought".split(" ")),
       };
 
   // 0: the creator deleted their account, or it came from the web page.
@@ -445,7 +457,8 @@ function diff(
     if (was.owed !== member.owed) changes.push(["owed", [id, was.owed], [id, member.owed]]);
   }
   const receipt = relabel(JSON.parse(before.lines ?? "[]") as SplitLine[], current);
-  if (JSON.stringify(receipt) !== JSON.stringify(lines)) changes.push(["lines", receipt.length, lines.length]);
+  // Its date is a part of the receipt: it is never another one while the lines are the same, but for a photo that was read once more.
+  if (JSON.stringify(receipt) !== JSON.stringify(lines) || before.bought !== after.bought) changes.push(["lines", receipt.length, lines.length]);
   // The same amounts, typed another way: as percent or as parts now, or no longer.
   const typed = before.weights ? (JSON.parse(before.weights) as ShareWeights) : null;
   const was = typed ? Object.entries(typed.of).map(([person, weight]) => [current(person), weight]).sort() : null;

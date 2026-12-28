@@ -27,7 +27,7 @@ export interface Plan {
   /** How it repeats; null: once, on its day. */
   rule: RepeatRule | null;
   /** The split it makes. The date of each is the moment it was made. */
-  split: Omit<SplitData, "date">;
+  split: Omit<SplitData, "date" | "bought">;
   lines: SplitLine[];
   /** Unix seconds of the next one; 0 when the moments have run out. */
   next: number;
@@ -93,7 +93,8 @@ export async function savePlan(ctx: Context, input: Input): Promise<{ version: n
   if (data.kind !== "expense") throw bad("split.kind");
   // Checked now, while the owner is here to be told; and once more each time a split is made.
   await resolvePeople(ctx, data.members.map((m) => m.id), new Set());
-  const { date: _, ...template } = data;
+  // Each split it makes is of a day of its own, and no receipt says so.
+  const { date: _, bought: __, ...template } = data;
 
   const before = await ctx.db.get<PlanRow>("SELECT * FROM plans WHERE id = :id", { id });
   if (before && before.owner !== ctx.user.id) throw new ApiError("not_found", "plan");

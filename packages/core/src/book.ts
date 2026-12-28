@@ -1,3 +1,4 @@
+import { isBought } from "./bought.ts";
 import { CHUNK, type CloudLog } from "./log.ts";
 import { type Category, DEFAULT_CATEGORIES, GENERAL } from "./categories.ts";
 import type { Minor } from "./money.ts";
@@ -28,10 +29,12 @@ export interface Expense {
   note: string;
   /** The receipt it was read from. Only ever there when it comes to the amount exactly. */
   lines?: readonly ExpenseLine[];
+  /** When it was bought, as that receipt says (bought.ts): not the date above, and only there with the lines. */
+  bought?: string;
 }
 
 /** What comes back again and again has no receipt. */
-export type ExpenseTemplate = Omit<Expense, "id" | "date" | "lines">;
+export type ExpenseTemplate = Omit<Expense, "id" | "date" | "lines" | "bought">;
 
 const KINDS: readonly LineKind[] = ["item", "fee", "tip", "discount", "markup"];
 /** The longest name of a line, as in a split. */
@@ -81,11 +84,13 @@ export interface Settings {
   payTip: boolean;
   /** Whether saving, paying and the like can be heard. */
   sounds: boolean;
+  /** Whether an expense read from a receipt is dated by it, and not by the moment it is added. */
+  receiptDate: boolean;
   /** The language the app speaks, by its code, "ru"; empty while it follows Telegram's. */
   language: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true, language: "" };
+export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true, receiptDate: false, language: "" };
 
 /** Everything personal, on top of the synced log. */
 export class Book {
@@ -102,7 +107,8 @@ export class Book {
       const expense = decodeExpense(id.slice(2), value);
       if (!expense) continue;
       const lines = this.#receipt(expense, value[PIECES]);
-      out.push(lines ? { ...expense, lines } : expense);
+      const bought = value[PIECES + 1];
+      out.push(lines ? { ...expense, lines, ...(isBought(bought) ? { bought } : {}) } : expense);
     }
     return out.sort((a, b) => b.date - a.date || (a.id < b.id ? 1 : -1));
   }
@@ -282,14 +288,16 @@ export function reminders(
 }
 
 /**
- * [minutes, amount, currency, category, title, note, pieces]; income is a
- * negative amount. The last one is there for an expense with a receipt: in
- * how many pieces its lines are kept, each under a key of its own.
+ * [minutes, amount, currency, category, title, note, pieces, bought]; income
+ * is a negative amount. The last two are there for an expense with a
+ * receipt: in how many pieces its lines are kept, each under a key of its
+ * own, and when it was bought, where the receipt says so.
  */
 function encodeExpense(expense: Expense, pieces: number): unknown[] {
   const [amount, currency, category, title, note = ""] = encodeTemplate(expense);
   const out = [Math.floor(expense.date / 60), amount, currency, category, title];
-  return pieces > 0 ? [...out, note, pieces] : note ? [...out, note] : out;
+  if (pieces > 0) return [...out, note, pieces, ...(isBought(expense.bought) ? [expense.bought] : [])];
+  return note ? [...out, note] : out;
 }
 
 /** Where the number of pieces is in a stored expense. */

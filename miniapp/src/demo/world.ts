@@ -13,11 +13,11 @@ import { Emitter } from "../lib/emitter.ts";
 import { SAMPLE_WALLETS, demoFetch } from "./chain.ts";
 import { memoryDatabase } from "./database.ts";
 import { SAMPLE_FILES } from "./files.ts";
-import { RECEIPT, receiptLines } from "./receipt.ts";
+import { RECEIPT, evening, receiptLines } from "./receipt.ts";
 
 /** What the scanner reads here, whatever the photo. */
 const sample: Scanned = {
-  store: RECEIPT.store, currency: RECEIPT.currency, category: null, total: linesTotal(receiptLines()), lines: receiptLines(),
+  store: RECEIPT.store, currency: RECEIPT.currency, category: null, total: linesTotal(receiptLines()), bought: evening(Date.now() / 1000), lines: receiptLines(),
 };
 /** The real scanner says what a receipt is, among the categories the user has: this one always reads a dinner. */
 /**

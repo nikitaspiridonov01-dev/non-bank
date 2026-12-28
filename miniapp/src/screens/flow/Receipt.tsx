@@ -1,12 +1,13 @@
-import { type Minor, type SplitLine, linesTotal } from "@nonbank/core";
+import { type Minor, type SplitLine, dateOfReceipt, linesTotal, localDay } from "@nonbank/core";
 import { useState } from "react";
 import type { Scanned } from "../../data/store.ts";
 import { t } from "../../i18n/index.ts";
-import { each, money } from "../../lib/format.ts";
+import { each, money, onReceipt } from "../../lib/format.ts";
 import { percentNote } from "../../lib/lines.ts";
 import { Icon } from "../../ui/Icon.tsx";
 import { Button, Fit, IconButton, Money, Said, Tap } from "../../ui/kit.tsx";
 import { toast } from "../../ui/toast.tsx";
+import { DateSheet } from "../DateSheet.tsx";
 import { type LineAsked, LineSheet } from "../LineSheet.tsx";
 import { Scanner } from "../Scan.tsx";
 import { Peek } from "./Peek.tsx";
@@ -37,10 +38,11 @@ export function ScanSheet({ onScanned, onType, onBusy, given }: {
 
 /**
  * What was read from the receipt, to check before it is used: a tap on a
- * line changes its name, its price or what kind of line it is.
+ * line changes its name, its price or what kind of line it is, and one on
+ * the day it was bought puts that right.
  */
-export function ReceiptStep({ lines, currency, printed, next, needed, byItems, onChange, onNext, onFriends }: {
-  lines: readonly SplitLine[]; currency: string;
+export function ReceiptStep({ lines, bought, currency, printed, next, needed, byItems, onChange, onBought, onNext, onFriends }: {
+  lines: readonly SplitLine[]; bought: string | null | undefined; currency: string;
   /** The receipt is shared line by line: service, tips and discounts follow what each person had. */
   byItems: boolean;
   /** The receipt's own total, when it was read. */
@@ -49,11 +51,13 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
   next: string;
   /** Without a line there is no way forward. */
   needed: boolean;
-  onChange: (lines: SplitLine[]) => void; onNext: () => void;
+  onChange: (lines: SplitLine[]) => void; onBought: (bought: string) => void; onNext: () => void;
   /** The receipt is of the user's own expense: friends ask under it whether it is to be shared, by what everyone had. Without an item there is nothing to share. */
   onFriends?: (() => void) | undefined;
 }) {
   const [editing, setEditing] = useState<LineAsked>(null);
+  const [dating, setDating] = useState(false);
+  const now = Math.floor(Date.now() / 1000);
   const sum = linesTotal(lines);
   // What was added on top by hand is not on the paper: a markup never is, and no receipt was read as a percent.
   const read = linesTotal(lines.filter((line) => line.kind !== "markup" && line.percent === undefined));
@@ -73,6 +77,11 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
         <p className="receipt-mismatch"><Said text={t.receipt.mismatch(money(read, currency), money(printed, currency))} sums={[[read, currency], [printed, currency]]} /></p>
       )}
       <div className="paper">
+        {bought && (
+          <Tap className="paper-bought" aria-label={`${t.receipt.bought}: ${onReceipt(bought)}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setDating(true)}>
+            <span>{t.receipt.bought}</span><span>{onReceipt(bought)}</span>
+          </Tap>
+        )}
         {items.map((line) => {
           const one = each(line, currency);
           return (
@@ -103,6 +112,8 @@ export function ReceiptStep({ lines, currency, printed, next, needed, byItems, o
       <LineSheet line={editing} lines={lines} currency={currency} onClose={() => setEditing(null)}
         onSave={(line) => onChange(lines.some(({ id }) => id === line.id) ? lines.map((old) => (old.id === line.id ? line : old)) : [...lines, line])}
         onDelete={(id) => onChange(lines.filter((line) => line.id !== id))} />
+      {/* Only the day: the time the receipt was printed at, if it says one, stays with it. */}
+      <DateSheet open={dating} value={bought ? dateOfReceipt(bought, now) : null} onChoose={(date) => onBought(`${localDay(date ?? now)}${(bought ?? "").slice(10)}`)} onClose={() => setDating(false)} />
     </Step>
   );
 }

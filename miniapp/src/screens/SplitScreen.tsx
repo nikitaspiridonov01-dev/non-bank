@@ -6,7 +6,7 @@ import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "re
 import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { type Sum, day, dayAndTime, each, listOrCount, money, percent, plainAmount } from "../lib/format.ts";
+import { type Sum, day, dayAndTime, each, listOrCount, money, onReceipt, percent, plainAmount } from "../lib/format.ts";
 import { useLater } from "../lib/later.ts";
 import { lineWay, partOf as partOfLine, partText, percentNote } from "../lib/lines.ts";
 import { peoplePart } from "../lib/people.ts";
@@ -44,7 +44,6 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   /** What was paid back is put right on a sheet of its own. */
   const [changing, setChanging] = useState(false);
   const [all, setAll] = useState(false);
-  const [whole, setWhole] = useState(false);
   /** The sheet about the plan this split came from; "stopped" once it has been ended from here. */
   const [coming, setComing] = useState<"closed" | "open" | "stopped">("closed");
   const [trying, setTrying] = useState(false);
@@ -285,13 +284,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             </Section>
           )}
 
-          {lines.length > 0 && (
-            // A receipt longer than its place here says so itself, under its first lines: how many more there are, and that is the way to them.
-            <Section title={t.split.receipt}>
-              <Paper lines={lines.slice(0, RECEIPT_FIRST)} all={lines} currency={currency} people={byItems ? readers : undefined} name={name}
-                more={lines.length > RECEIPT_FIRST ? { count: lines.length - RECEIPT_FIRST, onOpen: () => setWhole(true) } : undefined} />
-            </Section>
-          )}
+          {lines.length > 0 && <Receipt lines={lines} bought={details?.bought} currency={currency} people={byItems ? readers : undefined} name={name} />}
 
           {split.note && <Section><p className="split-note">{split.note}</p></Section>}
 
@@ -339,9 +332,6 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             )}
         </div>
       </div>
-      <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
-        <div className="scroll"><Paper lines={lines} currency={currency} total people={byItems ? readers : undefined} name={name} /></div>
-      </Sheet>
       <Sheet open={coming === "open"} onClose={() => setComing("closed")} title={t.plan.card.title}>
         <p className="leave-note">{plan?.mine ? t.plan.card.mine : t.plan.card.theirs(name(split.createdBy))}</p>
         <div className="sheet-buttons">
@@ -458,6 +448,35 @@ function Upshots({ outcome, onFriend }: { outcome: Upshot; onFriend: (id: string
   );
 }
 
+interface Written {
+  lines: readonly SplitLine[]; currency: string;
+  /** Who the split is between, when its lines belong to somebody: it was shared by items. */
+  people?: readonly string[] | undefined;
+  name?: (id: string) => string;
+}
+
+/**
+ * The receipt on the card of a split or of an expense: its first lines, and
+ * under them the way to all of it. When it was bought is said there and not
+ * here: the card has the date of the expense, and another one next to that
+ * would only be taken for it.
+ */
+export function Receipt({ bought, ...receipt }: Written & { bought: string | null | undefined }) {
+  const [whole, setWhole] = useState(false);
+  const { lines } = receipt;
+  const more = lines.length - RECEIPT_FIRST;
+  return (
+    <Section title={t.split.receipt}>
+      {/* A receipt longer than its place here says so itself: how many more lines there are. One that is all here leads on where there is a date to read. */}
+      <Paper {...receipt} lines={lines.slice(0, RECEIPT_FIRST)} all={lines}
+        more={more > 0 || bought ? { text: more > 0 ? t.split.moreLines(more) : t.flow.review.receipt, onOpen: () => setWhole(true) } : undefined} />
+      <Sheet open={whole} onClose={() => setWhole(false)} title={t.split.wholeReceipt(lines.length)} tall>
+        <div className="scroll"><Paper {...receipt} bought={bought} total /></div>
+      </Sheet>
+    </Section>
+  );
+}
+
 /**
  * A receipt to read: what was bought and for how much. Where it was shared
  * by items, a line shows whose it was by their cats. A line that several
@@ -465,16 +484,13 @@ function Upshots({ outcome, onFriend }: { outcome: Upshot; onFriend: (id: string
  * what that came to for each of them; a line of one person has nothing more
  * to say than its cat does, and leads nowhere.
  */
-export function Paper({ lines, all = lines, currency, total = false, more, people, name }: {
-  lines: readonly SplitLine[];
+export function Paper({ lines, all = lines, currency, bought, total = false, more, people, name }: Written & {
   /** The whole receipt, when `lines` is its beginning: what follows the items is handed out by all of it. */
   all?: readonly SplitLine[];
-  currency: string; total?: boolean;
-  /** The lines are only the first of the receipt: how many more it has, and the way to all of it. */
-  more?: { count: number; onOpen: () => void } | undefined;
-  /** Who the split is between, when its lines belong to somebody: it was shared by items. */
-  people?: readonly string[] | undefined;
-  name?: (id: string) => string;
+  /** When it was bought, over the lines. It is named as what the paper says: the expense has a date too. */
+  bought?: string | null | undefined; total?: boolean;
+  /** The lines are only the first of the receipt: the way to all of it, and what it says. */
+  more?: { text: string; onOpen: () => void } | undefined;
 }) {
   // The line whose sharing is looked at. It stays the one it was while its sheet goes away.
   const [looked, setLooked] = useState<{ id: string; open: boolean } | null>(null);
@@ -487,6 +503,7 @@ export function Paper({ lines, all = lines, currency, total = false, more, peopl
   const seen = looked ? lines.findIndex((line) => line.id === looked.id) : -1;
   return (
     <div className={more ? "paper short" : "paper"}>
+      {bought && <p className="paper-bought"><span>{t.receipt.bought}</span><span>{onReceipt(bought)}</span></p>}
       {lines.map((line, at) => {
         const shared = shares[at]!;
         const kind = line.kind === "item" ? "paper-line" : "paper-line charge";
@@ -518,7 +535,7 @@ export function Paper({ lines, all = lines, currency, total = false, more, peopl
       })}
       {more && (
         <Tap className="paper-more" feel="select" whileTap={{ scale: 0.985 }} onClick={more.onOpen}>
-          {t.split.moreLines(more.count)}<Icon name="next" size={15} />
+          {more.text}<Icon name="next" size={15} />
         </Tap>
       )}
       {total && <p className="paper-total"><span>{t.receipt.total}</span><Money amount={linesTotal(lines)} currency={currency} /></p>}

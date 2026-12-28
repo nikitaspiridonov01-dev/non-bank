@@ -98,7 +98,7 @@ describe("a copy of the user's data", () => {
 
   it("takes the receipts of expenses along, and back", async () => {
     const shop: Expense = {
-      ...lunch, id: "shop", amount: 949, title: "Maxi",
+      ...lunch, id: "shop", amount: 949, title: "Maxi", bought: "2026-12-19T19:42",
       lines: [{ name: "Milk 1L", amount: 258, kind: "item", quantity: 2 }, { name: "Bread", amount: 640, kind: "item" }, { name: "", amount: 51, kind: "fee" }],
     };
     const before = await filled();
@@ -115,6 +115,9 @@ describe("a copy of the user's data", () => {
     expect(edited.expenses.find(({ id }) => id === "shop")).toEqual({ ...lunch, id: "shop", amount: 900, title: "Maxi" });
     const broken = readBackup(JSON.parse(file.replace('"kind":"fee"', '"kind":"tax"')));
     expect(broken.expenses.find(({ id }) => id === "shop")).not.toHaveProperty("lines");
+    // A date that is none is not taken for one; the receipt is as good without it.
+    const { bought: _, ...undated } = shop;
+    expect(readBackup(JSON.parse(file.replace("2026-12-19T19:42", "2026-13-19"))).expenses.find(({ id }) => id === "shop")).toEqual(undated);
   });
 
   it("takes along the addresses the user watches and what they said about them, as the lines of the log they are", async () => {

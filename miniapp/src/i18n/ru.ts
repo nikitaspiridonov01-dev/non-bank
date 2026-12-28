@@ -438,6 +438,7 @@ const ru: Strings = {
 
   receipt: {
     title: "Чек",
+    bought: "Дата на чеке",
     items: itemsOf,
     total: "Итого",
     add: "Строка",
@@ -842,9 +843,11 @@ const wallets: PartWords["wallets"] = {
   walletGoneNote: "Его убрали — на этом устройстве или на другом.",
 };
 
-const door: PartWords["door"] = {
-  title: "Криптокошельки",
-  note: "Балансы и переводы по адресу",
+const more: PartWords["more"] = {
+  wallets: "Криптокошельки",
+  walletsNote: "Балансы и переводы по адресу",
+  receiptDate: "Брать дату с чека",
+  receiptDateNote: "Для отсканированных трат",
 };
 
 const people: PartWords["people"] = {
@@ -1068,4 +1071,4 @@ payback,2026-05-10,,,28.00,EUR,Мила,me,
   billsNote: "Для IHateMoney",
 };
 
-export const language: Language = { words: ru, parts: { wallets, door, people, exchange }, kinds: KINDS };
+export const language: Language = { words: ru, parts: { wallets, more, people, exchange }, kinds: KINDS };

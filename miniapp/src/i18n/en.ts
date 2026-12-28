@@ -447,6 +447,8 @@ export const en = {
 
   receipt: {
     title: "Receipt",
+    /** At its head, when it was bought: what the paper says, and not the date of the expense. */
+    bought: "Date on the receipt",
     items: (n: number) => many(n, { one: "# item", other: "# items" }),
     total: "Total",
     add: "Add a line",

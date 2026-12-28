@@ -23,6 +23,10 @@ describe("the fields sent with a photo", () => {
     for (const band of [false, true]) expect(requestFields({ band })).toHaveProperty("prompt_rev", "2");
   });
 
+  it("say what day it is, when the caller does", () => {
+    expect(requestFields({ today: "2026-12-28" })).toEqual({ prompt_rev: "2", today: "2026-12-28" });
+  });
+
   it("have the hints that are there", () => {
     expect(requestFields({})).toEqual({ prompt_rev: "2" });
     expect(requestFields({

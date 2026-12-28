@@ -771,11 +771,11 @@ describe("a receipt", () => {
     const services = { api: spied, user: CAST.alex, cloud, local, fetch: async () => { throw new Error(); }, scan: async () => { throw new Error(); } };
     const store = new Store(services);
     await store.start();
-    const shop = { id: "shop0001", income: false, amount: 949, currency: "EUR", date: Math.floor(Date.now() / 60_000) * 60 - 60, category: "groceries", title: "Maxi", note: "", lines };
+    const shop = { id: "shop0001", income: false, amount: 949, currency: "EUR", date: Math.floor(Date.now() / 60_000) * 60 - 60, category: "groceries", title: "Maxi", note: "", lines, bought: "2026-12-24T19:42" };
     await store.saveExpense(shop);
     await settle();
     expect(store.state.expenses.find(({ id }) => id === "shop0001")).toEqual(shop);
-    expect(JSON.stringify(calls)).not.toMatch(/Milk|Bread/);
+    expect(JSON.stringify(calls)).not.toMatch(/Milk|Bread|2026-12-24/);
 
     const again = new Store(services);
     await again.start();
@@ -804,14 +804,14 @@ describe("a receipt", () => {
     const draft: Draft = {
       title: "Maxi", emoji: "🛒", category: "groceries", note: "", currency: "EUR", date: null, mode: "equal", total: "",
       people: [alex.state.me.id, friend], owed: {}, paid: alex.state.me.id,
-      lines: lines.map((line, i) => ({ ...line, id: `l${i}`, assignees: i === 0 ? [friend] : [] })),
+      lines: lines.map((line, i) => ({ ...line, id: `l${i}`, assignees: i === 0 ? [friend] : [] })), bought: "2026-12-24T19:42",
     };
     const saved = toSplit(draft, Math.floor(Date.now() / 1000));
     await alex.saveSplit("receiptequal0001", 0, saved.data, saved.lines);
     await boris.sync();
     for (const store of [alex, boris]) {
       const details = await store.details("receiptequal0001");
-      expect(details).toMatchObject({ mode: "equal", total: 949 });
+      expect(details).toMatchObject({ mode: "equal", total: 949, bought: "2026-12-24T19:42" });
       expect(details.lines).toEqual(lines.map((line, i) => ({ ...line, id: `l${i}`, assignees: [] })));
       expect(details.members.map(({ owed }) => owed).sort()).toEqual([474, 475]);
     }
@@ -821,7 +821,7 @@ describe("a receipt", () => {
     await boris.saveSplit("receiptequal0001", details.version, edited.data, edited.lines);
     await alex.sync();
     const after = await alex.details("receiptequal0001");
-    expect(after).toMatchObject({ title: "Groceries", total: 949 });
+    expect(after).toMatchObject({ title: "Groceries", total: 949, bought: "2026-12-24T19:42" });
     expect(after.lines).toHaveLength(3);
     // Nothing about the receipt changed: the history says only what did.
     expect(after.history[0]!.changes).toEqual([["title", "Maxi", "Groceries"]]);

@@ -6,6 +6,7 @@ export * from "./debts.ts";
 export * from "./repeat.ts";
 export * from "./recent.ts";
 export * from "./categories.ts";
+export * from "./bought.ts";
 export * from "./book.ts";
 export * from "./backup.ts";
 export * from "./keys.ts";

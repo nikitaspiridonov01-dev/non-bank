@@ -1,0 +1,20 @@
+// What the settings say of what the app has learned since: the wallets, and
+// the date of a receipt. The rest of their words comes with the first script
+// of the app (i18n/en.ts), where there is no room to spare: these come with
+// the settings themselves.
+
+import { onLanguage, partWords } from "../i18n/index.ts";
+import type { Loose } from "../i18n/parts.ts";
+
+const en = {
+  wallets: "Crypto wallets",
+  walletsNote: "Balances and transfers by address",
+  /** A switch: an expense read from a receipt is dated by it, not by the day it is added. */
+  receiptDate: "Use the receipt’s date",
+  receiptDateNote: "For scanned expenses",
+} as const;
+
+export type MoreWords = Loose<typeof en>;
+
+export let more: MoreWords = partWords("more") ?? en;
+onLanguage(() => { more = partWords("more") ?? en; });

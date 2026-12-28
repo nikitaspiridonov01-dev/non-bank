@@ -742,6 +742,31 @@ describe("the page of a split in a browser", () => {
     expect(items).toContain('<li class="pale"><span>Service</span><b>€0.69</b></li>');
   });
 
+  it("says in the opened receipt when it was bought, by the clock of the shop, and nothing where the receipt doesn't", async () => {
+    const { app, friend, web, page } = await shared();
+    const split = (bought?: string | null) => ({
+      kind: "expense", mode: "amounts", title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", total: 3000, date: NOW - 60,
+      members: [{ id: "u1001", paid: 3000, owed: 1000 }, { id: friend, paid: 0, owed: 2000 }],
+      lines: [{ id: "l1", name: "Margherita", amount: 3000, kind: "item", assignees: [] }], bought,
+    });
+    const save = async (base: number, bought?: string | null) => expect((await app.call(ana, "split_save", { id: "split0000001", base, split: split(bought) })).status).toBe(200);
+    const receipt = (html: string) => /<details class="card receipt">([\s\S]*?)<ul/.exec(html)![1]!.replace(/\s*\n\s*/g, "");
+    // An app of before this: it doesn't say, and nothing is shown.
+    await save(1);
+    expect(receipt((await page()).html)).toBe("<summary>Receipt · 1 line</summary>");
+    await save(2, "2026-12-24T19:42");
+    expect(receipt((await page()).html)).toBe('<summary>Receipt · 1 line</summary><p class="bought"><span>Date on the receipt</span><time datetime="2026-12-24T19:42">24 Dec 2026, 19:42</time></p>');
+    // It isn't the date of the split, and the page's script, which puts those into the time of whoever looks, leaves it as it is.
+    expect(receipt((await page()).html)).not.toContain("data-day");
+    const russian = await (await app.fetch(new Request(web, { headers: { "accept-language": "ru" } }))).text();
+    expect(receipt(russian)).toContain('<span>Дата на чеке</span><time datetime="2026-12-24T19:42">24 дек. 2026 г., 19:42</time>');
+    // Without a time only the day.
+    await save(3, "2026-12-24");
+    expect(receipt((await page()).html)).toContain('<time datetime="2026-12-24">24 Dec 2026</time>');
+    await save(4, null);
+    expect(receipt((await page()).html)).toBe("<summary>Receipt · 1 line</summary>");
+  });
+
   it("says how much of a line is the visitor's when it is not shared equally, and of a tip that was given to people", async () => {
     const { app, friend, page } = await shared();
     const lines = [

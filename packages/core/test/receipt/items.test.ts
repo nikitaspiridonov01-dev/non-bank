@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  classifyKind, formatQuantity, isUsable, itemKind, lineTotal, makeItem, newItemId,
+  type ParsedReceipt, classifyKind, formatQuantity, isUsable, itemKind, lineTotal, makeItem, newItemId,
 } from "../../src/receipt/index.ts";
+import { headerOf } from "../../src/receipt/items.ts";
 
 describe("the kind of a line", () => {
   it("is an item when it was paid for, whatever marketing word it has", () => {
@@ -42,6 +43,22 @@ describe("the kind of a line", () => {
   it("is a tip only when it was marked as one", () => {
     expect(itemKind(makeItem({ name: "Tips", total: 10 }))).toBe("item");
     expect(itemKind(makeItem({ name: "Tips", total: 10, forcedKind: "tip" }))).toBe("tip");
+  });
+});
+
+describe("what several reads of one receipt say about it", () => {
+  const says = (fields: Partial<ParsedReceipt>): ParsedReceipt =>
+    ({ storeName: null, date: null, items: [], totalAmount: null, currency: null, suggestedCategory: null, language: null, ...fields });
+
+  it("is what the first one says that knows", () => {
+    expect(headerOf([says({ storeName: " ", currency: "RSD" }), says({ storeName: "Maxi", currency: "EUR", language: "sr" })]))
+      .toEqual({ storeName: "Maxi", date: null, currency: "RSD", suggestedCategory: null, language: "sr" });
+    expect(headerOf([])).toEqual({ storeName: null, date: null, currency: null, suggestedCategory: null, language: null });
+  });
+
+  it("is the date with the time, where one of them has it: the top has the day, the foot the hour", () => {
+    expect(headerOf([says({}), says({ date: "2026-12-24" }), says({ date: "2026-12-24 19:42" })]).date).toBe("2026-12-24 19:42");
+    expect(headerOf([says({ date: "2026-12-24" }), says({ date: "2026-12-25" })]).date).toBe("2026-12-24");
   });
 });
 

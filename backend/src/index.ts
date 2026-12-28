@@ -985,6 +985,10 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
   // for it explicitly (`prompt_rev=2`), so it can be compared with the
   // original prompt on the same image before it becomes the default.
   const twoLineRows = band || (form.get("prompt_rev") as string | null)?.trim() === "2";
+  // The day it is for the user, for what a printed date leaves open. Only
+  // the Mini App says it, and only its answers have the time in them.
+  const said = (form.get("today") as string | null)?.trim() ?? "";
+  const today = /^20\d\d-[01]\d-[0-3]\d$/.test(said) ? said : undefined;
   // How many seconds the caller waits for the answer. The iOS app gives up
   // after 30 and doesn't say; the Mini App waits longer, and says so.
   const waits = Number.parseInt((form.get("wait") as string | null) ?? "", 10);
@@ -1022,7 +1026,7 @@ async function handleParseReceipt(req: Request, env: Env): Promise<Response> {
 
   try {
     const result = await route(
-      { imageBytes, imageMime: mime, categories, localeHint, slice: part ? "part" : band, twoLineRows, model },
+      { imageBytes, imageMime: mime, categories, localeHint, slice: part ? "part" : band, twoLineRows, today, model },
       env,
       nowSec,
       excludeProviders,

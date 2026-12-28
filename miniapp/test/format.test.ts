@@ -1,6 +1,6 @@
 import type { Rates } from "@nonbank/core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { amountsIn, bareMoney, briefMoney, each, leaf, marketRate, money, plainAmount } from "../src/lib/format.ts";
+import { amountsIn, bareMoney, briefMoney, each, leaf, marketRate, money, onReceipt, plainAmount } from "../src/lib/format.ts";
 
 const rates: Rates = { base: "USD", updatedAt: 0, rates: { EUR: 0.93476733, RSD: 110.12562, JPY: 162.593, VND: 26105.626, BTC: 0.0000200574, USDT: 1, PEPE: 254291 } };
 
@@ -119,5 +119,22 @@ describe("a day as a leaf of a calendar", () => {
 
   it("keeps what is under it short enough for the leaf", () => {
     for (const day of [24, 25, 26, 22]) expect(leaf(noon(2026, 12, day)).under.length).toBeLessThanOrEqual(9);
+  });
+});
+
+describe("when something was bought, as its receipt says", () => {
+  beforeEach(() => void vi.useFakeTimers({ now: new Date(2026, 11, 25, 9), toFake: ["Date"] }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("is the clock of the shop, wherever the phone is, with the time where the receipt has one", () => {
+    expect(onReceipt("2026-12-24T19:42")).toBe("Dec 24, 07:42 PM");
+    expect(onReceipt("2026-12-24")).toBe("Dec 24");
+    // The first and the last minute of a day, which are another day a few hours east or west of here.
+    expect([onReceipt("2026-12-24T00:01"), onReceipt("2026-12-24T23:59")]).toEqual(["Dec 24, 12:01 AM", "Dec 24, 11:59 PM"]);
+  });
+
+  it("has the year where it is not this one: a day read a year off is seen", () => {
+    expect(onReceipt("2025-12-24T19:42")).toBe("Dec 24, 2025, 07:42 PM");
+    expect(onReceipt("2025-12-24")).toBe("Dec 24, 2025");
   });
 });

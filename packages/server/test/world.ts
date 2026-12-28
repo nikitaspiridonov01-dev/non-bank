@@ -1,9 +1,11 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, Upload, call, deliver, handleUpdate, type Update } from "../src/index.ts";
 
-const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans", "0014_miniapp_photos", "0015_miniapp_sync_index", "0016_miniapp_sync_stamps", "0017_miniapp_weights", "0018_miniapp_debt_links", "0019_miniapp_usernames", "0020_miniapp_tips", "0021_miniapp_details", "0022_miniapp_zones", "0023_miniapp_groups"]
-  .map((name) => readFileSync(new URL(`../../../backend/migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
+/** What makes the Mini App's tables, step by step: the first nine steps are of the iPhone app. */
+const MIGRATIONS = new URL("../../../backend/migrations/", import.meta.url);
+const SCHEMA = readdirSync(MIGRATIONS).filter((name) => name >= "0010" && name.endsWith(".sql")).sort()
+  .map((name) => readFileSync(new URL(name, MIGRATIONS), "utf8")).join("\n");
 
 /** A sync in full: nothing in it is left out as unchanged. */
 export type Full = Omit<Result<"sync">, "people" | "plans" | "groups">

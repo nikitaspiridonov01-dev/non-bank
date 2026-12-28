@@ -1,6 +1,6 @@
-import { type SplitLine, categoryByTitle, isCurrency, toMinor } from "@nonbank/core";
+import { type SplitLine, categoryByTitle, isCurrency, localDay, toMinor } from "@nonbank/core";
 import {
-  type ParsedReceipt, type ScanOperations, ReceiptReadError, decodeResponse, itemKind, lineTotal, requestFields, scanPhotos,
+  type ParsedReceipt, type ScanOperations, ReceiptReadError, boughtOf, decodeResponse, itemKind, lineTotal, requestFields, scanPhotos,
 } from "@nonbank/core/receipt";
 import type { Scan, ScanHints, Scanned } from "../data/store.ts";
 import { type Picture, downscaled, jpeg, openPhoto, tallBands } from "./picture.ts";
@@ -19,7 +19,7 @@ export function scanner(upload: Upload, wait?: number): Scan {
       read: async (picture, { band, part, exclude, maxSide }) => {
         const form = new FormData();
         const fields = requestFields({
-          band, part, exclude, wait, locale: navigator.language,
+          band, part, exclude, wait, locale: navigator.language, today: today(),
           categories: hints.categories.map(({ title, emoji }) => ({ name: title, emoji })),
         });
         for (const [name, value] of Object.entries(fields)) form.set(name, value);
@@ -43,6 +43,9 @@ export function scanner(upload: Upload, wait?: number): Scan {
   };
 }
 
+/** The day it is on this phone. */
+const today = () => localDay(Date.now() / 1000);
+
 export function toLines(receipt: ParsedReceipt, { currency: fallback, categories }: ScanHints): Scanned {
   const read = receipt.currency?.trim().toUpperCase();
   const currency = isCurrency(read) ? read : fallback;
@@ -51,6 +54,7 @@ export function toLines(receipt: ParsedReceipt, { currency: fallback, categories
     currency,
     category: categoryByTitle(receipt.suggestedCategory ?? "", categories) ?? null,
     total: receipt.totalAmount === null ? null : toMinor(receipt.totalAmount, currency),
+    bought: boughtOf(receipt.date, today()),
     lines: receipt.items.map((item): SplitLine => ({
       id: item.id, name: item.name.trim(), amount: toMinor(lineTotal(item), currency), kind: itemKind(item), assignees: [],
       ...(item.quantity !== null && item.quantity !== 1 && item.quantity > 0 ? { quantity: item.quantity } : {}),

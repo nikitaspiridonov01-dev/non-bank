@@ -7,6 +7,7 @@ import { type Expense, type SplitLine, Book, CloudLog, allocate, equalShares, it
 import { WALLET_KEY, encodeWallet, recognise, walletId } from "@nonbank/core/chains";
 import type { SplitData } from "@nonbank/server";
 import { SAMPLE_WALLETS } from "./chain.ts";
+import { evening } from "./receipt.ts";
 import { fill } from "./story.ts";
 import { CAST, type World } from "./world.ts";
 
@@ -85,14 +86,15 @@ export async function crowd(world: World): Promise<void> {
     { id: "tip", kind: "tip", name: "Tip", amount: 0, percent: 500, assignees: [] },
   ]);
   const bill = feast.reduce((sum, line) => sum + line.amount, 0);
-  const dinner = await save(alex, 2.2, split({ title: "New Year’s dinner for fifteen", emoji: "🎄", category: "food" }, 2.2, bill, "items", both(itemShares(feast, table), { [ALEX]: bill })), feast);
+  const printed = { bought: evening(at(2.2)) };
+  const dinner = await save(alex, 2.2, split({ title: "New Year’s dinner for fifteen", emoji: "🎄", category: "food" }, 2.2, bill, "items", both(itemShares(feast, table), { [ALEX]: bill }), printed), feast);
   // It was put right many times since, by three people: a long history.
   let version = 1;
   for (const [n, api] of [mila, boris, alex, mila, alex, boris, mila, alex].entries()) {
     const lines = feast.map((line, i) => (i === n + 4 ? { ...line, assignees: [...line.assignees, table[n + 1]!].filter((who, k, all) => all.indexOf(who) === k) } : line));
     await world.ago(2 - n * 0.2, async () => {
       await api("sync");
-      await api("split_save", { id: dinner, base: version, split: { ...split({ title: n % 2 ? "New Year’s dinner for fifteen" : "New Year’s dinner, all of us", emoji: "🎄", category: "food" }, 2.2, bill, "items", both(itemShares(lines, table), { [ALEX]: bill })), lines } });
+      await api("split_save", { id: dinner, base: version, split: { ...split({ title: n % 2 ? "New Year’s dinner for fifteen" : "New Year’s dinner, all of us", emoji: "🎄", category: "food" }, 2.2, bill, "items", both(itemShares(lines, table), { [ALEX]: bill }), printed), lines } });
     });
     version += 1;
   }

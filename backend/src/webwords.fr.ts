@@ -47,6 +47,7 @@ export const fr: WebWords = {
   paidTo: (name) => `a payé ${name}`,
   evenWith: (name) => `quitte avec ${name}`,
   receipt: (lines) => `Ticket · ${lines} ${frLines(lines)}`,
+  bought: "Date du ticket",
   telegram: "Vous avez Telegram\u00a0?",
   telegramNote: "Ouvrez ce partage dans Non Bank pour le garder avec les autres et partager aussi vos propres dépenses.",
   openTelegram: "Ouvrir dans Telegram",

@@ -48,6 +48,7 @@ export const ru: WebWords = {
   paidTo: (name) => `оплачено: ${name}`,
   evenWith: (name) => `в расчёте: ${name}`,
   receipt: (lines) => `Чек · ${lines} ${ruLines(lines)}`,
+  bought: "Дата на чеке",
   telegram: "Есть Telegram?",
   telegramNote: "Откройте этот сплит в Non Bank: он будет рядом с другими вашими сплитами, а вы сможете делить и свои счета.",
   openTelegram: "Открыть в Telegram",

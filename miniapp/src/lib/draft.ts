@@ -33,6 +33,8 @@ export interface Draft {
   /** One person, or how much each of several put in. With nothing typed for any of them they paid the same, whatever the total is. */
   paid: string | Typed;
   lines: readonly SplitLine[];
+  /** When it was bought, as the receipt says: kept and shown with its lines, and not the date above. */
+  bought?: string | null | undefined;
   /** The group it belongs to, null once it was taken out of one. Undefined for one that has never been in any. */
   group?: string | null | undefined;
 }
@@ -182,7 +184,7 @@ export function withPeople(draft: Draft, people: readonly string[]): Draft {
 export function withLines(draft: Draft, changed: readonly SplitLine[]): Draft {
   const lines = settled(changed);
   if (lines.length > 0 || draft.lines.length === 0) return { ...draft, lines };
-  return { ...draft, lines, total: typing(draftTotal(draft), draft.currency) };
+  return { ...draft, lines, bought: undefined, total: typing(draftTotal(draft), draft.currency) };
 }
 
 export function toSplit(draft: Draft, now: number): { data: SplitData; lines: SplitLine[] } {
@@ -204,6 +206,7 @@ export function toSplit(draft: Draft, now: number): { data: SplitData; lines: Sp
       currency: draft.currency, total, date: draft.date ?? now,
       members: everyone.map((id) => ({ id, paid: paid.get(id) ?? 0, owed: shares.get(id) ?? 0 })),
       ...(kept ? { weights: kept } : {}),
+      ...(draft.lines.length > 0 ? { bought: draft.bought ?? null } : {}),
       ...(draft.group === undefined ? {} : { group: draft.group }),
     },
     // The receipt stays with the split however it is shared; whose each line is, only by items.
@@ -232,7 +235,7 @@ export function fromSplit(split: SplitData, lines: readonly SplitLine[]): Draft 
     paid: paying.length === 1 ? paying[0]!.id
       : Object.fromEntries(paying.map((m) => [m.id, evenly ? "" : text(m.paid)])),
     // A percent is kept only where the amount is what it comes to: opening a split never changes what it comes to.
-    lines: withHonestPercents(lines),
+    lines: withHonestPercents(lines), bought: split.bought,
     ...(split.group ? { group: split.group } : {}),
   };
 }

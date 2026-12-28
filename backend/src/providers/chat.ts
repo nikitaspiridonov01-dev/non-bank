@@ -59,7 +59,7 @@ export function receiptMessages(req: ProviderRequest) {
       content: [
         {
           type: "text",
-          text: `${buildUserPrompt(req.categories, req.localeHint, req.slice)}\n\nReturn ONLY a single JSON object. No prose, no markdown fences.`,
+          text: `${buildUserPrompt(req.categories, req.localeHint, req.slice, req.today)}\n\nReturn ONLY a single JSON object. No prose, no markdown fences.`,
         },
         { type: "image_url", image_url: { url: `data:${req.imageMime};base64,${toBase64(req.imageBytes)}` } },
       ],

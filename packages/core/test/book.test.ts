@@ -84,6 +84,34 @@ describe("Book", () => {
     expect((await open(cloud, "tablet")).expenses().find(({ id }) => id === "shop")).toEqual(bare);
   });
 
+  it("keeps when it was bought with the receipt that says so, and never without one", async () => {
+    const cloud = memory();
+    const book = await open(cloud);
+    const dated: Expense = { ...shop, bought: "2026-12-19T19:42" };
+    await book.save(dated);
+    expect(book.expenses()).toEqual([dated]);
+    expect((await open(cloud, "laptop")).expenses()).toEqual([dated]);
+    // The date of the expense is another one, and stays what it is.
+    expect(book.expenses()[0]!.date).toBe(lunch.date);
+
+    // It goes with the receipt, and there is nothing to keep it for without one.
+    const { lines: _, ...bare } = dated;
+    await book.save(bare);
+    const { bought: __, ...plain } = bare;
+    expect(book.expenses()).toEqual([plain]);
+    expect(book.log.get<unknown[]>("e:shop")).toHaveLength(5);
+    // While the lines are not all here, it isn't said either: it is about them.
+    await book.save(dated);
+    await book.log.put([["l:shop/0", []]]);
+    expect(book.expenses()).toEqual([plain]);
+
+    // What is no date is left out, and the receipt stays.
+    await book.save({ ...shop, bought: "yesterday" });
+    expect(book.expenses()).toEqual([shop]);
+    await book.log.put([["e:shop", [...book.log.get<unknown[]>("e:shop")!, "2026-02-31"]]]);
+    expect(book.expenses()).toEqual([shop]);
+  });
+
   it("keeps a receipt of any length, in pieces that fit into the cloud", async () => {
     const cloud = memory();
     const book = await open(cloud);
@@ -209,13 +237,13 @@ describe("Book", () => {
 
   it("has settings with defaults", async () => {
     const book = await open(memory());
-    expect(book.settings()).toEqual({ currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true, language: "" });
+    expect(book.settings()).toEqual({ currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true, receiptDate: false, language: "" });
     await book.saveSettings({ currency: "RSD" });
     await book.saveSettings({ backupAt: 5 });
-    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, copies: true, remind: true, payTip: true, sounds: true, language: "" });
+    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, copies: true, remind: true, payTip: true, sounds: true, receiptDate: false, language: "" });
     // What was put away stays put away: only what was ever chosen is kept, next to the defaults.
     await book.saveSettings({ payTip: false });
-    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, copies: true, remind: true, payTip: false, sounds: true, language: "" });
+    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, copies: true, remind: true, payTip: false, sounds: true, receiptDate: false, language: "" });
   });
 });
 

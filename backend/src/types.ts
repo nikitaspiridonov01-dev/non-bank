@@ -86,6 +86,9 @@ export interface ProviderRequest {
   // Use the system prompt with the two-line-row rules (a numbers-only line
   // belongs to the name above it; see `receiptSystemPrompt`).
   twoLineRows?: boolean;
+  // The day it is for the user, "2026-12-28" (multipart `today`). With it the
+  // model is asked for the time of the purchase as well (see `dateNote`).
+  today?: string;
   // Another model of the provider than its usual one. Only staging takes it
   // from a request, to compare models on the same photo.
   model?: string;

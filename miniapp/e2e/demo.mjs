@@ -2187,6 +2187,115 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a receipt says when it was bought where all of it is read, and nowhere else; an expense takes that day only if Settings say so": async () => {
+    const { page, app } = await alex();
+    /** A day before today as a receipt has it, with the time its clock showed. */
+    const printed = (days, time = "08:47 PM") => {
+      const day = new Date();
+      day.setDate(day.getDate() - days);
+      const year = day.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" };
+      return `Date on the receipt ${new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", ...year }).format(day)}, ${time}`;
+    };
+    const stamp = app.locator(".paper-bought");
+    const read = async () => {
+      await add(app);
+      await scan(app);
+      await app.getByRole("button", { name: "Try a sample receipt" }).click();
+      await becomes(text(step(app).locator(".paper-bought")), printed(1), "over what was read stands when it was bought", 12_000);
+    };
+    /** The month of the date sheet with that day in it, and a tap on the day. */
+    const pick = async (days) => {
+      const day = new Date();
+      day.setDate(day.getDate() - days);
+      if (day.getMonth() !== new Date().getMonth()) await app.locator(".calendar header").getByRole("button", { name: "Back" }).click();
+      await app.locator(".calendar-days button:not(.out)", { hasText: new RegExp(`^${day.getDate()}$`) }).click();
+      // The sheet of an expense asks how often as well, and stays for that.
+      if (await app.locator(".repeat").count()) await app.locator(".repeat .button").click();
+      await app.locator(".calendar").waitFor({ state: "detached" });
+    };
+
+    // Read wrong it is put right by a tap, and keeps the time that was read with it.
+    await read();
+    await step(app).locator(".paper-bought").click();
+    await pick(2);
+    await becomes(text(step(app).locator(".paper-bought")), printed(2), "another day, at the same time");
+    await next(app);
+    // The expense itself is of today: when something is written down and when it was bought are told apart.
+    await app.locator(".flow").waitFor({ state: "detached" });
+    same(await dayOf(app)(), "Today", "the day of the expense is its own");
+    await title(app, "Picnic");
+    await save(app);
+    await app.locator(".compose").waitFor({ state: "detached" });
+    await app.locator(".feed .row", { hasText: "Picnic" }).click();
+    await app.locator(".expense .paper-line").first().waitFor();
+    same([await stamp.count(), (await text(app.locator(".expense .split-when"))()).startsWith("Food Today, ")], [0, true], "its card has the day it was written down, and says nothing of the receipt's");
+    await app.locator(".expense .paper-more").click();
+    await becomes(text(app.locator(".sheet .paper-bought")), printed(2), "the whole receipt does");
+    await page.keyboard.press("Escape");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    // Opened to be changed, the receipt still knows.
+    await edit(app);
+    await app.locator(".compose-receipt").click();
+    await becomes(text(step(app).locator(".paper-bought")), printed(2), "among its lines, too");
+    await page.keyboard.press("Escape");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await app.locator(".compose").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await app.locator(".expense").waitFor({ state: "detached" });
+
+    // A split is the same: for everyone in it the day is in the whole receipt.
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.locator(".split-page .paper-line").first().waitFor();
+    same(await stamp.count(), 0, "nothing on the card of a split");
+    await app.locator(".split-page .paper-more").click();
+    await becomes(async () => /^Date on the receipt \w{3} \d{1,2}(, \d{4})?, 08:47 PM$/.test(await text(app.locator(".sheet .paper-bought"))()), true, "when they had dinner, by the receipt");
+    await page.keyboard.press("Escape");
+    await app.locator(".sheet").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await app.locator(".split-page").waitFor({ state: "detached" });
+
+    // Asked for once in Settings, by a tap anywhere on the row, every receipt gives its day to what it is scanned for.
+    await app.getByRole("button", { name: "Settings" }).click();
+    const wish = setting(app, "Use the receipt’s date");
+    const on = () => wish.getByRole("switch").getAttribute("aria-checked");
+    same(await on(), "false", "off until it is asked for");
+    await wish.locator(".row-title").click();
+    await becomes(on, "true", "on");
+    await app.getByRole("button", { name: "Back", exact: true }).click();
+    await app.locator(".settings").waitFor({ state: "detached" });
+    await read();
+    // It follows the receipt while that is looked over.
+    await step(app).locator(".paper-bought").click();
+    await pick(3);
+    await becomes(text(step(app).locator(".paper-bought")), printed(3), "three days ago");
+    await step(app).locator(".paper-bought").click();
+    await pick(1);
+    await next(app);
+    await app.locator(".flow").waitFor({ state: "detached" });
+    same(await dayOf(app)(), "Yesterday", "the expense is of the day it was bought");
+    await title(app, "Supper");
+    await save(app);
+    await app.locator(".compose").waitFor({ state: "detached" });
+    await app.locator(".feed .row", { hasText: "Supper" }).click();
+    await becomes(async () => (await text(app.locator(".expense .split-when"))()).startsWith("Food Yesterday, 08:47 PM"), true, "at the time of the receipt");
+    await page.keyboard.press("Escape");
+    await app.locator(".expense").waitFor({ state: "detached" });
+
+    // A day the user has picked is theirs: no receipt takes its place.
+    await add(app);
+    await app.locator(".compose-date").click();
+    await pick(4);
+    const picked = await dayOf(app)();
+    await scan(app);
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await becomes(text(step(app).locator(".paper-bought")), printed(1), "the same receipt", 12_000);
+    await next(app);
+    await app.locator(".flow").waitFor({ state: "detached" });
+    same(await dayOf(app)(), picked, "the day that was picked stays");
+    same(page.errors, [], "errors");
+  },
+
   "a deleted split comes back": async () => {
     const { page, app } = await alex();
     const before = await debt(app, "Mila")();

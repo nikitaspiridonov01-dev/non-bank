@@ -61,6 +61,8 @@ const en = {
   paidTo: (name: string) => `paid ${name}`,
   evenWith: (name: string) => `even with ${name}`,
   receipt: (lines: number) => `Receipt · ${lines} ${lines === 1 ? "line" : "lines"}`,
+  /** Over its lines, when it was bought: what the paper says, and not the date of the split. */
+  bought: "Date on the receipt",
   telegram: "On Telegram?",
   telegramNote: "Open this split in Non Bank to keep it with your other splits and to split your own bills.",
   openTelegram: "Open in Telegram",

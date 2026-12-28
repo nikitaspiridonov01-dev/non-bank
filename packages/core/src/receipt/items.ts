@@ -27,6 +27,7 @@ export type Lines = readonly ReceiptItem[];
 
 export interface ParsedReceipt {
   readonly storeName: string | null;
+  /** The day it was bought, with the time where one is printed, as the model wrote it: `boughtOf` makes sure of it. */
   readonly date: string | null;
   readonly items: Lines;
   readonly totalAmount: number | null;
@@ -39,11 +40,12 @@ export interface ParsedReceipt {
 
 /** What several reads of one receipt say about it, items and total aside: the first one that knows. */
 export function headerOf(receipts: readonly ParsedReceipt[]): Omit<ParsedReceipt, "items" | "totalAmount"> {
-  const first = (field: "storeName" | "date" | "currency" | "suggestedCategory" | "language") =>
-    receipts.map((receipt) => receipt[field]).find((value) => value?.trim()) ?? null;
+  const first = (field: "storeName" | "date" | "currency" | "suggestedCategory" | "language", like = /\S/) =>
+    receipts.map((receipt) => receipt[field]).find((value) => value && like.test(value)) ?? null;
   return {
     storeName: first("storeName"),
-    date: first("date"),
+    // The top of a receipt often has the day alone, and the foot of it the time as well.
+    date: first("date", /\d:\d/) ?? first("date"),
     currency: first("currency"),
     suggestedCategory: first("suggestedCategory"),
     language: first("language"),

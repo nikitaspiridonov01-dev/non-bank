@@ -218,7 +218,8 @@ ${picker}${me ? mine(view, me, path, money, name, above, TEXT) : ""}
 </section>
 ${view.lines.length === 0 ? "" : `<section>
   <details class="card receipt">
-    <summary>${TEXT.receipt(view.lines.length)}</summary>
+    <summary>${TEXT.receipt(view.lines.length)}</summary>${view.bought === null ? "" : `
+    <p class="bought"><span>${TEXT.bought}</span>${printed(view.bought, TEXT)}</p>`}
     <ul class="lines">${view.lines.map((line) => `<li${line.kind === "item" ? "" : ' class="pale"'}><span>${esc(line.name || (line.kind === "item" ? "—" : TEXT.charge[line.kind]))}${quantity(line.quantity)}${asPercent(line, TEXT)}${
       byItems ? whose(line, ids, name, TEXT) : ""}</span><b>${money(line.amount)}</b></li>`).join("")}</ul>
   </details>
@@ -407,6 +408,15 @@ export function day(seconds: number, TEXT: WebWords): string {
   return new Intl.DateTimeFormat(TEXT.dates, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(seconds * 1000);
 }
 
+/** When something was bought, as its receipt says: what the clock in the shop showed, and that is the same wherever the page is read. */
+function printed(bought: string, TEXT: WebWords): string {
+  const time = bought.length > 10;
+  const text = new Intl.DateTimeFormat(TEXT.dates, {
+    day: "numeric", month: "short", year: "numeric", ...(time ? { hour: "2-digit", minute: "2-digit" } : {}), timeZone: "UTC",
+  }).format(Date.parse(time ? `${bought}Z` : bought));
+  return `<time datetime="${bought}">${text}</time>`;
+}
+
 export function esc(text: string): string {
   return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 }
@@ -543,6 +553,7 @@ h2{margin:0 4px 8px;font:600 19px/1.2 var(--display)}
 .sum-amount{display:block;font:650 34px/1.15 var(--display);overflow-wrap:anywhere}
 .receipt summary{padding:16px;font:600 17px/1.2 var(--display);cursor:pointer}
 .receipt .lines li:first-child{border-top:1px solid var(--line)}
+.bought{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:0 16px 14px;font-size:15px;color:var(--ink-2)}
 .cta{text-align:center}
 .cta p{margin:0 8px 12px;font-size:15px;color:var(--ink-2)}
 .cta p b{color:var(--ink)}

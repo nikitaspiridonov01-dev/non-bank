@@ -8,7 +8,9 @@ import {
   SLICE_NOTE,
   buildUserPrompt,
   cutEdges,
+  dateNote,
   dropCutPlaceholders,
+  receiptSchema,
   receiptSystemPrompt,
 } from "../src/prompt.ts";
 import { contradictsItself } from "../src/lines.ts";
@@ -128,6 +130,26 @@ describe("one photo of several that the user took of a receipt", () => {
     expect(cutEdges(read)).toEqual({ above: null, below: null });
     // A model that parks the name under the placeholder too has said nothing about it.
     expect(cutEdges({ items: [], cutBelow: "(cut)" })).toEqual({ above: null, below: null });
+  });
+});
+
+describe("the day it is", () => {
+  it("is said when the app does, and brings the time of the purchase with it", () => {
+    const p = buildUserPrompt([{ name: "Groceries" }], "sr_RS", false, "2026-12-28");
+    expect(p).toContain("today is 2026-12-28");
+    expect(p).toContain('"YYYY-MM-DD HH:MM"');
+    expect(p.endsWith(dateNote("2026-12-28"))).toBe(true);
+    expect(receiptSchema({ today: "2026-12-28" }).properties.date.description).toContain("HH:MM");
+    // Nothing else of the answer is asked for in another way.
+    const { date: _, ...rest } = receiptSchema({ today: "2026-12-28" }).properties;
+    const { date: __, ...before } = RECEIPT_JSON_SCHEMA.properties;
+    expect(rest).toEqual(before);
+  });
+
+  it("changes nothing for an app that doesn't", () => {
+    expect(buildUserPrompt([], undefined, "part", undefined)).toBe(buildUserPrompt([], undefined, "part"));
+    expect(buildUserPrompt([], "sr_RS")).not.toMatch(/today|HH:MM/);
+    expect(receiptSchema({})).toBe(RECEIPT_JSON_SCHEMA);
   });
 });
 

@@ -110,16 +110,16 @@ export function Compose({ split, expense, card = false, repeat, plan, people, gr
   // Should it become a split, its picture is the one of its category: turning from one way to the next doesn't change what it is.
   const emoji = categoryOf(categories, from?.category ?? GENERAL)?.emoji ?? "🧾";
   // What repeats has no receipt: it is the same amount every time.
-  return <Composer draft={{ ...own(me, currency, from, date, repeat ? [] : expense?.lines), emoji, ...(group === undefined ? {} : { group }) }} expense={expense} card={card} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
+  return <Composer draft={{ ...own(me, currency, from, date, repeat ? undefined : expense), emoji, ...(group === undefined ? {} : { group }) }} expense={expense} card={card} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
 }
 
 /** An expense of the user's own as a draft: nobody else in it, paid by them. With the receipt it was read from, if it has one. */
-function own(me: string, currency: string, from?: ExpenseTemplate, date: number | null = null, receipt: readonly ExpenseLine[] = []): Draft {
+function own(me: string, currency: string, from?: ExpenseTemplate, date: number | null = null, receipt?: Expense): Draft {
   return {
     title: from?.title ?? "", emoji: "🧾", category: from?.category ?? GENERAL, note: from?.note ?? "", currency: from?.currency ?? currency, date,
     mode: "equal", total: typing(from?.amount ?? 0, from?.currency ?? currency), people: [me], owed: {}, paid: me,
     // Nobody's yet: should it become a split by items, each line gets its people then.
-    lines: receipt.map((line, i) => ({ ...line, id: `l${i}`, assignees: [] })),
+    lines: (receipt?.lines ?? []).map((line, i) => ({ ...line, id: `l${i}`, assignees: [] })), bought: receipt?.bought,
   };
 }
 
@@ -495,7 +495,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         const lines = draft.lines.map(({ name, amount, kind, quantity, percent }): ExpenseLine => ({
           name, amount, kind, ...(quantity === undefined ? {} : { quantity }), ...(percent === undefined ? {} : { percent }),
         }));
-        await store.saveExpense({ ...template, id: expense?.id ?? newId(8), date, ...(lines.length > 0 ? { lines } : {}) });
+        await store.saveExpense({
+          ...template, id: expense?.id ?? newId(8), date, ...(lines.length > 0 ? { lines, ...(draft.bought ? { bought: draft.bought } : {}) } : {}),
+        });
         if (repeat) await store.deleteRepeat(repeat.id);
       }
       if ((rule !== null || date > now()) && state.settings.remind && !state.me.canWrite) await store.setCanWrite(await requestWriteAccess());
@@ -516,7 +518,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       // Without a connection a new split waits on the phone. One that begins a plan doesn't: the plan can't be set up then.
       if (first) await store.saveSplit(id, saved?.version ?? 0, data, lines, { wait: at.length === 0 && !plan });
       if (at.length > 0) {
-        const { date: _, ...template } = data;
+        const { date: _, bought: __, ...template } = data;
         await store.savePlan(planId, plan?.version ?? 0, rule, template, lines, at);
       } else if (plan) {
         await store.deletePlan(plan.id);

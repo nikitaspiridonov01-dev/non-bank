@@ -47,6 +47,7 @@ export const es: WebWords = {
   paidTo: (name) => `le pagó a ${name}`,
   evenWith: (name) => `todo saldado con ${name}`,
   receipt: (lines) => `Recibo · ${lines} ${esLines(lines)}`,
+  bought: "Fecha del recibo",
   telegram: "¿Usas Telegram?",
   telegramNote: "Abre este reparto en Non Bank para tenerlo junto a los demás y repartir tus propias cuentas.",
   openTelegram: "Abrir en Telegram",

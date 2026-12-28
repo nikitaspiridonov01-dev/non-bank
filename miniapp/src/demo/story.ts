@@ -3,7 +3,7 @@
 
 import { type Expense, type SplitLine, Book, CloudLog, breakdown, equalShares, itemShares } from "@nonbank/core";
 import type { SplitData } from "@nonbank/server";
-import { RECEIPT, receiptLines } from "./receipt.ts";
+import { RECEIPT, evening, receiptLines } from "./receipt.ts";
 import { CAST, type World } from "./world.ts";
 
 const ALEX = `u${CAST.alex.id}`;
@@ -60,8 +60,10 @@ export async function fill(world: World): Promise<{ invite: string }> {
     const had = [[ALEX], [BORIS], [MILA], [ALEX, MILA], [MILA, BORIS], [dan], [ALEX, dan], people, []];
     const lines = receiptLines().map((line, i) => ({ ...line, assignees: had[i]! }));
     const total = lines.reduce((sum, line) => sum + line.amount, 0);
-    const data = (now: SplitLine[]): SplitData => split(RECEIPT.store, "🍕", "food", total, at(3),
-      [...itemShares(now, people)].map(([id, owed]) => ({ id, paid: id === ALEX ? total : 0, owed })), "items");
+    const data = (now: SplitLine[]): SplitData => ({
+      ...split(RECEIPT.store, "🍕", "food", total, at(3), [...itemShares(now, people)].map(([id, owed]) => ({ id, paid: id === ALEX ? total : 0, owed })), "items"),
+      bought: evening(at(3)),
+    });
     dinner = await save(alex, data(lines), lines);
     const fixed = lines.map((line, i) => (i === 3 ? { ...line, assignees: [ALEX] } : line));
     await mila("sync");
@@ -120,7 +122,7 @@ async function personal(world: World, at: (days: number) => number): Promise<voi
   };
   const expense = ([days, amount, category, title, currency = "EUR"]: (typeof spent)[number], income = false): Expense => ({
     id: idOf(title, at(days)), income, amount, currency, date: at(days), category, title, note: "",
-    ...(receipts[title] ? { lines: receipts[title].map(([name, cost, quantity]) => ({ name, amount: cost, kind: "item" as const, ...(quantity ? { quantity } : {}) })) } : {}),
+    ...(receipts[title] ? { bought: evening(at(days)), lines: receipts[title].map(([name, cost, quantity]) => ({ name, amount: cost, kind: "item" as const, ...(quantity ? { quantity } : {}) })) } : {}),
   });
   await book.save(...spent.map((entry) => expense(entry)), expense([22.2, 240_000, "salary", "Salary"], true));
   await book.saveRepeat(...repeats);

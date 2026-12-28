@@ -52,15 +52,21 @@ export interface RequestHints {
   readonly categories?: readonly { readonly name: string; readonly emoji?: string }[];
   /** Tells apart currencies that share a sign. */
   readonly locale?: string;
+  /**
+   * The day it is for whoever took the photo, "2026-12-28". The model then
+   * knows which year a date without one is of, and says the time as well.
+   */
+  readonly today?: string;
 }
 
 /** The text fields of the upload form. The photo and whatever identifies the user are up to the caller. */
-export function requestFields({ band, part, wait, exclude, categories = [], locale }: RequestHints): Record<string, string> {
+export function requestFields({ band, part, wait, exclude, categories = [], locale, today }: RequestHints): Record<string, string> {
   return {
     ...(categories.length > 0 && {
       categories: JSON.stringify(categories.map(({ name, emoji }) => ({ name, emoji }))),
     }),
     ...(locale && { locale }),
+    ...(today && { today }),
     ...(exclude && { exclude_provider: exclude }),
     // "No items" is a fine answer for the header or the footer of a receipt, and only for those.
     // A server that doesn't know parts reads one as a band: the next best thing.

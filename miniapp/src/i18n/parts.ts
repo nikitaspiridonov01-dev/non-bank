@@ -4,12 +4,12 @@
 
 import type { ExchangeWords } from "../exchange/words.ts";
 import type { PeopleWords } from "../people/words.ts";
-import type { DoorWords } from "../wallets/door.ts";
+import type { MoreWords } from "../screens/settings-words.ts";
 import type { WalletWords } from "../wallets/words.ts";
 
 export interface PartWords {
   wallets: WalletWords;
-  door: DoorWords;
+  more: MoreWords;
   people: PeopleWords;
   exchange: ExchangeWords;
 }

@@ -436,6 +436,7 @@ const es: Strings = {
 
   receipt: {
     title: "Recibo",
+    bought: "Fecha del recibo",
     items: itemsOf,
     total: "Total",
     add: "Añadir línea",
@@ -841,9 +842,11 @@ const wallets: PartWords["wallets"] = {
   walletGoneNote: "Se quitó en este dispositivo o en otro.",
 };
 
-const door: PartWords["door"] = {
-  title: "Billeteras cripto",
-  note: "Saldos y transferencias por dirección",
+const more: PartWords["more"] = {
+  wallets: "Billeteras cripto",
+  walletsNote: "Saldos y transferencias por dirección",
+  receiptDate: "Usar la fecha del recibo",
+  receiptDateNote: "En los gastos escaneados",
 };
 
 const people: PartWords["people"] = {
@@ -1056,4 +1059,4 @@ Esto es lo que tengo:
   billsNote: "Para IHateMoney",
 };
 
-export const language: Language = { words: es, parts: { wallets, door, people, exchange }, kinds: KINDS };
+export const language: Language = { words: es, parts: { wallets, more, people, exchange }, kinds: KINDS };

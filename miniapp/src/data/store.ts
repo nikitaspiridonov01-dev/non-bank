@@ -118,6 +118,8 @@ export interface Scanned {
   category: Category | null;
   /** The printed total, to check the lines against. */
   total: Minor | null;
+  /** When it was bought, as the receipt says (core's bought.ts). */
+  bought: string | null;
   lines: SplitLine[];
 }
 
@@ -572,7 +574,7 @@ export class Store {
     if (waiting) {
       const current = this.#currentId();
       return {
-        ...this.#shown(waiting), members: mergeMembers(waiting.data.members, current), weights: waiting.data.weights ?? null,
+        ...this.#shown(waiting), members: mergeMembers(waiting.data.members, current), weights: waiting.data.weights ?? null, bought: waiting.data.bought ?? null,
         lines: waiting.lines.map((line) => relabelled(line, current)),
         history: [], deleted: false, plan: null,
       };

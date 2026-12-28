@@ -7975,7 +7975,7 @@ await run({
     const [shop] = SHOPS;
     const rows = app.locator(".feed .row", { hasText: shop });
     await paid(page, app, shop);
-    same(await text(app.locator(".toast"))(), `${shop} · RSD 385 Split it`, "what came, and what can be done with it");
+    same(await text(app.locator(".toast"))(), `${shop}, RSD 385 Split it`, "what came, and what can be done with it");
     // The shop is one that neither the user's past nor the app's own words know: a model on the server does.
     await becomes(async () => [await rows.count(), await text(rows)(), await rows.locator(".tile-mark").getAttribute("aria-label")], [1, `🍽️ ${shop} RSD 385`, "Paid with Apple Pay"], "in the list once, as food, with the mark of the phone");
     await rows.click();

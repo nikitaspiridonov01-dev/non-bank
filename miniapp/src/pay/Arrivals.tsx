@@ -30,7 +30,7 @@ export function tell(store: Store, nav: ReturnType<typeof useNav>, expenses: rea
   if (news.length > 1) return toast(p.many(news.length));
   const priced = one.amount > 0;
   const name = one.title || unnamedTitle(categoryOf(store.state.categories, one.category), false);
-  toast(priced ? `${name} · ${money(one.amount, one.currency)}` : name, {
+  toast(priced ? `${name}, ${money(one.amount, one.currency)}` : name, {
     label: priced ? p.split : t.howMuch,
     // As it is by then: its kind may have been worked out since.
     run: () => nav.open({ name: "compose", expense: store.state.expenses.find(({ id }) => id === one.id) ?? one, flow: priced }),

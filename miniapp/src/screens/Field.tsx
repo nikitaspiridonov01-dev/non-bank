@@ -33,8 +33,8 @@ const [NAMED, SET, READ, LEAST, ROOM] = [40, 12.5, 11, 8, 0.82];
 const [TALL, UNDER] = [14.4, 0.2];
 /** What a name that is there is spared before it goes: at the very size where it comes, it would come and go under the finger. */
 const SPARED = 0.95;
-/** How much of its radius a bubble at the upper edge has inside when it is gone, and when it is whole all the same: what is cut off it there is its rim, under a veil. */
-const [GONE, WHOLE] = [0.3, 0.7];
+/** How far below the upper edge the middle of a bubble is when it is gone, and when it is itself again, in parts of its radius: what is over the edge is gone, and what is cut off one that has its middle well inside is under a veil. */
+const [GONE, WHOLE] = [-1.1, 0.5];
 /** A bubble on the page: its name and the picture above it, how wide that name is as it is set, whether it has it on it, and where it was drawn last. */
 interface Known { label: HTMLElement; pic: HTMLElement | null; text: string | null; wide: number; named: boolean; spot: Spot | undefined }
 const bubbles = new WeakMap<HTMLElement, Known>();
@@ -145,9 +145,9 @@ function Circles({ kinds, here, ways, value, found = false, closing = false, onC
         size *= 1 - gone * gone;
       }
       node.style.transform = `translate(${spot.x.toFixed(1)}px, ${(spot.y + top).toFixed(1)}px) scale(${size.toFixed(3)})`;
-      // The field has no upper edge to be cut along. A bubble that goes over it fades as a whole, the more of it is over:
-      // it is itself while no more than its rim is, which the field at rest may well leave there, and gone before half of it
-      // would be cut off.
+      // The field has no upper edge to be cut along. A bubble that goes over it fades as a whole, the more of it is over.
+      // One that waits there while the field is at rest is pale, and says that there is more up there; the lower edge is that
+      // of the screen, where everybody knows.
       const inside = size > 0 ? (spot.y + top) / ((size * WIDEST) / 2) : 1;
       node.style.opacity = inside >= WHOLE ? "" : (Math.max(0, (inside - GONE) / (WHOLE - GONE)) ** 2).toFixed(2);
       node.style.zIndex = popped.current?.index === i ? "200" : String(Math.round(spot.r));

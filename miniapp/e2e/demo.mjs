@@ -94,8 +94,11 @@ const far = async (list, what) => {
   }
   return row;
 };
-/** The plus over the page: a new expense, the user's own until someone else is in it. */
-const add = (app) => app.locator(".fab").click();
+/** The plus over the page: a new expense, the user's own until someone else is in it. One that was just saved has slid away by then: else there are two on the page. */
+const add = async (app) => {
+  await app.locator(".compose").waitFor({ state: "detached" });
+  await app.locator(".fab").click();
+};
 /** A new expense. It is the user's own until a way to share it is turned to. */
 const split = add;
 /** The step in front: while one slides away, both are on the page, and so are two runs of the steps. */
@@ -2412,8 +2415,8 @@ await run({
     await app.getByRole("button", { name: "Close" }).click();
     // A split in the list says who paid its total, what of it is the user's own, and what that did to the debts.
     await becomes(text(app.locator(".feed .row", { hasText: "Trattoria Gatto" })), "🍕 Trattoria Gatto €26.82 you lent €57.33", "a split among the expenses: what it cost the user, and what it did to who owes whom");
-    same(await text(app.locator(".feed .row", { hasText: "Weekend house" }))(), "🏡 Weekend house €120 you owe €120", "one that someone else paid");
-    same(await text(app.locator(".feed .row", { hasText: "paid Boris back" }))(), "💸 You paid Boris back Paid back €50", "and what was paid back");
+    same(await text(await far(app.locator(".feed"), "Weekend house"))(), "🏡 Weekend house €120 you owe €120", "one that someone else paid");
+    same(await text(await far(app.locator(".feed"), "paid Boris back"))(), "💸 You paid Boris back Paid back €50", "and what was paid back");
 
     // The list of currencies says what the main one is worth in each.
     await app.getByRole("button", { name: "Settings" }).click();
@@ -4949,7 +4952,7 @@ await run({
     /** Every bubble as it is drawn: its name, where its middle is from the middle of that, and how wide it is. */
     const drawn = () => field.evaluate((box, view) => [...box.querySelectorAll(".category")].map((one) => {
       const at = one.getBoundingClientRect();
-      return { name: one.getAttribute("aria-label"), x: at.left + at.width / 2 - view.x - view.width / 2, y: at.top + at.height / 2 - view.y - view.height / 2, wide: at.width, named: !one.classList.contains("bare") };
+      return { name: one.getAttribute("aria-label"), x: at.left + at.width / 2 - view.x - view.width / 2, y: at.top + at.height / 2 - view.y - view.height / 2, wide: at.width, named: !one.classList.contains("bare"), clear: Number(getComputedStyle(one).opacity) };
     }), view);
     const largest = (all) => all.reduce((a, b) => (b.wide > a.wide ? b : a));
     const inMiddle = ({ x, y }) => Math.abs(x) < 1.5 && Math.abs(y) < 1.5;
@@ -4977,6 +4980,9 @@ await run({
     same(all.every(({ x, wide }) => Math.abs(x) + wide / 2 <= view.width / 2 - 4), true, "nobody is cut at the sides");
     same(kinds.slice(0, 7).filter((one) => !whole(one)).map(({ name }) => name), [], "what is used most is whole in sight");
     same(kinds.filter(({ y, wide }) => Math.abs(y) - wide / 2 > view.height / 2).map(({ name }) => name), [], "and at least a part of every other one");
+    // Those that go on above are pale, and there all the same: whoever looks for one of them sees which way it is. Nobody else is.
+    const pale = kinds.filter(({ clear }) => clear < 1);
+    same([pale.length > 0, pale.every(({ y, wide, clear }) => clear > 0.12 && y - wide / 4 < -view.height / 2)], [true, true], `the upper ones wait in sight: ${pale.map(({ name, clear }) => `${name} ${clear}`).join(", ")}`);
     const touching = all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1).map((b) => `${a.name}/${b.name}`));
     same(touching, [], "no two of them overlap");
     // Each has its name on it, in letters that can be read and inside of its circle, and all of it.

@@ -87,4 +87,13 @@ export const de: WebWords = {
     joined: (name) => `${name} ist jetzt bei Telegram`,
     joinedNote: (from) => `Alles, was du mit ${from} teilst, findest du dort in Non Bank.`,
   },
+
+  phone: {
+    paid: "Diese Zahlung ist jetzt in Non Bank.",
+    trial: "Es klappt. Bezahl jetzt etwas mit Apple Pay: Die Ausgabe kommt in Non Bank von selbst dazu.",
+    bare: "Bei Non Bank kam eine Nachricht ohne Geschäft und Betrag an. Die Methode muss POST sein und der Haupttext JSON, mit zwei Textfeldern: shop und sum. Stimmt alles, versuch es mit einer echten Zahlung.",
+    unknown: "Diese Adresse gilt nicht mehr. Kopiere die neue in Non Bank: Einstellungen → Apple Pay.",
+    often: "Zu viele Zahlungen auf einmal. Versuch es in ein paar Minuten noch einmal.",
+    broken: "Da ist etwas schiefgelaufen. Versuch es in einer Minute noch einmal.",
+  },
 };

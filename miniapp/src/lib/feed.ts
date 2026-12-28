@@ -24,6 +24,8 @@ export interface Entry {
 
 /** An expense a repeat has added carries the repeat in its id: "<repeat>.<its minute>". See `dueExpenses`. */
 export const addedByRepeat = (id: string): boolean => /^.+\.[0-9a-z]+$/.test(id);
+/** One that was paid for with the phone, and came by itself, has an id the server gave it (packages/server/src/purchases.ts). */
+export const paidByPhone = (id: string): boolean => id.startsWith("pay-");
 
 /** Newest first; what is still ahead isn't in it. */
 export function feed(

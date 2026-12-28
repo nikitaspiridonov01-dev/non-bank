@@ -50,6 +50,7 @@ const tries = (): string[] => [
   "Верните деньги Boris и переключитесь на него: бот прислал сообщение, и платёж можно отменить.",
   "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
   "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой, и приложение открывается уже на чтении чека.",
+  `Кнопка «Оплатить телефоном» ниже: так приходит покупка через Apple Pay. Трата уже в списке, бот о ней написал, остаётся выбрать, с кем поделить. Настройка на iPhone: «${t.settings.title}» → «${more.pay}».`,
   `Новая трата → листок календаря → «${t.repeat.short.month}»: она повторяется сама. Или дата завтра: ждёт в «${t.expenses.planned}».`,
   `Отправьте сплит («${t.split.sendIn}»): видно, каким он придёт в чат, с картинкой. И откройте ссылку как Dan: он ещё не в приложении.`,
   "Кнопка «Бот в чате» ниже: в любом чате Telegram наберите имя бота, и он предложит ваши группы. Выберите одну и откройте приглашение как Boris: его котик прибежит к костру. А Dan сначала скажет, он ли это.",
@@ -78,6 +79,8 @@ interface PayForm { who: Who; link: string; stars: number; answer: (came: Paid) 
 /** The app as each of its people sees it, all of them on one database. */
 export function Stage() {
   const [world, setWorld] = useState<World | null>(null);
+  /** The world on the stage: the one that was there before is put away. */
+  const made = useRef<World | null>(null);
   const [view, setView] = useState<{ who: Who; start: string | null; visit: number }>({ who: "alex", start: null, visit: 0 });
   const [notes, setNotes] = useState<BotMessage[]>([]);
   const [sharing, setSharing] = useState<Sharing | null>(null);
@@ -125,7 +128,10 @@ export function Stage() {
     // The page stands still while it is made up: whatever is to be seen by then is drawn first.
     const drawn = new Promise((resolve) => setTimeout(resolve, data === "crowd" ? 80 : 0));
     void drawn.then(() => (current ? World.create(FILLED[data]) : null)).then((w) => {
-      if (!current || !w) return;
+      if (!w) return;
+      if (!current) return w.close();
+      made.current?.close();
+      made.current = w;
       stores.current.clear();
       setNotes([]);
       setView((now) => ({ who: "alex", start: null, visit: now.visit + 1 }));
@@ -182,6 +188,12 @@ export function Stage() {
       look(message.to, startOf(button.url));
     }
   };
+  /** Paid at a till with an iPhone: the bot writes of it, and an app that is open finds it at its next look for news, which here is now. */
+  const payByPhone = async () => {
+    setHelp(false);
+    await world?.payByPhone(view.who);
+    await stores.current.get(view.who)?.refresh();
+  };
 
   const store = storeOf(view.who);
   // One language on the whole stage. Each of its people has a setting of
@@ -231,6 +243,7 @@ export function Stage() {
     <>
       <ol>{tries().map((text) => <li key={text}>{text}</li>)}</ol>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); void world?.sendPhoto(view.who); }}>Фото чека боту</button>
+      <button type="button" className="stage-reset" onClick={() => void payByPhone()}>Оплатить телефоном</button>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); setTyping(true); }}>Бот в чате</button>
       <button type="button" className="stage-reset" onClick={lookAtPicture}>Заставка</button>
     </>

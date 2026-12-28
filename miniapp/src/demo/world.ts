@@ -2,7 +2,7 @@
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
-import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, splitPicture } from "@nonbank/server";
+import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, splitPicture } from "@nonbank/server";
 import smallApp from "../../public/bot/app.png?inline";
 import smallGroup from "../../public/bot/group.png?inline";
 import hello from "../../public/bot/hello.png?inline";
@@ -11,7 +11,7 @@ import { type Paid, type Scanned, type Services, Store } from "../data/store.ts"
 import { spoken, t } from "../i18n/index.ts";
 import { Emitter } from "../lib/emitter.ts";
 import { SAMPLE_WALLETS, demoFetch } from "./chain.ts";
-import { memoryDatabase } from "./database.ts";
+import { type MemoryDb, memoryDatabase } from "./database.ts";
 import { SAMPLE_FILES } from "./files.ts";
 import { RECEIPT, evening, receiptLines } from "./receipt.ts";
 
@@ -44,13 +44,13 @@ const sampleScan: Services["scan"] = async (_, { categories }) => {
  * category in the list it was given, or with 0.
  */
 const MIND: readonly [words: RegExp, category: keyof typeof t.categories][] = [
-  [/ужин|обед|завтрак|кофе|кафе|ресторан|борщ|хинкали|сырник|cena|almuerzo|paella|abendessen|frühstück|schnitzel|dîner|déjeuner|raclette|carbonara/i, "food"],
+  [/ужин|обед|завтрак|кофе|кафе|ресторан|борщ|хинкали|сырник|pekara|cena|almuerzo|paella|abendessen|frühstück|schnitzel|dîner|déjeuner|raclette|carbonara/i, "food"],
   [/продукты|магазин|молоко|mercado|leche|lebensmittel|milch|courses|lait/i, "groceries"],
   [/такси|метро|автобус|бензин|самокат|осаго|billete|patinete|fahrkarte|roller|essence|trottinette|scooter/i, "transport"],
   [/кино|театр|концерт|щелкунчик|квест|entradas|kino|escape/i, "entertainment"],
   [/аптека|врач|стоматолог|линзы|farmacia|lentillas|zahnarzt|brille|médecin|lunettes|glasses/i, "healthcare"],
   [/зарплата|аванс|nómina|gehalt|salaire/i, "salary"],
-  [/подарок|валентинк|regalo|geschenk|cadeau/i, "gift"],
+  [/подарок|валентинк|flower|regalo|geschenk|cadeau/i, "gift"],
 ];
 const THINKS_MS = 1100;
 const mind: NonNullable<Platform["think"]> = async (_, question) => {
@@ -61,6 +61,20 @@ const mind: NonNullable<Platform["think"]> = async (_, question) => {
   const line = kind && rest.find((listed) => /^\d+\. /.test(listed) && listed.replace(/^\d+\. /, "") === t.categories[kind]);
   return line ? String(Number.parseInt(line, 10)) : "0";
 };
+
+/**
+ * What an iPhone tells of, one payment after another: what a shop is called
+ * there and the sum, as the phone writes it. The third is the dinner whose
+ * receipt is the sample to scan: whoever has it in the list already is asked
+ * whether it is the same. The last is the gate of a station, which doesn't
+ * say what a ride costs.
+ */
+const TOLD: readonly (readonly [shop: string, sum: string])[] = [
+  ["PEKARA KOD BRANKE BEOGRAD", "RSD 385.00"],
+  ["Flower Corner", "€18.90"],
+  [RECEIPT.store, `€${(linesTotal(receiptLines()) / 100).toFixed(2)}`],
+  ["City Metro", ""],
+];
 
 export type Who = "alex" | "boris" | "dan";
 
@@ -113,6 +127,8 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export class World {
   readonly messages = new Emitter<BotMessage>();
+  /** Puts the world away: nothing that is still asked in it is answered. */
+  readonly close: () => void;
   readonly #platform: Platform;
   readonly #bot: Bot;
   /** Milliseconds added to the clock while the past is being filled in. */
@@ -121,6 +137,8 @@ export class World {
   /** How long a request takes. */
   latency = 0;
   #sent = 0;
+  /** How many payments the iPhone has told of. */
+  #told = 0;
   readonly #storage = new Map<Who, { cloud: CloudStore; local: LocalStore }>();
   /** The payment forms the bot has made, by their links. */
   readonly #invoices = new Map<string, { stars: number; payload: string }>();
@@ -131,7 +149,8 @@ export class World {
   /** What the bot has answered to its name in the field of a chat, by the question. */
   readonly #offers = new Map<string, Offer[]>();
 
-  private constructor(db: Platform["db"]) {
+  private constructor(db: MemoryDb) {
+    this.close = db.close;
     this.#platform = {
       db, now: () => Date.now() + this.#shift, random: (bytes) => crypto.getRandomValues(bytes), bot: "nonbank_bot", site: "https://non-bank.app",
       think: mind,
@@ -257,6 +276,14 @@ export class World {
   async press(who: Who, data: string): Promise<void> {
     await this.#speak();
     await handleUpdate(this.#platform, this.#bot, { callback_query: { id: "1", from: CAST[who], data } });
+    await this.#deliver();
+  }
+
+  /** Their iPhone tells of a payment, the next one of a few, as if they had set that up themselves in Apple's Shortcuts. */
+  async payByPhone(who: Who, [shop, sum] = TOLD[this.#told++ % TOLD.length]!): Promise<void> {
+    await this.#speak();
+    const link = await this.api(CAST[who])("pay_link", { set: "on" });
+    await hearPhone(this.#platform, link!.url.slice(link!.url.lastIndexOf("/") + 1), [["shop", shop], ["sum", sum]]);
     await this.#deliver();
   }
 

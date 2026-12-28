@@ -5,6 +5,7 @@ import { en } from "../src/i18n/en.ts";
 import { LANGUAGES, type Language, languageFor, remember, remembered, setLanguage, spoken, t } from "../src/i18n/index.ts";
 import { leaf, money, monthAndYear, titled, weekdayHead } from "../src/lib/format.ts";
 import { percentParts, pointOf, typedParts, typedPercent } from "../src/lib/typed.ts";
+import { p } from "../src/pay/words.ts";
 import { f } from "../src/people/words.ts";
 import { more } from "../src/screens/settings-words.ts";
 import { w } from "../src/wallets/words.ts";
@@ -43,7 +44,7 @@ function said(words: object, path = ""): Map<string, unknown[]> {
 }
 
 /** The English of the whole app: what comes with its first script, and the words of the parts that come later. */
-const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, more, people: f, exchange: x } });
+const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, more, people: f, exchange: x, pay: p } });
 
 /** What is no text to read: how numbers and days are written. */
 const SETTINGS = new Set(["words.locale", "words.weekdays"]);
@@ -54,7 +55,7 @@ const FOR_AN_AI = "parts.exchange.request";
 const OF_THE_TABLE = /\{\w+\}|^- [\w-]+|\b(?:expense|income|payback|paid_by|for|me|csv|UTF-8)\b/gm;
 
 /** Names that are the same in every language, and what the texts above were given. */
-const SAME = /Non Bank|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|Google|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
+const SAME = /Non Bank|Apple(?: Pay)?|\*(?:Wallet|shop|sum)\*|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|Google|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
 
 /** Words that are the same in English and in a language of the same letters: the only ones that may be left as they are. */
 const TWINS: Readonly<Record<string, string>> = {

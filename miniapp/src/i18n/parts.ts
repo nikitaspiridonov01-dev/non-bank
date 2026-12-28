@@ -3,6 +3,7 @@
 // first script, and every other language has them all in its one file.
 
 import type { ExchangeWords } from "../exchange/words.ts";
+import type { PayWords } from "../pay/words.ts";
 import type { PeopleWords } from "../people/words.ts";
 import type { MoreWords } from "../screens/settings-words.ts";
 import type { WalletWords } from "../wallets/words.ts";
@@ -12,6 +13,7 @@ export interface PartWords {
   more: MoreWords;
   people: PeopleWords;
   exchange: ExchangeWords;
+  pay: PayWords;
 }
 
 /**

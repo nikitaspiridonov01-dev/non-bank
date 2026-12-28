@@ -93,6 +93,8 @@ const es: Strings = {
   nothingFound: "Sin resultados",
   copied: (what) => `Copiado: ${what}`,
   repeats: "Se repite",
+  byPhone: "Pagado con Apple Pay",
+  howMuch: "¿Cuánto?",
   unsent: {
     mark: "Sin enviar",
     refusedMark: "No se pudo enviar",
@@ -845,6 +847,8 @@ const wallets: PartWords["wallets"] = {
 const more: PartWords["more"] = {
   wallets: "Billeteras cripto",
   walletsNote: "Saldos y transferencias por dirección",
+  pay: "Apple Pay",
+  payNote: "Las compras se añaden solas",
   receiptDate: "Usar la fecha del recibo",
   receiptDateNote: "En los gastos escaneados",
 };
@@ -1059,4 +1063,64 @@ Esto es lo que tengo:
   billsNote: "Para IHateMoney",
 };
 
-export const language: Language = { words: es, parts: { wallets, more, people, exchange }, kinds: KINDS };
+const pay: PartWords["pay"] = {
+  title: "Apple Pay",
+  head: "Las compras se añaden solas",
+  note: "Paga con tu iPhone, y la tienda y el importe ya están en tu lista. Solo queda elegir con quién repartirlo.",
+  once: "Se configura una sola vez, en tu iPhone, en la app Atajos de Apple.",
+  which: "Versión de iOS",
+  versions: { earlier: "iOS 17–26", latest: "iOS 27" },
+
+  steps: {
+    copy: ["Copia tu dirección", "Es solo tuya: quien la tenga puede añadir gastos a tu lista."],
+    automation: ["Crea una automatización", "Abre Atajos, luego *Automatización*, *Nueva automatización* y *Cartera* (o *Wallet*). En iOS 17 y 18 se llama *Transacción*."],
+    cards: ["Marca tus tarjetas", "Y *Ejecutar inmediatamente*, para que nunca pregunte. Luego *Crear atajo*, en algunos iPhone después de *Siguiente*."],
+    shortcut: ["Crea un atajo", "Abre Atajos, luego *+*, *Automatización* y *Cartera* (o *Wallet*). *Cualquier tarjeta* está bien así."],
+    fetch: ["Añade *Obtener contenido de URL*", "Busca la acción por su nombre y pega la dirección donde pone *URL*."],
+    open: ["Ábrela con la flecha", "*Mostrar más*, al final de la línea. El método es *POST* y el cuerpo de la solicitud, *JSON*."],
+    fields: ["Añade dos campos de texto", "Llámalos *shop* y *sum*, como en la imagen. Para rellenarlos, elige *Entrada del atajo* sobre el teclado, toca esas palabras y elige *Comercio* o *Importe*."],
+    locked: ["Permite que funcione con el iPhone bloqueado", "Está en *ⓘ*, *Privacidad*."],
+    run: ["Pulsa *▶* una vez", "El iPhone pedirá permiso: dáselo para siempre. Luego *OK* o la marca de arriba. Aquí verás que ha llegado."],
+  },
+  copy: "Copiar la dirección",
+  address: "la dirección",
+  action: { get: "Obtener contenido de", method: "Método", body: "Cuerpo de la solicitud", shop: "Comercio", sum: "Importe" },
+
+  waiting: "Esperando a tu iPhone",
+  waitingNote: "En cuanto dé señales, se verá aquí.",
+  works: "¡Tu iPhone ha dado señales!",
+  worksNote: "Ahora paga algo con él.",
+  bare: "Ha llegado algo, pero sin tienda ni importe",
+  bareNote: "Compara la acción con la imagen. Si es igual, prueba con un pago de verdad.",
+
+  on: "Funciona",
+  last: "Lo último",
+  tell: "Mensaje del bot",
+  tellNote: "Después de cada compra",
+  again: "Cómo se configura",
+  againNote: "Otro iPhone, otra tarjeta",
+  off: "Desactivar",
+  offTitle: "¿Desactivar Apple Pay?",
+  offNote: "Ya no llegarán compras nuevas. Las de tu lista se quedan. Borra también la automatización en Atajos.",
+  offYes: "Desactivar",
+  start: "Configurar",
+
+  limits: [
+    "Lo que pagas en internet o dentro de una app no llega: de eso el iPhone no avisa.",
+    "¿No llega nada? En los ajustes del iPhone, en *Apps*, *Cartera* (o *Wallet*), los datos móviles tienen que estar activados.",
+    "La tienda y el importe pasan por nuestro servidor y se borran de allí en cuanto la app los tiene.",
+  ],
+
+  many: (n) => many(n, { one: "# compra nueva", other: "# compras nuevas" }),
+  split: "Repartir",
+
+  twice: "¿Es la misma compra?",
+  twiceNote: "Una ha llegado de tu iPhone, la otra la has añadido tú. Si es la misma, se queda la tuya.",
+  keepOne: "Sí, la misma",
+  keepBoth: "No, son dos",
+
+  gone: "Esta compra ya no está aquí",
+  goneNote: "Se borró después del mensaje del bot.",
+};
+
+export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay }, kinds: KINDS };

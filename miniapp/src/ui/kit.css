@@ -54,6 +54,8 @@
 .row-right small.note { font-size: 13px; color: var(--ink-2); }
 .row-right small.note.plus { color: var(--plus); }
 .row-right small.note.minus { color: var(--minus); }
+/* The whole row is what is tapped: words that ask for it stand in its middle. */
+.row-right > .link { min-height: 0; }
 .tile { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 15px; background: var(--fill); font-size: 22px; line-height: 1; }
 /* It came by itself: a small sign at the corner of the picture. */
 .tile-mark { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--card); color: var(--ink-2); box-shadow: 0 0 0 1px var(--line); }
@@ -191,6 +193,8 @@
 /* A question on a sheet: what it is about, and its two answers side by side. */
 .leave-note { padding: 0 4px 16px; color: var(--ink-2); }
 .leave-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* Half as wide, and with as many words: they may come nearer to the edges. */
+.leave-buttons > .button { padding-inline: 10px; }
 
 /* Choices in a row that goes on past the edge of the screen. */
 .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0; }

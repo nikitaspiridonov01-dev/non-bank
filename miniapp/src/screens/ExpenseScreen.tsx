@@ -4,7 +4,7 @@ import { t } from "../i18n/index.ts";
 import { useApp, useStore } from "../data/view.ts";
 import { piles } from "../lib/bench.ts";
 import { unnamedTitle } from "../lib/categories.ts";
-import { addedByRepeat } from "../lib/feed.ts";
+import { addedByRepeat, paidByPhone } from "../lib/feed.ts";
 import { day, dayAndTime, money } from "../lib/format.ts";
 import { typing } from "../lib/typed.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -49,6 +49,8 @@ export function ExpenseScreen({ id }: { id: string }) {
   const lines: SplitLine[] = (expense.lines ?? []).map((line: ExpenseLine, i) => ({ ...line, id: `l${i}`, assignees: [] }));
   // What a repeat has added says so, and leads to the rule while there still is one.
   const repeat = addedByRepeat(id) ? state.repeats.find((one) => id.startsWith(`${one.id}.`)) : undefined;
+  // And so does what was paid for with the phone: from there it can also be told to stop.
+  const byPhone = paidByPhone(id);
   const sum = new Map([[me, amount]]);
   const text = money(amount, currency, income ? "always" : "auto");
 
@@ -80,16 +82,16 @@ export function ExpenseScreen({ id }: { id: string }) {
         </div>
 
         <div className="split-page">
-          {/* Its kind is said in the head. What else there is to say about it has a line: the repeat that added it, which leads to the rule. */}
-          {repeat && (
+          {/* Its kind is said in the head. What else there is to say about it has a line: how it came by itself, which leads to where that is set. */}
+          {(repeat || byPhone) && (
             <div className="list expense-facts">
-              <Row className="expense-repeats" left={<span className="tile"><Icon name="repeat" size={20} /></span>} title={t.repeats}
-                right={<>{repeatLabel(repeat.rule, expense.date)}<Icon name="next" size={18} /></>} onClick={() => nav.open({ name: "compose", repeat })} />
+              <Row className="expense-repeats" left={<span className="tile"><Icon name={repeat ? "repeat" : "phone"} size={20} /></span>} title={repeat ? t.repeats : t.byPhone}
+                right={<>{repeat && repeatLabel(repeat.rule, expense.date)}<Icon name="next" size={18} /></>} onClick={() => nav.open(repeat ? { name: "compose", repeat } : { name: "pay" })} />
             </div>
           )}
           {lines.length > 0 && <Receipt lines={lines} bought={expense.bought} currency={currency} />}
           {note && <Section><p className="split-note">{note}</p></Section>}
-          {!repeat && lines.length === 0 && !note && <p className="expense-none">{income ? t.expense.plainIncome : t.expense.plain}</p>}
+          {!repeat && !byPhone && lines.length === 0 && !note && <p className="expense-none">{income ? t.expense.plainIncome : t.expense.plain}</p>}
         </div>
         {/* What comes in is nobody else's. The button follows what the card says; under a card longer than the screen it waits at the bottom. */}
         {!income && (

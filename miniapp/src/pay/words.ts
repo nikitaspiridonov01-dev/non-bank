@@ -1,0 +1,86 @@
+// Words of the purchases that add themselves (this folder). They are fetched
+// with it, and in other languages with the rest of the language: see
+// i18n/parts.ts.
+//
+// Between asterisks stand the names of buttons and fields in Apple's
+// Shortcuts app and on the iPhone: exactly as they are there, or not at all.
+// Where Apple's own word for one isn't known, the text says in plain words
+// what it does.
+
+import { onLanguage, partWords } from "../i18n/index.ts";
+import type { Loose } from "../i18n/parts.ts";
+
+const en = {
+  title: "Apple Pay",
+  head: "Purchases add themselves",
+  note: "Pay with your iPhone, and the shop and the sum are in your list. All that’s left is who to split it with.",
+  /** Over the steps. */
+  once: "It’s set up once, on your iPhone, in Apple’s Shortcuts app.",
+  which: "Version of iOS",
+  versions: { earlier: "iOS 17–26", latest: "iOS 27" },
+
+  /** What there is to do, and how. */
+  steps: {
+    copy: ["Copy your address", "It’s yours alone: whoever has it can add to your list."],
+    automation: ["Start an automation", "Open Shortcuts, then *Automation*, *New Automation* and *Wallet*. On iOS 17 and 18 it’s called *Transaction*."],
+    cards: ["Tick your cards", "And *Run Immediately*, so that it never asks. Then *Create New Shortcut*, on some iPhones after *Next*."],
+    shortcut: ["Start a shortcut", "Open Shortcuts, then *+*, *Automation* and *Wallet*. *Any Card* is right as it is."],
+    fetch: ["Add *Get Contents of URL*", "Find it by its name, and paste the address where it says *URL*."],
+    open: ["Open it with the arrow", "*Show More*, at the end of its line. The method is *POST*, the request body is *JSON*."],
+    fields: ["Add two text fields", "Call them *shop* and *sum*, as below. For what is in them, choose *Shortcut Input* over the keys, tap those words and pick *Merchant* or *Amount*."],
+    locked: ["Let it run while locked", "*ⓘ*, *Privacy*, *Allow Running When Locked*."],
+    run: ["Press *▶* once", "The iPhone asks whether it may: *Always Allow*. Then *Done*, or the tick at the top. Here you’ll see that it got through."],
+  },
+  copy: "Copy the address",
+  /** As in "Copied the address". */
+  address: "the address",
+  /** The action as it looks when all is filled in. */
+  action: { get: "Get contents of", method: "Method", body: "Request Body", shop: "Merchant", sum: "Amount" },
+
+  /** What the app has heard from the phone, under the steps. */
+  waiting: "Waiting for your iPhone",
+  waitingNote: "It shows here as soon as it gets through.",
+  works: "Your iPhone got through!",
+  worksNote: "Now pay for something with it.",
+  bare: "Something came, but no shop and no sum",
+  bareNote: "Compare the action with the picture. If it’s the same, try a real payment.",
+
+  /** It works: a purchase has come. */
+  on: "It’s on",
+  last: "Latest",
+  tell: "Message from the bot",
+  tellNote: "After each purchase",
+  again: "How to set it up",
+  againNote: "Another iPhone, another card",
+  off: "Turn it off",
+  offTitle: "Turn off Apple Pay?",
+  offNote: "New purchases won’t come any more. The ones in your list stay. Delete the automation in Shortcuts too.",
+  offYes: "Turn off",
+  start: "Set it up",
+
+  /** What it doesn't do, and what becomes of what the phone sends. */
+  limits: [
+    "What you pay for online or inside an app doesn’t come: the iPhone doesn’t tell about it.",
+    "Nothing comes? In the iPhone’s settings, *Apps*, *Wallet*, mobile data has to be on.",
+    "The shop and the sum pass through our server, and are erased there once the app has them.",
+  ],
+
+  /** Several have come at once. */
+  many: (n: number) => `${n} new purchases`,
+  split: "Split it",
+
+  /** The same thing is in the list twice: from the phone, and added by hand. */
+  twice: "The same purchase?",
+  twiceNote: "One came from your iPhone, the other you added yourself. If they’re one, yours stays.",
+  keepOne: "Yes, it’s one",
+  keepBoth: "No, two",
+
+  /** A button of the bot's led to one that is no more. */
+  gone: "This purchase isn’t here any more",
+  goneNote: "It was deleted after the message was sent.",
+} as const;
+
+export type PayWords = Loose<typeof en>;
+
+export let p: PayWords = partWords("pay") ?? en;
+onLanguage(() => { p = partWords("pay") ?? en; });

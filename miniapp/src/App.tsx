@@ -4,9 +4,11 @@ import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { languageFor, remember, setLanguage, spoken, t } from "./i18n/index.ts";
 import { walletsPart } from "./lib/chain.ts";
+import { paidByPhone } from "./lib/feed.ts";
+import { payPart } from "./lib/pay.ts";
 import { peoplePart } from "./lib/people.ts";
 import { setSounds } from "./lib/sound.ts";
-import { type Later, bringTheRest, later, usePart } from "./lib/later.ts";
+import { type Later, bringTheRest, later, useLater, usePart } from "./lib/later.ts";
 import { Header, Navigation, type Route, useNav } from "./nav.tsx";
 import { Compose } from "./screens/Compose.tsx";
 import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
@@ -149,6 +151,8 @@ function Ready({ children }: { children: React.ReactNode }) {
 function Main({ due }: { due: string | null }) {
   const nav = useNav();
   useEffect(() => onSettings(() => nav.open({ name: "settings" })), [nav]);
+  // Asked for by whoever has paid for something with a phone that tells of it, now or before, and by nobody else.
+  const paid = useLater(payPart, useApp((state) => state.bought.length > 0 || state.expenses.some(({ id }) => paidByPhone(id))));
   return (
     <>
       <Home />
@@ -156,6 +160,7 @@ function Main({ due }: { due: string | null }) {
         <Icon name="plus" size={28} />
       </Tap>
       {due && <Due id={due} />}
+      {paid && <paid.Arrivals />}
     </>
   );
 }
@@ -198,13 +203,14 @@ function screen(route: Route) {
     case "settings": return <LaterScreen part={settings}>{({ Settings }) => <Settings />}</LaterScreen>;
     case "categories": return <LaterScreen part={categories}>{({ CategoriesScreen }) => <CategoriesScreen />}</LaterScreen>;
     case "category": return <LaterScreen part={categories}>{({ CategoryScreen }) => <CategoryScreen id={route.id} onSaved={route.onSaved} />}</LaterScreen>;
+    case "pay": return <LaterScreen part={payPart}>{({ Screen }) => <Screen bought={route.bought} />}</LaterScreen>;
     case "wallets": return <LaterScreen part={walletsPart}>{({ Screen }) => <Screen wallet={route.wallet} move={route.move} />}</LaterScreen>;
   }
 }
 
-/** Where a link leads: `s_<split>`, `p_<person>`, `g_<group>`, `i_<invite>` to a split and `j_<invite>` to a group, `r_<reminder>`. */
+/** Where a link leads: `s_<split>`, `p_<person>`, `g_<group>`, `i_<invite>` to a split and `j_<invite>` to a group, `b_<what was bought>`, `r_<reminder>`. */
 function place(start: string | null): { route: Route | null; due: string | null } {
-  const [, kind, id = ""] = /^([spgijrf])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
+  const [, kind, id = ""] = /^([spgijrfb])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
   if (kind === "s") return { route: { name: "split", id }, due: null };
   // A photo of a receipt from the bot's chat: straight to reading it.
   if (kind === "f") return { route: { name: "compose", photo: id }, due: null };
@@ -212,6 +218,7 @@ function place(start: string | null): { route: Route | null; due: string | null 
   if (kind === "g") return { route: { name: "group", id }, due: null };
   if (kind === "i") return { route: { name: "invite", token: id }, due: null };
   if (kind === "j") return { route: { name: "join", token: id }, due: null };
+  if (kind === "b") return { route: { name: "pay", bought: id }, due: null };
   // What a reminder is about is the user's own, and may not have come from their cloud yet.
   return { route: null, due: kind === "r" ? id : null };
 }

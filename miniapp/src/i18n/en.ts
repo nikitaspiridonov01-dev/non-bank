@@ -48,6 +48,9 @@ export const en = {
   copied: (what: string) => `Copied ${what}`,
   /** Said of a row whose expense or split came by itself. */
   repeats: "Repeats",
+  /** The mark on an expense that came by itself, from a payment with the phone; and what it asks when the phone didn’t say the sum. */
+  byPhone: "Paid with Apple Pay",
+  howMuch: "How much?",
   /** A split made without a connection, until the server has it. */
   unsent: {
     mark: "Not sent yet",

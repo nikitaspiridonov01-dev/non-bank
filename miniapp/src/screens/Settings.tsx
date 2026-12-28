@@ -15,7 +15,7 @@ import { later, useLater } from "../lib/later.ts";
 import { setSounds, sound } from "../lib/sound.ts";
 import { STAR } from "../lib/star.ts";
 import { Header, useNav } from "../nav.tsx";
-import { closeApp, haptic, language, openPage, requestWriteAccess } from "../telegram.ts";
+import { closeApp, haptic, language, openPage, phone, requestWriteAccess } from "../telegram.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Row, Section, Sheet, Switch, Tap, typedInto } from "../ui/kit.tsx";
@@ -84,6 +84,11 @@ export function Settings() {
               right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "categories" })} />
             <Row left={<span className="tile"><Icon name="wallet" /></span>} title={more.wallets} note={more.walletsNote}
               right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "wallets" })} />
+            {/* It is Apple's phone that tells of a payment: an Android has nobody to do that. */}
+            {phone !== "android" && (
+              <Row left={<span className="tile"><Icon name="phone" /></span>} title={more.pay} note={more.payNote}
+                right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "pay" })} />
+            )}
             <Row left={<span className="tile"><Icon name="calendar" /></span>} title={more.receiptDate} note={more.receiptDateNote}
               right={<Switch on={settings.receiptDate} label={more.receiptDate} onChange={(on) => change(() => store.saveSettings({ receiptDate: on }))} />} />
             <Row left={<span className="tile"><Icon name="send" /></span>} title={t.settings.messages} note={t.settings.messagesNote}

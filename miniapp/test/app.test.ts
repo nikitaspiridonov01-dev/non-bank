@@ -22,6 +22,8 @@ beforeEach(async () => {
   world.messages.on((message) => void messages.push(message));
 });
 
+afterEach(() => world.close());
+
 const open = async (who: "alex" | "boris" | "dan") => {
   const store = world.store(who);
   await store.start();

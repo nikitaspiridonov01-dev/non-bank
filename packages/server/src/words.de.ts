@@ -7,7 +7,7 @@
 // small letter.
 
 import { plurals } from "./plurals.ts";
-import type { Words } from "./words.ts";
+import { type Words, both } from "./words.ts";
 
 const manyDe = plurals("de");
 const sterne = (n: number) => manyDe(n, { one: "# Stern", other: "# Sterne" });
@@ -80,6 +80,13 @@ export const de: Words = {
   planLeft: (emoji, title, name) => `${emoji} ${title} kommt nicht mehr von selbst dazu: ${name} hat das Konto gelöscht.`,
   planUnfriended: (emoji, title) => `${emoji} ${title} kommt nicht mehr von selbst dazu: Eine Person daraus ist nicht mehr unter deinen Freunden.`,
 
+  purchase: {
+    told: (shop, sum) => `💳 ${both(shop, sum)}\n${sum === null ? "Steht jetzt bei deinen Ausgaben, aber das iPhone hat keinen Betrag genannt." : "Steht jetzt bei deinen Ausgaben. Hast du auch für andere bezahlt? Dann teile sie."}`,
+    type: "Betrag eingeben",
+    drop: "Nicht behalten",
+    dropped: "Wird nicht behalten. Steht die Ausgabe schon in der App, verschwindet sie beim nächsten Öffnen.",
+  },
+
   start: (name) =>
     `Hallo ${name}! Mit Non Bank teilst du Rechnungen mit Freunden: gleichmäßig, nach Beträgen ` +
     "oder Posten für Posten per Foto vom Beleg. Die App merkt sich, wer wem was schuldet, in jeder Währung.\n\n" +
@@ -88,6 +95,7 @@ export const de: Words = {
     "Öffne die App, tippe auf + und füge einen Split hinzu. Von dort schickst du ihn an deine Freunde: Sie öffnen den Link, wählen ihren Namen " +
     "und sehen ihren Anteil. Ich schreibe hier, wenn dich jemand zu einem Split hinzufügt, ihn ändert oder dir etwas zurückzahlt.\n\n" +
     "Schick ein Foto vom Beleg in diesen Chat, und die App öffnet sich mit allen Zeilen: einmal tippen, und du sagst, wer was hatte.\n\n" +
+    "Auf dem iPhone können Zahlungen mit Apple Pay von selbst dazukommen: in der App unter Einstellungen → Apple Pay.\n\n" +
     `Um Freunde in eine Gruppe einzuladen, gib in einem beliebigen Chat @${bot} ein und wähle die Gruppe: Wer auf den Button tippt, ist dabei.`,
   receipt: "🧾 Ein Beleg? Ich lese, was draufsteht, und du sagst, wer was hatte.",
   done: "Erledigt",

@@ -1273,6 +1273,77 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "an iPhone tells of a payment at its owner's address: the app says that it got through, the expense comes by itself, and the bot's message leads to it for good": async () => {
+    const page = await enter(7401, "Nora");
+    const copied = await ownClipboard(page);
+    await page.getByRole("button", { name: "Settings" }).click();
+    await setting(page, "Apple Pay").click();
+    await page.getByRole("button", { name: "Copy the address" }).click();
+    const address = await copied();
+    same(address.replace(/\w{22}$/, "…"), `${site}/pay/…`, "an address on this server");
+    /** What the shortcut sends, and what it is answered. */
+    const told = async (fields) => {
+      const answer = await fetch(address, { method: "POST", headers: { "content-type": "application/json", "accept-language": "en-GB" }, body: JSON.stringify(fields) });
+      return [answer.status, await answer.text()];
+    };
+    const heard = text(page.locator(".pay-heard b"));
+    same(await heard(), "Waiting for your iPhone", "nothing yet");
+    // Run by hand there is no payment to tell of, and the fields are empty.
+    same((await told({ shop: "", sum: "" }))[0], 200, "a try is taken for one");
+    await becomes(heard, "Your iPhone got through!", "which the app says while the steps are on the screen", 12_000);
+    same((await told({ URL: address }))[0], 400, "without the fields it is of no use");
+    await becomes(heard, "Something came, but no shop and no sum", "and the app says what is wrong with it", 12_000);
+    same((await told({ shop: "LIDL SRBIJA 0451", sum: "12,30\u00a0€" }))[0], 200, "a payment");
+    await becomes(text(page.locator(".pay-page > h2")), "It’s on", "that it works", 12_000);
+    await becomes(text(page.locator(".pay-page .row").first()), "🛒 Lidl Srbija 0451 €12.30", "the purchase, among the groceries");
+
+    // The bot may not write to her yet: she has never written to it. Telegram asks her when she wants it to.
+    const tells = page.getByRole("switch", { name: "Message from the bot" });
+    same(await tells.getAttribute("aria-checked"), "false", "nothing is promised that can't be done");
+    await tells.click();
+    await becomes(() => tells.getAttribute("aria-checked"), "true", "from now on it writes");
+    same((await calls(page)).filter(([name]) => name === "requestWriteAccess").length, 1, "she was asked by Telegram");
+
+    /** The start of the app that the bot's message about a shop leads to. */
+    const start = async (shop) => {
+      let message;
+      await becomes(async () => {
+        message = botCalls.findLast(({ method, params }) => method === "sendMessage" && String(params.chat_id) === String(who(7401)) && params.text.includes(shop))?.params;
+        return message !== undefined;
+      }, true, `the bot has written of ${shop}`);
+      const [button] = message.reply_markup.inline_keyboard.flat();
+      const link = new URL(button.web_app?.url ?? button.url);
+      return link.searchParams.get("startapp") ?? link.searchParams.get("tgWebAppStartParam");
+    };
+    /** The app opened once more on the same phone, by such a button. */
+    const again = async (param) => {
+      await page.addInitScript((param) => { window.Telegram.WebApp.initDataUnsafe.start_param = param; }, param);
+      await page.reload();
+    };
+    // One more while the app is closed: its message is what opens the app, and what it is about has to come first.
+    same((await told({ shop: "Trattoria Da Gino", sum: "40,00\u00a0€" }))[0], 200, "another payment");
+    const dinner = await start("Trattoria Da Gino");
+    await again(dinner);
+    await page.locator(".compose .way-name", { hasText: "Split evenly" }).waitFor();
+    same((await text(page.locator(".compose-sum"))()).replace(/\s+/g, ""), "€40", "the dinner, to be split");
+    await page.locator(".compose .scenes-slide.on .who").click();
+    await step(page).locator(".add-friend, .row:has(.add-friend-tile)").first().click();
+    await befriend(page, "Ivo");
+    await step(page).locator(".roster .row.on", { hasText: "Ivo" }).waitFor();
+    await step(page).locator(".step-foot .button").click();
+    await step(page).locator(".roster .row", { hasText: "You" }).click();
+    await page.locator(".flow").waitFor({ state: "detached" });
+    await page.locator(".compose .keypad-done").click();
+    await becomes(debtsOf(page), ["Ivo You €20"], "half of it is his");
+    // The message is still in the chat. The expense it was about has become a split since.
+    await again(dinner);
+    await becomes(debtsOf(page), ["Ivo You €20"], "it leads to the split");
+    await page.evaluate(() => window.telegramBack());
+    await page.locator(".layer.split").waitFor({ state: "detached" });
+    await becomes(async () => (await page.locator(".feed .row").allInnerTexts()).map((row) => row.replace(/\s+/g, " ").trim()).sort(), ["🍽️ Trattoria Da Gino €20 you lent €20", "🛒 Lidl Srbija 0451 €12.30"], "each is in the list once");
+    same(page.errors, [], "errors");
+  },
+
   "the Worker serves the app next to the site": async () => {
     const page = await fetch(url);
     same([page.status, page.headers.get("cache-control")], [200, "no-cache"], "the page is always checked for a new version");

@@ -2,7 +2,7 @@
 // makes and changes them, against the real server code.
 
 import { balances } from "@nonbank/core";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Api, ApiFailure } from "../src/data/api.ts";
 import { type Group, type Split, type SplitData, Store } from "../src/data/store.ts";
 import { fill } from "../src/demo/story.ts";
@@ -22,6 +22,7 @@ beforeEach(async () => {
   messages = [];
   world.messages.on((message) => void messages.push(message));
 });
+afterEach(() => world.close());
 
 /** Alex's app, opened anew each time. The connection can be cut, and the server can refuse what is asked. */
 function app() {

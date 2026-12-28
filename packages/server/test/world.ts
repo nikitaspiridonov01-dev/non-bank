@@ -17,6 +17,8 @@ export interface Sent {
   replyTo?: number;
   /** The address of the moving picture the text stands under. */
   picture?: string;
+  /** It comes without a sound. */
+  quiet?: true;
 }
 export interface SentFile { to: number; name: string; type: string; text: string; caption: string }
 
@@ -141,6 +143,7 @@ export class World {
         this.sent.push({
           to: params.chat_id as number, text: (params.text ?? params.caption) as string, buttons: markup?.inline_keyboard.flat() ?? [],
           ...(reply === undefined ? {} : { replyTo: reply }), ...(typeof params.animation === "string" && { picture: params.animation }),
+          ...(params.disable_notification === true && { quiet: true }),
         });
         return { message_id: this.sent.length };
       },

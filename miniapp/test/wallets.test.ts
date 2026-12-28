@@ -4,7 +4,7 @@
 
 import { CC_API, GENERAL } from "@nonbank/core";
 import { KNOWN_KEY, MARK_KEY, type Recognised, WALLET_KEY, recognise } from "@nonbank/core/chains";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Store } from "../src/data/store.ts";
 import { SAMPLE_WALLETS, demoFetch } from "../src/demo/chain.ts";
 import { fill } from "../src/demo/story.ts";
@@ -24,6 +24,7 @@ beforeEach(async () => {
   world = await World.create(async (w) => { await fill(w); });
   world.latency = 0;
 });
+afterEach(() => world.close());
 
 /**
  * Alex's phone, with a network that tells what it was asked and can be cut:

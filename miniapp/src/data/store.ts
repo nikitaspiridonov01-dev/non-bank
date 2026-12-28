@@ -3,7 +3,7 @@ import {
   type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
   DEFAULT_SETTINGS, GROUP_KEY, LEFT_GROUP, NOTE_KEY, balances, fetchRates, mergeMembers, randomId, readGroups, reminders, renamed,
 } from "@nonbank/core";
-import type { DebtLink, Group, GroupInvite, Invite, InvitePreview, Joining, Person, Plan, Shared, Split, SplitData, SplitDetails } from "@nonbank/server";
+import type { DebtLink, Group, GroupInvite, Invite, InvitePreview, Joining, Person, Plan, Purchase, Shared, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
 import { later } from "../lib/later.ts";
 import { titleKey } from "../lib/names.ts";
@@ -11,7 +11,7 @@ import { moreMoments } from "../lib/plan.ts";
 import { type Device, likelyCurrency } from "../lib/where.ts";
 import { type Api, ApiFailure, type FailureCode } from "./api.ts";
 
-export type { Group, InvitePreview, Joining, Person, Plan, Split, SplitData, SplitDetails };
+export type { Group, InvitePreview, Joining, Person, Plan, Purchase, Split, SplitData, SplitDetails };
 
 export interface State {
   /** False until there is something to show: from this device or from the server. */
@@ -51,6 +51,8 @@ export interface State {
   /** Newest first. */
   expenses: readonly Expense[];
   repeats: readonly Repeat[];
+  /** What the user's phone has told of having paid for, as the server last had it: it becomes expenses of theirs in a part of the app that comes later (pay/take.ts). */
+  bought: readonly Purchase[];
   /** Part of the Telegram cloud in use, 0…1. */
   cloudUsed: number;
   /** How many addresses on public networks the user watches. With any, the part of the app that shows them is fetched (wallets/). */
@@ -106,6 +108,9 @@ export interface Desk {
   quiet: NonNullable<Services["quiet"]>;
   samples: readonly string[];
   files: NonNullable<Services["files"]>;
+  /** The currency of the country the user is in, and the languages of their device, as far as it tells. */
+  home: string | null;
+  languages: readonly string[];
 }
 
 /** What came of a payment form of Telegram's. "pending": the payment is taken, and Telegram is still at it. */
@@ -265,7 +270,7 @@ export class Store {
       ready: false, synced: false, trouble: null, gone: false,
       me: { id: `u${services.user.id}`, name: services.user.first_name, named: false, canWrite: false, muted: false, details: null, detailsAt: 0 },
       people: [], splits: [], plans: [], groups: [], debts: new Map(), unsent: new Map(), rates: null,
-      settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], cloudUsed: 0, wallets: 0, personal: 0, welcomed: false,
+      settings: DEFAULT_SETTINGS, categories: [], expenses: [], repeats: [], bought: [], cloudUsed: 0, wallets: 0, personal: 0, welcomed: false,
     };
   }
 
@@ -404,6 +409,7 @@ export class Store {
       if (page.people) this.#people = page.people;
       if (page.plans) this.#plans = page.plans;
       if (page.groups) this.#groups = page.groups;
+      if (page.purchases) this.#set({ bought: page.purchases });
       const same = light && !news && page.people === null && this.state.synced && this.state.trouble === null && sameMe(this.state.me, page.me);
       // Nothing new: the screen is left alone, and so is what this device keeps.
       if (same) return;
@@ -1119,7 +1125,7 @@ export class Store {
     this.#sentReminders = "";
     this.#set({
       gone: true, people: [], splits: [], plans: [], groups: [], debts: new Map(), unsent: new Map(), settings: DEFAULT_SETTINGS, categories: this.#book.categories(),
-      expenses: [], repeats: [], cloudUsed: 0, wallets: 0, welcomed: false,
+      expenses: [], repeats: [], bought: [], cloudUsed: 0, wallets: 0, welcomed: false,
     });
   }
 
@@ -1162,10 +1168,13 @@ export class Store {
     void this.#sendReminders();
   }
 
-  /** For the part about wallets, which comes in a file of its own (wallets/). There once the app has started. */
+  /** For the parts that come in files of their own (wallets/, exchange/, pay/). There once the app has started. */
   get desk(): Desk {
-    const { local, fetch, quiet = async () => {}, wallets = [], files = [] } = this.#services;
-    return { api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, quiet, samples: wallets, files };
+    const { local, fetch, quiet = async () => {}, wallets = [], files = [], device } = this.#services;
+    return {
+      api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, quiet, samples: wallets, files,
+      home: this.#likely, languages: device?.languages ?? [],
+    };
   }
 
   /** Writes lines of the user's log that a part of the app keeps there on its own, and takes others away. */

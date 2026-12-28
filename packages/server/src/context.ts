@@ -60,6 +60,11 @@ export function groupLink(site: string, token: string): string {
   return `${site}/g/${token}`;
 }
 
+/** Where a user's phone sends its payments with Apple Pay (purchases.ts). */
+export function phoneLink(site: string, token: string): string {
+  return `${site}/pay/${token}`;
+}
+
 /** The picture the page of a link is shown with where links are shown with one (cards.ts). It changes its address with what is on it: a messenger keeps what it was given once. */
 export function pictureLink(page: string, version: number): string {
   return `${page}/card.png?v=${version}`;
@@ -108,6 +113,8 @@ export class Context {
   detailsAt = 0;
   /** When a group they see was last changed, its name or its people, in milliseconds; set by `visit`. 0: they see none. */
   groupsAt = 0;
+  /** Payments of their phone that the app hasn't taken yet: how many; set by `visit`. */
+  purchases = 0;
   /** For what can't wait in the database for its turn: a file with the user's data, a message they are about to send to a friend. */
   readonly telegram: Bot | null;
   /** See `Platform.think`. */

@@ -42,6 +42,7 @@ import { apnsConfigFromEnv, sendPush, sendBackgroundPush, sendPairingPush } from
 import { handleTestProviders } from "./test_providers.ts";
 import { isAdminRequest } from "./admin.ts";
 import { handleMiniApp, send as sendBotMessages, type MiniAppEnv } from "./miniapp.ts";
+import { handlePay } from "./pay.ts";
 import { handleWebDebts } from "./webdebts.ts";
 import { handleGroupPicture, handleWebSplit } from "./websplit.ts";
 import { initDataOf, verifyInitData } from "./telegram.ts";
@@ -166,6 +167,9 @@ export default {
       // Telegram Mini App and its bot; null for every other path.
       const miniApp = await handleMiniApp(req, env, ctx);
       if (miniApp) return withCors(miniApp, cors);
+      // The user's own phone tells of a payment.
+      const pay = await handlePay(req, env, ctx);
+      if (pay) return pay;
       // A split, or everything shared with a friend, in a browser: for someone without Telegram. Pages of their own: no CORS.
       const webSplit = await handleWebSplit(req, env, ctx) ?? await handleWebDebts(req, env, ctx) ?? await handleGroupPicture(req, env);
       if (webSplit) return webSplit;

@@ -13,6 +13,7 @@ import { nudge } from "./nudge.ts";
 import { deletePerson, savePerson } from "./people.ts";
 import { photoFile } from "./photos.ts";
 import { deletePlan, extendPlan, savePlan } from "./plans.ts";
+import { payLink, takePurchases } from "./purchases.ts";
 import { saveReminders } from "./reminders.ts";
 import { settleAll } from "./settle.ts";
 import { shareSplit } from "./share.ts";
@@ -57,6 +58,8 @@ const METHODS = {
   photo_file: photoFile,
   category_guess: guessCategory,
   tip_link: tipLink,
+  pay_link: payLink,
+  pay_taken: takePurchases,
 } as const;
 
 export type Method = keyof typeof METHODS;

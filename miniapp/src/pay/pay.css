@@ -1,0 +1,47 @@
+/* Where purchases that add themselves are set up (Pay.tsx). Under the sky a page to be read from the top: what it is, and what to do. */
+.pay-page { display: grid; gap: 10px; padding: 12px 16px 18px; }
+/* Once the sky is gone, the page goes softly under what Telegram draws at the top. Until then this lies behind the sky. */
+.pay-page::before { --veil: calc(var(--top) + 12px); content: ""; position: sticky; top: 0; z-index: 2; height: var(--veil); margin: calc(-1 * var(--veil)) -16px 0; background: linear-gradient(var(--page) calc(100% - 26px), transparent); pointer-events: none; }
+.pay-hero { z-index: 3; }
+.pay-page > h2 { padding: 0 4px; font: 650 26px/1.15 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
+.pay-page > p { padding: 0 4px; font-size: 16px; line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
+.pay-page > .segmented { margin-top: 8px; }
+.pay-page > .section { margin-top: 12px; padding: 0; }
+.pay-page .row.danger .row-title, .pay-page .row.danger .tile { color: var(--danger); }
+/* The steps look as they do where an AI is asked (exchange/). Names of what stands in the other app are looked for over there: they stand out. */
+.pay-steps { margin: 14px 4px 0; }
+.pay-steps strong { font-weight: 600; color: var(--ink); }
+.pay-steps b strong { font-weight: inherit; color: var(--accent); }
+:root[data-shade="dark"] .pay-steps b strong { color: var(--on-field-2); }
+.pay-steps .button { margin-top: 10px; min-height: 46px; font-size: 16px; }
+/* The action over there, with everything in its place. */
+.pay-action { display: grid; margin-top: 10px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font-size: 15px; line-height: 20px; }
+.pay-action > p { padding: 12px 14px; font-size: 15px; line-height: 21px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pay-action u { text-decoration: none; color: var(--accent); }
+.pay-action dl { margin: 0; }
+.pay-action dl > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin-left: 14px; padding-right: 14px; border-top: 1px solid var(--line); }
+.pay-action dt { color: var(--ink-2); }
+.pay-action dd { margin: 0; color: var(--accent); }
+.pay-field { padding-left: 14px; }
+.pay-field dt { color: var(--ink); }
+.pay-field i { display: block; padding: 4px 10px; border-radius: 8px; background: var(--accent-soft); font-style: normal; }
+:root[data-shade="dark"] :is(.pay-action u, .pay-action dd) { color: var(--on-field-2); }
+/* What it doesn't do, for whoever wonders. */
+.pay-limits { display: grid; gap: 8px; margin: 14px 4px 0; padding: 0; list-style: none; font-size: 14px; line-height: 19px; color: var(--ink-2); }
+.pay-limits strong { font-weight: 600; }
+/* What the phone has told us so far, under the steps and always in sight. */
+.pay-heard { display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 10px; border-radius: 20px; background: var(--card); box-shadow: var(--lift); }
+.pay-heard-sign { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 15px; background: var(--accent-soft); color: var(--accent); }
+:root[data-shade="dark"] .pay-heard-sign { color: var(--on-field-2); }
+.pay-heard p { display: grid; gap: 1px; font-size: 14px; line-height: 19px; color: var(--ink-2); }
+.pay-heard b { font: 600 16px/20px var(--display); color: var(--ink); }
+.pay-heard[data-heard="trial"] .pay-heard-sign { background: var(--plus); color: var(--card); }
+.pay-heard[data-heard="bare"] .pay-heard-sign { background: color-mix(in srgb, var(--wood) 30%, var(--card)); color: var(--ink); }
+@media (prefers-reduced-motion: no-preference) {
+  /* It listens. */
+  .pay-heard[data-heard=""] .pay-heard-sign > svg { animation: pay-listens 2.4s ease-in-out infinite; }
+}
+@keyframes pay-listens { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+/* The two that look like one, under each other. */
+.pay-twice > p { padding: 0 4px 14px; color: var(--ink-2); }
+.pay-twice > .list { margin-bottom: 16px; }

@@ -7,7 +7,7 @@
 // undone with «anular»: to «cancelar» a debt is, in much of America, to pay it.
 
 import { plurals } from "./plurals.ts";
-import type { Words } from "./words.ts";
+import { type Words, both } from "./words.ts";
 
 const many = plurals("es");
 const estrellas = (n: number) => many(n, { one: "# Estrella", other: "# Estrellas" });
@@ -77,6 +77,13 @@ export const es: Words = {
   planLeft: (emoji, title, name) => `${emoji} El reparto ${title} ya no se añadirá automáticamente: ${name} eliminó su cuenta.`,
   planUnfriended: (emoji, title) => `${emoji} El reparto ${title} ya no se añadirá automáticamente: alguien que participa ya no está entre tus amigos.`,
 
+  purchase: {
+    told: (shop, sum) => `💳 ${both(shop, sum)}\n${sum === null ? "Ya está entre tus gastos, pero el teléfono no dijo el importe." : "Ya está entre tus gastos. ¿Pagaste también por otros? Repártelo."}`,
+    type: "Escribir el importe",
+    drop: "No guardarlo",
+    dropped: "No se guardará. Si ya está en la app, desaparecerá la próxima vez que la abras.",
+  },
+
   start: (name) =>
     `¡Hola, ${name}! Non Bank reparte cuentas entre amigos: a partes iguales, por importe ` +
     "o producto por producto, con la foto del recibo. Siempre sabe quién le debe a quién, en cualquier moneda.\n\n" +
@@ -85,6 +92,7 @@ export const es: Words = {
     "Abre la app, toca + y añade un reparto. Desde ahí, envíalo a tus amigos: abren el enlace, eligen su nombre " +
     "y ven su parte. Te escribo aquí cuando alguien te añade a un reparto, lo cambia o te paga.\n\n" +
     "Si envías a este chat la foto de un recibo, la app se abre con las líneas ya leídas: un toque y dices qué es de quién.\n\n" +
+    "En el iPhone, los pagos con Apple Pay pueden añadirse solos: en la app, Ajustes → Apple Pay.\n\n" +
     `Para invitar a tus amigos a un grupo, escribe @${bot} en cualquier chat y elige el grupo: quien toque el botón ya está dentro.`,
   receipt: "🧾 ¿Un recibo? Yo lo leo y tú dices qué es de quién.",
   done: "Listo",

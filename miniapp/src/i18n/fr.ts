@@ -97,6 +97,8 @@ const fr: Strings = {
   nothingFound: "Aucun résultat",
   copied: (what) => `Copié\u00a0: ${what}`,
   repeats: "Se répète",
+  byPhone: "Payé avec Apple Pay",
+  howMuch: "Combien\u00a0?",
   unsent: {
     mark: "Pas encore envoyé",
     refusedMark: "Envoi impossible",
@@ -849,6 +851,8 @@ const wallets: PartWords["wallets"] = {
 const more: PartWords["more"] = {
   wallets: "Portefeuilles crypto",
   walletsNote: "Soldes et transferts par adresse",
+  pay: "Apple Pay",
+  payNote: "Les achats s’ajoutent tout seuls",
   receiptDate: "Utiliser la date du ticket",
   receiptDateNote: "Pour les dépenses scannées",
 };
@@ -1063,4 +1067,64 @@ Voici ce que j’ai :
   billsNote: "Pour IHateMoney",
 };
 
-export const language: Language = { words: fr, parts: { wallets, more, people, exchange }, kinds: KINDS };
+const pay: PartWords["pay"] = {
+  title: "Apple Pay",
+  head: "Les achats s’ajoutent tout seuls",
+  note: "Payez avec votre iPhone, et le commerce et le montant sont dans votre liste. Il ne reste qu’à choisir avec qui partager.",
+  once: "À configurer une seule fois, sur votre iPhone, dans l’appli Raccourcis d’Apple.",
+  which: "Version d’iOS",
+  versions: { earlier: "iOS 17–26", latest: "iOS 27" },
+
+  steps: {
+    copy: ["Copiez votre adresse", "Elle n’est qu’à vous\u00a0: la personne qui l’a peut ajouter des dépenses à votre liste."],
+    automation: ["Créez une automatisation", "Ouvrez Raccourcis, puis *Automatisation*, *Nouvelle automatisation* et *Cartes*. Sur iOS 17 et 18, c’est *Transaction*."],
+    cards: ["Cochez vos cartes", "Et *Exécuter immédiatement*, pour ne jamais avoir à confirmer. Puis *Créer un raccourci*, sur certains iPhone après *Suivant*."],
+    shortcut: ["Créez un raccourci", "Ouvrez Raccourcis, puis *+*, *Automatisation* et *Cartes*. *N’importe quelle carte* convient, laissez ainsi."],
+    fetch: ["Ajoutez *Obtenir le contenu de l’URL*", "Cherchez l’action par son nom et collez l’adresse là où il est écrit *URL*."],
+    open: ["Dépliez-la avec la flèche", "*En afficher plus*, au bout de la ligne. La méthode est *POST*, le corps *JSON*."],
+    fields: ["Ajoutez deux champs de texte", "Nommez-les *shop* et *sum*, comme sur l’image. Pour les remplir, choisissez *Entrée du raccourci* au-dessus du clavier, touchez ces mots et prenez *Commerçant* ou *Montant*."],
+    locked: ["Autorisez-le quand l’iPhone est verrouillé", "C’est dans *ⓘ*, *Confidentialité*."],
+    run: ["Appuyez une fois sur *▶*", "L’iPhone demande l’autorisation\u00a0: donnez-la pour toujours. Puis *OK* ou la coche en haut. Ici, vous verrez que c’est bien arrivé."],
+  },
+  copy: "Copier l’adresse",
+  address: "l’adresse",
+  action: { get: "Obtenir le contenu de", method: "Méthode", body: "Demander le corps", shop: "Commerçant", sum: "Montant" },
+
+  waiting: "On attend votre iPhone",
+  waitingNote: "Dès qu’il donne signe de vie, c’est écrit ici.",
+  works: "Votre iPhone a donné signe de vie\u00a0!",
+  worksNote: "Maintenant, payez quelque chose avec.",
+  bare: "Quelque chose est arrivé, sans commerce ni montant",
+  bareNote: "Comparez l’action avec l’image. Si tout est pareil, essayez avec un vrai paiement.",
+
+  on: "Ça marche",
+  last: "En dernier",
+  tell: "Message du bot",
+  tellNote: "Après chaque achat",
+  again: "Comment configurer",
+  againNote: "Autre iPhone, autre carte",
+  off: "Désactiver",
+  offTitle: "Désactiver Apple Pay\u00a0?",
+  offNote: "Les nouveaux achats n’arriveront plus. Ceux de votre liste restent. Supprimez aussi l’automatisation dans Raccourcis.",
+  offYes: "Désactiver",
+  start: "Configurer",
+
+  limits: [
+    "Ce que vous payez en ligne ou dans une appli n’arrive pas\u00a0: l’iPhone n’en dit rien.",
+    "Rien n’arrive\u00a0? Dans les réglages de l’iPhone, sous *Apps*, *Cartes*, les données cellulaires doivent être activées.",
+    "Le commerce et le montant passent par notre serveur et y sont effacés dès que l’appli les a.",
+  ],
+
+  many: (n) => many(n, { one: "# nouvel achat", other: "# nouveaux achats" }),
+  split: "Partager",
+
+  twice: "C’est le même achat\u00a0?",
+  twiceNote: "L’un vient de votre iPhone, vous avez ajouté l’autre. Si c’est le même, le vôtre reste.",
+  keepOne: "Oui, le même",
+  keepBoth: "Non, deux",
+
+  gone: "Cet achat n’est plus ici",
+  goneNote: "Il a été supprimé après le message du bot.",
+};
+
+export const language: Language = { words: fr, parts: { wallets, more, people, exchange, pay }, kinds: KINDS };

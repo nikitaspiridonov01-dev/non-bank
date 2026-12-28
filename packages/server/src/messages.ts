@@ -19,6 +19,8 @@ export interface Message {
   /** Telegram HTML. */
   text: string;
   buttons: Button[];
+  /** It comes without a sound: the reader has just done what it is about. */
+  quiet?: boolean;
 }
 
 /** A row of the outbox with everything its message needs. */
@@ -86,6 +88,14 @@ export interface GroupJoined {
   said: string | null;
 }
 
+/** What a "purchase" row of the outbox carries: the reader's phone told of a payment (purchases.ts). */
+export interface Purchased {
+  id: string;
+  /** Either may be empty: the phone didn't say. */
+  shop: string;
+  sum: string;
+}
+
 /** The message, or null when there is nothing left to say. */
 export function render(row: Pending): Message | null {
   const w = wordsFor(row.lang);
@@ -140,6 +150,16 @@ export function render(row: Pending): Message | null {
     return {
       text: `${w.settled.closed(who, all)}${paid === null ? "" : `\n${(paid.mine ? w.settled.toYou : w.settled.byYou)(money(paid.amount, paid.currency))}`}`,
       buttons: [open, { text: w.wrong, action: `undoall ${id}` }],
+    };
+  }
+  if (row.kind === "purchase") {
+    const { id, shop, sum } = JSON.parse(row.ref) as Purchased;
+    // As the phone wrote it. Nought is what it says when it doesn't know yet.
+    const known = /[1-9\u0661-\u0669\u06f1-\u06f9]/.test(sum);
+    return {
+      text: w.purchase.told(shop ? bold(shop) : null, known ? escape(sum) : null),
+      buttons: [{ text: known ? w.splitIt : w.purchase.type, open: `b_${id}` }, { text: w.purchase.drop, action: `drop ${id}` }],
+      quiet: true,
     };
   }
   if (row.kind === "nudge") {

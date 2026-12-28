@@ -1,5 +1,6 @@
 // The words of the pages a browser opens: a split (/s/…, websplit.ts) and
-// everything shared with one person (/d/…, webdebts.ts).
+// everything shared with one person (/d/…, webdebts.ts); and what a phone is
+// answered that tells of a payment (/pay/…, pay.ts).
 //
 // A page speaks the language of whoever reads it, as their browser asks for
 // it (Accept-Language); one that isn't here is English. English is here;
@@ -102,6 +103,16 @@ const en = {
     telegramNote: "Open this in Non Bank to keep it with your other splits and to split your own bills.",
     joined: (name: string) => `${name} is on Telegram now`,
     joinedNote: (from: string) => `Everything shared with ${from} is in Non Bank there.`,
+  },
+
+  /** What the automation of a phone is answered. It is read where that is set up, under the action that sends a payment here, by whoever has just run it by hand. */
+  phone: {
+    paid: "Non Bank has this payment.",
+    trial: "It works. Now pay for something with Apple Pay: it adds itself to Non Bank.",
+    bare: "Non Bank got a message with no shop and no sum in it. The method has to be POST and the request body JSON, with two text fields: shop and sum. If that’s how it is, try a real payment.",
+    unknown: "This address doesn’t work any more. Copy the new one in Non Bank: Settings → Apple Pay.",
+    often: "Too many payments at once. Try again in a few minutes.",
+    broken: "Something went wrong. Try again in a minute.",
   },
 };
 

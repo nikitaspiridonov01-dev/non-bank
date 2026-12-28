@@ -10,7 +10,7 @@
 // would be cut before a vowel.
 
 import { plurals } from "./plurals.ts";
-import type { Words } from "./words.ts";
+import { type Words, both } from "./words.ts";
 
 const many = plurals("fr");
 
@@ -79,6 +79,13 @@ export const fr: Words = {
   planLeft: (emoji, title, name) => `${emoji} ${title} ne s’ajoutera plus automatiquement\u00a0: ${name} a supprimé son compte.`,
   planUnfriended: (emoji, title) => `${emoji} ${title} ne s’ajoutera plus automatiquement\u00a0: quelqu’un qui y participe n’est plus dans vos amis.`,
 
+  purchase: {
+    told: (shop, sum) => `💳 ${both(shop, sum)}\n${sum === null ? "Cette dépense est dans votre liste, mais le téléphone n’a pas donné le montant." : "Cette dépense est dans votre liste. Vous avez aussi payé pour d’autres\u00a0? Partagez-la."}`,
+    type: "Saisir le montant",
+    drop: "Ne pas la garder",
+    dropped: "Elle ne sera pas gardée. Si elle est déjà dans l’appli, elle disparaîtra à la prochaine ouverture.",
+  },
+
   start: (name) =>
     `Bonjour ${name}\u00a0! Non Bank partage les dépenses entre amis\u00a0: à parts égales, par montants, ` +
     "ou article par article à partir d’une photo du ticket. Il retient qui doit combien à qui, dans toutes les devises.\n\n" +
@@ -87,6 +94,7 @@ export const fr: Words = {
     "Ouvrez l’appli, touchez + et ajoutez un partage. De là, envoyez-le à vos amis\u00a0: ils ouvrent le lien, choisissent leur nom " +
     "et voient leur part. Je vous écris ici quand quelqu’un vous ajoute à un partage, le modifie ou vous rembourse.\n\n" +
     "Envoyez la photo d’un ticket dans cette discussion\u00a0: l’appli s’ouvre avec les lignes déjà lues, il ne reste qu’à dire qui a pris quoi.\n\n" +
+    "Sur iPhone, les paiements Apple Pay peuvent s’ajouter tout seuls\u00a0: dans l’appli, Paramètres → Apple Pay.\n\n" +
     `Pour inviter des amis dans un groupe, tapez @${bot} dans n’importe quelle discussion et choisissez le groupe\u00a0: il suffit de toucher le bouton pour en faire partie.`,
   receipt: "🧾 Un ticket\u00a0? Je lis ce qu’il y a dessus, et vous dites qui a pris quoi.",
   done: "C’est fait",

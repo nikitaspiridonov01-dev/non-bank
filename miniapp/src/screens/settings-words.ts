@@ -1,5 +1,5 @@
-// What the settings say of what the app has learned since: the wallets, and
-// the date of a receipt. The rest of their words comes with the first script
+// What the settings say of what the app has learned since: the wallets,
+// payments with Apple Pay, and the date of a receipt. The rest of their words comes with the first script
 // of the app (i18n/en.ts), where there is no room to spare: these come with
 // the settings themselves.
 
@@ -9,6 +9,9 @@ import type { Loose } from "../i18n/parts.ts";
 const en = {
   wallets: "Crypto wallets",
   walletsNote: "Balances and transfers by address",
+  /** Leads to where payments with the phone are set up to come in by themselves (pay/). */
+  pay: "Apple Pay",
+  payNote: "Purchases add themselves",
   /** A switch: an expense read from a receipt is dated by it, not by the day it is added. */
   receiptDate: "Use the receipt’s date",
   receiptDateNote: "For scanned expenses",

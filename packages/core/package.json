@@ -13,6 +13,7 @@
     "./coins": "./src/coins.ts",
     "./chains": "./src/chains/index.ts",
     "./exchange": "./src/exchange/index.ts",
+    "./purchase": "./src/purchase.ts",
     "./card": "./src/card/index.ts",
     "./ios": "./src/ios.ts"
   },

@@ -4,6 +4,7 @@ import { type Group, listGroups } from "./groups.ts";
 import { type Input, bad } from "./input.ts";
 import { type Person, listPeople } from "./people.ts";
 import { type Plan, listPlans } from "./plans.ts";
+import { type Purchase, waitingPurchases } from "./purchases.ts";
 import { type Split, type SplitRow, toSplit } from "./splits.ts";
 
 const PAGE = 200;
@@ -32,6 +33,8 @@ export interface SyncResult {
   plans: Plan[] | null;
   /** The groups the user sees, all of them. Like `people`. */
   groups: Group[] | null;
+  /** Payments of the user's phone for the app to take, with the last page; not there when there are none. They come until it says that it has them. */
+  purchases?: Purchase[];
   splits: Split[];
   /** Splits that were deleted or that the user is no longer part of. */
   gone: string[];
@@ -72,6 +75,7 @@ export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
     people: more ? [] : alike ? null : await listPeople(ctx),
     plans: more ? [] : same ? null : await listPlans(ctx),
     groups: more ? [] : alike ? null : await listGroups(ctx),
+    ...(!more && ctx.purchases > 0 && { purchases: await waitingPurchases(ctx) }),
     splits,
     gone: input.cursor === undefined ? [] : gone,
     cursor: more ? `${last!.changed}.${last!.id}` : String(ctx.ms),
@@ -113,7 +117,8 @@ function parseCursor(cursor: unknown): { since: number; after: string } {
 /**
  * Remembers the user and their current name. One read, plus a write on the
  * first visit of a day. The read says as well whether there is news of
- * their groups: the look for news asks for nothing else then.
+ * their groups, and payments of their phone: the look for news asks for
+ * nothing else then.
  *
  * Their language as well: the one the bot writes to them in. The app says
  * with every call which language it is in, and that is the one: they may
@@ -130,10 +135,11 @@ export async function visit(ctx: Context, chat = false): Promise<void> {
   const username = telegramUsername(ctx.user);
   const known = await ctx.db.get<{
     name: string; named: number; lang: string; can_write: number; muted: number; seen_at: number; username: string | null;
-    details: string | null; details_at: number | null; zone: string | null; groups_at: number | null;
+    details: string | null; details_at: number | null; zone: string | null; groups_at: number | null; purchases: number;
   }>(
     `SELECT name, named, lang, can_write, muted, seen_at, username, details, details_at, zone,
-            (SELECT max(g.changed_at) FROM group_people mine JOIN groups g ON g.id = mine.group_id WHERE mine.user_id = :id AND mine.joined = 1) AS groups_at
+            (SELECT max(g.changed_at) FROM group_people mine JOIN groups g ON g.id = mine.group_id WHERE mine.user_id = :id AND mine.joined = 1) AS groups_at,
+            (SELECT count(*) FROM purchases WHERE user_id = :id) AS purchases
        FROM users WHERE id = :id`,
     { id: ctx.user.id },
   );
@@ -166,4 +172,5 @@ export async function visit(ctx: Context, chat = false): Promise<void> {
   ctx.details = known?.details ?? "";
   ctx.detailsAt = ctx.details ? known?.details_at ?? 0 : 0;
   ctx.groupsAt = known?.groups_at ?? 0;
+  ctx.purchases = known?.purchases ?? 0;
 }

@@ -84,6 +84,15 @@ describe("one device", () => {
     expect(contents(again)).toEqual({ a: 2 });
   });
 
+  it("knows what was there, also once it is removed", async () => {
+    const log = await start("phone");
+    await log.put([["e:1", "coffee"]]);
+    await log.remove(["e:1"]);
+    expect([log.get("e:1"), log.seen("e:1"), log.seen("e:2")]).toEqual([undefined, true, false]);
+    // And on every other device.
+    expect((await start("desk")).seen("e:1")).toBe(true);
+  });
+
   it("lists by prefix", async () => {
     const log = await start("phone");
     await log.put([["e:1", 1], ["r:1", 2], ["e:2", 3]]);

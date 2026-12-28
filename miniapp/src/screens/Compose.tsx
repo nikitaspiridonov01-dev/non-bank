@@ -9,6 +9,7 @@ import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { goBack, useBack } from "../lib/back.ts";
 import { type Room, piles } from "../lib/bench.ts";
 import { OPERATOR_SIGN, type Operator, type Sum, leftAmount, operate, percentTyped, pressSum, sumOf, sumTyped } from "../lib/calc.ts";
+import { paidByPhone } from "../lib/feed.ts";
 import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, paidEvenly, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
@@ -179,8 +180,10 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     return { ...turn(open, "own", to, me), slide: to, is: before || saved || plan ? "own" : null };
   });
   const [rule, setRule] = useState<RepeatRule | null>(repeat?.rule ?? plan?.rule ?? null);
+  /** It came by itself when it was paid for (pay/), and nobody has said yet what it is. */
+  const unfiled = expense !== undefined && paidByPhone(expense.id) && expense.category === GENERAL;
   /** The category is the user's choice: the title no longer guesses it. */
-  const [picked, setPicked] = useState(saved !== undefined || before !== undefined || plan !== undefined);
+  const [picked, setPicked] = useState(!unfiled && (saved !== undefined || before !== undefined || plan !== undefined));
   const [printed, setPrinted] = useState<number | null>(null);
   /**
    * The steps that are open. `as` is the way they ask for when it is not the
@@ -224,8 +227,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const touched = useRef(false);
   const runs = useRef(0);
   const saving = useRef(false);
-  /** The same for every try at saving: a second try must not make a second split or a second plan. */
-  const fresh = useRef({ split: newId(), plan: newId(12), at: 0 });
+  /**
+   * The same for every try at saving: a second try must not make a second split or a second plan. A split of what was paid for with the
+   * phone keeps the end of its id: what the bot wrote about it leads to it still.
+   */
+  const fresh = useRef({ split: expense && paidByPhone(expense.id) ? expense.id.slice(4) : newId(), plan: newId(12), at: 0 });
   /** What the expense was filed under before it was turned into money that came in. */
   const spent = useRef<{ category: string; emoji: string } | null>(null);
 
@@ -681,6 +687,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   };
   const kindAgain = useRef(kindBy);
   kindAgain.current = kindBy;
+  // The shop is being asked about already, or nobody could say: what is known by now is known at once.
+  useEffect(() => {
+    if (unfiled) kindBy(draft.title.trim());
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the expense opens
+  }, []);
   // A finger going down the screen pulls at the heading, which gives a little, like a thing on a string. Let go far enough down, it is typed
   // into, as by a tap on it: the finger is where the keys are, and the heading is not.
   const tug = useMotionValue(0);

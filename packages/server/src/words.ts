@@ -93,6 +93,9 @@ export interface Words {
   planLeft: (emoji: string, title: string, name: string) => string;
   planUnfriended: (emoji: string, title: string) => string;
 
+  /** The reader's phone told of a payment with Apple Pay (purchases.ts): in which shop and how much, as far as it said. `type` and `drop` are buttons: for a sum it didn't say, and for what isn't to be kept. */
+  purchase: { told: (shop: string | null, sum: string | null) => string; type: string; drop: string; dropped: string };
+
   // What the bot answers in its chat.
   start: (name: string) => string;
   /** `bot`: its username, without the @. */
@@ -142,6 +145,8 @@ export interface Words {
 }
 
 const stars = (n: number) => (n === 1 ? "1 Star" : `${n} Stars`);
+/** A shop and a sum in one line, or whichever of them is known. */
+export const both = (shop: string | null, sum: string | null): string => [shop, sum].filter((one) => one !== null).join(", ");
 
 const en: Words = {
   locale: "en",
@@ -206,6 +211,13 @@ const en: Words = {
   planLeft: (emoji, title, name) => `${emoji} ${title} won’t be added by itself any more: ${name} deleted their account.`,
   planUnfriended: (emoji, title) => `${emoji} ${title} won’t be added by itself any more: someone in it is no longer among your friends.`,
 
+  purchase: {
+    told: (shop, sum) => `💳 ${both(shop, sum)}\n${sum === null ? "It’s with your expenses now, but the phone didn’t say how much it was." : "It’s with your expenses now. Paid for others too? Split it."}`,
+    type: "Type the amount",
+    drop: "Don’t keep it",
+    dropped: "It won’t be kept. If it’s in the app already, it goes the next time you open it.",
+  },
+
   start: (name) =>
     `Hi, ${name}! Non Bank splits bills with friends: by equal shares, by amounts, ` +
     "or item by item from a photo of the receipt. It remembers who owes whom in any currency.\n\n" +
@@ -214,6 +226,7 @@ const en: Words = {
     "Open the app, tap + and add a split. Send it to your friends from there: they open the link, pick their name, " +
     "and see their share. I write here when someone adds you to a split, changes it or pays you back.\n\n" +
     "A photo of a receipt sent to this chat opens the app with its lines read: one tap, and you say who had what.\n\n" +
+    "On an iPhone, payments with Apple Pay can add themselves: in the app, Settings → Apple Pay.\n\n" +
     `To invite friends to a group, type @${bot} in any chat and pick the group: whoever taps the button is in it.`,
   receipt: "🧾 A receipt? I’ll read what is on it, and you say who had what.",
   done: "Done",

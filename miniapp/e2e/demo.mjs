@@ -309,6 +309,18 @@ const clearNotes = async (page) => {
   }
   same(await page.locator(".note-card").count(), 0, "the messages are pushed away");
 };
+/** What the phone tells of in the demo, one payment after another: a bakery, flowers, the dinner of the sample receipt, and a ticket it gives no sum for. */
+const SHOPS = ["Pekara Kod Branke Beograd", "Flower Corner", "Trattoria Gatto", "City Metro"];
+/** Payments with the phone, up to the shop with this name: each is said by the app once it is in the list. */
+const paid = async (page, app, upTo) => {
+  for (const shop of SHOPS.slice(0, SHOPS.indexOf(upTo) + 1)) {
+    await page.locator(".stage-bar > button").click();
+    await page.locator(".stage-help").getByRole("button", { name: "Оплатить телефоном" }).click();
+    await toasted(app, shop);
+  }
+};
+/** The bot's messages lie over the top of the screen for a while: they aren't shown where they are not what is looked at. */
+const unnoticed = (page) => page.addStyleTag({ content: ".note-card { display: none !important; }" });
 /** The app of another one of the cast. */
 const as = async (page, app, who) => {
   await page.locator(".stage-people button:visible", { hasText: who }).click();
@@ -4378,7 +4390,7 @@ await run({
     await app.locator(".foreign-foot .button").click();
     await toasted(app, "Added 280 splits", 60_000);
     // The messages of the bot stay for a while and lie over the page.
-    await page.addStyleTag({ content: ".note-card { display: none !important; }" });
+    await unnoticed(page);
     await app.locator(".foreign").waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     await app.locator(".settings").waitFor({ state: "detached" });
@@ -7954,6 +7966,156 @@ await run({
     await app.getByRole("button", { name: "I’m Dan" }).click();
     await app.locator(".podium-place", { hasText: "You" }).waitFor();
     same(await app.locator(".toast").count(), 0, "whoever has said it themselves is not asked whether it is so");
+    same(page.errors, [], "errors");
+  },
+
+  "what is paid for with the phone is in the list by itself, filed and marked, and one tap leads to who it is shared with": async () => {
+    const { page, app } = await alex();
+    await unnoticed(page);
+    const [shop] = SHOPS;
+    const rows = app.locator(".feed .row", { hasText: shop });
+    await paid(page, app, shop);
+    same(await text(app.locator(".toast"))(), `${shop} · RSD 385 Split it`, "what came, and what can be done with it");
+    // The shop is one that neither the user's past nor the app's own words know: a model on the server does.
+    await becomes(async () => [await rows.count(), await text(rows)(), await rows.locator(".tile-mark").getAttribute("aria-label")], [1, `🍽️ ${shop} RSD 385`, "Paid with Apple Pay"], "in the list once, as food, with the mark of the phone");
+    await rows.click();
+    await becomes(text(app.locator(".layer.expense .expense-repeats")), "Paid with Apple Pay", "its card says how it came");
+    await page.keyboard.press("Escape");
+    await app.locator(".layer.expense").waitFor({ state: "detached" });
+    // One more, and this time the way that is offered is taken.
+    await page.locator(".stage-bar > button").click();
+    await page.locator(".stage-help").getByRole("button", { name: "Оплатить телефоном" }).click();
+    await app.locator(".toast", { hasText: SHOPS[1] }).getByRole("button", { name: "Split it" }).click();
+    await becomes(async () => [(await text(app.locator(".compose-sum"))()).replace(/\s+/g, ""), await middle(app)(), await text(app.locator(".way-line"))()], ["€18.90", "Split evenly", "Choose who is in it"], "its sum is there, and who is in it is the next tap");
+    await who(app).click();
+    await person(app, "Mila");
+    await next(app);
+    await person(app, "You");
+    await save(app);
+    await becomes(debtsOf(app), ["Mila You €9.45"], "half of it is hers");
+    await page.keyboard.press("Escape");
+    await app.locator(".layer.split").waitFor({ state: "detached" });
+    const flowers = app.locator(".feed .row", { hasText: SHOPS[1] });
+    await becomes(async () => [await flowers.count(), await flowers.locator(".tile-mark").count()], [1, 0], "one row, and it is the split: the expense it was made of has gone");
+    same(page.errors, [], "errors");
+  },
+
+  "the bot writes of a payment with the phone: one button of its message leads to who it is shared with, the other takes it out of the list again": async () => {
+    const { page, app } = await alex();
+    await paid(page, app, SHOPS[0]);
+    const note = page.locator(".note-card", { hasText: SHOPS[0] });
+    same(await text(note)(), `Бот пишет вам 💳 ${SHOPS[0]}, RSD 385.00 It’s with your expenses now. Paid for others too? Split it. Split it Don’t keep it`, "what it says");
+    await note.getByRole("button", { name: "Split it" }).click();
+    await becomes(async () => [await app.locator(".compose").count(), await middle(app)()], [1, "Split evenly"], "the app opens on it, to be split");
+    await page.waitForTimeout(600);
+    await page.keyboard.press("Escape");
+    await app.locator(".compose").waitFor({ state: "detached" });
+    const rows = app.locator(".feed .row", { hasText: SHOPS[1] });
+    await page.locator(".stage-bar > button").click();
+    await page.locator(".stage-help").getByRole("button", { name: "Оплатить телефоном" }).click();
+    await becomes(() => rows.count(), 1, "one more has come");
+    await page.locator(".note-card", { hasText: SHOPS[1] }).getByRole("button", { name: "Don’t keep it" }).click();
+    await becomes(() => rows.count(), 0, "and has gone");
+    same(page.errors, [], "errors");
+  },
+
+  "a payment the phone gives no sum for asks in the list how much it was": async () => {
+    const { page, app } = await alex();
+    await unnoticed(page);
+    const [shop, rows] = [SHOPS[3], app.locator(".feed .row", { hasText: SHOPS[3] })];
+    await paid(page, app, shop);
+    same(await text(app.locator(".toast").last())(), `${shop} How much?`, "what came, without a sum");
+    await becomes(async () => [await rows.count(), await text(rows)()], [1, `🚗 ${shop} How much?`], "in the list, asking");
+    await rows.click();
+    await app.locator(".compose .keypad").waitFor();
+    await page.keyboard.type("3.4");
+    await save(app);
+    await becomes(async () => [await rows.count(), await text(rows)(), await rows.locator(".tile-mark").count()], [1, `🚗 ${shop} €3.40`, 1], "the sum is in it, and it is still the one the phone told of");
+    same(page.errors, [], "errors");
+  },
+
+  "a purchase that came from the phone and was added by hand too is asked about, once, and taking it for one can be undone": async () => {
+    const { page, app } = await alex();
+    await unnoticed(page);
+    const own = app.locator(".feed .swipe .row", { hasText: SHOPS[2] });
+    const marks = async () => (await own.evaluateAll((rows) => rows.map((row) => row.querySelector(".tile-mark")?.getAttribute("aria-label") ?? "by hand"))).sort();
+    await paid(page, app, SHOPS[2]);
+    await add(app);
+    await scan(app);
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    await next(app);
+    await app.locator(".flow").waitFor({ state: "detached" });
+    // Nothing is asked over what is being written.
+    await page.waitForTimeout(2000);
+    same(await app.locator(".sheet").count(), 0, "not while it is on the screen");
+    await app.locator(".compose-bottom .button").click();
+    const sheet = app.locator(".sheet", { hasText: "The same purchase?" });
+    await sheet.waitFor();
+    const halves = (await sheet.locator(".row").allInnerTexts()).map((row) => row.replace(/\s+/g, " ").replace(/\d+:\d+ [AP]M/, "now"));
+    same(halves, [`🍽️ ${SHOPS[2]} Today, now €84.15`, `🍽️ ${SHOPS[2]} Today, now €84.15`], "the two of them, with when it was");
+    same(await marks(), ["Paid with Apple Pay", "by hand"], "both are in the list meanwhile");
+    await sheet.getByRole("button", { name: "Yes, it’s one" }).click();
+    await becomes(marks, ["by hand"], "what was added by hand says more, and stays");
+    await toasted(app, "Expense deleted");
+    await app.locator(".toast").getByRole("button", { name: "Undo" }).click();
+    await becomes(marks, ["Paid with Apple Pay", "by hand"], "both again");
+    await page.waitForTimeout(2500);
+    same(await app.locator(".sheet").count(), 0, "and that is not asked twice");
+    same(page.errors, [], "errors");
+  },
+
+  "purchases that add themselves are set up from the settings: the address to take along, what to tap for each iOS, and a word as soon as the phone gets through": async () => {
+    const { page, app } = await alex();
+    const copied = await ownClipboard(page);
+    const steps = () => app.locator(".pay-steps > li > b").allInnerTexts();
+    const heard = () => app.locator(".pay-heard b").innerText();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Apple Pay").click();
+    const head = text(app.locator(".pay-page > h2"));
+    await becomes(head, "Purchases add themselves", "what it is about");
+    same(await steps(), ["Copy your address", "Start an automation", "Tick your cards", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Press ▶ once"], "on iOS 17 to 26");
+    await app.getByRole("button", { name: "Copy the address" }).click();
+    await toasted(app, "Copied the address");
+    const address = await copied();
+    same(/^https:\/\/non-bank\.app\/pay\/[0-9A-Za-z]{22}$/.test(address), true, `an address of the user's own: ${address}`);
+    same(await text(app.locator(".pay-action"))(), `Get contents of ${address.replace("https://", "")} Method POST Request Body JSON shop Merchant sum Amount`, "the action as it has to look");
+    await app.getByRole("radio", { name: "iOS 27" }).click();
+    await becomes(steps, ["Copy your address", "Start a shortcut", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Let it run while locked", "Press ▶ once"], "on iOS 27");
+    same(await heard(), "Waiting for your iPhone", "nothing has come yet");
+    // The first payment gets through while the steps are on the screen.
+    await paid(page, app, SHOPS[0]);
+    await becomes(head, "It’s on", "it works");
+    same([await app.locator(".pay-heard").count(), await app.locator(".pay-steps").count()], [0, 0], "nothing left to do or to wait for");
+    await becomes(text(app.locator(".pay-page .row").first()), `🍽️ ${SHOPS[0]} RSD 385`, "what came is shown right here");
+    // The bot can be told to keep it to itself.
+    const tells = app.locator(".pay-page").getByRole("switch", { name: "Message from the bot" });
+    same(await tells.getAttribute("aria-checked"), "true", "it writes of each");
+    await tells.click();
+    await becomes(() => tells.getAttribute("aria-checked"), "false", "not any more");
+    const notes = await page.locator(".note-card").count();
+    await page.locator(".stage-bar > button").click();
+    await page.locator(".stage-help").getByRole("button", { name: "Оплатить телефоном" }).click();
+    await toasted(app, SHOPS[1]);
+    same(await page.locator(".note-card", { hasText: SHOPS[1] }).count(), 0, `the app says it, the bot doesn’t (${notes} before)`);
+    // The steps once more, for another phone: the address is the same one.
+    await app.getByRole("button", { name: "How to set it up" }).click();
+    await becomes(heard, "Waiting for your iPhone", "it listens again");
+    await app.getByRole("button", { name: "Copy the address" }).click();
+    same(await copied(), address, "the same address");
+    await page.keyboard.press("Escape");
+    await setting(app, "Apple Pay").click();
+    await app.getByRole("button", { name: "Turn it off" }).click();
+    await app.locator(".sheet", { hasText: "Turn off Apple Pay?" }).getByRole("button", { name: "Turn off", exact: true }).click();
+    await becomes(async () => [await app.locator(".pay-page").getByRole("button", { name: "Set it up" }).count(), await app.locator(".pay-page .row").count()], [1, 0], "off: it can be set up again");
+    same(await head(), "Purchases add themselves", "as it was in the beginning");
+    // With a new address: the old one is dead for good.
+    await app.getByRole("button", { name: "Set it up" }).click();
+    await app.getByRole("button", { name: "Copy the address" }).click();
+    same(await copied() === address, false, "another address");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await becomes(async () => (await app.locator(".feed .row .tile-mark").evaluateAll((marks) => marks.filter((mark) => mark.getAttribute("aria-label") === "Paid with Apple Pay"))).length, 2, "what came before stays");
     same(page.errors, [], "errors");
   },
 });

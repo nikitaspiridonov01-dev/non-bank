@@ -3,6 +3,7 @@ import { type Button, type Pending, escape, render } from "./messages.ts";
 import { ApiError } from "./errors.ts";
 import { type Pictured, keepPhoto, pictureIn } from "./photos.ts";
 import { runPlans } from "./plans.ts";
+import { dropPurchase } from "./purchases.ts";
 import { type InlineQuery, answerInline } from "./inline.ts";
 import { queueReminders } from "./reminders.ts";
 import { unsettle } from "./settle.ts";
@@ -103,6 +104,7 @@ export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise
         text: message.text,
         parse_mode: "HTML",
         link_preview_options: { is_disabled: true },
+        ...(message.quiet && { disable_notification: true }),
         ...(message.buttons.length > 0 ? { reply_markup: keyboard(platform, message.buttons) } : {}),
       });
       sent += 1;
@@ -237,6 +239,9 @@ async function handleButton(platform: Platform, bot: Bot, query: NonNullable<Upd
     } else if (action === "unlink") {
       await unlinkPerson(ctx, { id });
       answer = w.unlinked;
+    } else if (action === "drop") {
+      await dropPurchase(ctx, id);
+      answer = w.purchase.dropped;
     }
   } catch (error) {
     if (!(error instanceof ApiError)) throw error;

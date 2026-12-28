@@ -5,7 +5,7 @@ import { t } from "../i18n/index.ts";
 import type { Split } from "../data/store.ts";
 import { byValue, nameOf, payers, useApp } from "../data/view.ts";
 import { unnamedTitle } from "../lib/categories.ts";
-import { addedByRepeat } from "../lib/feed.ts";
+import { addedByRepeat, paidByPhone } from "../lib/feed.ts";
 import { money, plainAmount } from "../lib/format.ts";
 import { madeByPlan } from "../lib/plan.ts";
 import { Avatar } from "../ui/Cat.tsx";
@@ -57,7 +57,7 @@ export function SplitRow({ split, onClick }: { split: Split; onClick: () => void
   const share = split.members.find((member) => member.id === me.id)?.owed ?? 0;
   return (
     <Row
-      left={<Tile emoji={split.emoji} repeats={madeByPlan(split.id)} unsent={unsent} />}
+      left={<Tile emoji={split.emoji} came={madeByPlan(split.id) && "repeat"} unsent={unsent} />}
       title={split.title || t.compose.new}
       right={
         <>
@@ -72,14 +72,15 @@ export function SplitRow({ split, onClick }: { split: Split; onClick: () => void
   );
 }
 
-/** An expense or income of the user's own. Read from a receipt, it says how much the receipt lists. */
+/** An expense or income of the user's own. Read from a receipt, it says how much the receipt lists. Paid for with a phone that didn't say the sum, it asks for it. */
 export function ExpenseRow({ expense, onClick }: { expense: Expense; onClick: () => void }) {
   const kind = useApp((state) => categoryOf(state.categories, expense.category));
   const items = (expense.lines ?? []).filter((line) => line.kind === "item").length;
   return (
-    <Row left={<Tile emoji={kind.emoji} repeats={addedByRepeat(expense.id)} />} title={expense.title || unnamedTitle(kind, expense.income)}
+    <Row left={<Tile emoji={kind.emoji} came={addedByRepeat(expense.id) ? "repeat" : paidByPhone(expense.id) && "phone"} />} title={expense.title || unnamedTitle(kind, expense.income)}
       note={[items > 0 ? t.receipt.items(items) : "", expense.note].filter(Boolean).join(" · ")}
-      right={<Money amount={expense.amount} currency={expense.currency} sign={expense.income ? "always" : "auto"} className={expense.income ? "plus" : ""} />}
+      right={expense.amount === 0 ? <span className="link">{t.howMuch}</span>
+        : <Money amount={expense.amount} currency={expense.currency} sign={expense.income ? "always" : "auto"} className={expense.income ? "plus" : ""} />}
       onClick={onClick} />
   );
 }

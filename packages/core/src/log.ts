@@ -165,6 +165,11 @@ export class CloudLog {
     }
   }
 
+  /** Whether there is such an entry, or was one that has been removed. */
+  seen(id: string): boolean {
+    return this.#entries.has(id);
+  }
+
   /** Values must survive JSON. The change is visible at once; the promise is the upload. */
   put(changes: Iterable<readonly [id: string, value: unknown]>): Promise<void> {
     for (const [id, value] of changes) this.#append({ id, value, removed: false });

@@ -105,9 +105,9 @@ export function Said({ text, sums }: { text: string; sums: readonly Sum[] }) {
   return <>{amountsIn(text, sums).map((piece, i) => (typeof piece === "string" ? piece : <span key={i} data-copy={piece.plain}>{piece.text}</span>))}</>;
 }
 
-/** The picture of a row. `repeats`: the thing came by itself, from an expense or a split that repeats. */
-export function Tile({ emoji, repeats = false, unsent }: {
-  emoji: string; repeats?: boolean;
+/** The picture of a row. `came`: by itself, from an expense or a split that repeats, or from a payment with the phone. */
+export function Tile({ emoji, came, unsent }: {
+  emoji: string; came?: "repeat" | "phone" | false;
   /** Made without a connection and not on the server yet: null while it waits, or why it wasn't taken. Says more than that it repeats. */
   unsent?: string | null | undefined;
 }) {
@@ -116,7 +116,7 @@ export function Tile({ emoji, repeats = false, unsent }: {
       <Pic emoji={emoji} size={32} />
       {unsent !== undefined
         ? <i className={unsent === null ? "tile-mark" : "tile-mark warn"} role="img" aria-label={unsent === null ? t.unsent.mark : t.unsent.refusedMark}><Icon name="clock" size={12} /></i>
-        : repeats && <i className="tile-mark" role="img" aria-label={t.repeats}><Icon name="repeat" size={12} /></i>}
+        : came && <i className="tile-mark" role="img" aria-label={came === "phone" ? t.byPhone : t.repeats}><Icon name={came} size={12} /></i>}
     </span>
   );
 }

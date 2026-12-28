@@ -1,0 +1,35 @@
+/* A cat pays with its phone, and the slip comes out by itself (Till.tsx). All of it stands on the ground of the sky it is in. One round takes seven seconds: the phone goes over, the terminal nods, prints, and rests. */
+.till { --round: 7s; position: relative; width: 300px; height: 132px; margin: 0 auto; }
+.till > * { position: absolute; bottom: 0; line-height: 0; }
+.till-cat { left: 22px; transform-origin: 50% 100%; }
+.till > .till-phone { left: 92px; bottom: 12px; z-index: 2; transform: translate(42px, -12px); }
+.till > .till-waves { left: 178px; bottom: 32px; width: 20px; height: 28px; fill: var(--on-field); }
+.till-terminal { left: 208px; z-index: 1; }
+.till-terminal svg { display: block; }
+/* On the display, which begins at the fourth square and the fourth line, the rim included. */
+.till-tick { position: absolute; left: 16px; top: 12px; width: 32px; height: 16px; }
+/* It stands behind the terminal, and what is still inside isn't seen. */
+.till > .till-slip { left: 224px; bottom: 60px; width: 32px; height: 40px; overflow: hidden; }
+.till-slip svg { display: block; width: 32px; height: 40px; }
+:root[data-short] .till { height: 112px; }
+@media (prefers-reduced-motion: no-preference) {
+  .till-phone { animation: till-phone var(--round) ease-in-out infinite both; }
+  .till-waves path { opacity: 0; animation: till-wave var(--round) steps(1) infinite both; }
+  .till-waves path:nth-child(2) { animation-delay: 0.16s; }
+  .till-waves path:nth-child(3) { animation-delay: 0.32s; }
+  .till-tick { animation: till-tick var(--round) steps(1) infinite both; }
+  .till-slip svg { animation: till-slip var(--round) steps(1) infinite both; }
+  .till-cat { animation: till-glad var(--round) ease-out infinite both; }
+}
+[inert] .till *, .till[data-still] * { animation-play-state: paused; }
+@keyframes till-phone { 0%, 8% { transform: none; } 18%, 38% { transform: translate(42px, -12px); } 48%, 100% { transform: none; } }
+@keyframes till-wave { 0%, 19% { opacity: 0; } 20%, 33% { opacity: 1; } 34%, 100% { opacity: 0; } }
+@keyframes till-tick { 0%, 27% { opacity: 0; } 28%, 95% { opacity: 1; } 96%, 100% { opacity: 0; } }
+@keyframes till-slip {
+  0%, 33% { transform: translateY(40px); } 34% { transform: translateY(32px); } 37% { transform: translateY(28px); } 40% { transform: translateY(20px); }
+  43% { transform: translateY(12px); } 46% { transform: translateY(8px); } 49% { transform: translateY(4px); } 52%, 95% { transform: none; } 96%, 100% { transform: translateY(40px); }
+}
+@keyframes till-glad {
+  0%, 53% { transform: none; } 55% { transform: scale(1.08, 0.88); } 58% { transform: translateY(-14px) scale(0.97, 1.05); } 61% { transform: scale(1.08, 0.88); }
+  64% { transform: translateY(-9px); } 67% { transform: scale(1.04, 0.94); } 69%, 100% { transform: none; }
+}

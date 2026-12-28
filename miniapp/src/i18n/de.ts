@@ -104,6 +104,8 @@ const de: Strings = {
   nothingFound: "Nichts gefunden",
   copied: (what) => `${what} kopiert`,
   repeats: "Wiederholt sich",
+  byPhone: "Mit Apple Pay bezahlt",
+  howMuch: "Wie viel?",
   unsent: {
     mark: "Noch nicht gesendet",
     refusedMark: "Senden hat nicht geklappt",
@@ -854,6 +856,8 @@ const wallets: PartWords["wallets"] = {
 const more: PartWords["more"] = {
   wallets: "Krypto-Wallets",
   walletsNote: "Guthaben und Transfers per Adresse",
+  pay: "Apple Pay",
+  payNote: "Käufe tragen sich selbst ein",
   receiptDate: "Datum vom Beleg nehmen",
   receiptDateNote: "Für gescannte Ausgaben",
 };
@@ -1068,4 +1072,64 @@ Das habe ich:
   billsNote: "Für IHateMoney",
 };
 
-export const language: Language = { words: de, parts: { wallets, more, people, exchange }, kinds: KINDS };
+const pay: PartWords["pay"] = {
+  title: "Apple Pay",
+  head: "Käufe tragen sich selbst ein",
+  note: "Bezahl mit dem iPhone, und Geschäft und Betrag stehen in deiner Liste. Du wählst nur noch, mit wem du teilst.",
+  once: "Das richtest du einmal ein, auf dem iPhone, in Apples App „Kurzbefehle“.",
+  which: "iOS-Version",
+  versions: { earlier: "iOS 17–26", latest: "iOS 27" },
+
+  steps: {
+    copy: ["Kopier deine Adresse", "Sie gehört nur dir: Wer sie hat, kann etwas in deine Liste setzen."],
+    automation: ["Leg eine Automation an", "Öffne „Kurzbefehle“, dann *Automation*, *Neue Automation* und *Wallet*. In iOS 17 und 18 heißt es *Transaktion*."],
+    cards: ["Hak deine Karten an", "Und *Sofort ausführen*, damit nie nachgefragt wird. Dann *Kurzbefehl erstellen*, auf manchen iPhones erst nach *Weiter*."],
+    shortcut: ["Leg einen Kurzbefehl an", "Öffne „Kurzbefehle“, dann *+*, *Automation* und *Wallet*. *Jede Karte* passt so, wie es ist."],
+    fetch: ["Füge *Inhalte von URL abrufen* hinzu", "Such die Aktion nach ihrem Namen und setz die Adresse ein, wo *URL* steht."],
+    open: ["Klapp sie mit dem Pfeil auf", "*Mehr anzeigen*, am Ende der Zeile. Die Methode ist *POST*, der Haupttext *JSON*."],
+    fields: ["Füge zwei Textfelder hinzu", "Nenn sie *shop* und *sum*, wie im Bild. Für ihren Inhalt wähl über der Tastatur *Kurzbefehleingabe*, tipp darauf und nimm *Händler* oder *Betrag*."],
+    locked: ["Erlaub es auch bei gesperrtem iPhone", "Das steht unter *ⓘ*, *Datenschutz*."],
+    run: ["Drück einmal auf *▶*", "Das iPhone fragt, ob es darf: Erlaub es für immer. Dann *Fertig* oder der Haken oben. Hier siehst du, dass es angekommen ist."],
+  },
+  copy: "Adresse kopieren",
+  address: "Adresse",
+  action: { get: "Inhalte abrufen von", method: "Methode", body: "Haupttext anfordern", shop: "Händler", sum: "Betrag" },
+
+  waiting: "Warten auf dein iPhone",
+  waitingNote: "Sobald es sich meldet, steht es hier.",
+  works: "Dein iPhone hat sich gemeldet!",
+  worksNote: "Jetzt bezahl etwas damit.",
+  bare: "Es kam etwas an, aber ohne Geschäft und Betrag",
+  bareNote: "Vergleich die Aktion mit dem Bild. Stimmt alles, versuch es mit einer echten Zahlung.",
+
+  on: "Es läuft",
+  last: "Zuletzt",
+  tell: "Nachricht vom Bot",
+  tellNote: "Nach jedem Kauf",
+  again: "So richtest du es ein",
+  againNote: "Anderes iPhone, andere Karte",
+  off: "Ausschalten",
+  offTitle: "Apple Pay ausschalten?",
+  offNote: "Neue Käufe kommen dann nicht mehr an. Was in deiner Liste steht, bleibt. Lösch auch die Automation in „Kurzbefehle“.",
+  offYes: "Ausschalten",
+  start: "Einrichten",
+
+  limits: [
+    "Was du im Internet oder in einer App bezahlst, kommt nicht an: Davon meldet das iPhone nichts.",
+    "Es kommt nichts an? In den Einstellungen des iPhones müssen unter *Apps*, *Wallet* die mobilen Daten an sein.",
+    "Geschäft und Betrag laufen über unseren Server und werden dort gelöscht, sobald die App sie hat.",
+  ],
+
+  many: (n) => many(n, { one: "# neuer Kauf", other: "# neue Käufe" }),
+  split: "Teilen",
+
+  twice: "Derselbe Kauf?",
+  twiceNote: "Einer kam vom iPhone, den anderen hast du selbst eingetragen. Ist es derselbe, bleibt deiner.",
+  keepOne: "Ja, derselbe",
+  keepBoth: "Nein, zwei",
+
+  gone: "Diesen Kauf gibt es hier nicht mehr",
+  goneNote: "Er wurde nach der Nachricht des Bots gelöscht.",
+};
+
+export const language: Language = { words: de, parts: { wallets, more, people, exchange, pay }, kinds: KINDS };

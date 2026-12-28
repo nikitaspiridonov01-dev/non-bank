@@ -177,7 +177,7 @@ export function Feed() {
             {days.length === 0 && <p className="home-none">{found ? t.nothingFound : t.expenses.emptyMonth}</p>}
             <Long groups={days} head={({ date }) => day(date)}>
               {(item: Item) => (item.expense
-                ? <Swipe label={t.delete} icon="trash" danger onSwipe={(row) => void remove(item.expense!, row)}><ExpenseRow expense={item.expense} onClick={() => nav.open({ name: "expense", id: item.id })} /></Swipe>
+                ? <Swipe label={t.delete} icon="trash" danger onSwipe={(row) => void remove(item.expense!, row)}><ExpenseRow expense={item.expense} onClick={() => nav.open(item.expense!.amount === 0 ? { name: "compose", expense: item.expense! } : { name: "expense", id: item.id })} /></Swipe>
                 : item.split ? <SplitRow split={item.split} onClick={() => nav.open({ name: "split", id: item.id })} />
                 : part && <part.Row id={item.id} />)}
             </Long>

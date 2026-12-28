@@ -9,3 +9,9 @@ export function plurals(locale: string): ((n: number, forms: Forms) => string) &
     (forms[rules.select(n)] ?? forms.other).replace("#", number.format(n));
   return Object.assign(pick(cardinal), { ordinal: pick(ordinal) });
 }
+
+/** "3 expenses, 1 income and 2 payments": what there is any of, in one line. `and` is what the language puts before the last of them. */
+export function joined(and: string, all: readonly (readonly [n: number, said: string])[]): string {
+  const said = all.filter(([n]) => n > 0).map(([, text]) => text);
+  return said.length < 2 ? said.join("") : `${said.slice(0, -1).join(", ")} ${and} ${said.at(-1)!}`;
+}

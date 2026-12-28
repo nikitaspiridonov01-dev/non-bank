@@ -147,7 +147,7 @@ export const en = {
     owe: (sum: string) => `you owe ${sum}`,
     even: "nothing owed",
     notYours: "not in it",
-    paidBack: (from: string, to: string) => `${from} paid ${to} back`,
+    paidBack: (from: string, to: string) => `${from} paid ${to === "You" ? "you" : to} back`,
     /** A split of two where one paid all of it for the other: read out in full, and the words between their two cats. */
     paidFor: (from: string, to: string) => `${from} paid for ${to}`,
     paidForWord: "paid for",
@@ -787,6 +787,8 @@ export const en = {
     internal: "Something went wrong on our side. Try again.",
     unauthorized: "Telegram session is over. Close the app and open it again.",
     cantWrite: "The bot can’t write to you yet. Allow it to, and try again.",
+    /** The user's own expenses are kept there. What didn't fit is not lost: it waits on this device. */
+    full: "Your Telegram cloud is full, so this stays on this device only. Delete some of your own expenses to make room.",
   },
 };
 

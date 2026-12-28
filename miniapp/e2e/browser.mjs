@@ -98,14 +98,15 @@ export async function open(url, { before, where = { locale: "en-US", timezoneId:
 }
 
 /**
- * What the page copies is kept in the page from here on, and the returned
- * function reads the last of it. The clipboard itself belongs to the whole
+ * What the page copies is kept in the page from here on, for it to paste as
+ * well, and the returned function reads the last of it. The clipboard itself belongs to the whole
  * browser: checks that run at the same time would read each other's links.
  */
 export async function ownClipboard(page) {
   await page.evaluate(() => {
     window.copied = [];
     navigator.clipboard.writeText = async (text) => { window.copied.push(text); };
+    navigator.clipboard.readText = async () => window.copied.at(-1) ?? "";
   });
   return () => page.evaluate(() => window.copied.at(-1));
 }

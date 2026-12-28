@@ -368,6 +368,29 @@ describe("compact", () => {
     }
   });
 
+  it("leaves a line where it is while what replaces it is still on its way", async () => {
+    const log = await start("phone");
+    await fill(log);
+    // The change comes when compacting has begun, and its upload waits for the end of that.
+    let late: Promise<void> | null = null;
+    let seen: unknown;
+    cloud.afterGet = () => { late ??= log.put([["k3", "later"]]); };
+    let compacted = false;
+    cloud.beforeSet = async (key) => {
+      if (compacted) {
+        // The first write of the upload: what another device finds until then.
+        cloud.beforeSet = null;
+        seen = (await start("other")).get("k3");
+      }
+      compacted = key === "m_phone";
+    };
+    await log.compact();
+    await late;
+    cloud.afterGet = null;
+    expect(seen).toBe("38".repeat(200));
+    expect((await start("another")).get("k3")).toBe("later");
+  });
+
   it("never shows another device an old piece in place of a new one", async () => {
     const half = (letter: string) => letter.repeat(1900);
     const phone = await start("phone");
@@ -418,6 +441,78 @@ describe("limits", () => {
     expect(log.usage).toBeGreaterThan(0.99);
     await expect(log.put([["b", "x".repeat(3000)]])).rejects.toThrow(LogFullError);
     expect(log.unsent).toBe(1);
+  });
+
+  /** A log of so many pieces with four lines each, in a cloud that has no room for another. */
+  const crowded = async (pieces: number, local?: FakeLocal, name = "phone") => {
+    cloud = new FakeCloud();
+    const log = await start(name, local);
+    for (let i = 0; i < pieces * 4; i++) {
+      clock += 1;
+      await log.put([[`k${i}`, `${i % 10}`.repeat(950)]]);
+    }
+    for (let i = 0; cloud.data.size < MAX_KEYS; i++) cloud.data.set(`m_old${i}`, "0");
+    await log.refresh();
+    expect(log.usage).toBe(1);
+    return log;
+  };
+
+  it("puts what is new where something was deleted, once there can be no more pieces", async () => {
+    const log = await crowded(5);
+    await expect(log.put([["new", "n".repeat(900)]])).rejects.toThrow(LogFullError);
+    // Something in the middle goes: that makes room for what was waiting, and for nothing more.
+    clock += 1;
+    await log.remove(["k9"]);
+    expect([log.unsent, log.usage, cloud.data.size]).toEqual([0, 1, MAX_KEYS]);
+    expect(contents(await start("other"))).toEqual(contents(log));
+    expect([log.get("k9"), log.get("new")]).toEqual([undefined, "n".repeat(900)]);
+    await expect(log.put([["more", "m".repeat(900)]])).rejects.toThrow(LogFullError);
+    // An entry that is changed takes the place it had.
+    await log.remove(["k1", "k2"]);
+    clock += 1;
+    await log.put([["k14", "changed".repeat(130)]]);
+    expect(log.unsent).toBe(0);
+    expect(contents(await start("other"))).toEqual(contents(log));
+  });
+
+  it("writes over nothing the cloud has no newer line of yet", async () => {
+    const log = await crowded(4);
+    // Two changes at once, and the second one is too long for any piece: what it changes must not make room for the first.
+    clock += 1;
+    await expect(log.put([["new", "n".repeat(900)], ["k5", "b".repeat(1900)]])).rejects.toThrow(LogFullError);
+    expect(log.unsent).toBe(2);
+    expect([log.get("k5"), (await start("other")).get("k5")]).toEqual(["b".repeat(1900), "5".repeat(950)]);
+    // What fits where the old line was goes there, and the one after it waits.
+    clock += 1;
+    const next = await crowded(4, undefined, "tablet");
+    await expect(next.put([["k0", "a".repeat(950)], ["k6", "c".repeat(1900)]])).rejects.toThrow(LogFullError);
+    expect(next.unsent).toBe(1);
+    const seen = await start("another");
+    expect([seen.get("k0"), seen.get("k6")]).toEqual(["a".repeat(950), "6".repeat(950)]);
+  });
+
+  it("loses nothing through random edits in a cloud that is full", async () => {
+    const random = seeded(11);
+    const local = new FakeLocal();
+    let log = await crowded(6, local);
+    for (let step = 0; step < 300; step++) {
+      clock += 1;
+      const id = `k${Math.floor(random() * 30)}`;
+      const roll = random();
+      if (roll < 0.1) cloud.failNext = 1;
+      if (roll < 0.5) await log.put([[id, `${step}`.repeat(1 + Math.floor(random() * 250))]]).catch(() => {});
+      else if (roll < 0.85) await log.remove([id]).catch(() => {});
+      else if (roll < 0.93) await log.compact().catch(() => {});
+      else log = await start("phone", local).catch(() => log);
+      expect(cloud.data.size).toBeLessThanOrEqual(MAX_KEYS);
+    }
+    cloud.failNext = 0;
+    // Room for all that waits.
+    for (const key of [...cloud.data.keys()].filter((name) => name.startsWith("m_old")).slice(0, 40)) cloud.data.delete(key);
+    await log.refresh();
+    await log.flush();
+    expect([log.unsent, Object.keys(contents(log)).length > 5]).toEqual([0, true]);
+    expect(contents(await start("other"))).toEqual(contents(log));
   });
 
   it("erases everything, for every device and from this one's memory", async () => {

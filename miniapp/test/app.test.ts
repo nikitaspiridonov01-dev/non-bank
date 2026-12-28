@@ -727,6 +727,35 @@ describe("personal expenses", () => {
   });
 });
 
+describe("the user's Telegram cloud", () => {
+  it("is cleared of what was changed since when the app is opened, once there is enough of it", async () => {
+    const { cloud, local } = world.storage("alex");
+    const services = { api: world.api(CAST.alex), user: CAST.alex, cloud, local, fetch: async () => { throw new Error(); }, scan: async () => { throw new Error(); } };
+    const store = new Store(services);
+    await store.start();
+    const expense = { id: "lamp1", income: false, amount: 1400, currency: "EUR", date: Math.floor(Date.now() / 1000), category: "electronics", title: "Lamp" };
+    for (let i = 0; i < 24; i++) await store.saveExpense({ ...expense, note: `${i} `.repeat(250) });
+    const pieces = async () => (await cloud.keys()).filter((key) => key.startsWith("t_")).length;
+    const before = await pieces();
+    expect(before).toBeGreaterThan(4);
+    const had = store.state.expenses;
+
+    const again = new Store(services);
+    await again.start();
+    await settle();
+    expect(await pieces()).toBeLessThan(before);
+    expect(again.state.expenses).toEqual(had);
+    expect(again.state.cloudUsed).toBeCloseTo((await cloud.keys()).length / 1024);
+    // Another device finds it all as well, and there is nothing left to clear.
+    const now = await pieces();
+    const third = new Store({ ...services, local: { get: async () => null, set: async () => {} } });
+    await third.start();
+    await settle();
+    expect(third.state.expenses).toEqual(had);
+    expect(await pieces()).toBe(now);
+  });
+});
+
 describe("a receipt", () => {
   const lines = [
     { name: "Milk 1L", amount: 258, kind: "item" as const, quantity: 2 },

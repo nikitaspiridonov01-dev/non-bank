@@ -144,17 +144,23 @@
 /* A sheet that is typed into stands on the keyboard: --lift is how far that is, said by ui/frame.ts when the field
    is taken and before the keyboard is there. However much is in it, a sheet ends under what Telegram draws at the top of
    an app that fills the screen (--top), at the line a tall one hangs from: its handle and its title are never under those buttons. */
-.sheet { --most: 92%; position: relative; max-height: min(var(--most), calc(100% - var(--top) - 8px)); display: flex; flex-direction: column; padding: 0 16px calc(var(--bottom) + 8px); border-radius: 28px 28px 0 0; background: var(--page); translate: 0 calc(-1 * var(--lift, 0px)); transition: translate 0.26s cubic-bezier(0.22, 0.9, 0.3, 1); will-change: transform; }
+.sheet { --most: 92%; --under-title: 12px; position: relative; max-height: min(var(--most), calc(100% - var(--top) - 8px)); display: flex; flex-direction: column; padding: 0 16px calc(var(--bottom) + 8px); border-radius: 28px 28px 0 0; background: var(--page); translate: 0 calc(-1 * var(--lift, 0px)); transition: translate 0.26s cubic-bezier(0.22, 0.9, 0.3, 1); will-change: transform; }
 .sheet-frame[data-fresh] > .sheet, .sheet[data-swap] { transition: none; }
 /* A tall one hangs from the top, at the same distance whatever the keyboard does, and makes room for the keys inside itself. */
 .sheet.tall { height: calc(100% - max(var(--top) + 8px, 72px)); padding-bottom: max(calc(var(--bottom) + 8px), calc(var(--keyboard, 0px) + 12px)); translate: none; }
 /* Pulled up past its top, or standing on the keyboard, it must not show a gap below. */
 .sheet::after { content: ""; position: absolute; top: 100%; left: 0; right: 0; height: 100vh; background: inherit; }
-.sheet-grip { flex: none; padding: 8px 4px 12px; touch-action: none; cursor: grab; }
+.sheet-grip { flex: none; padding: 8px 4px var(--under-title); touch-action: none; cursor: grab; }
 /* What follows the height of what it holds (Fit): on its way to a new height it shows as much of that as it is tall. */
 .fit { overflow: hidden; overflow: visible clip; }
 .sheet-grip i { display: block; width: 38px; height: 5px; margin: 0 auto 10px; border-radius: 3px; background: var(--press); }
 .sheet-grip h2 { font: 600 21px/1.25 var(--display); }
+/* What scrolls in a sheet goes softly under the heading and at the foot, not at a line. */
+.soft-ends { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.soft-ends::before, .soft-ends::after { content: ""; position: absolute; z-index: 1; left: -16px; right: -16px; height: 16px; pointer-events: none; }
+.soft-ends::before { top: calc(1px - var(--under-title)); height: calc(var(--under-title) + 4px); background: linear-gradient(var(--page), transparent); }
+.soft-ends::after { bottom: 0; background: linear-gradient(transparent, var(--page)); }
+.soft-ends > :first-child { min-height: 0; margin-top: calc(2px - var(--under-title)); padding-top: calc(var(--under-title) - 2px); padding-bottom: 14px; }
 
 /* Every digit is as wide as any other: typing one in place of a pale zero moves nothing. */
 .typed { display: flex; align-items: center; justify-content: center; height: 68px; font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }

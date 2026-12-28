@@ -11,7 +11,7 @@ import type { Strings } from "./en.ts";
 import type { Language } from "./index.ts";
 import { KINDS } from "./kinds.de.ts";
 import type { PartWords } from "./parts.ts";
-import { plurals } from "./plurals.ts";
+import { joined, plurals } from "./plurals.ts";
 
 const many = plurals("de");
 
@@ -742,6 +742,7 @@ const de: Strings = {
     internal: "Bei uns ist etwas schiefgelaufen. Versuch es noch mal.",
     unauthorized: "Die Telegram-Sitzung ist abgelaufen. Schließ die App und öffne sie neu.",
     cantWrite: "Der Bot darf dir noch nicht schreiben. Erlaube es ihm und versuch es noch mal.",
+    full: "Deine Telegram-Cloud ist voll, deshalb bleibt das nur auf diesem Gerät. Lösch ein paar eigene Ausgaben, dann ist wieder Platz.",
   },
 };
 
@@ -903,8 +904,69 @@ const people: PartWords["people"] = {
 };
 
 const paybacksOf = (n: number) => many(n, { one: "# Rückzahlung", other: "# Rückzahlungen" });
+const incomesOf = (n: number) => many(n, { one: "# Einnahme", other: "# Einnahmen" });
+const entriesOf = (n: number) => many(n, { one: "# Eintrag", other: "# Einträge" });
 
 const exchange: PartWords["exchange"] = {
+  ai: "Egal was, mit deiner KI",
+  aiNote: "Notizen, Fotos, Auszüge, Chats",
+  asks: {
+    title: "Mit deiner KI",
+    give: "Gib deiner KI diese Anfrage",
+    giveNote: "Darin steht, welche Tabelle die App lesen kann.",
+    copy: "Anfrage kopieren",
+    copyShort: "Kopieren",
+    share: "Teilen",
+    copied: "Anfrage",
+    add: "Gib dazu, was du hast",
+    addNote: "Notizen, Fotos, Auszüge, Chats: egal was.",
+    bring: "Bring die Antwort hierher",
+    bringNote: "Du siehst alles, bevor es dazukommt.",
+    paste: "Einfügen",
+    file: "Datei wählen",
+    pasteTitle: "Antwort einfügen",
+    pasteHint: "Die Tabelle oder die ganze Antwort",
+    check: "Lesen",
+    same: "Das ist die Anfrage selbst. Füge ein, was deine KI geantwortet hat.",
+    none: "Darin ist keine Tabelle für diese App. Bitte deine KI, sie mit der Zeile aus der Anfrage zu beginnen.",
+  },
+  request: `Ich ziehe mit meinen Ausgaben zu Non Bank um, einer App, mit der man sein Geld im Blick behält und Ausgaben mit Freunden teilt. Mach aus allem, was ich dir gebe, eine einzige Tabelle dafür: aus Notizen, Tabellen, Chats, Fotos, Kontoauszügen, Exporten anderer Apps.
+
+Gib mir die Tabelle als Datei namens nonbank.csv in UTF-8. Wenn du keine Dateien erstellen kannst, schreib sie in einen Codeblock, oder in mehrere, wenn sie lang ist, jeder davon beginnt mit der ersten Zeile von unten.
+
+Mach alles allein, ohne mich etwas bestätigen zu lassen. Wo etwas nicht klar ist, nimm das Wahrscheinlichste und sag mir nach der Tabelle in wenigen Worten, was du angenommen hast. Frag nur, wo ein Irrtum ändern würde, wer wem etwas schuldet oder wie viel. Dann frag alles auf einmal, in einfachen Worten und ohne die Namen der Spalten.
+
+Die erste Zeile lautet immer so, Buchstabe für Buchstabe:
+{head}
+
+Jede Zeile danach ist eine Ausgabe:
+- nonbank-1: eines von drei Wörtern: expense, income oder payback. expense ist eine Ausgabe. income ist Geld, das ich bekommen habe: ein Gehalt, eine Erstattung. payback ist Geld, mit dem jemand seine Schulden zurückzahlt.
+- date: in der Form 2026-05-31. Ein Datum ohne Jahr ist das letzte, das schon war; heute ist {today}.
+- title: kurz, so wie ich es nennen würde: Einkauf, Taxi nach Hause.
+- category: eine von diesen, Buchstabe für Buchstabe, oder nichts, wenn keine passt: {categories}.
+- amount: der ganze Betrag, mit Punkt und ohne Leerzeichen: 1234.50. Nie unter null.
+- currency: ihre drei Buchstaben, etwa EUR. Wo keine genannt ist, ist es {currency}.
+- paid_by: wer bezahlt hat: me, wenn ich es war, sonst der Name. Haben mehrere bezahlt: me=50.00; Mila=34.00
+- for: für wen es war. Nichts, wenn es nur für mich war. Zu gleichen Teilen: me; Mila; Dan. Anders geteilt: me=20.00; Mila=64.00, zusammen der ganze Betrag.
+- note: was sonst noch wichtig ist. In der Regel nichts.
+Bei payback steht in paid_by, wer das Geld gegeben hat, und in for, wer es bekommen hat.
+
+Zum Beispiel:
+{head}
+expense,2026-05-01,Kaffee,{food},3.40,EUR,me,,
+expense,2026-05-02,Abendessen,{food},84.00,EUR,me,me; Mila; Dan,
+expense,2026-05-03,Taxi,{transport},25.00,EUR,Dan,me=10.00; Dan=15.00,zum Flughafen
+income,2026-05-05,Gehalt,{salary},2400.00,EUR,,,
+payback,2026-05-10,,,28.00,EUR,Mila,me,
+
+Und außerdem:
+- Jede Ausgabe hat ihre eigene Zeile. Lass keine weg und zähl keine zusammen. Summen und Kontostände sind keine Ausgaben.
+- Dieselbe Person schreibst du überall gleich.
+- Eine Zelle mit einem Komma darin steht in doppelten Anführungszeichen.
+
+Das habe ich:
+`,
+
   sources: [
     ["Non Bank", "Kopie aus dem Export oder der iPhone-App"],
     ["Splitwise", "„Export as spreadsheet“ in einer Gruppe"],
@@ -915,28 +977,57 @@ const exchange: PartWords["exchange"] = {
   ],
   samples: "Beispiele:",
 
-  unknown: "Die App kann diese Datei nicht lesen. Sie liest eigene Kopien, den Export der iPhone-App und Dateien von Splitwise, Settle Up, Spliit, IHateMoney und Cospend.",
+  unknown: "Allein kann die App diese Datei nicht lesen. Deine KI macht eine daraus, die sie lesen kann.",
   spliitTable: "In der Tabelle von Spliit steht nicht, wer bezahlt hat. Exportiere die Gruppe dort als JSON und nimm diese Datei.",
   nothing: "In dieser Datei gibt es nichts zu importieren",
+  columns: "In der Tabelle fehlt die Spalte mit den Daten oder die mit den Beträgen. Bitte deine KI um alle Spalten aus der Anfrage.",
 
   from: (service) => `Aus ${service}`,
-  holds: (expenses, paybacks, count) =>
-    `${[expenses > 0 ? expensesOf(expenses) : "", paybacks > 0 ? paybacksOf(paybacks) : ""].filter(Boolean).join(" und ")} zwischen ${peopleOf(count)}.`,
+  made: "Vor dem Hinzufügen prüfen",
+  holds: (expenses, incomes, paybacks, count) =>
+    `${joined("und", [[expenses, expensesOf(expenses)], [incomes, incomesOf(incomes)], [paybacks, paybacksOf(paybacks)]]) || "Nichts"}${count > 0 ? ` zwischen ${peopleOf(count)}` : ""}`,
+  spent: (sums) => `${sums} ausgegeben`,
   skipped: (n) => many(n, { one: "# Zeile war nicht lesbar und wird ausgelassen.", other: "# Zeilen waren nicht lesbar und werden ausgelassen." }),
   unsure: (n) => `${many(n, { one: "# Ausgabe wurde", other: "# Ausgaben wurden" })} von mehreren bezahlt, und in der Datei steht nicht, wer wie viel gezahlt hat: Wir nehmen gleiche Teile an.`,
+  theirs: (n) => many(n, { one: "# Zeile ist die eigene Ausgabe von jemand anderem und wird ausgelassen.", other: "# Zeilen sind eigene Ausgaben von anderen und werden ausgelassen." }),
+  wrong: (n) => many(n, { one: "# Zeile ist nicht lesbar", other: "# Zeilen sind nicht lesbar" }),
+  row: (n) => `Zeile ${n}`,
+  why: {
+    kind: (said) => `„${said}“ ist weder Ausgabe noch Einnahme noch Rückzahlung`,
+    day: (said) => (said ? `der Tag ist nicht klar: ${said}` : "kein Datum"),
+    amount: (said) => (said ? `der Betrag ist nicht klar: ${said}` : "kein Betrag"),
+    currency: (said) => `diese Währung gibt es nicht: ${said}`,
+    payer: "es steht nicht da, wer bezahlt hat",
+    payee: "es steht nicht da, wer das Geld bekommen hat",
+    payback: "mehrere haben gegeben und mehrere haben bekommen",
+    paid: (comes, total) => `bezahlt wurden zusammen ${comes}, nicht ${total}`,
+    shares: (comes, total) => `die Anteile ergeben ${comes}, nicht ${total}`,
+  },
+  wrongMore: (n) => `und ${many(n, { one: "# weitere Zeile", other: "# weitere Zeilen" })}`,
+  wrongHow: "Sie bleiben erst mal draußen. Lass sie von deiner KI richtigstellen und bring die neue Tabelle: Doppelt kommt nichts dazu.",
+  wrongCopy: "Für deine KI kopieren",
+  wrongCopied: "Liste für deine KI",
+  mend: "Diese Zeilen der Tabelle sind nicht lesbar. Berichtige sie und gib mir die ganze Tabelle noch einmal, in derselben Form:",
   me: "Wer bist du?",
   others: "Die anderen",
+  self: "Das bin ich",
   fresh: "Neue Person",
   known: "Schon bekannt",
   whoIs: (name) => `Wer ist ${name}?`,
   currency: "Währung",
   currencyNote: "In der Datei steht keine",
-  add: (n) => `${splitsOf(n)} hinzufügen`,
+  rows: "Was dazukommt",
+  all: "Alle auswählen",
+  none: "Alle abwählen",
+  hereSame: "Hast du schon",
+  here: (title) => `Hast du schon: ${title}`,
+  add: (n, kind) => (n === 0 ? "Nichts hinzuzufügen" : `${kind === "splits" ? splitsOf(n) : kind === "expenses" ? expensesOf(n) : entriesOf(n)} hinzufügen`),
   adding: (part) => `Wird hinzugefügt… ${part}`,
   again: "Dieselbe Datei noch mal? Dann kommt nur dazu, was neu ist.",
-  added: (added, known, unseen) => {
+  allHere: "Alles aus dieser Datei ist schon da.",
+  added: (added, kind, known, unseen) => {
     const said = added === 0 ? (unseen === 0 ? "Alles aus dieser Datei ist schon da" : "Nichts Neues dabei")
-      : `${splitsOf(added)} hinzugefügt${known > 0 ? `. ${many(known, { one: "# war schon da", other: "# waren schon da" })}` : ""}`;
+      : `${kind === "splits" ? splitsOf(added) : kind === "expenses" ? expensesOf(added) : entriesOf(added)} hinzugefügt${known > 0 ? `. ${many(known, { one: "# war schon da", other: "# waren schon da" })}` : ""}`;
     return unseen === 0 ? (added > 0 && known > 0 ? `${said}.` : said)
       : `${said}. ${many(unseen, { one: "# Split mit dir liegt", other: "# Splits mit dir liegen" })} bei der Person, die diese Datei zuerst importiert hat: Lass dich einladen.`;
   },

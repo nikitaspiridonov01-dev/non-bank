@@ -3892,7 +3892,7 @@ await run({
     const others = () => file.locator(".foreign-others .row").evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
     await app.getByRole("dialog", { name: "From Splitwise" }).waitFor();
     await sources.waitFor({ state: "detached" });
-    await becomes(text(file.locator(".leave-note")), "5 expenses and 1 payment between 4 people.", "what the file holds");
+    await becomes(text(file.locator(".foreign-sum b")), "5 expenses and 1 payment between 4 people", "what the file holds");
     // Alex is known by the name, and so are the two friends called as the file calls them.
     same(await mine(), ["Alex ✓", "Mila", "Boris", "Nora"], "which one the user is");
     same(await others(), ["Mila Your friend", "Boris Your friend", "Nora New friend"], "who the others are");
@@ -3946,8 +3946,10 @@ await run({
     await setting(app, "Import").click();
     await sources.locator(".import-samples .chip", { hasText: "Splitwise" }).click();
     await becomes(others, ["Mila Your friend", "Boris Your friend", "Nora Your friend"], "Nora is a friend by now");
-    await file.locator(".foreign-foot .button").click();
-    await app.locator(".toast", { hasText: "Everything in this file is here already" }).waitFor();
+    /** What the button and the line under it say, and how many of the rows have a tick. */
+    const nothing = async () => [await text(file.locator(".foreign-foot"))(), await file.locator(".foreign-foot .button").isDisabled(), await file.locator(".brought").count(), await file.locator(".brought.on").count()];
+    await becomes(nothing, ["Nothing to add Everything in this file is here already.", true, 6, 0], "and it is all here");
+    await page.keyboard.press("Escape");
     await file.waitFor({ state: "detached" });
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await becomes(debt(app, "Nora"), "Nora owes you €94", "as it was");
@@ -3961,11 +3963,91 @@ await run({
     await sources.locator(".import-samples .chip", { hasText: "Splitwise" }).click();
     await becomes(mine, ["Alex", "Mila", "Boris ✓", "Nora"], "he is Boris");
     same(await others(), ["Alex Your friend", "Mila Your friend", "Nora Your friend"], "and knows the others, Nora through the splits Alex brought");
+    // What Mila handed Alex is nothing he can see, so to him it is new. He gives a tick to one that is here, too: the server knows better.
+    await becomes(nothing, ["Add 1 split Bringing the same file again adds only what is new in it.", false, 6, 1], "the five he is in are here");
+    await file.locator(".brought", { hasText: "Flights to Lisbon" }).click();
+    await becomes(text(file.locator(".foreign-foot .button")), "Add 2 splits", "a tick given by hand");
     await file.locator(".foreign-foot .button").click();
     await app.locator(".toast", { hasText: "Everything in this file is here already" }).waitFor();
     await file.waitFor({ state: "detached" });
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     same(await debt(app, "Alex")(), before, "between him and Alex nothing has changed");
+    same(page.errors, [], "errors");
+  },
+
+  "notes, photos, anything: an AI gets the request from the app, and what it answers is looked over row by row before it is added": async () => {
+    const { page, app } = await alex();
+    const copied = await ownClipboard(page);
+    const HEAD = "nonbank-1,date,title,category,amount,currency,paid_by,for,note";
+    const [ask, field, file] = [app.getByRole("dialog", { name: "With your AI" }), app.getByRole("dialog", { name: "Paste the answer" }), app.getByRole("dialog", { name: "Check before adding" })];
+    const said = (words) => app.locator(".toast", { hasText: words }).waitFor();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Import").click();
+
+    // The request is copied, with the user's categories and currency in it and nobody's name.
+    await app.locator(".import-ai").click();
+    await ask.getByRole("button", { name: "Copy the request" }).click();
+    await said("Copied the request");
+    const request = await copied();
+    same([request.split(HEAD).length - 1, request.includes("Groceries, Food, Transport,"), request.includes("it is EUR."), /Boris|Vera|Alex/.test(request)], [2, true, true, false], "what the AI is told");
+    // What is on the clipboard is the request still, which is no answer.
+    await ask.getByRole("button", { name: "Paste" }).click();
+    await said("That is the request itself. Paste what your AI has answered.");
+    // An answer without a table is none either, and the sheet stays for another try.
+    await page.evaluate(() => { window.copied.push("Sure! Which currency do you use?"); });
+    await ask.getByRole("button", { name: "Paste" }).click();
+    await said("There is no table of this app in it.");
+
+    // Where the phone doesn't let the app look into the clipboard, there is a field, and what is pasted there is read at once.
+    await page.evaluate(() => { navigator.clipboard.readText = async () => { throw new DOMException("No", "NotAllowedError"); }; });
+    await ask.getByRole("button", { name: "Paste" }).click();
+    await field.waitFor();
+    const now = new Date();
+    const day = (ago) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - ago, 12).toLocaleDateString("sv");
+    const answer = [
+      "Here it is!", "", "```", HEAD, `expense,${day(1)},Tram tickets,Transport,"3,60",EUR,me,,`, `expense,${day(1)},Pancakes,Food,18.00,EUR,me,me; Mila,`,
+      `expense,${day(2)},Old lamp,Tech,,EUR,me,,`, `income,${day(2)},Sold the bike,Other,120.00,EUR,,,`, "```", "I took “yesterday” for the tickets.",
+    ].join("\n");
+    await field.locator("textarea").evaluate((area, words) => {
+      const data = new DataTransfer();
+      data.setData("text/plain", words);
+      area.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+    }, answer);
+    await file.waitFor();
+    await ask.waitFor({ state: "detached" });
+    same(await text(file.locator(".foreign-sum b"))(), "2 expenses and 1 income", "what there is in it");
+    const rows = () => file.locator(".brought").evaluateAll((all) => all.map((row) => `${row.getAttribute("aria-checked") === "true" ? "✓" : "–"} ${row.innerText.replace(/\s+/g, " ").trim()}`));
+    const button = file.locator(".foreign-foot .button");
+    await becomes(rows, ["✓ 🍽️ Pancakes You and Mila €18 you lent €9", "✓ 🚗 Tram tickets Transport €3.60", "✓ 🙂 Sold the bike Other +€120"], "every row, as it will be");
+    // The row that can't be read is named, and goes back to the AI in words.
+    same(await text(file.locator(".foreign-wrong ul"))(), "Row 4 · Old lamp no amount", "what is wrong, and where");
+    await file.getByRole("button", { name: "Copy for your AI" }).click();
+    await becomes(copied, "These rows of the table can’t be read. Mend them and give me the whole table once more, in the same form:\n- Row 4, Old lamp: no amount", "what the AI is to mend");
+    // A tick taken away leaves its row out.
+    await becomes(text(button), "Add 3 entries", "all of them");
+    await file.locator(".brought", { hasText: "Tram tickets" }).click();
+    await becomes(text(button), "Add 2 entries", "but one");
+    await file.locator(".brought", { hasText: "Tram tickets" }).click();
+    await button.click();
+    await said("Added 3 entries");
+    await file.waitFor({ state: "detached" });
+
+    // The mended table once more: only what is new in it has a tick.
+    const again = async (words) => {
+      await setting(app, "Import").click();
+      await app.locator("#ios-backup").setInputFiles({ name: "nonbank.csv", mimeType: "text/csv", buffer: Buffer.from(words) });
+    };
+    await again(answer.replace("Tech,,EUR", "Tech,14.00,EUR"));
+    await becomes(rows, ["– 🍽️ Pancakes You have it already €18 you lent €9", "– 🚗 Tram tickets You have it already €3.60", "– 🙂 Sold the bike You have it already +€120", "✓ 💻 Old lamp Tech €14"], "one is new");
+    await becomes(text(button), "Add 1 expense", "and is an expense of the user's own");
+    await button.click();
+    await said("Added 1 expense. 3 were here already.");
+    await file.waitFor({ state: "detached" });
+
+    // A file nothing here can read leads to the AI, which can.
+    await again("coffee 3, lunch with Mila 12");
+    await said("The app can’t read this file by itself.");
+    await ask.waitFor();
     same(page.errors, [], "errors");
   },
 
@@ -4199,7 +4281,7 @@ await run({
       '"Alex","30","EUR","Alex;Vera","15;15","Cinéma","🎬","2026-12-06 20:15:00","+01:00","","","expense",""',
     ].join("\n"), "utf16le");
     await app.getByRole("dialog", { name: "From Settle Up" }).waitFor();
-    await becomes(text(file.locator(".leave-note")), "1 expense between 2 people.", "what it holds");
+    await becomes(text(file.locator(".foreign-sum b")), "1 expense between 2 people", "what it holds");
     same(await file.locator(".foreign-currency").count(), 0, "it names its currency");
     await page.keyboard.press("Escape");
     await file.waitFor({ state: "detached" });
@@ -4213,7 +4295,7 @@ await run({
       "",
     ].join("\r\n"));
     await app.getByRole("dialog", { name: "From IHateMoney" }).waitFor();
-    await becomes(text(file.locator(".leave-note")), "2 expenses and 1 payment between 3 people.", "what it holds");
+    await becomes(text(file.locator(".foreign-sum b")), "2 expenses and 1 payment between 3 people", "what it holds");
     same(await file.locator(".foreign-others .row").evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["Vera Your friend", "Zoe New friend"], "who the others are");
     const currency = file.locator(".foreign-currency .row");
     same(await text(currency)(), "Currency The file doesn’t name one EUR", "the user's own currency, until they say");
@@ -4230,10 +4312,14 @@ await run({
     // Vera's hundred for the cabin, less the fifty she handed over, next to the euros there were.
     same((await debt(app, "Vera")()).includes("$50"), true, `and Vera's, next to her euros: ${await debt(app, "Vera")()}`);
 
-    // What it can't read, it says so of, and brings nothing.
+    // What it can't read, it says so of, and brings nothing: an AI can make it readable, and that is what comes up.
     await app.getByRole("button", { name: "Settings" }).click();
     await choose("notes.csv", "just some notes\nabout nothing");
-    await app.locator(".toast", { hasText: "The app can’t read this file." }).waitFor();
+    await app.locator(".toast", { hasText: "The app can’t read this file by itself." }).waitFor();
+    const ask = app.getByRole("dialog", { name: "With your AI" });
+    await ask.waitFor();
+    await page.keyboard.press("Escape");
+    await ask.waitFor({ state: "detached" });
     await choose("group.csv", "Date,Description,Category,Currency,Cost,Original cost,Original currency,Conversion rate,Is Reimbursement,Split mode,Alex,Vera\n2026-12-06,Coffee,General,EUR,6.00,,,,No,Evenly,3.00,-3.00\n");
     await app.locator(".toast", { hasText: "Spliit’s table leaves out who paid. Export the group as JSON there and bring that file." }).waitFor();
     same(await file.count(), 0, "and nothing is offered");

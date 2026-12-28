@@ -1,6 +1,8 @@
-// Files of other apps for splitting expenses, to try Settings → Import on
-// here: a group as Splitwise writes one and a group as Spliit does. In
-// both are people of the demo, and someone who is new to it.
+// Files to try Settings → Import on here: a group as Splitwise writes one, a
+// group as Spliit does, and what an AI answers to the app's own request. In
+// all of them are people of the demo, and someone who is new to it.
+
+import { OUR_HEAD, dayOf } from "@nonbank/core/exchange";
 
 /** A trip: who paid is not in such a file, only what each one is up or down by. */
 const SPLITWISE = [
@@ -36,7 +38,34 @@ const SPLIIT = JSON.stringify({
   ],
 });
 
+/** So many days ago, as a table writes it. */
+const ago = (days: number) => dayOf(Math.floor(Date.now() / 1000 - days * 86_400));
+
+/** A table in the middle of what else an AI has to say. Three of its rows are here already (story.ts), one names no day there is, and in another the parts don't come to the sum. */
+const ANSWER = [
+  "Here is your table. Where your notes say “the weekend”, I took the Saturday.",
+  "",
+  "```csv",
+  OUR_HEAD,
+  `expense,${ago(4.6)},Lidl,Groceries,43.10,EUR,me,,`,
+  `expense,${ago(5)},Dentist,Health,85.00,EUR,me,,`,
+  `expense,${ago(7)},Dinner on the beach,Food,96.00,EUR,me,me; Mila; Dan,`,
+  `expense,${ago(7)},Taxi back,Transport,18.00,EUR,Dan,me=6.00; Dan=12.00,`,
+  "expense,31/11,Pharmacy,Health,12.40,EUR,me,,",
+  `expense,${ago(10)},Cat hotel,Pets,64.00,EUR,Mila,me; Mila,three nights`,
+  `income,${ago(11)},Refund for the shoes,,59.90,EUR,,,`,
+  `expense,${ago(13)},Climbing gym,Fun,24.00,EUR,Nora,me; Nora,`,
+  `expense,${ago(13)},Boat trip,Fun,120.00,EUR,me,me=40.00; Mila=40.00; Dan=30.00,`,
+  `payback,${ago(14)},,,20.00,EUR,Dan,me,`,
+  `expense,${ago(15)},Concert tickets,Fun,96.00,EUR,me,me; Mila; Boris,`,
+  `income,${ago(22.2)},Salary,Salary,2400.00,EUR,,,`,
+  "```",
+  "",
+  "I left the pharmacy as it stood in your notes: the date there is not clear to me.",
+].join("\n");
+
 export const SAMPLE_FILES: readonly { name: string; text: string }[] = [
   { name: "Splitwise", text: SPLITWISE },
   { name: "Spliit", text: SPLIIT },
+  { name: "AI", text: ANSWER },
 ];

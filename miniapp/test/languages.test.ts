@@ -47,6 +47,11 @@ const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { 
 /** What is no text to read: how numbers and days are written. */
 const SETTINGS = new Set(["words.locale", "words.weekdays"]);
 
+/** What the user hands to an AI: half of it is the table's own words and signs, the same in every language (exchange.test.ts reads it in each of them). */
+const FOR_AN_AI = "parts.exchange.request";
+/** The words in it that are the table's. */
+const OF_THE_TABLE = /\{\w+\}|^- [\w-]+|\b(?:expense|income|payback|paid_by|for|me|csv|UTF-8)\b/gm;
+
 /** Names that are the same in every language, and what the texts above were given. */
 const SAME = /Non Bank|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|Google|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
 
@@ -81,7 +86,7 @@ describe("the languages the app speaks", () => {
   it("have nothing left in English: a Russian text is in Russian letters, but for the names of things", async () => {
     const ours = said(await LANGUAGES.ru!.load!());
     const left = [...ours].flatMap(([path, texts]) => (SETTINGS.has(path) ? [] : texts)
-      .filter((text) => typeof text === "string" && /[A-Za-z]{2,}/.test(text.replace(SAME, ""))).map((text) => `${path}: ${text as string}`));
+      .filter((text) => typeof text === "string" && /[A-Za-z]{2,}/.test((path === FOR_AN_AI ? text.replace(/\w+\.csv/g, "").replace(OF_THE_TABLE, "") : text).replace(SAME, ""))).map((text) => `${path}: ${text as string}`));
     expect([...new Set(left)]).toEqual([]);
   });
 
@@ -102,7 +107,7 @@ describe("the languages the app speaks", () => {
       for (const [path, texts] of said({ words: language.words, parts: language.parts })) {
         for (const text of texts) {
           // What stands for a name nobody gave is a sign and no sentence.
-          if (typeof text !== "string" || SETTINGS.has(path) || !/\p{L}/u.test(text)) continue;
+          if (typeof text !== "string" || SETTINGS.has(path) || path === FOR_AN_AI || !/\p{L}/u.test(text)) continue;
           const count = (sign: string) => text.split(sign).length - 1;
           const wrong = /["']/.test(text) ? "a straight quote or apostrophe"
             : code === "es" && (count("?") !== count("¿") || count("!") !== count("¡")) ? "a question or an exclamation that isn't opened"

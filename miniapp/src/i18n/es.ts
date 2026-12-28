@@ -12,7 +12,7 @@ import type { Strings } from "./en.ts";
 import type { Language } from "./index.ts";
 import { KINDS } from "./kinds.es.ts";
 import type { PartWords } from "./parts.ts";
-import { plurals } from "./plurals.ts";
+import { joined, plurals } from "./plurals.ts";
 
 const many = plurals("es");
 
@@ -733,6 +733,7 @@ const es: Strings = {
     internal: "Algo falló por nuestra parte. Inténtalo de nuevo.",
     unauthorized: "La sesión de Telegram terminó. Cierra la app y vuelve a abrirla.",
     cantWrite: "El bot aún no puede escribirte. Dale permiso e inténtalo de nuevo.",
+    full: "Tu nube de Telegram está llena, así que esto se queda solo en este dispositivo. Borra algunos gastos propios para hacer sitio.",
   },
 };
 
@@ -894,8 +895,69 @@ const people: PartWords["people"] = {
 };
 
 const paybacksOf = (n: number) => many(n, { one: "# pago", other: "# pagos" });
+const incomesOf = (n: number) => many(n, { one: "# ingreso", other: "# ingresos" });
+const entriesOf = (n: number) => many(n, { one: "# movimiento", other: "# movimientos" });
 
 const exchange: PartWords["exchange"] = {
+  ai: "Lo que sea, con tu IA",
+  aiNote: "Notas, fotos, extractos, chats",
+  asks: {
+    title: "Con tu IA",
+    give: "Dale a tu IA esta petición",
+    giveNote: "Explica qué tabla sabe leer la app.",
+    copy: "Copiar la petición",
+    copyShort: "Copiar",
+    share: "Compartir",
+    copied: "la petición",
+    add: "Añade lo que tengas",
+    addNote: "Notas, fotos, extractos, chats: lo que sea.",
+    bring: "Trae aquí su respuesta",
+    bringNote: "Lo verás todo antes de añadirlo.",
+    paste: "Pegar",
+    file: "Elegir un archivo",
+    pasteTitle: "Pega la respuesta",
+    pasteHint: "La tabla o la respuesta entera",
+    check: "Leer",
+    same: "Eso es la propia petición. Pega lo que ha respondido tu IA.",
+    none: "Ahí no hay ninguna tabla para esta app. Pide a tu IA que la empiece con la línea de la petición.",
+  },
+  request: `Estoy pasando mis gastos a Non Bank, una app para llevar las cuentas y repartir gastos con amigos. Con todo lo que te dé, haz una sola tabla para ella: notas, hojas de cálculo, chats, fotos, extractos del banco, exportaciones de otras apps.
+
+Dame la tabla en un archivo llamado nonbank.csv, en UTF-8. Si no puedes crear archivos, escríbela en un bloque de código, o en varios si es larga, y que cada uno empiece con la primera línea que viene más abajo.
+
+Hazlo todo por tu cuenta, sin pedirme que confirme nada. Donde algo no esté claro, toma lo más probable y dime en pocas palabras, después de la tabla, qué has supuesto. Pregunta solo donde equivocarse cambiaría quién debe a quién, o cuánto. En ese caso pregúntalo todo de una vez, con palabras sencillas y sin los nombres de las columnas.
+
+La primera línea es siempre esta, letra por letra:
+{head}
+
+Cada línea después de ella es un gasto:
+- nonbank-1: una de tres palabras: expense, income o payback. expense es un gasto. income es dinero que me llegó a mí: un sueldo, un reembolso. payback es dinero entregado para saldar una deuda.
+- date: como 2026-05-31. Una fecha sin año es la última que ya ha pasado; hoy es {today}.
+- title: corto, como lo llamaría yo: Compra, Taxi a casa.
+- category: una de estas, letra por letra, o nada si ninguna encaja: {categories}.
+- amount: el importe completo, con punto y sin espacios: 1234.50. Nunca por debajo de cero.
+- currency: sus tres letras, como EUR. Donde no se nombre ninguna, es {currency}.
+- paid_by: quién pagó: me si fui yo, o el nombre de la persona. Si pagaron varios: me=50.00; Mila=34.00
+- for: para quién fue. Nada, si fue solo para mí. A partes iguales: me; Mila; Dan. De otra manera: me=20.00; Mila=64.00, que juntos dan el importe completo.
+- note: qué más conviene guardar. Por lo general, nada.
+En un payback, paid_by es quien dio el dinero y for es quien lo recibió.
+
+Por ejemplo:
+{head}
+expense,2026-05-01,Café,{food},3.40,EUR,me,,
+expense,2026-05-02,Cena,{food},84.00,EUR,me,me; Mila; Dan,
+expense,2026-05-03,Taxi,{transport},25.00,EUR,Dan,me=10.00; Dan=15.00,al aeropuerto
+income,2026-05-05,Sueldo,{salary},2400.00,EUR,,,
+payback,2026-05-10,,,28.00,EUR,Mila,me,
+
+Y además:
+- Cada gasto tiene su propia línea. No dejes ninguno fuera ni sumes unos con otros. Los totales y los saldos no son gastos.
+- A una misma persona la escribes igual en todas partes.
+- Una celda con una coma dentro va entre comillas dobles.
+
+Esto es lo que tengo:
+`,
+
   sources: [
     ["Non Bank", "Una copia de Exportar o de la app para iPhone"],
     ["Splitwise", "«Export as spreadsheet» de un grupo"],
@@ -906,28 +968,57 @@ const exchange: PartWords["exchange"] = {
   ],
   samples: "Prueba con uno:",
 
-  unknown: "La app no puede leer este archivo. Lee sus propias copias, la exportación de la app para iPhone y archivos de Splitwise, Settle Up, Spliit, IHateMoney y Cospend.",
+  unknown: "La app no puede leer este archivo por sí sola. Tu IA puede convertirlo en uno que sí lea.",
   spliitTable: "La tabla de Spliit no dice quién pagó. Exporta allí el grupo como JSON y elige ese archivo.",
   nothing: "Nada que importar en este archivo",
+  columns: "A la tabla le falta la columna de las fechas o la de los importes. Pide a tu IA todas las columnas de la petición.",
 
   from: (service) => `De ${service}`,
-  holds: (expenses, paybacks, count) =>
-    `${[expenses > 0 ? expensesOf(expenses) : "", paybacks > 0 ? paybacksOf(paybacks) : ""].filter(Boolean).join(" y ")} entre ${peopleOf(count)}.`,
+  made: "Revisa antes de añadir",
+  holds: (expenses, incomes, paybacks, count) =>
+    `${joined("y", [[expenses, expensesOf(expenses)], [incomes, incomesOf(incomes)], [paybacks, paybacksOf(paybacks)]]) || "Nada"}${count > 0 ? ` entre ${peopleOf(count)}` : ""}`,
+  spent: (sums) => `${sums} gastados`,
   skipped: (n) => many(n, { one: "No se pudo leer # fila y se omitirá.", other: "No se pudieron leer # filas y se omitirán." }),
   unsure: (n) => `${many(n, { one: "# gasto lo pagaron", other: "# gastos los pagaron" })} varias personas y el archivo no dice cuánto puso cada una: se suponen partes iguales.`,
+  theirs: (n) => many(n, { one: "# fila es un gasto propio de otra persona y se omitirá.", other: "# filas son gastos propios de otras personas y se omitirán." }),
+  wrong: (n) => many(n, { one: "No se puede leer # fila", other: "No se pueden leer # filas" }),
+  row: (n) => `Fila ${n}`,
+  why: {
+    kind: (said) => `«${said}» no es ni un gasto, ni un ingreso, ni un pago`,
+    day: (said) => (said ? `la fecha no está clara: ${said}` : "sin fecha"),
+    amount: (said) => (said ? `el importe no está claro: ${said}` : "sin importe"),
+    currency: (said) => `no existe esa moneda: ${said}`,
+    payer: "no dice quién pagó",
+    payee: "no dice quién recibió el dinero",
+    payback: "lo dieron varios y lo recibieron varios",
+    paid: (comes, total) => `lo pagado suma ${comes}, no ${total}`,
+    shares: (comes, total) => `las partes suman ${comes}, no ${total}`,
+  },
+  wrongMore: (n) => `y ${many(n, { one: "# fila más", other: "# filas más" })}`,
+  wrongHow: "De momento se quedan fuera. Que tu IA las corrija y trae la nueva tabla: nada se añade dos veces.",
+  wrongCopy: "Copiar para tu IA",
+  wrongCopied: "la lista para tu IA",
+  mend: "Estas filas de la tabla no se pueden leer. Corrígelas y dame otra vez la tabla entera, con la misma forma:",
   me: "¿Quién eres?",
   others: "El resto",
+  self: "Soy yo",
   fresh: "Persona nueva",
   known: "Ya en tu lista",
   whoIs: (name) => `¿Quién es ${name}?`,
   currency: "Moneda",
   currencyNote: "El archivo no la indica",
-  add: (n) => `Añadir ${splitsOf(n)}`,
+  rows: "Qué añadir",
+  all: "Marcar todo",
+  none: "Desmarcar todo",
+  hereSame: "Ya lo tienes",
+  here: (title) => `Ya lo tienes: ${title}`,
+  add: (n, kind) => (n === 0 ? "Nada que añadir" : `Añadir ${kind === "splits" ? splitsOf(n) : kind === "expenses" ? expensesOf(n) : entriesOf(n)}`),
   adding: (part) => `Añadiendo… ${part}`,
   again: "Si vuelves a importar el mismo archivo, solo se añade lo nuevo.",
-  added: (added, known, unseen) => {
+  allHere: "Todo lo de este archivo ya está aquí.",
+  added: (added, kind, known, unseen) => {
     const said = added === 0 ? (unseen === 0 ? "Todo lo de este archivo ya está aquí" : "No hay nada nuevo que añadir")
-      : `Añadido: ${splitsOf(added)}${known > 0 ? `. ${many(known, { one: "# ya estaba aquí", other: "# ya estaban aquí" })}` : ""}`;
+      : `Añadido: ${kind === "splits" ? splitsOf(added) : kind === "expenses" ? expensesOf(added) : entriesOf(added)}${known > 0 ? `. ${many(known, { one: "# ya estaba aquí", other: "# ya estaban aquí" })}` : ""}`;
     return unseen === 0 ? (added > 0 && known > 0 ? `${said}.` : said)
       : `${said}. ${many(unseen, { one: "# de los tuyos lo tiene", other: "# de los tuyos los tiene" })} alguien que importó antes este archivo: pídele una invitación.`;
   },

@@ -29,6 +29,7 @@ export interface LocalStore {
 }
 
 /** CloudStorage takes values up to 4096 characters and 1024 keys per user. */
+const MAX_VALUE = 4096;
 export const CHUNK = 4000;
 export const MAX_KEYS = 1024;
 /** Keys asked for at once. */
@@ -248,25 +249,10 @@ export class CloudLog {
   }
 
   async #compact(): Promise<void> {
-    if (!this.#synced) await this.#readOwn();
+    // What is about to be written over is what is there now, not what was there when the app was opened.
+    await this.#readOwn();
     const own = this.#own();
-    const elsewhere = new Set<string>();
-    for (const [device, log] of this.#logs) {
-      if (device === this.#device) continue;
-      for (const line of parseLines(log.chunks)) elsewhere.add(line.id);
-    }
-    const cutoff = this.#now() - TOMBSTONE_MS;
-    const live = own.chunks
-      .flatMap((chunk) => chunk.split("\n"))
-      .filter((text) => {
-        const line = parseLine(text);
-        if (!line) return false;
-        const entry = this.#entries.get(line.id);
-        if (entry?.device !== this.#device || entry.revision !== line.revision) return false;
-        // Without its removal, a line left in another device's log would come back.
-        return !line.removed || line.revision > cutoff || elsewhere.has(line.id);
-      });
-    const next = pack(live);
+    const next = pack(own.chunks.flatMap((chunk) => chunk.split("\n")).filter(this.#needed()));
     const old = own.chunks.length;
     const stamps = own.stamps.slice(0, next.length);
     let count = own.count;
@@ -283,6 +269,32 @@ export class CloudLog {
     if (extra.length > 0) await this.#cloud.remove(extra);
     this.#rebuild();
     await this.#saveLocal();
+  }
+
+  /**
+   * Says of a line in this device's log whether it is still needed: one that
+   * something newer has replaced is not. But where that is only on its way
+   * to the cloud, the old line stays until it is there: `going` is what goes
+   * into the very piece the lines are taken from.
+   */
+  #needed(going?: string): (text: string) => boolean {
+    const elsewhere = new Set<string>();
+    for (const [device, log] of this.#logs) {
+      if (device === this.#device) continue;
+      for (const line of parseLines(log.chunks)) elsewhere.add(line.id);
+    }
+    const cutoff = this.#now() - TOMBSTONE_MS;
+    const unsent = new Set([...parseLines(this.#pending)].map((line) => line.revision));
+    return (text) => {
+      const line = parseLine(text);
+      const entry = line && this.#entries.get(line.id);
+      if (!line || !entry) return false;
+      if (entry.device !== this.#device || entry.revision !== line.revision) {
+        return entry.device === this.#device && unsent.has(entry.revision) && !entry.removed && line.id !== going;
+      }
+      // Without its removal, a line left in another device's log would come back.
+      return !line.removed || line.revision > cutoff || elsewhere.has(line.id);
+    };
   }
 
   /** Whether `compact` would free a noticeable part of this device's log. */
@@ -310,32 +322,40 @@ export class CloudLog {
     // The local copy of the own log may be old: read it before adding to it.
     if (!this.#synced) await this.#readOwn();
     const own = this.#own();
-    let index = Math.max(own.chunks.length - 1, 0);
-    let text = own.chunks[index] ?? "";
-    let count = 0;
-    for (const line of this.#pending) {
-      const joined = text ? `${text}\n${line}` : line;
-      if (joined.length > CHUNK) {
-        if (count > 0) break;
-        // The last piece is full: start the next one.
-        index = own.chunks.length;
-        text = line;
-      } else {
-        text = joined;
-      }
-      count += 1;
-    }
-    if (index >= own.chunks.length && this.usage + 1 / MAX_KEYS > 1) throw new LogFullError();
+    const last = Math.max(own.chunks.length - 1, 0);
+    let place = { index: last, ...filled(own.chunks[last] ?? "", this.#pending) };
+    // The last piece is full: start the next one.
+    if (place.count === 0) place = { index: own.chunks.length, ...filled("", this.#pending) };
+    if (place.index >= own.chunks.length && this.usage + 1 / MAX_KEYS > 1) place = this.#room();
 
+    const { index, text, count } = place;
     const stamps = [...own.stamps];
     stamps[index] = ++own.count;
+    const manifest = formatManifest({ stamps, count: own.count });
+    if (manifest.length > MAX_VALUE) throw new LogFullError();
     await this.#cloud.set(this.#key(index), text);
     // Without the new stamp other devices would keep their old copy, so when
     // this fails the lines stay pending: sending them twice is harmless.
-    await this.#cloud.set(`m_${this.#device}`, formatManifest({ stamps, count: own.count }));
+    await this.#cloud.set(`m_${this.#device}`, manifest);
     own.chunks[index] = text;
     own.stamps = stamps;
     this.#pending.splice(0, count);
+  }
+
+  /**
+   * Where there can be no more pieces: the one with the most room, once what
+   * newer lines have replaced is out of it. A line may lie in any of them,
+   * so an expense that was deleted makes room for the next one, and nothing
+   * else is written over.
+   */
+  #room(): { index: number; text: string; count: number } {
+    const [first] = parseLines(this.#pending);
+    const needed = this.#needed(first?.id);
+    const pieces = this.#own().chunks.map((chunk, index) => ({ index, text: chunk.split("\n").filter(needed).join("\n") }));
+    const [best] = pieces.sort((a, b) => a.text.length - b.text.length);
+    const place = best && { index: best.index, ...filled(best.text, this.#pending) };
+    if (!place || place.count === 0) throw new LogFullError();
+    return place;
   }
 
   async #readOwn(): Promise<void> {
@@ -428,6 +448,18 @@ function parseLine(text: string): Line | null {
     // One damaged line costs one change, not the log.
     return null;
   }
+}
+
+/** A piece with as many of the lines after what is in it as it takes. */
+function filled(text: string, lines: readonly string[]): { text: string; count: number } {
+  let count = 0;
+  for (const line of lines) {
+    const joined = text ? `${text}\n${line}` : line;
+    if (joined.length > CHUNK) break;
+    text = joined;
+    count += 1;
+  }
+  return { text, count };
 }
 
 function pack(lines: readonly string[]): string[] {

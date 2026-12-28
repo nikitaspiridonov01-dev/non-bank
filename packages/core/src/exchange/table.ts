@@ -23,8 +23,10 @@ export function readTable(text: string): string[][] {
       if (char !== '"') cell += char;
       else if (body[i + 1] === '"') { cell += '"'; i += 1; }
       else quoted = false;
-    } else if (char === '"' && cell === "") {
+    } else if (char === '"' && cell.trim() === "") {
+      // A space before the quotes is not a part of the cell either: a program leaves none, and an AI may.
       quoted = true;
+      cell = "";
     } else if (char === separator) {
       row.push(cell);
       cell = "";

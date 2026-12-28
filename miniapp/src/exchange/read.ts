@@ -13,16 +13,18 @@ export function textOf(bytes: ArrayBuffer): string {
 }
 
 /** What came of reading a file: what it holds, or why there is nothing to show (a line of exchange/words.ts). */
-export type Read = { foreign: Foreign } | { trouble: "unknown" | "spliitTable" | "nothing" };
+export type Read = { foreign: Foreign } | { trouble: "unknown" | "spliitTable" | "columns" | "nothing" };
 
 export function readFile(bytes: ArrayBuffer): Read {
   if (bytes.byteLength > MAX_BYTES) return { trouble: "unknown" };
   try {
     const foreign = readForeign(textOf(bytes));
     if (!foreign) return { trouble: "unknown" };
-    return foreign.entries.length > 0 ? { foreign } : { trouble: "nothing" };
+    // Rows that need mending are something to show as well: what is wrong with them is said there.
+    const { entries, own = [], issues = [] } = foreign;
+    return entries.length + own.length + issues.length > 0 ? { foreign } : { trouble: "nothing" };
   } catch (error) {
     // Whatever a reader trips over is a file it can't read.
-    return { trouble: error instanceof Unreadable ? "spliitTable" : "unknown" };
+    return { trouble: !(error instanceof Unreadable) ? "unknown" : error.what === "columns" ? "columns" : "spliitTable" };
   }
 }

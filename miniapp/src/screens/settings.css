@@ -13,6 +13,13 @@
 /* Where a file to bring in can be from: as many rows as there are such places, and they scroll where the screen is short. */
 .import-from { min-height: 0; margin: 0 -16px; padding: 2px 16px 8px; overflow-y: auto; overscroll-behavior: contain; }
 .import-from .row { min-height: 58px; padding-left: 16px; }
+/* Over the apps whose files are read: the way for anything else. */
+.import-ai { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 14px; padding: 12px 14px; border-radius: 20px; background: var(--accent-soft); color: var(--accent); text-align: left; }
+.import-ai > .pic { flex: none; }
+.import-ai > span { flex: 1; font-size: 14px; line-height: 19px; color: var(--ink-2); }
+.import-ai b { display: block; font: 600 17px/22px var(--display); color: var(--ink); text-wrap: balance; }
+:root[data-shade="dark"] .import-ai { color: var(--on-field); }
+:root[data-shade="dark"] .import-ai > span { color: var(--on-field-2); }
 .import-from .list > * + *::before { left: 16px; }
 .import-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 14px 4px 0; font-size: 14px; color: var(--ink-2); }
 .name-form { display: grid; gap: 12px; }

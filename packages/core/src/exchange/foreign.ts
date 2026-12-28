@@ -2,13 +2,15 @@
 // whatever app wrote it: the people, and for each expense who put in how
 // much and whose it was. Every reader (splitwise.ts, settleup.ts,
 // spliit.ts, bills.ts) fills this in, and the files written for other apps
-// are made from it.
+// are made from it. So does the reader of this app's own table (ours.ts),
+// which has more to say: what is the user's alone, and what is wrong in it.
 
 import { isCurrency } from "../currency.ts";
 import { stableId } from "../id.ts";
 import { type Minor, allocate } from "../money.ts";
 
-export type Service = "splitwise" | "settleup" | "spliit" | "ihatemoney" | "cospend";
+/** What wrote the file. "ours": an AI of the user's, in the way this app asks for (ours.ts). */
+export type Service = "splitwise" | "settleup" | "spliit" | "ihatemoney" | "cospend" | "ours";
 
 /** What one person has to do with one entry, by their place in `Foreign.people`. */
 export interface ForeignShare {
@@ -41,6 +43,36 @@ export interface ForeignEntry {
   note: string;
 }
 
+/** An expense or an income of the user's alone: only this app's own table has those. */
+export interface OwnEntry extends Pick<ForeignEntry, "key" | "date" | "title" | "category" | "currency" | "total" | "note"> {
+  income: boolean;
+}
+
+/** One thing that is wrong with a row of this app's own table. */
+export interface Problem {
+  /**
+   * The cell that can't be read: "kind", "day", "amount", "currency". Or
+   * what isn't said: who paid ("payer"), whom the money was given back to
+   * ("payee"), who of several gave how much to which of several ("payback").
+   * Or the parts of those who paid ("paid"), or of those it was for
+   * ("shares"), that don't come to the amount.
+   */
+  what: "kind" | "day" | "amount" | "currency" | "payer" | "payee" | "payback" | "paid" | "shares";
+  /** What the cell says. Empty where it says nothing. */
+  said: string;
+  /** What the parts come to, what they should, and in what. */
+  comes?: Minor;
+  total?: Minor;
+  currency?: string | null;
+}
+
+export interface Issue {
+  /** As a spreadsheet counts rows: the head of the table is the first. */
+  row: number;
+  title: string;
+  problems: Problem[];
+}
+
 export interface Foreign {
   service: Service;
   /** What the group is called, where the file says. */
@@ -51,12 +83,17 @@ export interface Foreign {
   skipped: number;
   /** Titles of entries where the file didn't say everything and something was assumed: who of several paid how much. */
   unsure: string[];
+  /** Which of the people the file itself says is the user. Only this app's own table does, and has the next two. */
+  me?: number | null;
+  own?: OwnEntry[];
+  /** Rows that need another look, for the table to be mended and brought again. */
+  issues?: Issue[];
 }
 
-/** The file is of a kind that is known, and can't be read for what it lacks. `what` says which. */
+/** The file is of a kind that is known, and can't be read for what it lacks: who paid, in the table of Spliit, or whole columns of this app's own. */
 export class Unreadable extends Error {
-  readonly what: "spliit-csv";
-  constructor(what: "spliit-csv") {
+  readonly what: "spliit-csv" | "columns";
+  constructor(what: Unreadable["what"]) {
     super(`unreadable: ${what}`);
     this.name = "Unreadable";
     this.what = what;
@@ -144,11 +181,13 @@ export function tidy(foreign: Foreign): Foreign {
   const entries = foreign.entries.slice(0, MAX_ENTRIES);
   const used = [...new Set(entries.flatMap((entry) => entry.shares.map((share) => share.who)))].sort((a, b) => a - b);
   const place = new Map(used.map((who, index) => [who, index]));
+  const own = foreign.own?.slice(0, MAX_ENTRIES);
   return {
     ...foreign,
     people: used.map((who) => foreign.people[who] ?? "?"),
     entries: entries.map((entry) => ({ ...entry, shares: entry.shares.map((share) => ({ ...share, who: place.get(share.who)! })) })),
-    skipped: foreign.skipped + foreign.entries.length - entries.length,
+    skipped: foreign.skipped + foreign.entries.length - entries.length + (foreign.own?.length ?? 0) - (own?.length ?? 0),
+    ...(own ? { own, me: place.get(foreign.me ?? -1) ?? null } : {}),
   };
 }
 

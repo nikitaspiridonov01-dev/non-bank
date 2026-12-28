@@ -8,31 +8,37 @@ import { transfers } from "../debts.ts";
 import { type Minor, minorDigits } from "../money.ts";
 import { type Member, type SplitKind, type SplitMode, checkSplit, mergeMembers } from "../split.ts";
 import { looksLikeBills, looksLikeBillsJson, readBills, readBillsJson } from "./bills.ts";
-import { type Foreign, type ForeignEntry, type ForeignShare, type Service, inUnitsOf, tidy } from "./foreign.ts";
+import type { Expense } from "../book.ts";
+import { type Foreign, type ForeignEntry, type ForeignShare, type OwnEntry, type Service, inUnitsOf, tidy } from "./foreign.ts";
+import { looksLikeOurs, readOurs } from "./ours.ts";
 import { looksLikeSettleUp, readSettleUp } from "./settleup.ts";
 import { looksLikeSpliit, looksLikeSpliitTable, readSpliit, readSpliitTable } from "./spliit.ts";
 import { type Written, columns, looksLikeSplitwise, readSplitwise, writeSplitwise } from "./splitwise.ts";
 import { cell, readTable } from "./table.ts";
 
-export { type Foreign, type ForeignEntry, type ForeignShare, type Service, MAX_ENTRIES, MAX_PEOPLE, Unreadable, nameKey } from "./foreign.ts";
+export { type Foreign, type ForeignEntry, type ForeignShare, type Issue, type OwnEntry, type Problem, type Service, MAX_ENTRIES, MAX_PEOPLE, Unreadable, nameKey } from "./foreign.ts";
+export { OUR_HEAD } from "./ours.ts";
 export { type Written, writeSplitwise } from "./splitwise.ts";
 export { readTable } from "./table.ts";
 
-/** What each of them is called. */
-export const SERVICE_NAMES: Readonly<Record<Service, string>> = {
+/** What each of the other apps is called. */
+export const SERVICE_NAMES: Readonly<Record<Exclude<Service, "ours">, string>> = {
   splitwise: "Splitwise", settleup: "Settle Up", spliit: "Spliit", ihatemoney: "IHateMoney", cospend: "Cospend",
 };
 
 /**
- * Reads the file of another app, whichever of the known ones wrote it.
- * Null for a file that is none of theirs. Throws `Unreadable` for one that
- * is known and can't be used.
+ * Reads the file of another app, whichever of the known ones wrote it, or
+ * the table of this app's own that an AI made, on its own or in the middle
+ * of what else it said. Null for a file that is none of these. Throws
+ * `Unreadable` for one that is known and can't be used.
  */
 export function readForeign(text: string): Foreign | null {
   const body = text.replace(/^\uFEFF/, "").trim();
   if (body === "") return null;
   let foreign: Foreign | null = null;
-  if (body.startsWith("{") || body.startsWith("[")) {
+  if (looksLikeOurs(body)) {
+    foreign = readOurs(body);
+  } else if (body.startsWith("{") || body.startsWith("[")) {
     let value: unknown;
     try {
       value = JSON.parse(body);
@@ -148,6 +154,27 @@ export function planImport(foreign: Foreign, { who, me, currency, kindOf, handed
     });
   }
   return { splits, left };
+}
+
+/**
+ * What is the user's alone, as the app keeps it. An id comes from what the
+ * row says: the same table brought again puts down the same expenses, not
+ * more of them. `left` counts what is dated where nothing can be, or comes
+ * to nothing in the currency the user says it is in.
+ */
+export function planOwn(
+  own: readonly OwnEntry[], { currency, kindOf, now }: { currency: string; kindOf: (entry: OwnEntry) => { category: string }; now: number },
+): { expenses: Expense[]; left: number } {
+  const units = 10 ** (minorDigits(currency) - 2);
+  const expenses = own.flatMap((entry): Expense[] => {
+    const amount = entry.currency === null ? Math.round(entry.total * units) : entry.total;
+    if (amount < 1 || entry.date < YEAR_2000 || entry.date > now + FOUR_YEARS) return [];
+    return [{
+      id: `f${entry.key.slice(0, 11)}`, income: entry.income, amount, currency: entry.currency ?? currency, date: entry.date,
+      category: kindOf(entry).category, title: entry.title.replace(/\s+/g, " ").trim().slice(0, 60), note: entry.note.trim().slice(0, 1000),
+    }];
+  });
+  return { expenses, left: own.length - expenses.length };
 }
 
 /** Who handed the money over ("paid"), or whom it was handed to ("owed"), by their name in the file. */

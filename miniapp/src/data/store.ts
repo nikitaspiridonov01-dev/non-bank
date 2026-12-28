@@ -295,6 +295,7 @@ export class Store {
     this.#set({ ready: true });
     void this.#copy();
     await fresh;
+    void this.#tidy();
   }
 
   /** Everything that may have changed while the app was in the background. */
@@ -991,8 +992,8 @@ export class Store {
     this.#set({ cloudUsed: this.#book.log.usage });
   }
 
-  saveExpense(expense: Expense): Promise<void> {
-    return this.#personal((book) => book.save(expense));
+  saveExpense(...expenses: Expense[]): Promise<void> {
+    return this.#personal((book) => book.save(...expenses));
   }
 
   deleteExpense(id: string): Promise<void> {
@@ -1092,6 +1093,20 @@ export class Store {
     } finally {
       this.#copying = false;
     }
+  }
+
+  /**
+   * The cloud keeps a line for every change, and most of what changes is
+   * changed again. Once enough of the lines are of the past, they are
+   * cleared out, so that they never fill it: while the user does nothing,
+   * as it writes the log anew.
+   */
+  async #tidy(): Promise<void> {
+    if (!this.#cloudRead || this.state.gone || !this.#book.log.worthCompacting) return;
+    await this.#services.quiet?.();
+    // Not this time is no trouble: nothing is missing, and the next opening tries again.
+    await this.#book.log.compact().catch(() => {});
+    this.#set({ cloudUsed: this.#book.log.usage });
   }
 
   // The iPhone app

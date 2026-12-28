@@ -19,7 +19,7 @@ import { closeApp, haptic, language, openPage, requestWriteAccess } from "../tel
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Row, Section, Sheet, Switch, Tap, typedInto } from "../ui/kit.tsx";
-import { Drawn } from "../ui/Pic.tsx";
+import { Drawn, Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { categoryTitle } from "../lib/categories.ts";
 import { firstLine } from "../lib/details.ts";
@@ -302,48 +302,59 @@ type Question = { title: string; people: { id: string; name: string }[]; answer:
  * Reads a copy made by Export, the JSON export of the iPhone app, or the
  * file of another app for splitting expenses, and brings what is in it
  * here. A tap shows where a file can be from; any of those opens the
- * device's files, and what is chosen there is told apart by itself.
+ * device's files, and what is chosen there is told apart by itself. What
+ * none of those apps has made, an AI of the user's makes a table of: over
+ * the others is the way to that (exchange/Ask.tsx), and a file nothing
+ * here can read leads there too.
  */
 function ImportRow() {
   const store = useStore();
   const me = useApp((s) => s.me);
   const input = useRef<HTMLInputElement>(null);
   const [choosing, setChoosing] = useState(false);
+  const [asking, setAsking] = useState(false);
   const [foreign, setForeign] = useState<Foreign | null>(null);
   // What reads other apps' files comes while the user looks for theirs.
-  const part = useLater(exchange, choosing || foreign !== null);
+  const part = useLater(exchange, choosing || asking || foreign !== null);
   const { files } = store.desk;
   const [progress, setProgress] = useState<number | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [copy, setCopy] = useState<Backup | null>(null);
   const [restoring, setRestoring] = useState(false);
 
-  const load = async (bytes: ArrayBuffer | Promise<ArrayBuffer>) => {
+  /** Whether there was something in it. Where there wasn't, the sheet the user was on stays, or the one that can help comes. */
+  const load = async (bytes: ArrayBuffer | Promise<ArrayBuffer>): Promise<boolean> => {
     setChoosing(false);
     setProgress(0);
     try {
       const chosen = await recognise(await bytes);
       if ("trouble" in chosen) {
         haptic.error();
-        toast(chosen.trouble);
-        return;
+        toast(asking && chosen.trouble === x.unknown ? x.asks.none : chosen.trouble);
+        if (chosen.trouble === x.unknown) setAsking(true);
+        return false;
       }
+      setAsking(false);
       // A copy replaces expenses that are here, and another app's file adds splits: the user sees what it is before it does.
-      if ("copy" in chosen) return setCopy(chosen.copy);
-      if ("foreign" in chosen) return setForeign(chosen.foreign);
+      if ("copy" in chosen) setCopy(chosen.copy);
+      if ("foreign" in chosen) setForeign(chosen.foreign);
+      if (!("ios" in chosen)) return true;
       const data = chosen.ios;
       await store.importIos(data, (asked) => new Promise((resolve) => {
         setQuestion({ ...asked, answer: (person) => { setQuestion(null); resolve(person); } });
       }), setProgress);
       haptic.success();
       toast(data.adjusted.length > 0 ? t.settings.adjusted(data.adjusted.slice(0, 3).join(", ")) : t.settings.imported(data.splits.length, data.expenses.length));
+      return true;
     } catch (error) {
       haptic.error();
       toast(explain(error));
+      return false;
     } finally {
       setProgress(null);
     }
   };
+  const loadText = (text: string) => load(new TextEncoder().encode(text).buffer as ArrayBuffer);
   const restore = async (backup: Backup) => {
     setRestoring(true);
     try {
@@ -364,23 +375,31 @@ function ImportRow() {
         note={progress === null ? t.settings.importNote : percent(progress)} right={progress === null ? <Icon name="next" size={18} /> : <span className="spinner" />}
         onClick={() => { if (progress === null) setChoosing(true); }} />
       <input ref={input} id="ios-backup" className="sr" type="file" tabIndex={-1} aria-hidden="true"
-        accept=".json,.csv,.txt,application/json,text/csv,text/comma-separated-values,text/plain,application/vnd.ms-excel"
+        accept=".json,.csv,.tsv,.txt,.md,application/json,text/csv,text/comma-separated-values,text/tab-separated-values,text/plain,text/markdown,application/vnd.ms-excel"
         onChange={(event) => { const [file] = event.target.files ?? []; event.target.value = ""; if (file) void load(file.arrayBuffer()); }} />
       <Sheet open={choosing} onClose={() => setChoosing(false)} title={t.settings.import}>
-        <div className="settings-sheet import-from">
-          <div className="list">
-            {x.sources.map(([name, note]) => (
-              <Row key={name} title={name} note={note} right={<Icon name="next" size={18} />} onClick={() => input.current?.click()} />
-            ))}
+        <div className="soft-ends">
+          <div className="settings-sheet import-from">
+            <Tap className="import-ai" onClick={() => setAsking(true)}>
+              <Pic emoji="🤖" size={44} bare />
+              <span><b>{x.ai}</b>{x.aiNote}</span>
+              <Icon name="next" size={18} />
+            </Tap>
+            <div className="list">
+              {x.sources.map(([name, note]) => (
+                <Row key={name} title={name} note={note} right={<Icon name="next" size={18} />} onClick={() => input.current?.click()} />
+              ))}
+            </div>
+            {files.length > 0 && (
+              <p className="import-samples">
+                <span>{x.samples}</span>
+                {files.map(({ name, text }) => <Tap key={name} className="chip" onClick={() => void loadText(text)}>{name}</Tap>)}
+              </p>
+            )}
           </div>
-          {files.length > 0 && (
-            <p className="import-samples">
-              <span>{x.samples}</span>
-              {files.map(({ name, text }) => <Tap key={name} className="chip" onClick={() => void load(new TextEncoder().encode(text).buffer as ArrayBuffer)}>{name}</Tap>)}
-            </p>
-          )}
         </div>
       </Sheet>
+      {part && <part.AskSheet open={asking} onClose={() => setAsking(false)} onFile={() => input.current?.click()} onText={loadText} />}
       {part && <part.ForeignSheet foreign={foreign} onClose={() => setForeign(null)} />}
       <Sheet open={copy !== null} onClose={() => { if (!restoring) setCopy(null); }} title={t.settings.restore}>
         {copy && (

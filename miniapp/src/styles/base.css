@@ -279,8 +279,7 @@ input:focus { outline: none; }
 :where(:root[data-short]) .button { min-height: 46px; }
 :where(:root[data-short]) .typed { height: 50px; scale: 0.82; margin-block: -4px; }
 :where(:root[data-short]) .segmented > button { min-height: 34px; }
-:where(:root[data-short]) .sheet { --most: 97%; }
-:where(:root[data-short]) .sheet-grip { padding-bottom: 6px; }
+:where(:root[data-short]) .sheet { --most: 97%; --under-title: 6px; }
 :where(:root[data-short]) .sheet-grip i { margin-bottom: 6px; }
 :where(:root[data-short]) .settle, :where(:root[data-short]) .line-sheet { gap: 8px; }
 :where(:root[data-short]) .line-name input { min-height: 42px; }

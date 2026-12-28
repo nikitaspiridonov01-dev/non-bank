@@ -1,6 +1,6 @@
 // What screens read from the state.
 
-import { type ByCurrency, type Minor, convert, inCurrency, rate } from "@nonbank/core";
+import { type ByCurrency, LogFullError, type Minor, convert, inCurrency, rate } from "@nonbank/core";
 import { createContext, useContext, useSyncExternalStore } from "react";
 import { t } from "../i18n/index.ts";
 import { ApiFailure, type FailureCode } from "./api.ts";
@@ -65,6 +65,7 @@ export function payers(split: Pick<Split, "members">): string[] {
 
 /** A sentence for an error a screen can't do anything about. */
 export function explain(error: unknown): string {
+  if (error instanceof LogFullError) return t.errors.full;
   return sentence(error instanceof ApiFailure ? error.code : "internal");
 }
 

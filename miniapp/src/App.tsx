@@ -202,7 +202,7 @@ function screen(route: Route) {
     case "invite": return <LaterScreen part={invitation}>{({ InviteScreen }) => <InviteScreen token={route.token} />}</LaterScreen>;
     case "settings": return <LaterScreen part={settings}>{({ Settings }) => <Settings />}</LaterScreen>;
     case "categories": return <LaterScreen part={categories}>{({ CategoriesScreen }) => <CategoriesScreen />}</LaterScreen>;
-    case "category": return <LaterScreen part={categories}>{({ CategoryScreen }) => <CategoryScreen id={route.id} onSaved={route.onSaved} />}</LaterScreen>;
+    case "category": return <LaterScreen part={categories}>{({ CategoryScreen }) => <CategoryScreen id={route.id} called={route.title} onSaved={route.onSaved} />}</LaterScreen>;
     case "pay": return <LaterScreen part={payPart}>{({ Screen }) => <Screen bought={route.bought} />}</LaterScreen>;
     case "wallets": return <LaterScreen part={walletsPart}>{({ Screen }) => <Screen wallet={route.wallet} move={route.move} />}</LaterScreen>;
   }

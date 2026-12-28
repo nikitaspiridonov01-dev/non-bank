@@ -1,12 +1,15 @@
-/* The categories as a field of pixel bubbles. A bubble is a circle drawn on twelve by twelve squares; where it is and how large is set by the field itself, many times a second.
-   The field goes down to the edge of the screen. What it keeps free there, where the screen of a phone is round at the corners, is its padding. */
-.bubbles { --d: 104px; --spare: max(0px, var(--bottom) - 14px); padding-bottom: var(--spare); position: relative; isolation: isolate; flex: 1; min-height: 0; margin: 0 -16px calc(var(--bottom) * -1 - 8px); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+/* The categories as a field of pixel bubbles. A bubble is a circle drawn on twelve by twelve squares, as wide as the widest there can be (WIDEST in lib/bubbles.ts); where it is and how large is set by the field itself, many times a second.
+   The field goes down to the edge of the screen, or of the keyboard. What it keeps free there, where the screen of a phone is round at the corners, is its padding; and so is the little it keeps free at the top, where the ring around a bubble has to be whole. */
+.bubbles {
+  --d: 128px; --spare: max(0px, var(--bottom) - 14px - var(--keyboard, 0px)); padding: 8px 0 var(--spare); position: relative; isolation: isolate; flex: 1; min-height: 0;
+  margin: 0 -16px calc(var(--keyboard, 0px) - max(var(--bottom) + 8px, var(--keyboard, 0px) + 12px)); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+}
 .bubbles:active { cursor: grabbing; }
 /* The field has no upper edge. A bubble that goes over it fades as a whole, which the field itself sees to; what is left of the
    line it would be cut along lies under a short veil in the colour of the page. A veil, not a mask over the field: the bubbles
    under it are moved many times a second, and a mask over them would be drawn anew each time. */
-.bubbles::before { content: ""; position: absolute; z-index: 201; inset: 0 0 auto; height: 10px; background: linear-gradient(var(--page), transparent); pointer-events: none; }
-.category { position: absolute; left: 50%; top: calc(50% - var(--spare) / 2); width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); padding: 0; color: var(--ink); transform: scale(0); will-change: transform; }
+.bubbles::before { content: ""; position: absolute; z-index: 201; inset: 0 0 auto; height: 8px; background: linear-gradient(var(--page), transparent); pointer-events: none; }
+.category { position: absolute; left: 50%; top: 0; width: var(--d); height: var(--d); margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2); padding: 0; color: var(--ink); transform: scale(0); will-change: transform; }
 .bubble-face, .bubble-ring {
   position: absolute; inset: 0;
   clip-path: polygon(33.33% 0, 66.67% 0, 66.67% 8.33%, 83.33% 8.33%, 83.33% 16.67%, 91.67% 16.67%, 91.67% 33.33%, 100% 33.33%, 100% 66.67%, 91.67% 66.67%, 91.67% 83.33%, 83.33% 83.33%, 83.33% 91.67%, 66.67% 91.67%, 66.67% 100%, 33.33% 100%, 33.33% 91.67%, 16.67% 91.67%, 16.67% 83.33%, 8.33% 83.33%, 8.33% 66.67%, 0 66.67%, 0 33.33%, 8.33% 33.33%, 8.33% 16.67%, 16.67% 16.67%, 16.67% 8.33%, 33.33% 8.33%);
@@ -20,22 +23,22 @@
 .bubble-name.long { font-size: 11px; }
 /* In the field the picture and the name have their places in parts of the bubble, so that they are alike on a small phone and on a large one. */
 .category .bubble-face { display: block; padding: 0; }
-.category .pic, .category .bubble-plus { position: absolute; left: 27.75%; top: 21%; width: 44.5% !important; height: 44.5% !important; transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1), translate 0.2s; }
+.category .pic, .category .bubble-way { position: absolute; left: 27.75%; top: 21%; width: 44.5% !important; height: 44.5% !important; transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1), translate 0.2s; }
 .category .pic svg { width: 100%; height: 100%; }
 /* A name stands on the row of squares below which the circle gets narrower, and grows from there upwards: there it has the most room. */
 .category .bubble-name { position: absolute; inset: auto 0 16.67%; width: max-content; margin: 0 auto; transform-origin: 50% 100%; transition: opacity 0.14s; }
 /* A bubble too small for its name has none, and its picture has all of the room: it gets larger, and comes down to the middle. */
-.category.bare .pic, .category.bare .bubble-plus { transform: translateY(20%) scale(1.45); }
+.category.bare .pic, .category.bare .bubble-way { transform: translateY(20%) scale(1.45); }
 .category.bare .bubble-name { opacity: 0; }
-/* The way to a new one is a bubble like them with no colour of its own, and a plus of squares where they have a picture. */
-.category.new .bubble-face { background: var(--fill); color: var(--ink-2); }
-.category.new .bubble-face::before, .category.new .bubble-face::after { display: none; }
-.bubble-plus { display: block; background: linear-gradient(currentColor 0 0) center / 92% 21% no-repeat, linear-gradient(currentColor 0 0) center / 21% 92% no-repeat; }
-/* The one in use is ringed, one square wide. */
-.bubble-ring { inset: -7%; background: var(--ink); opacity: 0; }
+/* The ways to a new one and to one looked up are bubbles like them with no colour of their own, and a plus or a glass of squares where they have a picture. */
+.category.way .bubble-face { background: var(--fill); color: var(--ink-2); }
+.category.way .bubble-face::before, .category.way .bubble-face::after { display: none; }
+.category .bubble-way { left: 30%; top: 22%; width: 40% !important; height: 40% !important; }
+/* The one in use is ringed, no wider than the air there is around a bubble: the ring is whole at the sides of the field too, and on no other bubble. */
+.bubble-ring { inset: -5.5%; background: var(--ink); opacity: 0; }
 .category.on .bubble-ring, .category.popped .bubble-ring { opacity: 1; }
 .category:focus-visible { outline: none; }
 .category:focus-visible .bubble-ring { opacity: 1; background: var(--accent); }
 :root[data-shade="dark"] .bubble-face { background: hsl(var(--hue) 40% 30%); background: oklch(0.4 0.085 var(--hue)); }
 :root[data-shade="dark"] .bubble-face::before, :root[data-shade="dark"] .bubble-face::after { background: rgb(255 255 255 / 0.2); }
-:root[data-shade="dark"] .category.new .bubble-face { background: var(--fill); }
+:root[data-shade="dark"] .category.way .bubble-face { background: var(--fill); }

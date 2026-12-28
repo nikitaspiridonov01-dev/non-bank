@@ -120,7 +120,6 @@ export const fr: Words = {
 
   card: {
     dates: "fr",
-    paid: "payé",
     even: "Vous êtes quittes",
     kinds: {
       groceries: "Courses", food: "Repas", transport: "Transports", rent: "Loyer", utilities: "Charges", subscription: "Abonnements",
@@ -137,6 +136,7 @@ export const fr: Words = {
   inline: {
     people: (n) => (n === 1 ? "Rien que vous pour l’instant" : many(n, { one: "# personne", other: "# personnes" })),
     app: "Inviter sur Non Bank",
+    noGroup: "Sur l’appli elle-même, pas dans un groupe",
     noGroups: "Vous n’avez pas encore de groupe. Ceci invite à rejoindre l’appli elle-même.",
   },
 };

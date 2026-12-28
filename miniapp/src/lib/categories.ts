@@ -1,4 +1,4 @@
-// Names of categories, and what is kept when the user names one.
+// Names of categories, what is kept when the user names one, and their order in the field they are picked from.
 
 import { type Category, DEFAULT_CATEGORIES, GENERAL, ownCategoryId } from "@nonbank/core";
 import { t } from "../i18n/index.ts";
@@ -47,4 +47,14 @@ export function namedCategory(shown: readonly Category[], editing: Category | nu
   const gone = DEFAULT_CATEGORIES.find((category) =>
     !shown.some(({ id }) => id === category.id) && (same(category.title, title) || same(categoryTitle(category), title)));
   return gone ? { id: gone.id, emoji, title: gone.title } : { id: ownCategoryId(title), emoji, title };
+}
+
+/**
+ * The order in which things take their places in the field of categories:
+ * what is used most is in the middle, what is used least at the rim. Things
+ * used equally often keep the order they came in, and so does everything
+ * while nothing has been used yet.
+ */
+export function byUse<T extends { id: string }>(items: readonly T[], used: ReadonlyMap<string, number>): T[] {
+  return items.map((item, at) => ({ item, at })).sort((a, b) => (used.get(b.item.id) ?? 0) - (used.get(a.item.id) ?? 0) || a.at - b.at).map(({ item }) => item);
 }

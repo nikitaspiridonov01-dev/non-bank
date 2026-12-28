@@ -1,8 +1,7 @@
 // The picture of a group in a chat, with the button that lets whoever sees
 // it join: what it is called, and its people around their fire, as on its
-// page in the app. One place at the fire is free: for whoever is asked.
+// page in the app.
 
-import { pixelCat } from "../cat.ts";
 import { FIRE_COLORS, FIRE_SIZE, FLAMES, LOGS, LOGS_AT } from "../fire.ts";
 import { CARD_HIGH, CARD_WIDE, EDGE, PX, cat } from "./card.ts";
 import { fitted, width, write, written } from "./letters.ts";
@@ -25,7 +24,9 @@ export interface GroupCard {
 
 /** So many of its people are seen; of more of them the rest are a number. */
 const SEEN = 6;
-const FIRE = 11;
+/** The squares of the fire, and the largest ones of the cats: the fewer they are, the larger. */
+const FIRE = 13;
+const CAT = 25;
 /** Where the clearing begins, and the strip of it the names are on. */
 const GROUND = CARD_HIGH - 96;
 const STRIP = CARD_HIGH - 66;
@@ -48,11 +49,11 @@ export function groupCard({ name, people, words }: GroupCard): Uint8Array {
 
   const more = people.length > SEEN ? people.length - SEEN + 1 : 0;
   const seen = people.slice(0, more > 0 ? SEEN - 1 : SEEN);
-  // Around the fire: those who are seen, how many more there are, and the free place.
-  const places = seen.length + (more > 0 ? 1 : 0) + 1;
-  const half = (FIRE_SIZE * FIRE) / 2 + 16;
-  const room = Math.min(224, Math.floor((CARD_WIDE - 40 - 2 * half) / places));
-  const size = Math.min(19, Math.floor(room / 10));
+  // Around the fire: those who are seen, and how many more there are.
+  const places = seen.length + (more > 0 ? 1 : 0);
+  const half = (FIRE_SIZE * FIRE) / 2 + 10;
+  const room = Math.min(11 * CAT, Math.floor((CARD_WIDE - 72 - 2 * half) / places));
+  const size = Math.min(CAT, Math.floor(room / 10));
   const left = Math.ceil(places / 2);
   const middle = CARD_WIDE / 2 + ((2 * left - places) * room) / 2;
   const placeOf = (i: number) => (i < left ? middle - half - (left - i - 0.5) * room : middle + half + (i - left + 0.5) * room);
@@ -64,7 +65,7 @@ export function groupCard({ name, people, words }: GroupCard): Uint8Array {
     cat(sheet, person.id, placeOf(i) - 5 * size, GROUND + PX - 9 * size, size, i >= left);
     const whole = written(person.name);
     // Where all of a name has no room, the first word of it may have.
-    const label = [whole, whole.split(" ")[0]!].map((text) => fitted(text, room - 10, 40, 32)).find(({ text }, at) => at === 1 || text === whole)!;
+    const label = [whole, whole.split(" ")[0]!].map((text) => fitted(text, room - 10, 42, 32)).find(({ text }, at) => at === 1 || text === whole)!;
     write(sheet, label.text, placeOf(i), CARD_HIGH - 21, label.size, CAMP.pale, { at: "middle" });
   });
   if (more > 0) {
@@ -72,7 +73,6 @@ export function groupCard({ name, people, words }: GroupCard): Uint8Array {
     sheet.plate(x - wide / 2, GROUND - high - 3 * PX, wide, high, CAMP.plate, PX, [2, 1]);
     write(sheet, `+${more}`, x, GROUND - 3 * PX - high / 2 + 16, 46, CAMP.pale, { at: "middle" });
   }
-  freePlace(sheet, placeOf(places - 1), size);
   return png(sheet);
 }
 
@@ -110,19 +110,4 @@ function glow(sheet: Sheet, x: number): void {
       sheet.veil(x - wide, y, 2 * wide, Math.min(step, STRIP - y), CAMP.light, part);
     }
   }
-}
-
-/** Somebody could sit here: the shape of a cat with nobody in it. */
-function freePlace(sheet: Sheet, x: number, size: number): void {
-  const { grid } = pixelCat("p");
-  grid.forEach((row, down) => {
-    const line = [...row].reverse();
-    for (let from = 0; from < line.length;) {
-      let to = from + 1;
-      while (to < line.length && (line[to] === null) === (line[from] === null)) to += 1;
-      if (line[from]) sheet.veil(x + (from - 5) * size, GROUND + PX - (9 - down) * size, (to - from) * size, size, CAMP.pale, 0.32);
-      from = to;
-    }
-  });
-  write(sheet, "?", x, GROUND + PX - 2.4 * size, 5.2 * size, CAMP.pale, { at: "middle" });
 }

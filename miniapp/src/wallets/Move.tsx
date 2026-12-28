@@ -9,8 +9,8 @@ import { BOOK } from "../lib/coin-book.ts";
 import { finder } from "../lib/find.ts";
 import { dayAndTime, money, plainAmount } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
-import { CategoryField } from "../screens/Bubbles.tsx";
 import { CardHead } from "../screens/CardHead.tsx";
+import { CategoryField, KindSheet } from "../screens/Field.tsx";
 import { copyText, haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
 import { restKeys } from "../ui/frame.ts";
@@ -40,6 +40,8 @@ export function MoveScreen({ id }: { id: string }) {
   /** The address that is being asked about, the sheet that is open. */
   const [asking, setAsking] = useState<string | null>(null);
   const [sheet, setSheet] = useState<"kind" | "words" | null>(null);
+  /** A kind is being looked up by its name, on a sheet over the field of them. */
+  const [looking, setLooking] = useState(false);
   // The address stays in its sheet while that leaves.
   const asked = useRef("");
   if (asking) asked.current = asking;
@@ -69,7 +71,10 @@ export function MoveScreen({ id }: { id: string }) {
     say(watcher.mark(id, { counts: on }));
     if (more > 0) toast(w.countsAlike(more));
   };
-  const ofKind = (chosen: Category) => { setSheet(null); say(watcher.mark(id, { category: chosen.id })); };
+  const picked = () => { setSheet(null); setLooking(false); };
+  const ofKind = (chosen: Category) => { picked(); say(watcher.mark(id, { category: chosen.id })); };
+  /** As on a new expense, one that isn't among them is made on the spot, and is what the transfer was. */
+  const newKind = (title = "") => { picked(); nav.open({ name: "category", title, onSaved: ofKind }); };
 
   /** What an address is called: by the user, as a friend, as a wallet of theirs, by the network's index; or written short. */
   const called = (address: string): string => {
@@ -179,10 +184,10 @@ export function MoveScreen({ id }: { id: string }) {
       </Sheet>
       <Sheet open={sheet === "kind"} onClose={() => setSheet(null)} title={w.category} tall>
         <div className="move-kinds">
-          {/* As on a new expense, one that isn't among them is made on the spot, and is what the transfer was. */}
-          <CategoryField value={category.id} onChoose={ofKind} onNew={() => { setSheet(null); nav.open({ name: "category", onSaved: ofKind }); }} />
+          <CategoryField value={category.id} onChoose={ofKind} onNew={newKind} onLook={() => setLooking(true)} />
         </div>
       </Sheet>
+      <KindSheet open={looking} value={category.id} onChoose={ofKind} onNew={newKind} onClose={() => setLooking(false)} />
       <Sheet open={sheet === "words"} onClose={() => setSheet(null)} title={w.titleAndNote} typed>
         <WordsForm title={picture.marks.get(id)?.title ?? ""} hint={title} note={note}
           onSave={(words) => { setSheet(null); say(watcher.mark(id, words)); }} />

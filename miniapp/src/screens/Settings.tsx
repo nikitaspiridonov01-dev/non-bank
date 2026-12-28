@@ -11,6 +11,7 @@ import { explain, useApp, useStore } from "../data/view.ts";
 import { x } from "../exchange/words.ts";
 import { feed, table } from "../lib/feed.ts";
 import { fullDate, percent } from "../lib/format.ts";
+import { BALLOON } from "../lib/balloon.ts";
 import { later, useLater } from "../lib/later.ts";
 import { setSounds, sound } from "../lib/sound.ts";
 import { STAR } from "../lib/star.ts";
@@ -28,6 +29,7 @@ import { f } from "../people/words.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { TipSheet } from "./Tip.tsx";
 import { more } from "./settings-words.ts";
+import { toChat } from "./share.ts";
 import "./settings.css";
 
 /** What reads the files of other apps for splitting expenses, and writes files for them: fetched when it is asked for (exchange/). */
@@ -43,6 +45,28 @@ async function allowWriting(store: Store): Promise<boolean> {
 /** All of a row with a switch turns it, not only the switch at its end. */
 function flip({ target }: MouseEvent) {
   if (target instanceof Element && !target.closest("button")) target.closest(".row")?.querySelector<HTMLElement>('[role="switch"]')?.click();
+}
+
+/** Sends the app to somebody: the bot makes an invitation ready, and the user picks the chat it goes to. */
+function ShareRow() {
+  const store = useStore();
+  const [busy, setBusy] = useState(false);
+  const share = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const { text, ...sent } = await store.inviteToApp();
+      toChat(store, sent, text);
+    } catch (error) {
+      toast(explain(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Row left={<span className="tile"><Drawn art={BALLOON} size={24} /></span>} title={more.share} note={more.shareNote}
+      right={<Icon name="send" size={18} />} onClick={() => void share()} />
+  );
 }
 
 export function Settings() {
@@ -119,6 +143,7 @@ export function Settings() {
         </Section>
         <Section>
           <div className="list">
+            <ShareRow />
             <Row left={<span className="tile"><Drawn art={STAR} size={24} /></span>} title={t.tip.row} note={t.tip.rowNote}
               right={<Icon name="next" size={18} />} onClick={() => setThanking(true)} />
             <Row left={<span className="tile"><Icon name="help" /></span>} title={t.account.support} note={t.account.supportNote}

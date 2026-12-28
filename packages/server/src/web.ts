@@ -240,7 +240,7 @@ export function namesFor(rows: readonly NamedRow[], owner: number): ReadonlyMap<
  * Who is in a split, each of them once, however many of their names are in
  * it. `names`: see `namesFor`. `pay`: where to pay those who have said.
  */
-export async function membersOf(platform: Platform, split: SplitRow, owner: number): Promise<{
+async function membersOf(platform: Platform, split: SplitRow, owner: number): Promise<{
   members: Member[]; current: (id: string) => string; names: ReadonlyMap<string, { name: string }>; pay: ReadonlyMap<string, string>;
 }> {
   const rows = await platform.db.all<NamedRow & { details: string | null }>(

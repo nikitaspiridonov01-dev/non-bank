@@ -120,7 +120,6 @@ export const ru: Words = {
 
   card: {
     dates: "ru",
-    paid: "внесено",
     even: "Вы в расчёте",
     kinds: {
       groceries: "Продукты", food: "Еда", transport: "Транспорт", rent: "Аренда", utilities: "Коммуналка", subscription: "Подписки",
@@ -137,6 +136,7 @@ export const ru: Words = {
   inline: {
     people: (n) => (n === 1 ? "Пока только вы" : manyRu(n, { one: "# человек", few: "# человека", many: "# человек", other: "# человека" })),
     app: "Пригласить в Non Bank",
+    noGroup: "В само приложение, без группы",
     noGroups: "Групп у вас пока нет. Это приглашение в само приложение.",
   },
 };

@@ -16,7 +16,7 @@ import { deletePlan, extendPlan, savePlan } from "./plans.ts";
 import { payLink, takePurchases } from "./purchases.ts";
 import { saveReminders } from "./reminders.ts";
 import { settleAll } from "./settle.ts";
-import { shareSplit } from "./share.ts";
+import { shareApp, shareSplit } from "./share.ts";
 import { getSplit, saveSplit, setDeleted } from "./splits.ts";
 import { sync, visit } from "./sync.ts";
 import { tipLink } from "./tips.ts";
@@ -44,6 +44,7 @@ const METHODS = {
   invite_refuse: refuseInvite,
   debts_link: createDebtLink,
   split_share: shareSplit,
+  app_share: shareApp,
   nudge,
   reminders_save: saveReminders,
   plan_save: savePlan,

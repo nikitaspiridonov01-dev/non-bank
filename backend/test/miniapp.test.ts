@@ -678,7 +678,7 @@ describe("the page of a split in a browser", () => {
     const picture = await app.fetch(new Request(shown.image!));
     expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);
     // Nothing else is done for it: it isn't a visit, and it doesn't count among what one address may ask for.
-    expect(asked() - before).toBe(2);
+    expect(asked() - before).toBe(1);
     expect(sizeOf(await picture.arrayBuffer())).toEqual([Number(shown["image:width"]), Number(shown["image:height"])]);
     // Another edition of the split has another address: a messenger keeps the picture it was given once.
     const split = {
@@ -703,7 +703,7 @@ describe("the page of a split in a browser", () => {
 
   it("says what went wrong with a picture to the log, and nothing to the messenger", async () => {
     const { app, web } = await shared({ LOG_LEVEL: "error" });
-    app.raw.exec("UPDATE splits SET members = 'broken'");
+    app.raw.exec("UPDATE users SET zone = 'Nowhere'");
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const picture = await app.fetch(new Request(`${web}/card.png?v=1`));
@@ -1266,7 +1266,7 @@ describe("a group and the link to it", () => {
     expect(app.asked() - before).toBeLessThanOrEqual(4 + 2);
     const [{ method, params }] = telegram as [{ method: string; params: Record<string, any> }];
     expect(method).toBe("answerInlineQuery");
-    expect(params).toMatchObject({ inline_query_id: "77", is_personal: true, results: [{ type: "article", title: "Flat", description: "2 people" }] });
+    expect(params).toMatchObject({ inline_query_id: "77", is_personal: true, results: [{ type: "article", title: "Flat", description: "2 people" }, { type: "article", title: "Invite to Non Bank" }] });
     const { input_message_content: content, reply_markup: markup } = params.results[0];
     const picture = await app.fetch(new Request(content.link_preview_options.url));
     expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);

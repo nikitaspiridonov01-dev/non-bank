@@ -122,11 +122,11 @@ export function Tile({ emoji, came, unsent }: {
 }
 
 /** A field to look something up in a long list. */
-export function Search({ id, value, hint, onChange }: { id: string; value: string; hint: string; onChange: (value: string) => void }) {
+export function Search({ id, value, hint, typed = false, onChange }: { id: string; value: string; hint: string; /** It is typed into as soon as it is there. */ typed?: boolean; onChange: (value: string) => void }) {
   return (
     <label className="search">
       <Icon name="search" size={20} />
-      <input id={id} type="search" enterKeyHint="search" value={value} placeholder={hint} autoComplete="off" autoCorrect="off" data-finds=""
+      <input id={id} ref={typed ? typedInto : undefined} type="search" enterKeyHint="search" value={value} placeholder={hint} autoComplete="off" autoCorrect="off" data-finds=""
         onChange={(event) => onChange(event.target.value)} />
       {value !== "" && <Tap className="search-clear" aria-label={t.erase} feel={null} onClick={() => onChange("")}><Icon name="close" size={18} /></Tap>}
     </label>

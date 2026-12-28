@@ -620,6 +620,8 @@ const ru: Strings = {
     settingsNote: "Добавить свои, переименовать, удалить",
     add: "Новая",
     new: "Новая категория",
+    find: "Найти",
+    findOne: "Найти категорию",
     edit: "Категория",
     name: "Название",
     picture: "Картинка",
@@ -852,6 +854,8 @@ const more: PartWords["more"] = {
   payNote: "Покупки записываются сами",
   receiptDate: "Брать дату с чека",
   receiptDateNote: "Для отсканированных трат",
+  share: "Поделиться приложением",
+  shareNote: "Приглашение с картинкой",
 };
 
 const people: PartWords["people"] = {

@@ -1,13 +1,12 @@
-// The picture a link has in a chat: what was paid for, how much it was and
-// who shares it, as the card of a split shows them in the app. The server
-// draws it by itself (it has no browser and no picture library), and the app
-// in its demo.
+// The picture a link has in a chat: what was paid for and how much it was,
+// or what stands between two people. The server draws it by itself (it has
+// no browser and no picture library), and the app in its demo.
 //
 // A chat shows it at about a quarter of its size: what is written on it has
-// to be large.
+// to be large, and there may be only little of it.
 
 import { pixelCat } from "../cat.ts";
-import { minorDigits, moneyParts } from "../money.ts";
+import { moneyParts } from "../money.ts";
 import { ownSquares } from "../drawn.ts";
 import { type Face, fitted, width, writable, write, written } from "./letters.ts";
 import { pictureOf, rimmed } from "./pictures.ts";
@@ -22,20 +21,12 @@ export const PX = 6;
 export const EDGE = 48;
 
 /** The lavender everything about splits stands on, and the mint of people. */
-const LAVENDER = { sky: ink("#cfbdf5"), foot: ink("#bda7ee"), pale: ink("#e1d5fb"), ink: ink("#2f1b56"), quiet: ink("#57417f") };
+const LAVENDER = { sky: ink("#cfbdf5"), foot: ink("#bda7ee"), ink: ink("#2f1b56"), quiet: ink("#57417f") };
 const MINT = { sky: ink("#bfe9dc"), foot: ink("#a3dccb"), pale: ink("#d9f3ea"), ink: ink("#0f3d35"), quiet: ink("#2f6157") };
 const GRASS = { blade: ink("#7ccf4e"), edge: ink("#4f9e3a") };
 const WHITE = ink("#ffffff");
 const INK = ink("#241c15");
-const GOLD = { plate: ink("#ffb547"), edge: ink("#c9652b"), ink: ink("#4a2208") };
-
-export interface CardPerson {
-  /** Theirs is the cat of this id: grey while they are only a name. */
-  id: string;
-  name: string;
-  paid: number;
-  owed: number;
-}
+const GOLD = { plate: ink("#ffb547"), edge: ink("#c9652b") };
 
 export interface SplitCard {
   title: string;
@@ -48,38 +39,50 @@ export interface SplitCard {
   currency: string;
   /** Of the numbers. */
   locale: string;
-  people: readonly CardPerson[];
   /** `untitled`: in place of a title that isn't there, or is in letters the card can't write. */
-  words: { paid: string; untitled: string };
+  words: { untitled: string };
 }
 
-/** What a split is called, what it came to, and those who share it on blocks as high as their shares. */
-export function splitCard(card: SplitCard): Uint8Array {
+/** The air around all there is on the picture of a split, and a square of what was paid for. */
+const AIR = 76;
+const BIG = 16;
+/** What was paid for stands on a cloud, whose squares are as large as this. */
+const STAND = ["....######....", ".############.", "##############"];
+const STEP = 22;
+
+/**
+ * What a split is called, of what kind it is and when it was, what it came
+ * to, and next to that a large picture of it. Nobody's share is there:
+ * that is what the link is opened for.
+ */
+export function splitCard({ title, emoji, kind, day, words, ...money }: SplitCard): Uint8Array {
   const sheet = new Sheet(CARD_WIDE, CARD_HIGH, LAVENDER.sky);
   sheet.sky(0, CARD_HIGH, LAVENDER.sky, LAVENDER.foot);
-  const sum = fit(card.total, card, CARD_WIDE - 2 * EDGE, 144);
-  const free = Math.floor((CARD_WIDE - sum.wide) / 2) - 24;
-  // Nothing is written over a cloud.
-  if (free > 200) clouds(sheet, [[free - 176, 204, 14], [CARD_WIDE - free + 20, 174, 12]]);
-  const end = head(sheet, card);
-  if (end < 930) clouds(sheet, [[1000, 52, 12]]);
-  drawn(sheet, sum, CARD_WIDE / 2, 277, LAVENDER.ink);
-  podium(sheet, card);
+  const left = CARD_WIDE - AIR - 16 * BIG;
+  cloud(sheet, STAND, left + 8 * BIG - 7 * STEP, 298, STEP);
+  picture(sheet, emoji, left, 58, BIG);
+
+  const lines = titled(written(title) || words.untitled, left - 44 - AIR);
+  let y = lines.length === 1 ? 134 : 122;
+  lines.forEach(({ text, size }, i) => write(sheet, text, AIR, y += i * 72, size, LAVENDER.ink));
+  const x = kind ? AIR + tag(sheet, kind.title, kind.hue, AIR, y + 36) + 22 : AIR;
+  write(sheet, day, x, y + 75, 40, LAVENDER.quiet);
+
+  const sum = fit(money.total, money, CARD_WIDE - 2 * AIR, 188);
+  // Its first figure stands under the first letter of the title: large ones have more air of their own.
+  drawn(sheet, sum, AIR - sum.size * 0.04, CARD_HIGH - AIR - 4, LAVENDER.ink, "left");
   return png(sheet);
 }
 
-/** The picture on its tile, what it is called, of what kind it is and when. Gives where the title ends. */
-function head(sheet: Sheet, { title, emoji, kind, day, words }: SplitCard): number {
-  const side = 22 * PX;
-  const top = 26;
-  sheet.plate(EDGE, top, side, side, LAVENDER.pale, PX, [4, 2, 1, 1]);
-  picture(sheet, emoji, EDGE + 3 * PX, top + 3 * PX, PX);
-  const left = EDGE + side + 26;
-  const line = fitted(written(title) || words.untitled, CARD_WIDE - EDGE - left, 66, 54);
-  const wide = write(sheet, line.text, left, top + 56, line.size, LAVENDER.ink);
-  const x = kind ? left + tag(sheet, kind.title, kind.hue, left, top + 78) + 20 : left;
-  write(sheet, day, x, top + 117, 40, LAVENDER.quiet);
-  return left + wide;
+/** A title as large as its room lets it be, or in two lines where one would lose its end. */
+function titled(text: string, room: number): { text: string; size: number }[] {
+  const [most, least] = [76, 60];
+  const one = fitted(text, room, most, least);
+  if (one.text === text) return [one];
+  const words = text.split(" ");
+  let first = words.shift()!;
+  while (words.length > 0 && width(`${first} ${words[0]}`, least) <= room) first += ` ${words.shift()}`;
+  return width(first, least) > room || words.length === 0 ? [one] : [{ text: first, size: least }, fitted(words.join(" "), room, least, least)];
 }
 
 /** What the kind is called, on a tag with a hole for the string. Gives its width. */
@@ -98,43 +101,6 @@ function tag(sheet: Sheet, title: string, hue: number, x: number, y: number): nu
   return wide;
 }
 
-/** The most blocks there are: of more people the rest are a number on the last one. */
-const BLOCKS = 6;
-/** How high a block is for the smallest share, and for the largest. */
-const LOW = 126;
-const TALL = 186;
-const CAT = 9;
-
-function podium(sheet: Sheet, card: SplitCard): void {
-  // Who paid first, then by what is theirs: of many people those are seen who matter most.
-  const all = card.people.filter(({ paid, owed }) => paid > 0 || owed > 0).sort((a, b) => b.paid - a.paid || b.owed - a.owed);
-  const shown = all.length > BLOCKS ? all.slice(0, BLOCKS - 1) : all;
-  const count = shown.length + (all.length > shown.length ? 1 : 0);
-  const gap = 12;
-  const wide = Math.min(264, Math.floor((CARD_WIDE - 72 - gap * (count - 1)) / count / 2) * 2);
-  const most = Math.max(1, ...all.map(({ owed }) => owed));
-  const several = all.filter(({ paid }) => paid > 0).length > 1;
-  // All the shares are written alike: at one size, and with their decimals or without.
-  const shares = alike(shown.map(({ owed }) => owed), card, wide - 24, 50, 34);
-  let x = Math.round((CARD_WIDE - wide * count - gap * (count - 1)) / 2);
-  shown.forEach(({ id, name, paid, owed }, i) => {
-    const tall = LOW + Math.round(((TALL - LOW) * owed) / most / PX) * PX;
-    const top = CARD_HIGH - tall;
-    const middle = x + wide / 2;
-    sheet.plate(x, top, wide, tall + PX, LAVENDER.pale, PX, [1]);
-    drawn(sheet, shares[i]!, middle, top + 56, LAVENDER.ink);
-    const line = fitted(written(name), wide - 20, 40, 32);
-    write(sheet, line.text, middle, CARD_HIGH - 24, line.size, LAVENDER.quiet, { at: "middle" });
-    cat(sheet, id, middle - 5 * CAT, top - 9 * CAT, CAT);
-    if (paid > 0) paidPlate(sheet, card, several ? paid : null, middle, top - 9 * CAT - 8, wide);
-    x += wide + gap;
-  });
-  if (count > shown.length) {
-    sheet.plate(x, CARD_HIGH - LOW, wide, LOW + PX, LAVENDER.pale, PX, [1]);
-    write(sheet, `+${all.length - shown.length}`, x + wide / 2, CARD_HIGH - LOW / 2 + 20, 58, LAVENDER.ink, { at: "middle" });
-  }
-}
-
 export interface DebtsCard {
   /** The one the link is for, and the one who sent it. */
   person: { id: string; name: string };
@@ -149,7 +115,8 @@ export interface DebtsCard {
 export function debtsCard({ person, owner, sums, locale, words }: DebtsCard): Uint8Array {
   const sheet = new Sheet(CARD_WIDE, CARD_HIGH, MINT.sky);
   sheet.sky(0, CARD_HIGH, MINT.sky, MINT.foot);
-  clouds(sheet, [[70, 64, 16], [930, 40, 14]]);
+  cloud(sheet, CLOUD, 70, 64, 16);
+  cloud(sheet, CLOUD, 930, 40, 14);
   const ground = CARD_HIGH - 48;
   sheet.box(0, ground, CARD_WIDE, 48, GRASS.blade);
   sheet.box(0, ground + 24, CARD_WIDE, 24, GRASS.edge);
@@ -217,21 +184,6 @@ const COIN = [
   "...EEEEE...", ".EELLLLGEE.", ".ELLGGGGGE.", "ELLGGGGGGGE", "ELGGEGEGGGE", "EGGGGGGGGGE", "EGGGGEGGGGE", "EGGGGGGGGGE", ".EGGGGGGGE.", ".EEGGGGGEE.", "...EEEEE...",
 ].map((row) => [...row].map((char) => (char === "E" ? GOLD.edge : char === "L" ? ink("#ffd98a") : char === "G" ? GOLD.plate : null)));
 
-/** Over the cat of who paid: that they did, and how much when they aren't the only one. */
-function paidPlate(sheet: Sheet, card: SplitCard, paid: number | null, middle: number, foot: number, room: number): void {
-  const size = 36;
-  const word = width(card.words.paid, size);
-  const sum = paid === null ? null : fit(paid, card, 1000, size);
-  const wide = Math.round((word + (sum ? 10 + sum.wide : 0) + 36) / PX) * PX;
-  if (sum && wide > room + 12) return paidPlate(sheet, card, null, middle, foot, room);
-  const [left, top, high] = [Math.round(middle - wide / 2), foot - 60, 54];
-  sheet.plate(left, top, wide, high, GOLD.edge, PX);
-  sheet.plate(left, top, wide, high - PX, GOLD.plate, PX);
-  sheet.box(middle - PX, top + high, PX * 2, PX, GOLD.edge);
-  write(sheet, card.words.paid, left + 18, top + 36, size, GOLD.ink);
-  if (sum) drawn(sheet, sum, left + 28 + word, top + 36, GOLD.ink, "left");
-}
-
 /** A cat, ten squares wide and nine tall. `turned`: it looks the other way. */
 export function cat(sheet: Sheet, id: string, x: number, y: number, size: number, turned = false): void {
   const { grid } = pixelCat(id, !id.startsWith("u"));
@@ -245,24 +197,20 @@ function picture(sheet: Sheet, emoji: string, x: number, y: number, size: number
 }
 
 const CLOUD = ["...####.....", ".#########..", "############"];
-function clouds(sheet: Sheet, places: readonly (readonly [x: number, y: number, size: number])[]): void {
-  for (const [x, y, size] of places) {
-    CLOUD.forEach((row, i) => sheet.veil(x + row.indexOf("#") * size, y + i * size, (row.lastIndexOf("#") - row.indexOf("#") + 1) * size, size, WHITE, 0.4));
-  }
+function cloud(sheet: Sheet, rows: readonly string[], x: number, y: number, size: number): void {
+  rows.forEach((row, i) => sheet.veil(x + row.indexOf("#") * size, y + i * size, (row.lastIndexOf("#") - row.indexOf("#") + 1) * size, size, WHITE, 0.4));
 }
 
 // ---- Amounts -------------------------------------------------------------------
 
 interface Money { currency: string; locale: string }
-interface Part { text: string; small: boolean; sign: boolean }
+interface Part { text: string; small: boolean }
 
 /** An amount as the app writes it: with the sign of its currency if the letters have it, otherwise with its code, and its decimals smaller. */
 function parts(minor: number, { currency, locale }: Money): Part[] {
   return moneyParts(minor, currency, { locale, drawn: (sign) => writable(sign, "sum") }).map(({ type, value }) => ({
     text: [...value.replace(/[\u00a0\u202f\u2009]/g, " ")].filter((char) => writable(char, "sum")).join(""),
     small: type === "fraction",
-    // What is between the two goes with the currency.
-    sign: type === "currency" || type === "literal",
   }));
 }
 
@@ -278,23 +226,6 @@ function fit(minor: number, money: Money, room: number, most: number): Sum {
   const wide = wideOf(all, most);
   const size = wide > room ? Math.floor((most * room) / wide) : most;
   return { all, size, wide: wideOf(all, size) };
-}
-
-/**
- * Amounts side by side, all of one size. Where they would get too small to
- * read, they are written without what is known anyway: first without their
- * decimals, then without the currency, which the total over them has.
- */
-function alike(minors: readonly number[], money: Money, room: number, most: number, least: number): Sum[] {
-  const whole = 10 ** minorDigits(money.currency);
-  let found: Sum[] = [];
-  for (const way of [0, 1, 2]) {
-    const all = minors.map((minor) => parts(way === 0 ? minor : Math.round(minor / whole) * whole, money).filter(({ sign }) => way < 2 || !sign));
-    const size = Math.min(most, ...all.map((each) => Math.floor((most * room) / Math.max(1, wideOf(each, most)))));
-    found = all.map((each) => ({ all: each, size, wide: wideOf(each, size) }));
-    if (size >= least) break;
-  }
-  return found;
 }
 
 function drawn(sheet: Sheet, { all, size, wide }: Sum, x: number, y: number, color: Ink, at: "left" | "middle" = "middle"): void {

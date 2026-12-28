@@ -1,13 +1,14 @@
-// The pictures of the bot, all drawn here from one scene and one balloon:
+// The pictures of the bot, all drawn here from two scenes and one balloon:
 //
 //   CHROMIUM=/path/to/chrome node scripts/bot-pictures.mjs [part of a name…]      (needs ffmpeg)
 //
 //   public/bot/hello.mp4          over the bot's first message; Telegram fetches it from our site (packages/server/src/bot.ts)
-//   public/bot/hello.png          a still of it, over an invitation to the app, and what stands in the list
-//   public/bot/{app,group}.png    of invitations before one is sent (packages/server/src/inline.ts)
-//   ../backend/scripts/bot.jpg    the bot's picture: the icon of the iPhone app, set by backend/scripts/bot.mjs
-//   ../docs/bot/description.gif   for the empty chat, and the same as a still picture. Only @BotFather takes these,
-//   ../docs/bot/description.png   and the icon of the screen Telegram shows while the app opens: docs/telegram-bots.md
+//   public/bot/night.png          over an invitation to the app: the other scene (bot-night.mjs). And what stands in
+//   public/bot/{app,group}.png    the list of invitations before one is sent (packages/server/src/inline.ts)
+//   ../backend/scripts/bot.jpg    the bot's picture: the balloon of the iPhone app's icon, set by backend/scripts/bot.mjs
+//   ../docs/bot/link.{gif,png}    the night once more, for a link to the app. Only @BotFather takes this one and what
+//   ../docs/bot/description.gif   follows (docs/telegram-bots.md): the first scene for the empty chat, the same as a
+//   ../docs/bot/description.png   still picture, and the icon of the screen Telegram shows while the app opens
 //   ../docs/bot/loading.svg
 //
 // They are kept in the repository: run it again when the picture changes.
@@ -18,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { pixelCat } from "../../packages/core/src/cat.ts";
 import { FIRE_COLORS, FIRE_SIZE, FLAMES, LOGS, LOGS_AT } from "../../packages/core/src/fire.ts";
+import { mix, night } from "./bot-night.mjs";
 
 const file = (path) => fileURLToPath(new URL(path, import.meta.url));
 for (const folder of ["../public/bot/", "../../docs/bot/"]) mkdirSync(file(folder), { recursive: true });
@@ -57,7 +59,6 @@ const BANK = [[0, 1], [40, 2], [104, 1], [144, 0], [176, 1], [216, 2], [264, 3],
   .map(([x, up], i, all) => `<path d="M${x} ${336 - up * 8}H${all[i + 1]?.[0] ?? WIDE}V360H${x}z"/>`).join("");
 
 /** The sky of the first page in bands: a picture of 256 colours has no other. */
-const mix = (a, b, k) => `#${[1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("")}`;
 const SKY = Array.from({ length: 18 }, (_, i) => {
   const at = (i + 0.5) / 18;
   return `<path fill="${at < 0.46 ? mix("#cfbdf5", "#bda7ee", at / 0.46) : mix("#bda7ee", "#d6c8f8", (at - 0.46) / 0.54)}" d="M0 ${i * 20}h640v20h-640z"/>`;
@@ -157,24 +158,28 @@ const drawn = async (width, height, body, deviceScaleFactor = 1) => {
   await page.setContent(`<body style="margin:0">${body}</body>`);
   return page;
 };
-/** Films the scene, so many pictures a second and points to a pixel, into a file. */
-const film = async (rate, points, args, target) => {
+/** The two scenes: what is on the page at first, and how it is made to show another second. Both last LONG. */
+const SEESAW = { body: scene, turn: (page, seconds) => page.evaluate(show, seconds) };
+const FLIGHT = { body: night(0), turn: (page, seconds) => page.evaluate((body) => { document.body.innerHTML = body; }, night(seconds)) };
+/** Films a scene, so many pictures a second and points to a pixel, into a file. */
+const film = async ({ body, turn }, rate, points, args, target) => {
   if (!wanted(target)) return;
-  const page = await drawn(WIDE, TALL, scene, points);
+  const page = await drawn(WIDE, TALL, body, points);
   const ffmpeg = spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", String(rate), "-i", "-", ...args, file(target)], { stdio: ["pipe", "inherit", "inherit"] });
   const done = new Promise((resolve, reject) => ffmpeg.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg: ${code}`)))));
   for (let i = 0; i < LONG * rate; i += 1) {
-    await page.evaluate(show, i / rate);
+    await turn(page, i / rate);
     ffmpeg.stdin.write(await page.screenshot());
   }
   ffmpeg.stdin.end();
   await done;
 };
 
-const still = async (points, target) => {
+/** The scene as it is at that second. */
+const still = async ({ body, turn }, seconds, points, target) => {
   if (!wanted(target)) return;
-  const page = await drawn(WIDE, TALL, scene, points);
-  await page.evaluate(show, 0.95);
+  const page = await drawn(WIDE, TALL, body, points);
+  await turn(page, seconds);
   await page.screenshot({ path: file(target) });
 };
 /** A square picture of 192 pixels, drawn in squares: `ground` behind, and the paths over it moved and made larger as a whole. */
@@ -188,10 +193,12 @@ const FIRE = [...LOGS.map((row, y) => [row, y + LOGS_AT]), ...FLAMES[0].map((row
   .flatMap(([row, y]) => [...row].map((letter, x) => (letter === "." ? "" : `<path fill="${FIRE_COLORS[letter]}" d="M${x} ${y}h1v1h-1z"/>`))).join("");
 const EVENING = `<path fill="#4b2a34" d="M0 0h192v192h-192z"/><path fill="#6b3a38" d="M48 12h96v12h24v24h12v96h-12v24h-24v12h-96v-12h-24v-24h-12v-96h12v-24h24z"/>`
   + `<path fill="#8f4c3b" d="M60 36h72v12h24v24h12v60h-12v24h-24v12h-72v-12h-24v-24h-12v-60h12v-24h24z"/>`;
-// The icon as it is on the iPhone: squares of 56 pixels in the middle of 640, the size in which Telegram keeps a picture.
+// The balloon of the icon. On the iPhone it fills a square; Telegram cuts its pictures to a circle, so here it is a fifth smaller, with as much air
+// over it as under it: it narrows downwards, so it stands a quarter of its square lower than the middle. Telegram keeps a picture in 640 and in 160
+// pixels, and the edges of these squares fall on whole pixels in both.
 const photo = async () => {
   if (!wanted("bot.jpg")) return;
-  const page = await drawn(640, 640, `<svg width="640" height="640" viewBox="0 0 640 640" style="display:block;background:${NIGHT}" shape-rendering="crispEdges"><g transform="translate(96 96) scale(56)"><path fill="${ORANGE}" d="${BALLOON}"/><path fill="${PEACH}" d="${LIGHT}"/></g></svg>`);
+  const page = await drawn(640, 640, `<svg width="640" height="640" viewBox="0 0 640 640" style="display:block;background:${NIGHT}" shape-rendering="crispEdges"><g transform="translate(144 156) scale(44)"><path fill="${ORANGE}" d="${BALLOON}"/><path fill="${PEACH}" d="${LIGHT}"/></g></svg>`);
   const ffmpeg = spawn("ffmpeg", ["-y", "-loglevel", "error", "-i", "-", "-pix_fmt", "yuvj444p", "-q:v", "2", file("../../backend/scripts/bot.jpg")], { stdio: ["pipe", "inherit", "inherit"] });
   ffmpeg.stdin.end(await page.screenshot());
   await new Promise((resolve) => ffmpeg.on("exit", resolve));
@@ -202,11 +209,13 @@ writeFileSync(file("../../docs/bot/loading.svg"), `<svg xmlns="http://www.w3.org
   + "M240 360h16v40h-16zM256 400h16v40h-16zM240 440h16v40h-16z"
   + `"/></svg>\n`);
 
+/** Of a film to a picture that moves, with as few colours as it has. */
+const MOVING = ["-vf", "split[a][b];[a]palettegen=stats_mode=full:max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"];
 await Promise.all([
-  still(1, "../../docs/bot/description.png"), still(2, "../public/bot/hello.png"), photo(),
-  small(`<path fill="${NIGHT}" d="M0 0h192v192h-192z"/>`, `<g transform="translate(32 32) scale(16)"><path fill="${ORANGE}" d="${BALLOON}"/><path fill="${PEACH}" d="${LIGHT}"/></g>`, "../public/bot/app.png"),
+  still(SEESAW, 0.95, 1, "../../docs/bot/description.png"), still(FLIGHT, 0, 1, "../../docs/bot/link.png"), still(FLIGHT, 0, 2, "../public/bot/night.png"), photo(),
+  small(`<path fill="${NIGHT}" d="M0 0h192v192h-192z"/>`, `<g transform="translate(44 47) scale(13)"><path fill="${ORANGE}" d="${BALLOON}"/><path fill="${PEACH}" d="${LIGHT}"/></g>`, "../public/bot/app.png"),
   small(EVENING, `<g transform="translate(${(192 - FIRE_SIZE * 10) / 2} 18) scale(10)">${FIRE}</g>`, "../public/bot/group.png"),
-  film(30, 2, ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "slow", "-crf", "20", "-movflags", "+faststart", "-an"], "../public/bot/hello.mp4"),
-  film(20, 1, ["-vf", "split[a][b];[a]palettegen=stats_mode=full:max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"], "../../docs/bot/description.gif"),
+  film(SEESAW, 30, 2, ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "slow", "-crf", "20", "-movflags", "+faststart", "-an"], "../public/bot/hello.mp4"),
+  film(SEESAW, 20, 1, MOVING, "../../docs/bot/description.gif"), film(FLIGHT, 20, 1, MOVING, "../../docs/bot/link.gif"),
 ]);
 await browser.close();

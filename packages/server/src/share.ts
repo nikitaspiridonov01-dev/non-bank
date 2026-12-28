@@ -6,12 +6,15 @@
 // picture of the bot, whatever it leads to.
 
 import { BotError } from "./bot.ts";
-import { type Context, pictureLink } from "./context.ts";
+import { type Context, appLink, pictureLink } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { ID, type Input, PERSON, matching } from "./input.ts";
 import { type Invite, splitLink } from "./invites.ts";
 import { createDebtLink } from "./webdebts.ts";
-import { wordsFor } from "./words.ts";
+import { type Words, wordsFor } from "./words.ts";
+
+/** Over an invitation to the app itself: a file of the app's (miniapp/public/bot). */
+const APP = "/app/bot/night.png";
 
 /** How often Telegram is asked for one user on the whole, in seconds, and how many times in a row: more than that isn't someone sending links to friends. */
 const EVERY = 10;
@@ -44,6 +47,17 @@ export async function shareSplit(ctx: Context, input: Input): Promise<Shared> {
   const { invite, split } = await splitLink(ctx, id);
   // What was paid back has no page of its own, and so no picture.
   return { ...invite, message: split.kind === "payback" ? null : await ready(invite, words.share.split(split.title || words.split)) };
+}
+
+/** The message the app itself goes to a chat with. `shown`: how it is offered in a list of several. */
+export function appMessage(ctx: Context, w: Words, shown?: Shown): Record<string, unknown> {
+  return linkMessage("app", w.share.app, `${ctx.site}${APP}`, { text: w.joinApp, url: appLink(ctx.bot, "home") }, shown);
+}
+
+/** An invitation to the app itself, for the user to send where they like. `text` goes with the bare link, where there is no message. */
+export async function shareApp(ctx: Context): Promise<Pick<Shared, "url" | "message"> & { text: string }> {
+  const words = wordsFor(ctx.lang);
+  return { url: appLink(ctx.bot, "home"), text: words.share.app, message: await leaveMessage(ctx, appMessage(ctx, words)) };
 }
 
 /** Leaves a message with Telegram for the user to send, and gives its id, or null when it can't be left there: nobody has to stay without the link for that. */

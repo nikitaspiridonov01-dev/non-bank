@@ -43,15 +43,9 @@ const count = (file: Uint8Array, hex: string): number => {
   return pixels.reduce((sum, pixel) => sum + (pixel === number ? 1 : 0), 0);
 };
 
-const people = [
-  { id: "u1", name: "Alex", paid: 8415, owed: 2682 },
-  { id: "u2", name: "Mila", paid: 0, owed: 2297 },
-  { id: "u3", name: "Boris", paid: 0, owed: 2185 },
-  { id: "pDan1234567", name: "Dan", paid: 0, owed: 1251 },
-];
 const card: SplitCard = {
   title: "Trattoria Gatto", emoji: "🍕", kind: { title: "Food", hue: 30 }, day: "December 25", total: 8415, currency: "EUR", locale: "en",
-  people, words: { paid: "paid", untitled: "Split" },
+  words: { untitled: "Split" },
 };
 
 describe("a picture as a file", () => {
@@ -149,31 +143,41 @@ describe("the card of a split", () => {
     expect(file.length).toBeLessThan(60_000);
   });
 
-  it("marks who paid", () => {
-    const one = count(splitCard(card), "#ffb547");
-    expect(one).toBeGreaterThan(3000);
-    const two = splitCard({ ...card, people: people.map((person, i) => ({ ...person, paid: i < 2 ? 4200 : 0 })) });
-    expect(count(two, "#ffb547")).toBeGreaterThan(2 * one);
+  it("stands however much there is to say, or little, and has air around it", () => {
+    for (const change of [
+      {},
+      { total: 9_999_999_999, currency: "RSD", locale: "ru", title: "Очень длинное название ".repeat(4), kind: { title: "Коммунальные услуги", hue: 30 }, day: "30 сентября 2025" },
+      { kind: null, title: "", day: "" },
+      { title: "🍣🍣", emoji: "?", currency: "VND" },
+      { title: "Ш".repeat(60), currency: "XYZ", total: 1 },
+      { title: `W ${"Ш".repeat(58)}`, currency: "BTC", total: 21_000 },
+    ] satisfies Partial<SplitCard>[]) {
+      const { wide, high, pixels, colors } = read(splitCard({ ...card, ...change }));
+      expect([wide, high]).toEqual([CARD_WIDE, CARD_HIGH]);
+      // The ink of what is written keeps off the edges, on every side.
+      const dark = colors.indexOf(ink("#2f1b56"));
+      const [across, down]: [number[], number[]] = [[], []];
+      pixels.forEach((color, i) => { if (color === dark) { across.push(i % wide); down.push(Math.floor(i / wide)); } });
+      const edges = [across.reduce((a, b) => Math.min(a, b)), wide - across.reduce((a, b) => Math.max(a, b)), down.reduce((a, b) => Math.min(a, b)), high - down.reduce((a, b) => Math.max(a, b))];
+      expect(Math.min(...edges), JSON.stringify([change, edges])).toBeGreaterThan(56);
+    }
   });
 
-  it("stands however much there is to say, or little", () => {
-    const crowd = Array.from({ length: 50 }, (_, i) => ({ id: `u${i + 1}`, name: "Константин Константинопольский", paid: i * 1000, owed: 99_999_999 }));
-    for (const change of [
-      { people: crowd, total: 9_999_999_999, currency: "RSD", locale: "ru", title: "Очень длинное название ".repeat(4) },
-      { people: people.slice(0, 1), kind: null, title: "", day: "" },
-      { people: people.map((person) => ({ ...person, name: "名前 🐈", owed: 0 })), title: "🍣🍣", emoji: "?", currency: "VND" },
-      { currency: "XYZ", total: 1 },
-      { currency: "BTC", total: 21_000 },
-    ] satisfies Partial<SplitCard>[]) {
-      const { wide, high } = read(splitCard({ ...card, ...change }));
-      expect([wide, high]).toEqual([CARD_WIDE, CARD_HIGH]);
-    }
+  it("gives a long title a second line before it cuts its end", () => {
+    // How far down the first letters of the lines reach: a title is above the tag, which is lower under two of them.
+    const tag = (title: string) => {
+      const { pixels, colors, wide } = read(splitCard({ ...card, title, kind: { title: "Food", hue: 30 } }));
+      const white = colors.indexOf(ink("#ffffff"));
+      return Math.floor(pixels.indexOf(white) / wide);
+    };
+    expect(tag("Groceries for the party at Vera’s")).toBeGreaterThan(tag("Groceries") + 40);
+    expect(tag("Ш".repeat(60))).toBe(tag("Groceries"));
   });
 
   it("is another picture when something in it is another", () => {
     const same = splitCard(card);
     expect(Buffer.compare(same, splitCard({ ...card }))).toBe(0);
-    for (const change of [{ total: 8416 }, { title: "Trattoria Gatta" }, { emoji: "🍔" }, { day: "December 26" }, { kind: null }, { people: people.slice(1) }] satisfies Partial<SplitCard>[]) {
+    for (const change of [{ total: 8416 }, { title: "Trattoria Gatta" }, { emoji: "🍔" }, { day: "December 26" }, { kind: null }] satisfies Partial<SplitCard>[]) {
       expect(Buffer.compare(same, splitCard({ ...card, ...change })), JSON.stringify(change)).not.toBe(0);
     }
   });
@@ -200,6 +204,7 @@ describe("the card of what stands between two people", () => {
 });
 
 describe("the card of a group", () => {
+  const people = [{ id: "u1", name: "Alex" }, { id: "u2", name: "Mila" }, { id: "u3", name: "Boris" }, { id: "pDan1234567", name: "Dan" }];
   const group: GroupCard = { name: "Weekend crew", people: people.slice(0, 3), words: { untitled: "Group" } };
   /** Whether a cat is on it, by the colors of its fur. */
   const seen = (file: Uint8Array, id: string) => {
@@ -217,6 +222,16 @@ describe("the card of a group", () => {
     expect(file.length).toBeLessThan(60_000);
     expect(["u1", "u2", "u3", "u4"].map((id) => seen(file, id))).toEqual([true, true, true, false]);
     expect(more(file)).toBe(false);
+  });
+
+  it("has them the larger the fewer they are, and nobody who isn't in it", () => {
+    // The fur of the first of them: it grows with the square of the size.
+    const fur = pixelCat("u1").grid.flat().find((pixel) => pixel !== null)!.color;
+    const large = (n: number) => count(groupCard({ ...group, people: Array.from({ length: n }, (_, i) => ({ id: i === 0 ? "u1" : `pX${i}2345678`, name: "N" })) }), fur);
+    expect([large(1), large(2)]).toEqual([large(3), large(3)]);
+    expect(large(3)).toBeGreaterThan(1.1 * large(4));
+    expect(large(4)).toBeGreaterThan(1.3 * large(5));
+    expect(large(6)).toBeGreaterThan(0);
   });
 
   it("counts those there is no place for", () => {

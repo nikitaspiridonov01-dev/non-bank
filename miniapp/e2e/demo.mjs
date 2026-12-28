@@ -3870,10 +3870,16 @@ await run({
     await making.getByRole("button", { name: "Save" }).click();
     await making.waitFor({ state: "detached" });
     await becomes(text(move.locator(".move-kind")), "🍕 Category Pizza nights", "and it is what the transfer was");
+    // Looked up by its name or by what it is for, on a sheet over the field: both are gone once it is found.
     await move.locator(".move-kind").click();
-    await app.locator('.bubbles .category[aria-label="Food"]').click();
-    await app.locator(".bubbles").waitFor({ state: "detached" });
-    await becomes(text(move.locator(".move-kind")), "🍽️ Category Food", "one that was there is picked as before");
+    await app.locator(".bubbles .category.find").click();
+    await app.locator("#find-kind").fill("pizza");
+    const looked = app.locator(".sheet", { has: page.locator("#find-kind") });
+    await becomes(() => looked.locator(".category:not([inert])").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")).sort()), ["Food", "New category: Pizza", "Pizza nights"], "the one that is called so, and the one a pizza is filed under");
+    await rest(page, ".sheet .category:not([inert])");
+    await looked.locator('.category[aria-label="Food"]').click();
+    await becomes(() => sheet.count(), 0, "both sheets are gone");
+    await becomes(text(move.locator(".move-kind")), "🍽️ Category Food", "and one that was there is what the transfer was again");
     await move.locator(".move-words").click();
     same(await sheet.locator("#move-title").getAttribute("placeholder"), "pizza night", "what it is called by itself is there to be written over");
     await sheet.locator("#move-note").fill("the place by the river");
@@ -4935,40 +4941,45 @@ await run({
     const field = app.locator(".bubbles");
     await field.locator(".category").first().waitFor();
     await page.waitForTimeout(1000); // they have come in
-    /** Every bubble as it is drawn: its name, where its middle is from the middle of the field, and how wide it is. */
-    const drawn = () => field.evaluate((box) => {
-      const view = box.getBoundingClientRect();
-      return [...box.querySelectorAll(".category")].map((one) => {
-        const at = one.getBoundingClientRect();
-        return { name: one.getAttribute("aria-label"), x: at.left + at.width / 2 - view.left - view.width / 2, y: at.top + at.height / 2 - view.top - view.height / 2, wide: at.width, named: !one.classList.contains("bare") };
-      });
+    /** The room the bubbles stand in: the field without what it keeps free above and below them. */
+    const view = await field.evaluate((box) => {
+      const [{ x, y, width, height }, { paddingTop, paddingBottom }] = [box.getBoundingClientRect(), getComputedStyle(box)];
+      return { x, y: y + parseFloat(paddingTop), width, height: height - parseFloat(paddingTop) - parseFloat(paddingBottom) };
     });
+    /** Every bubble as it is drawn: its name, where its middle is from the middle of that, and how wide it is. */
+    const drawn = () => field.evaluate((box, view) => [...box.querySelectorAll(".category")].map((one) => {
+      const at = one.getBoundingClientRect();
+      return { name: one.getAttribute("aria-label"), x: at.left + at.width / 2 - view.x - view.width / 2, y: at.top + at.height / 2 - view.y - view.height / 2, wide: at.width, named: !one.classList.contains("bare") };
+    }), view);
     const largest = (all) => all.reduce((a, b) => (b.wide > a.wide ? b : a));
     const inMiddle = ({ x, y }) => Math.abs(x) < 1.5 && Math.abs(y) < 1.5;
     const all = await drawn();
-    same(all.length, 20, "nineteen categories, and a way to a new one");
+    same(all.length, 21, "nineteen categories, a way to look one up, and a way to a new one");
     // What is used most is in the middle, and the largest: the story is mostly about eating.
     same([largest(all).name, inMiddle(largest(all))], ["Food", true], "the category used most is in the middle, and the largest");
-    // A bubble is as large as what it stands for is used often, and they come in that order. None of them is small: the least has room for a finger and a name.
-    const kinds = all.slice(0, -1);
+    // They come in the order of their use, and a bubble is as large as what it stands for is used often. None of them is small: the least has room for a finger and a name.
+    const kinds = all.slice(0, -2);
     const sizes = kinds.map(({ wide }) => Math.round(wide));
-    same(sizes, [...sizes].sort((a, b) => b - a), "the more often it is used, the larger it is");
-    same([sizes[0] > 1.6 * sizes.at(-1), sizes.at(-1) >= 54], [true, true], `the largest and the least: ${sizes[0]} and ${sizes.at(-1)}`);
-    // The way to a new one is the last of them: a plus, on the side of a thumb and right next to the others, wherever they end. It is no
-    // kind, so its size says nothing: it is always the same.
-    const plus = all[all.length - 1];
-    same([plus.name, await field.locator(".category.new .bubble-plus").count(), await field.locator(".category.new").getAttribute("aria-pressed")], ["New", 1, null], "the way to a new one is the last, and is not a kind to be in use");
-    const gap = Math.min(...all.slice(0, -1).map((one) => Math.hypot(one.x - plus.x, one.y - plus.y) - (one.wide + plus.wide) / 2));
-    same([plus.x > 0 && plus.y > 0, gap > 0 && gap < 16, Math.abs(plus.wide - 48) < 1.5], [true, true, true], `it stands down and to the right, ${Math.round(gap)} px from the next one, as large as a finger needs it`);
-    same(all[all.length - 2].name, "Other", "what says nothing is the last of the kinds");
-    // They fill the view, and all of them are whole in it.
-    const view = await field.boundingBox();
-    same(all.every(({ x, y, wide }) => Math.abs(x) + wide / 2 <= view.width / 2 - 4 && Math.abs(y) + wide / 2 <= view.height / 2 - 4), true, "all of them are in sight at once");
-    const covered = all.reduce((sum, { wide }) => sum + (Math.PI * wide * wide) / 4, 0) / (view.width * view.height);
-    same(covered > 0.42, true, `and they cover much of it: ${Math.round(100 * covered)} %`);
+    same(Math.min(...sizes.slice(0, 5)) >= Math.max(...sizes.slice(-5)), true, `what is used most is larger than what is used least: ${sizes.join(" ")}`);
+    same([sizes[0] > 1.5 * Math.min(...sizes), Math.min(...sizes) >= 62], [true, true], `the largest and the least: ${sizes[0]} and ${Math.min(...sizes)}`);
+    same(kinds.at(-1).name, "Other", "what says nothing is the last of the kinds");
+    // After them come the two that are no kinds: a glass to look one up, and a plus to make a new one. They stand down on either side, the plus on
+    // that of a thumb, right next to the others and always as large as a finger needs them: their size says nothing.
+    const whole = ({ x, y, wide }) => Math.abs(x) + wide / 2 <= view.width / 2 - 4 && Math.abs(y) + wide / 2 <= view.height / 2;
+    const [glass, plus] = all.slice(-2);
+    same([glass.name, plus.name, await field.locator(".category.way svg.bubble-way").count(), await field.locator(".category.way[aria-pressed]").count()], ["Find", "New", 2, 0], "the ways to one looked up and to a new one are the last, and are no kinds to be in use");
+    same([glass.x < 0 && glass.y > 0 && whole(glass), plus.x > 0 && plus.y > 0 && whole(plus)], [true, true], "one stands down and to the left, the other down and to the right");
+    for (const way of [glass, plus]) {
+      const gap = Math.min(...all.filter((one) => one !== way).map((one) => Math.hypot(one.x - way.x, one.y - way.y) - (one.wide + way.wide) / 2));
+      same([gap > 0 && gap < 26, way.wide > 44 && way.wide < 56], [true, true], `${way.name} is ${Math.round(gap)} px from the next one, and ${Math.round(way.wide)} wide`);
+    }
+    // What is picked daily is whole in sight. The others go on above and below, never at the sides, and a part of every one of them is there to say so.
+    same(all.every(({ x, wide }) => Math.abs(x) + wide / 2 <= view.width / 2 - 4), true, "nobody is cut at the sides");
+    same(kinds.slice(0, 7).filter((one) => !whole(one)).map(({ name }) => name), [], "what is used most is whole in sight");
+    same(kinds.filter(({ y, wide }) => Math.abs(y) - wide / 2 > view.height / 2).map(({ name }) => name), [], "and at least a part of every other one");
     const touching = all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1).map((b) => `${a.name}/${b.name}`));
     same(touching, [], "no two of them overlap");
-    // Each has its name on it, in letters that can be read and inside of its circle. One that is too long for its bubble is cut, with most of it there.
+    // Each has its name on it, in letters that can be read and inside of its circle, and all of it.
     const names = await field.locator(".category").evaluateAll((every) => every.map((one) => {
       const label = one.querySelector(".bubble-name");
       const [circle, name] = [one.getBoundingClientRect(), label.getBoundingClientRect()];
@@ -4979,8 +4990,7 @@ await run({
         there: Math.min(1, label.clientWidth / label.scrollWidth),
       };
     }));
-    same(names.filter(({ clear, tall, inside, there }) => clear !== 1 || tall < 8.9 || !inside || there < 0.6), [], "every one has its name on it, large enough to be read");
-    same(names.filter(({ there }) => there < 1).length <= 3, true, "and hardly any is cut");
+    same(names.filter(({ clear, tall, inside, there }) => clear !== 1 || tall < 7.9 || !inside || there < 1), [], "every one has its whole name on it, large enough to be read");
     same(await text(field.locator('.category[aria-label="Food"]'))(), "🍽️ Food", "a picture and a name");
     same(await field.locator('.category[aria-label="Food"] .pic svg').count(), 1, "the picture is drawn in squares, not as the phone draws an emoji");
     same(await field.locator(".category.on").getAttribute("aria-label"), "Other", "what the expense is until something is picked");
@@ -4992,7 +5002,7 @@ await run({
     await glide(page, [cx, cy], [cx - 150, cy - 70]);
     const held = await drawn();
     same(held.some(inMiddle), false, "while it is held, it is wherever the finger put it");
-    same(held.find(({ name }) => name === "Food").wide < largest(all).wide * 0.8, true, "what left the middle got smaller");
+    same(held.find(({ name }) => name === "Food").wide < largest(all).wide * 0.95, true, "what left the middle got smaller");
     await page.mouse.up();
     /** The one in the middle: its name, whether that can be read, and whether it is as large as reading takes, however seldom it is used. */
     const brought = async () => { const one = (await drawn()).find(inMiddle); return one && [one.name, one.named, one.wide > 0.7 * largest(all).wide]; };
@@ -5001,9 +5011,9 @@ await run({
 
     // A tap on any of them is the choice: the bubble swells, and the field closes on it. Here one of those used least
     // that is whole in the view now, away from the middle.
-    const one = (await drawn()).findLast(({ name, x, y, wide }) => name !== "New" && !inMiddle({ x, y }) && Math.abs(x) + wide / 2 < view.width / 2 && Math.abs(y) + wide / 2 < view.height / 2);
+    const one = (await drawn()).slice(0, -2).findLast((each) => !inMiddle(each) && whole(each));
     const picked = await text(field.locator(`.category[aria-label="${one.name}"]`))();
-    same([one.wide < 0.7 * largest(all).wide, picked.endsWith(` ${one.name}`)], [true, true], `a small one out by the rim: ${picked}, ${Math.round(one.wide)} wide`);
+    same([one.wide < 0.8 * largest(all).wide, picked.endsWith(` ${one.name}`)], [true, true], `a small one out by the rim: ${picked}, ${Math.round(one.wide)} wide`);
     await page.mouse.click(cx + one.x, cy + one.y);
     await becomes(text(app.locator(".compose-kind")), picked, "the expense has it");
     await field.waitFor({ state: "detached" });
@@ -5012,6 +5022,17 @@ await run({
     await field.locator(".category").first().waitFor();
     await becomes(async () => (await drawn()).map(({ name, x, y }) => `${name} ${Math.round(x)} ${Math.round(y)}`), all.map(({ name, x, y }) => `${name} ${Math.round(x)} ${Math.round(y)}`), "every one of them is where it was");
     same(await field.locator(".category.on").getAttribute("aria-label"), one.name, "and the one in use is ringed");
+    // The ring is whole, wherever that one stands: inside of the field, and on none of the others.
+    const ring = await field.evaluate((box, name) => {
+      const [edge, of] = [box.getBoundingClientRect(), (node) => node.getBoundingClientRect()];
+      const all = [...box.querySelectorAll(".category")];
+      const it = all.find((node) => node.getAttribute("aria-label") === name);
+      const others = all.filter((node) => node !== it);
+      const [ring, circle] = [of(it.querySelector(".bubble-ring")), of(it)];
+      const near = others.map(of).map((other) => Math.hypot(other.x + other.width / 2 - circle.x - circle.width / 2, other.y + other.height / 2 - circle.y - circle.height / 2) - (other.width + ring.width) / 2);
+      return [ring.width > circle.width + 5, ring.left >= edge.left && ring.right <= edge.right && ring.top >= edge.top, Math.min(...near) > -1];
+    }, one.name);
+    same(ring, [true, true, true], "wider than the bubble, and neither cut nor on another one");
     // A wheel moves it too, for a hand on a computer.
     await page.mouse.move(cx, cy);
     await page.mouse.wheel(0, 180);
@@ -5024,6 +5045,88 @@ await run({
     await field.waitFor({ state: "detached" });
     await save(app);
     await becomes(text(app.locator(".feed .swipe .row").first()), "🎁 My Gifts €9", "saved with it");
+    same(page.errors, [], "errors");
+  },
+
+  "a category is looked up from among the bubbles: by its name, by what it is for, and what isn't there is made with the word that was typed": async () => {
+    const { page, app } = await alex();
+    const [sheet, screen] = [app.locator(".sheet"), app.locator(".category-screen")];
+    const kind = text(app.locator(".compose-kind"));
+    /** What can be picked on the sheet, as it is drawn, the likeliest first: the one in the middle is that. */
+    const there = () => sheet.locator(".bubbles").evaluate((box) => {
+      const view = box.getBoundingClientRect();
+      const all = [...box.querySelectorAll(".category:not([inert])")].map((one) => {
+        const at = one.getBoundingClientRect();
+        return { name: one.getAttribute("aria-label"), x: at.left + at.width / 2, y: at.top + at.height / 2, wide: at.width, top: at.top - view.top };
+      });
+      const kinds = all.filter(({ name }) => !name.startsWith("New category"));
+      const first = [...kinds].sort((a, b) => Math.abs(a.x - view.left - view.width / 2) - Math.abs(b.x - view.left - view.width / 2) || b.wide - a.wide)[0];
+      return { names: all.map(({ name }) => name), first: first?.name, all };
+    });
+    const names = async () => (await there()).names;
+    const look = async () => {
+      await app.locator(".compose .category.find").click();
+      await sheet.locator("#find-kind").waitFor();
+      await becomes(() => page.evaluate(() => document.activeElement?.id), "find-kind", "it is typed into at once");
+    };
+    await add(app);
+    await page.keyboard.type("12");
+    await app.locator(".compose-kind").click();
+    await look();
+    same((await names()).length, 20, "all of them are there while nothing is typed, and the way to a new one");
+    // By the letters its name begins with. The others are gone, and those that are left come together under the line.
+    await page.keyboard.type("re");
+    await becomes(names, ["Rent", "Repairs", "New category: Re"], "what begins so");
+    await rest(page, ".sheet .category:not([inert])");
+    const { all } = await there();
+    same([all.every(({ wide }) => wide > 44), all.slice(0, 2).every(({ wide }) => wide > 90)], [true, true], "large, with so much room for them");
+    same(Math.min(...all.map(({ top }) => top)) < 60, true, "right under the line that is typed into");
+    same(all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1)).length, 0, "and none over another");
+    // By what a word is for: a taxi is filed under transport. The key that ends the typing only puts the keyboard away.
+    await sheet.locator("#find-kind").fill("taxi");
+    await becomes(names, ["Transport", "New category: Taxi"], "what a taxi is");
+    await page.keyboard.press("Enter");
+    await becomes(() => page.evaluate(() => document.activeElement?.id ?? ""), "", "the line is let go of");
+    same(await sheet.count(), 1, "and what was found stays to be picked");
+    await rest(page, ".sheet .category:not([inert])");
+    await sheet.locator('.category[aria-label="Transport"]').click();
+    await becomes(async () => [await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 0], "one tap picks it, and the sheet and the field are gone");
+    same(await kind(), "🚗 Transport", "the expense has it");
+
+    // What isn't there is made: the plus takes the word along. Going back from there leaves the field as it was.
+    await app.locator(".compose-kind").click();
+    await look();
+    await page.keyboard.type("fishing");
+    await becomes(names, ["New category: Fishing"], "nothing is called that");
+    await rest(page, ".sheet .category:not([inert])");
+    await sheet.locator(".category.new").click();
+    await screen.waitFor();
+    same([await app.locator("#category-title").inputValue(), await text(screen.locator(".category-preview .sr"))()], ["Fishing", "🎣"], "the new category is called so already, and has the picture its name says");
+    await becomes(() => app.locator(".sheet").count(), 0, "the sheet is gone");
+    await page.keyboard.press("Escape");
+    await screen.waitFor({ state: "detached" });
+    same(await app.locator(".compose .bubbles").count(), 1, "back among the bubbles");
+    await look();
+    same(await sheet.locator("#find-kind").inputValue(), "", "looked up anew, nothing is typed yet");
+    await page.keyboard.type("fishing");
+    await becomes(names, ["New category: Fishing"], "still nothing");
+    await rest(page, ".sheet .category:not([inert])");
+    await sheet.locator(".category.new").click();
+    await screen.getByRole("button", { name: "Save" }).click();
+    await screen.waitFor({ state: "detached" });
+    await becomes(kind, "🎣 Fishing", "saved, it is what the expense is");
+    same(await app.locator(".bubbles").count(), 0, "and the field is gone with it");
+    // It is found from now on, and one that is called just so is not offered a second time.
+    await app.locator(".compose-kind").click();
+    await look();
+    await page.keyboard.type("Fish");
+    await becomes(names, ["Fishing", "New category: Fish"], "found by how it begins");
+    await page.keyboard.type("ing");
+    await becomes(names, ["Fishing"], "there is one called so: no other is offered");
+    // Going back leaves the sheet, and only that.
+    await page.keyboard.press("Escape");
+    await becomes(() => app.locator(".sheet").count(), 0, "the sheet is gone");
+    same([await app.locator(".compose .bubbles").count(), await kind()], [1, "🎣 Fishing"], "the bubbles are there, and nothing has changed");
     same(page.errors, [], "errors");
   },
 
@@ -7117,6 +7220,9 @@ await run({
     await tap(app.locator(".compose-kind"));
     await app.locator(".category.new").waitFor();
     await page.waitForTimeout(700);
+    /** Where the bubbles are drawn. */
+    const bubbles = () => app.locator(".compose .category").evaluateAll((all) => all.map((one) => { const at = one.getBoundingClientRect(); return `${one.getAttribute("aria-label")} ${Math.round(at.x)} ${Math.round(at.y)}`; }));
+    const stood = await bubbles();
     await tap(app.locator(".category.new"));
     await kept("category-title", "the name of the category");
     same([await app.locator(".category-screen").count(), await app.locator(".sheet").count()], [1, 0], "and its screen is there, and no sheet");
@@ -7127,7 +7233,13 @@ await run({
     same(await page.evaluate(() => document.querySelector(".pictures-all").scrollTop > 0), true, "and they have moved");
     await page.keyboard.press("Escape");
     await app.locator(".category-screen").waitFor({ state: "detached" });
-    same(await app.locator(".bubbles").count(), 1, "going back leaves the bubbles as they were");
+    await page.waitForTimeout(700);
+    same(await bubbles(), stood, "going back finds the bubbles as they were");
+    // The line a category is looked up on is typed into at once as well.
+    await tap(app.locator(".category.find"));
+    await kept("find-kind", "the line a category is looked up on");
+    await page.keyboard.press("Escape");
+    await app.locator(".sheet").waitFor({ state: "detached" });
     for (let i = 0; i < 3 && (await app.locator(".compose").count()) > 0; i += 1) { await page.keyboard.press("Escape"); await page.waitForTimeout(600); }
     same(await app.locator(".compose").count(), 0, "and from there, back to the list");
     // The same for any sheet that is typed into, however it was opened: while it is new, a press on its shade takes
@@ -7511,7 +7623,7 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "in any chat the bot offers the groups of whoever calls it, by what is typed; whoever has none can invite to the app": async () => {
+  "in any chat the bot offers the groups of whoever calls it, by what is typed, and the app itself; the settings send the same invitation": async () => {
     const { page, app } = await alex();
     const field = page.locator(".stage-field");
     const call = async () => {
@@ -7529,7 +7641,7 @@ await run({
     await app.locator(".layer.group .footer .button").click();
     await app.locator(".layer:has(.group-scene)").last().waitFor();
     await call();
-    await becomes(offers, [["Flat", "Only you so far", 192], ["Weekend crew", "3 people", 192]], "the groups, the last one used first");
+    await becomes(offers, [["Flat", "Only you so far", 192], ["Weekend crew", "3 people", 192], ["Invite to Non Bank", "To the app itself, not to a group", 192]], "the groups, the last one used first, and then the app");
     await field.locator("input").fill("week");
     await becomes(offers, [["Weekend crew", "3 people", 192]], "what is typed picks among them");
     await field.locator("li button").click();
@@ -7538,14 +7650,24 @@ await run({
     await message.getByRole("button", { name: "Закрыть" }).click();
     await message.waitFor({ state: "detached" });
 
-    // Nobody to share with and nothing shared yet: there is the app itself.
+    // The app itself is invited to from its settings as well, with the same message.
+    const invitation = async () => [await text(message.locator("figcaption"))(), await text(message.locator("figure > span"))(), await message.locator("img").evaluate((img) => [img.naturalWidth, img.naturalHeight])];
+    const APP = ["Let’s split bills in Non Bank: it remembers who owes whom, in any currency.", "Join Non Bank", [1280, 720]];
+    for (let i = 0; i < 3 && await app.locator(".home-page").evaluate((page) => page.closest(".layer").inert); i += 1) await page.keyboard.press("Escape");
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Share Non Bank").click();
+    await becomes(invitation, APP, "with a picture and a button of its own");
+    await message.getByRole("button", { name: "Закрыть" }).click();
+    await message.waitFor({ state: "detached" });
+
+    // Nobody to share with and nothing shared yet: there is only the app.
     await page.locator(".stage-bar button", { hasText: "?" }).click();
     await page.getByRole("radio", { name: "С чистого листа" }).last().click();
     await app.locator(".starts").waitFor();
     await call();
     await becomes(async () => (await offers()).map(([title]) => title), ["Invite to Non Bank"], "the app");
     await field.locator("li button").click();
-    await becomes(async () => [await text(message.locator("figure > span"))(), await message.locator("img").evaluate((img) => [img.naturalWidth, img.naturalHeight])], ["Join Non Bank", [1280, 720]], "with a picture and a button of its own");
+    await becomes(invitation, APP, "the same invitation");
     await message.getByRole("button", { name: "Boris" }).click();
     await becomes(text(app.locator(".hero-head h1").first()), "Who owes whom?", "it opens the app");
     same(page.errors, [], "errors");

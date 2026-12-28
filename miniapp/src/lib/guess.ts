@@ -137,6 +137,12 @@ function lineOf(word: string): number {
   }
   return line;
 }
+/** What is meant before a word is typed to its end: the categories of all the words that begin like this, those of the likelier lines first. */
+export function meant(beginning: string): string[] {
+  const { lines, whole, begun } = words();
+  const at = [...whole, ...begun].filter(([word]) => word.startsWith(beginning)).map(([, line]) => line);
+  return [...new Set(at.sort((a, b) => a - b).map((line) => lines[line]![2]!))];
+}
 /** What everyone would say a word is of. Undefined for one nobody knows, which may well be the user's own. */
 const kindOf = (word: string): string | undefined => words().lines[lineOf(word)]?.[2];
 

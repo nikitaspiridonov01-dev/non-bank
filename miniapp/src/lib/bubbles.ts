@@ -1,10 +1,12 @@
 // The field of bubbles a category is picked from. A bubble is as large as
 // what it stands for is used often; the one used most is in the middle, and
-// the others fill the view around it, all of them in sight at once and as
-// large as there is room for. Once the field is moved it is seen through a
-// lens: towards the edges the bubbles get a little smaller and move
-// together, and whatever is brought to the middle grows until it can be
-// read, and makes the others give way.
+// the others are around it, the nearer the more they are used. All of them
+// are large enough for a finger and a name: where there are more than the
+// view has room for, those used least wait past its upper and lower edge.
+// The field is moved with a finger, and is seen through a lens then:
+// towards the edges the bubbles get a little smaller and move together, and
+// whatever is brought to the middle grows until it can be read, and makes
+// the others give way.
 
 export interface Place {
   /** In units of the distance between two neighbours. */
@@ -46,20 +48,10 @@ export function honeycomb(count: number, tall = 1): Place[] {
   return all.slice(0, count).map(({ q, r }) => ({ x: q + r / 2, y: (r * Math.sqrt(3)) / 2, ring: Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) }));
 }
 
-/**
- * The order in which things take their places: what is used most is in
- * the middle, what is used least at the rim. Things used equally often
- * keep the order they came in, and so does everything while nothing has
- * been used yet.
- */
-export function byUse<T extends { id: string }>(items: readonly T[], used: ReadonlyMap<string, number>): T[] {
-  return items.map((item, at) => ({ item, at })).sort((a, b) => (used.get(b.item.id) ?? 0) - (used.get(a.item.id) ?? 0) || a.at - b.at).map(({ item }) => item);
-}
-
 /** The width of a bubble nobody ever needs next to that of the one needed most. */
-const LEAST = 0.36;
-/** And next to the width they would all have if they were used equally often: with most of them needed about as much, the few that aren't would be the only ones too small to be read. */
-const EVEN = 0.8;
+const LEAST = 0.5;
+/** And next to the width they would all have if they were used equally often: what is needed often is larger, and what isn't is not small for it. */
+const EVEN = 0.88;
 /** So many uses are taken for granted: with one expense written down there is hardly a difference yet, with fifty there is. */
 const EARLY = 1;
 
@@ -80,9 +72,9 @@ export interface Lens {
 }
 
 /** The size of a bubble at the rim of a field that is moved, as a part of its size in the middle. */
-export const SMALLEST = 0.7;
+export const SMALLEST = 0.86;
 /** As far as this from the middle, in parts of the way to the rim, a bubble is still at its full size. */
-const FULL = 0.1;
+const FULL = 0.4;
 /** From here on outwards it is at its smallest. */
 const RIM = 1.12;
 
@@ -123,26 +115,31 @@ export interface Field {
   over: boolean;
 }
 
-/** The air between two bubbles and between them and the sides of the view, in pixels; and how wide the way to a new one is. */
-const [AIR, SIDE, NEW] = [6, 6, 48];
+/** With more kinds than that one of the bubbles is a way to look one up by its name. */
+export const MANY = 12;
+/** The air between two bubbles and between them and the sides of the view, in pixels; and how wide those are that are no kind but lead somewhere else: to a new one, to one looked up. */
+const [AIR, SIDE, WAY] = [5, 5, 54];
 /** No bubble is wider than this, in pixels, however much room there is. */
-const WIDEST = 128;
-/** Used equally often, they are all in sight for as long as each is at least that wide, in pixels. Where there are more of them than that they are as wide as `ROOMY`, and the ones furthest out wait outside. */
-const [TIGHT, ROOMY] = [44, 62];
-/** The part of a view that bubbles cover when they fill it. */
-const COVER = 0.55;
+export const WIDEST = 128;
+/** Used equally often, so many of them would stand side by side in the view, but none would be narrower or wider than that, in pixels. */
+const [ABREAST, NARROW, BROAD] = [4.4, 72, 98];
+/** The part of a field that bubbles cover when they fill it. */
+const COVER = 0.67;
+/** Two that have more than the air between them, but no more than so many pixels of it, still push each other a little, by such a part of what is missing: all of them come to stand about as far from each other. */
+const [SOFT, EASE] = [24, 0.2];
 
 /**
  * Moves bubbles apart where it is tightest, round after round, and tells
  * how wide the widest can be then with none of them touching another or
- * reaching past the sides. `parts` are their widths next to that one; one
- * that is 0 has a width of its own, that of the way to a new one. The
- * first keeps the middle. What they are pushed by is a size a little
- * larger than fits, `more` of it at first and hardly any in the end. Once
- * they are as large as they may be they close up around the first.
+ * reaching past the sides of the field. `parts` are their widths next to
+ * that one; one that is 0 leads somewhere else: it has a width of its own,
+ * and stays in the `view`, however far the field goes on. The first keeps
+ * the middle. What they are pushed by is a size a little larger than fits,
+ * `more` of it at first and hardly any in the end. Once they are as large
+ * as they may be they close up around the first.
  */
-function spread(spots: Spot[], parts: readonly number[], { rx, ry }: Lens, rounds: number, more: number): number {
-  const own = parts.map((part) => (part === 0 ? NEW / 2 : 0));
+function spread(spots: Spot[], parts: readonly number[], { rx, ry }: Lens, view: Lens, rounds: number, more: number): number {
+  const own = parts.map((part) => (part === 0 ? WAY / 2 : 0));
   let [best, wide, kept] = [0, 0, spots.map((spot) => ({ ...spot }))];
   for (let round = 0; round <= rounds; round += 1) {
     let now = WIDEST;
@@ -166,8 +163,8 @@ function spread(spots: Spot[], parts: readonly number[], { rx, ry }: Lens, round
         const [dx, dy] = [b.x - a.x, b.y - a.y];
         // A hair more than the air there has to be: what comes ever closer to it would never be there.
         const [need, far] = [a.r + b.r + AIR + 0.4, Math.sqrt(dx * dx + dy * dy) || 1e-6];
-        if (far >= need) continue;
-        const push = (need - far) / far / 2;
+        if (far >= need + SOFT) continue;
+        const push = (Math.max(0, need - far) + EASE * left * (need + SOFT - far)) / far / 2;
         // The lighter of the two gives way more.
         const mine = i === 0 ? 0 : b.r / (a.r + b.r);
         a.x -= dx * push * mine;
@@ -175,7 +172,7 @@ function spread(spots: Spot[], parts: readonly number[], { rx, ry }: Lens, round
         b.x += dx * push * (1 - mine);
         b.y += dy * push * (1 - mine);
       }
-      const [w, h] = [rx - a.r, ry - a.r];
+      const [w, h] = parts[i] === 0 ? [Math.min(rx, view.rx - SIDE) - a.r, Math.min(ry, view.ry - SIDE) - a.r] : [rx - a.r, ry - a.r];
       a.x = Math.max(-w, Math.min(w, a.x));
       a.y = Math.max(-h, Math.min(h, a.y));
     });
@@ -187,33 +184,53 @@ function spread(spots: Spot[], parts: readonly number[], { rx, ry }: Lens, round
 /**
  * The field for things used that often, most first, in a view of that
  * size: the first in the middle, the others around it, and after them the
- * way to a new one, always down and to the right, where a thumb is.
+ * `ways` that lead somewhere else. The last of these is always down and to
+ * the right, where a thumb is, and one before it down and to the left.
  *
  * They take their places first and their sizes after that. The places
- * come from a honeycomb whose bubbles grow until they fill the view, with
+ * come from a honeycomb whose bubbles grow until they fill the field, with
  * the sizes such a field usually has: for as many bubbles they are the
  * same whatever has been used. From there they only make room for each
  * other. So one more use makes a bubble a little larger and moves the
  * others by a few pixels, and nobody has to look for theirs anew.
+ *
+ * What doesn't fit goes on up and down, never sideways: no name is cut at
+ * the sides, and a finger knows which way there is more.
  */
-export function arrange(uses: readonly number[], view: Lens): Field {
-  // A view much taller than wide would leave the bubbles above and below as large as the one in the middle.
+export function arrange(uses: readonly number[], view: Lens, ways = 1): Field {
   const lens = { rx: view.rx, ry: Math.min(view.ry, view.rx * 1.5) };
-  if (uses.length === 0) return { wide: WIDEST, spots: [{ x: 0, y: 0, r: 35 }], lens, over: false };
-  const count = uses.length + 1;
-  const equal = Math.sqrt((16 * (view.rx - SIDE) * (view.ry - SIDE) * COVER) / (count * Math.PI));
-  const more = equal < TIGHT ? ROOMY / equal : 1;
-  const box = { rx: (view.rx - SIDE) * more, ry: (view.ry - SIDE) * more };
-
+  if (uses.length === 0) return { wide: WIDEST, spots: Array.from({ length: ways }, (_, i) => ({ x: 0, y: i * (ENOUGH + AIR), r: ENOUGH / 2 })), lens, over: false };
+  const count = uses.length + ways;
+  const usual = Math.max(NARROW, Math.min(BROAD, (2 * view.rx) / ABREAST));
+  const room = ((uses.length * usual * usual + ways * WAY * WAY) * Math.PI) / 4 / COVER;
+  const more = Math.max(1, room / (4 * (view.rx - SIDE) * (view.ry - SIDE)));
+  const box = { rx: view.rx - SIDE, ry: (view.ry - SIDE) * more };
   const comb = honeycomb(count, Math.max(1, box.ry / box.rx));
   const [across, down] = [Math.max(1, ...comb.map(({ x }) => Math.abs(x))), Math.max(1, ...comb.map(({ y }) => Math.abs(y)))];
-  // The way to a new one has the place furthest down and to the right, of those in sight.
-  const last = comb.reduce((far, { x, y }, i) => (x + y > comb[far]!.x + comb[far]!.y + 1e-6 && x * more < 1.01 * across && y * more < 1.01 * down ? i : far), 0);
-  const places = [...comb.filter((_, i) => i !== last), comb[last]!];
+  /** How far out in the view a place is going to be, about: 1 is at its very edge. */
+  const out = ({ x, y }: Place) => Math.max((Math.abs(x) / across) * (box.rx / view.rx), (Math.abs(y) / down) * (box.ry / view.ry));
+  // The places are given out from the middle of the view, not of the field: what is used more is in sight.
+  const near = comb.map((place, i) => ({ place, i })).sort((a, b) => out(a.place) - out(b.place) || a.i - b.i).map(({ place }) => place);
+  // The ways are in sight as well, furthest down on their side. A low view has no whole row under the middle one: there they take their places from the row that is half out of it, and are kept in.
+  const taken: number[] = [];
+  for (let way = 0; way < ways; way += 1) {
+    const side = way === ways - 1 ? 1 : -1;
+    let far = -1;
+    for (const within of [1.01, 1.4]) {
+      if (far >= 0 && near[far]!.y > 0) break;
+      near.forEach((place, i) => {
+        if (i === 0 || taken.includes(i) || out(place) > within) return;
+        if (far < 0 || side * place.x + place.y > side * near[far]!.x + near[far]!.y + 1e-6) far = i;
+      });
+    }
+    taken.push(far < 0 ? count - 1 - way : far);
+  }
+  const places = [...near.filter((_, i) => !taken.includes(i)), ...taken.map((i) => near[i]!)];
   // Bubbles in a straight row would only press on each other and never give way: each begins a little off its place.
   const spots = places.map(({ x, y }, i): Spot => ({ x: (0.7 * box.rx * x) / across + (i && 3 * Math.cos(2.4 * i)), y: (0.7 * box.ry * y) / down + (i && 3 * Math.sin(2.4 * i)), r: 0 }));
-  spread(spots, [...uses.map((_, i) => 0.6 + 0.4 / Math.sqrt(1 + i)), 0], box, 160, 0.25);
-  const wide = spread(spots, [...weigh(uses), 0], box, 90, 0.04);
+  const own = Array<number>(ways).fill(0);
+  spread(spots, [...uses.map((_, i) => 0.6 + 0.4 / Math.sqrt(1 + i)), ...own], box, view, 160, 0.4);
+  const wide = spread(spots, [...weigh(uses), ...own], box, view, 90, 0.1);
   return { wide, spots, lens, over: more > 1 };
 }
 

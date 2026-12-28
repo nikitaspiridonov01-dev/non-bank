@@ -303,10 +303,14 @@ await run({
     });
     same(typed.status, 200, "the bot took what was typed");
     const { results } = botCalls.findLast(({ method, params }) => method === "answerInlineQuery" && params.inline_query_id === "typed-1").params;
-    same(results.map((one) => [one.title, one.description, new URL(one.reply_markup.inline_keyboard[0][0].url).searchParams.get("startapp")]), [["Trip", "2 people", start]], "what it offers");
-    // The small pictures of that list are files next to the app.
-    const small = await fetch(results[0].thumbnail_url);
-    same([small.status, small.headers.get("content-type")], [200, "image/png"], "its small picture");
+    same(results.map((one) => [one.title, one.description, new URL(one.reply_markup.inline_keyboard[0][0].url).searchParams.get("startapp")]),
+      [["Trip", "2 people", start], ["Invite to Non Bank", "To the app itself, not to a group", "home"]], "what it offers");
+    // The small pictures of that list are files next to the app, and so is the one over an invitation to it.
+    const pictureOf = (one) => one.input_message_content.link_preview_options.url;
+    for (const address of [...results.map((one) => one.thumbnail_url), pictureOf(results[1])]) {
+      const file = await fetch(address);
+      same([file.status, file.headers.get("content-type")], [200, "image/png"], address);
+    }
 
     // Dan is only a name so far: he is asked, for a whole chat has the link.
     const dan = await enter(5304, "Dan", start);
@@ -325,6 +329,18 @@ await run({
 
     await alex.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await becomes(async () => (await people(alex)()).sort(), ["Dan owes you $24.25", "Mila settled up"], "Alex has both of them in it, and it is Dan who owes");
+
+    // The app makes the same invitation from its settings.
+    await alex.evaluate(() => window.telegramBack());
+    await page(alex).waitFor({ state: "detached" });
+    await alex.evaluate(() => window.telegramBack());
+    await alex.locator(".friends-page").waitFor({ state: "detached" });
+    await alex.getByRole("button", { name: "Settings" }).click();
+    await setting(alex, "Share Non Bank").click();
+    await becomes(async () => (await calls(alex)).filter(([name]) => name === "shareMessage").length, 2, "the choice of a chat for the app itself");
+    const [, invitation] = (await calls(alex)).findLast(([name]) => name === "shareMessage");
+    const { params: sent } = botCalls[Number(invitation.replace("ready", "")) - 1];
+    same([sent.result.reply_markup, pictureOf(sent.result)], [results[1].reply_markup, pictureOf(results[1])], "the one the bot offers");
     same([alex.errors, dan.errors, mila.errors], [[], [], []], "errors");
   },
 
@@ -1188,13 +1204,13 @@ await run({
     await page.waitForTimeout(700);
     // New here, nothing is used more than anything else: the categories lie in their own order, the first in the middle.
     const names = await field.locator(".category").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
-    same([names[0], names[names.length - 2], names[names.length - 1]], ["Groceries", "Other", "New"], "the usual order, from the middle outwards, and after the kinds the way to a new one");
+    same([names[0], ...names.slice(-3)], ["Groceries", "Other", "Find", "New"], "the usual order, from the middle outwards, and after the kinds the ways to one looked up and to a new one");
     // The tap that chooses is a firmer one.
     // Any of those that are whole in the view where the field has come to rest.
     const { x, y, name } = await field.evaluate((box) => {
       const view = box.getBoundingClientRect();
       return [...box.querySelectorAll(".category")].map((one) => ({ name: one.getAttribute("aria-label"), at: one.getBoundingClientRect() }))
-        .filter(({ name, at }) => !["Other", "New"].includes(name) && at.left > view.left && at.right < view.right && at.top > view.top && at.bottom < view.bottom)
+        .filter(({ name, at }) => !["Other", "Find", "New"].includes(name) && at.left > view.left && at.right < view.right && at.top > view.top && at.bottom < view.bottom)
         .map(({ name, at }) => ({ name, x: at.left + at.width / 2, y: at.top + at.height / 2 }))[0];
     });
     await page.mouse.click(x, y);

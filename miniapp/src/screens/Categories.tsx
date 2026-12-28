@@ -176,7 +176,12 @@ const Pictures = memo(function Pictures({ lines, chosen, taken, about, onChoose 
  * A name can be used once, and so can a picture: in lists the picture is
  * all there is to tell two categories apart.
  */
-export function CategoryScreen({ id, onSaved }: { id?: string | undefined; onSaved?: ((category: Category) => void) | undefined }) {
+export function CategoryScreen({ id, called = "", onSaved }: {
+  id?: string | undefined;
+  /** What a new one is called, where that was typed already: it was looked for and wasn't there. */
+  called?: string | undefined;
+  onSaved?: ((category: Category) => void) | undefined;
+}) {
   const store = useStore();
   const nav = useNav();
   const categories = useApp((s) => s.categories);
@@ -186,7 +191,7 @@ export function CategoryScreen({ id, onSaved }: { id?: string | undefined; onSav
   /** What a new one has until it is given a picture: a plain one nobody has yet. */
   const [plain] = useState(() => category?.emoji ?? freePicture(taken));
   const [emoji, setEmoji] = useState(plain);
-  const [title, setTitle] = useState(category ? categoryTitle(category) : "");
+  const [title, setTitle] = useState(category ? categoryTitle(category) : called);
   /** The picture was picked by hand, or is the one the category came with: the name no longer says which it is. */
   const [picked, setPicked] = useState(category !== null);
   /** What is in the field of the pictures: a word that one is looked up by. */

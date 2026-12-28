@@ -628,6 +628,8 @@ const de: Strings = {
     settingsNote: "Anlegen, umbenennen, entfernen",
     add: "Neu",
     new: "Neue Kategorie",
+    find: "Suchen",
+    findOne: "Kategorie suchen",
     edit: "Kategorie",
     name: "Name",
     picture: "Bild",
@@ -860,6 +862,8 @@ const more: PartWords["more"] = {
   payNote: "Käufe tragen sich selbst ein",
   receiptDate: "Datum vom Beleg nehmen",
   receiptDateNote: "Für gescannte Ausgaben",
+  share: "Non Bank teilen",
+  shareNote: "Einladung mit Bild",
 };
 
 const people: PartWords["people"] = {

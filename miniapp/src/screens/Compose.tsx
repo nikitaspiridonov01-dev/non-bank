@@ -14,7 +14,7 @@ import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShare
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
 import type { Guess } from "../lib/guess.ts";
-import { READY_MS, later } from "../lib/later.ts";
+import { type Later, READY_MS, later } from "../lib/later.ts";
 import { type Named, filedBefore, namedBefore, namesFor } from "../lib/names.ts";
 import { sceneUnit } from "../lib/scenes.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
@@ -31,7 +31,7 @@ import { Button, Confirm, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, is
 import { run } from "../ui/moves.ts";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
-import { CategoryField, KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
+import { KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
 import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
 import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, DayLeaf, leafWord } from "./DateSheet.tsx";
@@ -44,8 +44,10 @@ import "./compose.css";
 const stepsPart = later(() => import("./flow/Flow.tsx"), true);
 /** What an expense is by what it is called: needed once the first of them has been given a name. */
 const guessing = later(() => import("../lib/guess.ts"), true);
+/** The field a kind is picked from, and the sheet one is looked up on. */
+const fieldPart = later(() => import("./Field.tsx"), true);
 
-type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | null;
+type Open = "words" | "currency" | "date" | "kind" | "leave" | "mine" | "delete" | null;
 
 /**
  * How long the bubble of the kind is seen making up its mind when the
@@ -210,7 +212,6 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const [kinds, setKinds] = useState(false);
   /** They are going: the keys come back once they are gone. */
   const [closing, setClosing] = useState(false);
-  /** A kind that isn't there yet is being made, on a sheet over the others. */
   /** The kind is being worked out from what the expense is called. */
   const [thinking, setThinking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -264,6 +265,16 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const stopThinking = () => {
     thought.current += 1;
     setThinking(false);
+  };
+  const awaited = useRef(false);
+  /** Opens what a part of the screen shows that comes in a file of its own. It is here long before anyone asks. If not, the app has only just been opened, or had no connection when it fetched it. */
+  const withPart = (part: Later<unknown>, open: () => void) => {
+    if (part.now()) return open();
+    if (awaited.current) return;
+    awaited.current = true;
+    void part.load()
+      .then(open, () => toast(t.later.title, { label: t.tryAgain, run: () => withPart(part, open) }))
+      .finally(() => { awaited.current = false; });
   };
   /** The kinds come in place of the keys, or go for them. */
   const toKinds = (on: boolean) => {
@@ -390,21 +401,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     return { ...turned, draft: { ...turned.draft, category, emoji }, slide: next };
   });
 
-  const awaited = useRef(false);
-  const begin = (start: Start, as?: Way) => {
+  const begin = (start: Start, as?: Way) => withPart(stepsPart, () => {
+    setSeat(as !== undefined);
     // Each run is a new one, also while the last one is still sliding away.
-    const open = () => {
-      setSeat(as !== undefined);
-      setFlow({ start, run: ++runs.current, still: false, as });
-    };
-    // The steps are here long before an amount is typed. If not, the app has only just been opened, or had no connection when it fetched them.
-    if (stepsPart.now()) return open();
-    if (awaited.current) return;
-    awaited.current = true;
-    void stepsPart.load()
-      .then(open, () => toast(t.later.title, { label: t.tryAgain, run: () => begin(start, as) }))
-      .finally(() => { awaited.current = false; });
-  };
+    setFlow({ start, run: ++runs.current, still: false, as });
+  });
   // A link from the chat with the bot leads right here, sooner than the steps: they open as soon as they have come.
   useEffect(() => {
     if ((photo || scanning) && flow === null) begin("photo");
@@ -808,6 +809,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   };
   const slides = SLIDES.map((of) => ({ key: of, label: t.compose.slides[of].name, is: of === book.is, node: (room: Room) => scene(of, room) }));
   const Flow = stepsPart.now()?.Flow;
+  const field = fieldPart.now();
+  /** A kind that isn't there is made on a screen of its own, on the spot: named after what was looked for, if anything was. */
+  const newKind = (title = "") => nav.open({ name: "category", title, onSaved: (made) => chosenKind.current(made) });
 
   return (
     <div ref={screen} className={`layer compose${income ? " income" : ""}${kinds ? " kinds" : ""}${wording ? " wording" : ""}`}>
@@ -898,7 +902,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           {/* Its kind: the bubble it is in the field of kinds, and its name on a tag of the bubble's colour next to it. A tap on
               either opens the field right here, where the keys are, and puts it away again. */}
           <Tap className="compose-kind" aria-label={`${t.expense.kind}: ${thinking ? t.compose.guessing : categoryTitle(kind)}${guessed && !thinking ? `, ${t.compose.guessed}` : ""}`}
-            aria-expanded={kinds} aria-busy={thinking || undefined} onClick={() => (kinds ? closeKinds() : toKinds(true))}>
+            aria-expanded={kinds} aria-busy={thinking || undefined} onClick={() => (kinds ? closeKinds() : withPart(fieldPart, () => toKinds(true)))}>
             <KindBubble emoji={emoji} category={draft.category} on={kinds} thinking={thinking && !kinds} guessed={guessed} />
             {/* Its name, on a tag tied to the bubble. Around the tag the key reaches a little further than it is drawn: a finger is not that fine. */}
             <span className="kind-tag">
@@ -910,10 +914,10 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
             <Tap className="erase keys-back" aria-label={t.compose.keys} onClick={closeKinds}><span>{locked ? <Icon name="down" size={20} /> : <Pad />}</span></Tap>
           ) : !locked && <Erase disabled={draft.total === "" && !calc} onClick={() => onKey("back")} />}
         </motion.div>
-        {kinds && (
+        {kinds && field && (
           <div className="compose-kinds">
-            {/* A kind that isn't among them is made on the spot: the plus among the bubbles leads there. */}
-            <CategoryField value={draft.category} closing={closing} onChoose={chooseKind} onNew={() => nav.open({ name: "category", onSaved: (made) => chosenKind.current(made) })} />
+            {/* A kind that isn't among them is made on the spot: the plus among the bubbles leads there. The glass looks one up by its name. */}
+            <field.CategoryField value={draft.category} closing={closing} onChoose={chooseKind} onNew={newKind} onLook={() => setOpen("kind")} />
           </div>
         )}
         {/* The keys stay where they are under the kinds, out of sight and out of reach: they are back at once. */}
@@ -976,8 +980,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
             onNote={(text) => change({ note: text })} onKeyDown={words.eraseIntoTitle} onAt={() => words.setAt("body")} onPick={pickName} onDone={() => closeWords()} />
         )}
       </AnimatePresence>
-      {/* A kind that is missing is made on the spot, and is the one chosen. */}
       <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change(inCurrency(draft, code))} onClose={() => setOpen(null)} />
+      {field && <field.KindSheet open={open === "kind"} value={draft.category} onClose={() => setOpen(null)}
+        onChoose={(found) => { setOpen(null); chooseKind(found); }} onNew={(called) => { setOpen(null); newKind(called); }} />}
       <DateSheet open={open === "date"} value={draft.date} future={planning} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
         repeat={planning ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, note: dateNote() } : undefined} />
       <Sheet open={open === "leave"} onClose={() => setOpen(null)} title={t.compose.leave}>

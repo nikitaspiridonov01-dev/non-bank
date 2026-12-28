@@ -5,7 +5,7 @@ import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank
 import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, splitPicture } from "@nonbank/server";
 import smallApp from "../../public/bot/app.png?inline";
 import smallGroup from "../../public/bot/group.png?inline";
-import hello from "../../public/bot/hello.png?inline";
+import night from "../../public/bot/night.png?inline";
 import { type Api, ApiFailure, zone } from "../data/api.ts";
 import { type Paid, type Scanned, type Services, Store } from "../data/store.ts";
 import { spoken, t } from "../i18n/index.ts";
@@ -117,7 +117,7 @@ interface Prepared {
   reply_markup: { inline_keyboard: [[{ text: string; url: string }]] };
 }
 /** The pictures among the files of the app that the bot names by their address. */
-const FILES: Record<string, string> = { "/app/bot/app.png": smallApp, "/app/bot/group.png": smallGroup, "/app/bot/hello.png": hello };
+const FILES: Record<string, string> = { "/app/bot/app.png": smallApp, "/app/bot/group.png": smallGroup, "/app/bot/night.png": night };
 /** The pictures it draws, by the first letter of the path: the server's own code, asked as Telegram asks. */
 const DRAWN = { d: debtsPicture, g: groupPicture, s: splitPicture };
 

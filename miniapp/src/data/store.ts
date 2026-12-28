@@ -1025,6 +1025,11 @@ export class Store {
     return this.#api("split_share", { split, ...(to !== undefined && { person: to }) });
   }
 
+  /** An invitation to the app itself, on its way to a chat. `text` goes with the bare link. */
+  inviteToApp(): Promise<{ url: string; text: string; message: string | null }> {
+    return this.#api("app_share", {});
+  }
+
   /** A link to everything shared with a friend who isn't on Telegram: a page for a browser, with what stands between the two. */
   debtsLink(person: string): Promise<DebtLink> {
     return this.#api("debts_link", { person });

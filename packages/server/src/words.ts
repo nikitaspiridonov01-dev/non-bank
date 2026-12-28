@@ -125,8 +125,6 @@ export interface Words {
   card: {
     /** What dates are written by. */
     dates: string;
-    /** On the plate over whoever paid. */
-    paid: string;
     /** Nothing stands between two people. */
     even: string;
     /** The kinds of expenses, as the app calls them (its `categories`), by their ids. */
@@ -140,8 +138,8 @@ export interface Words {
     /** To the app itself. It may be read by one friend or by many. */
     app: string;
   };
-  /** What the user sees of the invitations before one is sent (inline.ts): how many are in a group, themselves among them, and where they have none. */
-  inline: { people: (count: number) => string; app: string; noGroups: string };
+  /** What the user sees of the invitations before one is sent (inline.ts): how many are in a group, themselves among them, and what the one to the app is for: with groups before it, and without any. */
+  inline: { people: (count: number) => string; app: string; noGroup: string; noGroups: string };
 }
 
 const stars = (n: number) => (n === 1 ? "1 Star" : `${n} Stars`);
@@ -252,7 +250,6 @@ const en: Words = {
 
   card: {
     dates: "en-GB",
-    paid: "paid",
     even: "All square",
     kinds: {
       groceries: "Groceries", food: "Food", transport: "Transport", rent: "Rent", utilities: "Utilities", subscription: "Subscriptions",
@@ -269,6 +266,7 @@ const en: Words = {
   inline: {
     people: (n) => (n === 1 ? "Only you so far" : `${n} people`),
     app: "Invite to Non Bank",
+    noGroup: "To the app itself, not to a group",
     noGroups: "You have no groups yet. This invites to the app itself.",
   },
 };

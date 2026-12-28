@@ -1,5 +1,5 @@
 // The picture a link is shown with, in a chat or wherever links are shown
-// with one: a split as its card in the app has it, what stands between two
+// with one: what was split and how much it was, what stands between two
 // people, or a group around its fire (packages/core/src/card draws them). It
 // is made anew each time it is asked for and kept nowhere: messengers keep
 // what they were given.
@@ -13,18 +13,18 @@ import { DEFAULT_CATEGORIES, GENERAL, categoryHue } from "../../core/src/index.t
 import type { Platform } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { ID } from "./input.ts";
-import { type Found, type NamedRow, findSplit, membersOf, namesFor } from "./web.ts";
+import { type Found, type NamedRow, findSplit, namesFor } from "./web.ts";
 import { findSharedSplit, openWebDebts } from "./webdebts.ts";
 import { type Words, wordsFor } from "./words.ts";
 
 /** The picture of a split, by a link to it. As a PNG, like all of them. */
 export async function splitPicture(platform: Platform, token: string): Promise<Uint8Array> {
-  return pictureOf(platform, await findSplit(platform, token));
+  return pictureOf(await findSplit(platform, token), platform.now());
 }
 
 /** The picture of one of the splits that a link to everything shared with a friend shows. */
 export async function sharedSplitPicture(platform: Platform, token: string, id: string): Promise<Uint8Array> {
-  return pictureOf(platform, await findSharedSplit(platform, token, id));
+  return pictureOf(await findSharedSplit(platform, token, id), platform.now());
 }
 
 /** The picture of what stands between two people, by a link to everything they share. */
@@ -60,18 +60,16 @@ export async function groupPicture(platform: Platform, token: string): Promise<U
   });
 }
 
-async function pictureOf(platform: Platform, { split, owner, lang, zone }: Found & { zone: string | null }): Promise<Uint8Array> {
+function pictureOf({ split, lang, zone }: Found & { zone: string | null }, now: number): Uint8Array {
   const words = wordsFor(lang);
-  const { members, names } = await membersOf(platform, split, owner);
   const place = DEFAULT_CATEGORIES.findIndex(({ id }) => id === split.category);
   const kind = split.category === GENERAL ? undefined : words.card.kinds[split.category];
   return splitCard({
     title: split.title, emoji: split.emoji, total: split.total, currency: split.currency, locale: words.locale,
     // A category of the user's own has a name only they see.
     kind: place < 0 || kind === undefined ? null : { title: kind, hue: categoryHue(place, DEFAULT_CATEGORIES.length) },
-    day: zone === null ? "" : dayIn(split.date, zone, words, platform.now()),
-    people: members.map((member) => ({ ...member, name: names.get(member.id)?.name ?? words.someone })),
-    words: { paid: words.card.paid, untitled: words.split },
+    day: zone === null ? "" : dayIn(split.date, zone, words, now),
+    words: { untitled: words.split },
   });
 }
 

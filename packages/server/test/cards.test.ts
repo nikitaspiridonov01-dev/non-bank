@@ -28,24 +28,18 @@ beforeEach(async () => {
 const link = async (split: string) => (await anna.call("invite_create", { split })).token;
 
 describe("the picture of a split", () => {
-  it("has what the split is, and everyone in it as the one who sent the link calls them", async () => {
+  it("has what the split is and what it came to, and nobody's share", async () => {
     // Half an hour past midnight in Belgrade, and by UTC still the day before.
     const date = Date.UTC(2026, 11, 20, 23, 30) / 1000;
     await anna.split("split001", [["u1", 3000, 1000], [borya, 0, 2000]], { date });
     expect(await splitPicture(world.platform, await link("split001"))).toEqual(new Uint8Array([1]));
     expect(drawnSplit()).toEqual({
-      title: "Dinner", emoji: "🍕", kind: { title: "Food", hue: 30 }, day: "21 December", total: 3000, currency: "EUR", locale: "en",
-      people: [{ id: "u1", name: "Anna", paid: 3000, owed: 1000 }, { id: borya, name: "Borya", paid: 0, owed: 2000 }],
-      words: { paid: "paid", untitled: "Split" },
+      title: "Dinner", emoji: "🍕", kind: { title: "Food", hue: 30 }, day: "21 December", total: 3000, currency: "EUR", locale: "en", words: { untitled: "Split" },
     });
     const token = await link("split001");
     world.queries = 0;
     await splitPicture(world.platform, token);
-    expect(world.queries).toBe(2);
-    // Boris is still Borya to her, and one person under both of his names.
-    await boris.join(token, "Borya");
-    await splitPicture(world.platform, token);
-    expect(drawnSplit().people).toEqual([{ id: "u1", name: "Anna", paid: 3000, owed: 1000 }, { id: "u2", name: "Borya", paid: 0, owed: 2000 }]);
+    expect(world.queries).toBe(1);
   });
 
   it("is in the language and by the clock of whoever sent the link", async () => {
@@ -59,7 +53,7 @@ describe("the picture of a split", () => {
     expect(drawnSplit().day).toBe("31 December 2025");
     await world.user(1, "Anna", { language_code: "ru", zone: "Asia/Tbilisi" }).call("sync");
     await splitPicture(world.platform, token);
-    expect(drawnSplit()).toMatchObject({ day: "1 января", locale: "ru", kind: { title: "Еда" }, words: { paid: "внесено", untitled: "Сплит" } });
+    expect(drawnSplit()).toMatchObject({ day: "1 января", locale: "ru", kind: { title: "Еда" }, words: { untitled: "Сплит" } });
   });
 
   it("has no day while nobody knows where the one who sent it is, and takes no made up place for one", async () => {

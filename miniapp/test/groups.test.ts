@@ -381,14 +381,14 @@ describe("the link to a group", () => {
     await expect(boris.joinGroup("nobodyHasEverSentThis")).rejects.toMatchObject({ code: "invite_expired" });
   });
 
-  it("is offered by the bot in any chat, and to whoever has no group the app itself", async () => {
+  it("is offered by the bot in any chat, with the app itself after the groups", async () => {
     await (await opened()).store.createGroup("Flat", [MILA]);
     const offers = async (who: Who, typed: string) => (await world.offers(who, typed)).map(({ title, about, small }) => [title, about, small.slice(0, 22)]);
     const png = "data:image/png;base64,";
-    expect(await offers("alex", "")).toEqual([["Flat", "2 people", png], ["Weekend crew", "3 people", png]]);
+    expect(await offers("alex", "")).toEqual([["Flat", "2 people", png], ["Weekend crew", "3 people", png], ["Invite to Non Bank", "To the app itself, not to a group", png]]);
     expect(await offers("alex", "week")).toEqual([["Weekend crew", "3 people", png]]);
-    const [offer] = await world.offers("dan", "");
-    expect(offer).toMatchObject({ title: "Invite to Non Bank" });
+    const [offer, ...more] = await world.offers("dan", "");
+    expect([offer, more]).toMatchObject([{ title: "Invite to Non Bank", about: "You have no groups yet. This invites to the app itself." }, []]);
     expect(await world.ready(offer!.id)).toMatchObject({ button: "Join Non Bank", url: "https://t.me/nonbank_bot?startapp=home" });
   });
 });

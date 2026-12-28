@@ -58,7 +58,7 @@ if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not set");
 const { id, username } = await call("getMe");
 
 /**
- * The bot's picture is the icon of the iPhone app, drawn by
+ * The bot's picture is the balloon of the iPhone app's icon, drawn by
  * miniapp/scripts/bot-pictures.mjs. Telegram keeps every one it was given,
  * so it gets it once and not with each deploy.
  */

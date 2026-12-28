@@ -245,6 +245,25 @@ describe("joining a group", () => {
   });
 });
 
+describe("an invitation to the app itself", () => {
+  const MESSAGE = {
+    text: "Let’s split bills in Non Bank: it remembers who owes whom, in any currency.", picture: "https://site.test/app/bot/night.png",
+    button: { text: "Join Non Bank", url: "https://t.me/test_bot?startapp=home" },
+  };
+
+  it("is a message with a picture and a button, for the user to send where they like", async () => {
+    expect(await anna.call("app_share")).toEqual({ url: MESSAGE.button.url, text: MESSAGE.text, message: "ready1" });
+    expect(world.prepared).toEqual([{ id: "ready1", to: 1, ...MESSAGE }]);
+    // In the language of whoever sends it.
+    expect(await world.user(3, "Vera", { language_code: "ru" }).call("app_share")).toMatchObject({ text: "Давайте делить счета в Non Bank: он помнит, кто кому должен, в любой валюте.", message: "ready2" });
+  });
+
+  it("is only the link, with the words for it, where Telegram doesn't take the message", async () => {
+    world.refuse = new BotError(400, "savePreparedInlineMessage: Bad Request");
+    expect(await anna.call("app_share")).toEqual({ url: MESSAGE.button.url, text: MESSAGE.text, message: null });
+  });
+});
+
 describe("the bot's name in the text field of a chat", () => {
   const typing = async (user: User, query = "") => {
     world.offered = [];
@@ -255,7 +274,7 @@ describe("the bot's name in the text field of a chat", () => {
   it("brings up the user's groups, each with a button that lets others in", async () => {
     const [flat, ...more] = await typing(anna);
     const token = await linkTo();
-    expect(more).toEqual([]);
+    expect(more).toHaveLength(1);
     expect(flat).toEqual({
       title: "Flat", about: "3 people", text: "“Flat” in Non Bank: what we share, and who owes whom.",
       picture: `https://site.test/g/${token}/card.png?v=${world.now}`, button: { text: "Join the group", url: `https://t.me/test_bot?startapp=j_${token}` },
@@ -271,13 +290,25 @@ describe("the bot's name in the text field of a chat", () => {
     world.wait(60);
     await anna.call("group_create", { id: "office01", name: "Office", people: ["u2"] });
     const titles = async (query?: string) => (await typing(anna, query)).map(({ title }) => title);
-    expect(await titles()).toEqual(["Office", "Trip to Georgia", "Flat"]);
+    const APP = "Invite to Non Bank";
+    expect(await titles()).toEqual(["Office", "Trip to Georgia", "Flat", APP]);
     world.wait(60);
     await anna.split("tea00001", [["u1", 200, 100], ["u2", 0, 100]], { group: "flat0001" });
-    expect(await titles()).toEqual(["Flat", "Office", "Trip to Georgia"]);
+    expect(await titles()).toEqual(["Flat", "Office", "Trip to Georgia", APP]);
     expect(await titles(" TRIP ")).toEqual(["Trip to Georgia"]);
-    expect(await titles("hello")).toEqual(["Flat", "Office", "Trip to Georgia"]);
+    expect(await titles("hello")).toEqual(["Flat", "Office", "Trip to Georgia", APP]);
     expect((await typing(anna, "trip"))[0]!.about).toBe("Only you so far");
+  });
+
+  it("offers the app itself after the groups, and never more than Telegram takes", async () => {
+    expect((await typing(anna)).at(-1)).toMatchObject({ title: "Invite to Non Bank", about: "To the app itself, not to a group", button: { text: "Join Non Bank" } });
+    for (let i = 1; i < 50; i += 1) await anna.call("group_create", { id: `place${String(i).padStart(3, "0")}`, name: `Place ${i}`, people: [] });
+    const all = await typing(anna);
+    expect(all).toHaveLength(50);
+    expect(all.filter(({ title }) => title === "Invite to Non Bank")).toHaveLength(1);
+    // The one left out for it is found by its name still.
+    expect((await typing(anna, "flat")).map(({ title }) => title)).toEqual(["Flat"]);
+    expect(await typing(anna, "place")).toHaveLength(49);
   });
 
   it("invites to the app itself where there is no group, and makes nobody a user", async () => {
@@ -285,7 +316,7 @@ describe("the bot's name in the text field of a chat", () => {
     for (const user of [boris, vera]) {
       expect(await typing(user)).toEqual([{
         title: "Invite to Non Bank", about: "You have no groups yet. This invites to the app itself.",
-        text: "Let’s split bills in Non Bank: it remembers who owes whom, in any currency.", picture: "https://site.test/app/bot/hello.png",
+        text: "Let’s split bills in Non Bank: it remembers who owes whom, in any currency.", picture: "https://site.test/app/bot/night.png",
         button: { text: "Join Non Bank", url: "https://t.me/test_bot?startapp=home" },
       }]);
     }

@@ -667,6 +667,9 @@ export const en = {
     settingsNote: "Add your own, rename, remove",
     add: "New",
     new: "New category",
+    /** One looked up by its name: on its bubble in the field, and in the line it is typed into. */
+    find: "Find",
+    findOne: "Find a category",
     edit: "Category",
     name: "Name",
     picture: "Picture",

@@ -11,7 +11,7 @@ import { ApiError } from "./errors.ts";
 import { ID, type Input, PERSON, matching } from "./input.ts";
 import type { WebPaid } from "./messages.ts";
 import type { SplitRow } from "./splits.ts";
-import { type WebSplit, viewOf } from "./web.ts";
+import { type Found, type WebSplit, viewOf } from "./web.ts";
 
 const LIFETIME = 90 * 86_400;
 /** A link that expires within this time is replaced by a fresh one. */
@@ -82,8 +82,11 @@ export interface WebShared {
 }
 
 export interface WebDebts {
-  /** Who sent the link, by the name they have. */
+  /** Who sent the link, by the name they have, and the language their app is in: for a visitor who doesn't say which one they read. */
   from: string;
+  lang: string;
+  /** When any of it was last changed, in milliseconds. */
+  changed: number;
   /** The visitor, as the one who sent the link calls them. */
   name: string;
   /** The two as the splits name them, for their pictures. */
@@ -107,6 +110,8 @@ interface Link {
   owner: number;
   person: string;
   sender: string;
+  lang: string;
+  zone: string | null;
   details: string | null;
   name: string;
   user_id: number | null;
@@ -115,8 +120,6 @@ interface Link {
 interface Opened {
   link: Link;
   view: WebDebts;
-  /** The latest change among what the two share: what a payment marked now is named after. */
-  stamp: number;
 }
 
 /** The page behind a link. Throws "invite_expired" for a link that doesn't work, whatever the reason. */
@@ -130,15 +133,25 @@ export async function openWebDebts(platform: Platform, token: string): Promise<W
  */
 export async function openWebDebtSplit(platform: Platform, token: string, id: string): Promise<{ view: WebSplit; debts: WebDebts }> {
   const { link, view: debts } = await open(platform, token);
-  if (debts.joined || !ID.test(id)) throw new ApiError("invite_expired");
+  const { view } = await viewOf(platform, await findShared(platform, link, id), link.person);
+  return { view, debts };
+}
+
+/** One of the splits a link to everything shared gives a look at, with the time zone of whoever made the link. */
+export async function findSharedSplit(platform: Platform, token: string, id: string): Promise<Found & { zone: string | null }> {
+  const link = await findLink(platform, token);
+  return { ...await findShared(platform, link, id), zone: link.zone };
+}
+
+async function findShared(platform: Platform, link: Link, id: string): Promise<Found> {
+  if (link.user_id !== null || !ID.test(id)) throw new ApiError("invite_expired");
   const split = await platform.db.get<SplitRow>(
     `SELECT s.* FROM splits s JOIN split_people sp ON sp.split_id = s.id
       WHERE s.id = :id AND s.deleted_at IS NULL AND s.kind = 'expense' AND sp.person = :person AND sp.gone = 0`,
     { id, person: link.person },
   );
   if (!split) throw new ApiError("invite_expired");
-  const { view } = await viewOf(platform, { split, owner: link.owner, inviter: link.sender }, link.person);
-  return { view, debts };
+  return { split, owner: link.owner, inviter: link.sender, lang: link.lang };
 }
 
 /**
@@ -151,17 +164,17 @@ export async function openWebDebtSplit(platform: Platform, token: string, id: st
 export async function markDebtsPaidOnWeb(
   platform: Platform, token: string, currency: string, asked: number,
 ): Promise<{ marked: boolean; view: WebDebts }> {
-  const { link, view, stamp } = await open(platform, token);
+  const { link, view } = await open(platform, token);
   const sum = view.sums.find((each) => each.currency === currency);
   if (!sum?.canMark || !Number.isSafeInteger(asked) || asked <= 0) return { marked: false, view };
 
   const now = Math.floor(platform.now() / 1000);
   // Later than anything the two share, also when the clock hasn't moved since: the next one is named after it.
-  const ms = Math.max(platform.now(), stamp + 1);
+  const ms = Math.max(platform.now(), view.changed + 1);
   const total = Math.min(asked, sum.amount);
   const to = `u${link.owner}`;
   // Named after what it was marked on: sent twice, or from two windows at once, it is one payback.
-  const id = stableId("d", String(link.owner), link.person, currency, String(stamp));
+  const id = stableId("d", String(link.owner), link.person, currency, String(view.changed));
   const write = randomId(16, platform.random);
   const members: Member[] = [{ id: link.person, paid: total, owed: 0 }, { id: to, paid: 0, owed: total }];
   const message: WebPaid = { id, name: link.name, to: null, title: "", amount: total, currency, all: true };
@@ -207,23 +220,28 @@ export async function markDebtsPaidOnWeb(
 const madeHere = (row: { id: string; kind: string; created_by: number }): boolean =>
   row.created_by === 0 && row.kind === "payback" && row.id.startsWith("d");
 
+async function findLink(platform: Platform, token: string): Promise<Link> {
+  if (!ID.test(token)) throw new ApiError("invite_expired");
+  const link = await platform.db.get<Link>(
+    `SELECT i.owner, i.person, u.name AS sender, u.lang, u.zone, u.details, p.name, p.user_id
+       FROM invites i JOIN users u ON u.id = i.owner JOIN people p ON p.id = i.person AND p.owner = i.owner
+      WHERE i.token = :token AND i.expires_at > :now AND i.person IS NOT NULL`,
+    { token, now: Math.floor(platform.now() / 1000) },
+  );
+  if (!link) throw new ApiError("invite_expired");
+  return link;
+}
+
 async function open(platform: Platform, token: string): Promise<Opened> {
   const { db } = platform;
   const now = Math.floor(platform.now() / 1000);
-  if (!ID.test(token)) throw new ApiError("invite_expired");
-  const link = await db.get<Link>(
-    `SELECT i.owner, i.person, u.name AS sender, u.details, p.name, p.user_id
-       FROM invites i JOIN users u ON u.id = i.owner JOIN people p ON p.id = i.person AND p.owner = i.owner
-      WHERE i.token = :token AND i.expires_at > :now AND i.person IS NOT NULL`,
-    { token, now },
-  );
-  if (!link) throw new ApiError("invite_expired");
+  const link = await findLink(platform, token);
   const owner = `u${link.owner}`;
   const view: WebDebts = {
-    from: link.sender, name: link.name, owner, person: link.person, bot: platform.bot, pay: link.user_id === null ? link.details ?? "" : "",
+    from: link.sender, lang: link.lang, changed: 0, name: link.name, owner, person: link.person, bot: platform.bot, pay: link.user_id === null ? link.details ?? "" : "",
     joined: link.user_id !== null, sums: [], splits: [], more: 0,
   };
-  if (view.joined) return { link, view, stamp: 0 };
+  if (view.joined) return { link, view };
 
   // What the two share, the newest first. Payments marked here are read even when they were taken back: the page says so.
   const rows = await db.all<{
@@ -247,9 +265,8 @@ async function open(platform: Platform, token: string): Promise<Opened> {
   const latest = new Map<string, number>();
   const paidBack = new Map<string, number>();
   let takenBack = 0;
-  let stamp = 0;
   for (const row of rows) {
-    stamp = Math.max(stamp, row.changed_at);
+    view.changed = Math.max(view.changed, row.changed_at);
     const total = () => (JSON.parse(row.members) as Member[]).reduce((sum, member) => sum + member.paid, 0);
     if (madeHere(row)) {
       const known = last.get(row.currency);
@@ -296,5 +313,5 @@ async function open(platform: Platform, token: string): Promise<Opened> {
   // What the visitor owes first, then what they are owed, then what is even.
   const rank = ({ amount }: WebSum) => (amount > 0 ? 0 : amount < 0 ? 1 : 2);
   view.sums.sort((a, b) => rank(a) - rank(b) || (a.currency < b.currency ? -1 : 1));
-  return { link, view, stamp };
+  return { link, view };
 }

@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { wordsFor } from "../../packages/server/src/words.ts";
 import { x } from "../src/exchange/words.ts";
 import { en } from "../src/i18n/en.ts";
 import { LANGUAGES, type Language, languageFor, remember, remembered, setLanguage, spoken, t } from "../src/i18n/index.ts";
@@ -164,6 +165,15 @@ describe("the app in each of the others", () => {
     expect(monthAndYear(new Date(2026, 11, 1))).toBe(month);
     expect([0, 1, 2, 3, 4, 5, 6].map(weekdayHead)).toEqual(week);
     expect(leaf(Math.floor(new Date(2026, 11, 24, 12).getTime() / 1000)).month).toBe(leafed);
+  });
+
+  it.each(Object.keys(LANGUAGES))("says in %s what the server writes on the picture a link is shown with, and next to it", async (code) => {
+    await setLanguage(code);
+    const { card, share } = wordsFor(code);
+    const { general, ...kinds } = t.categories;
+    expect(card.kinds, `for "${general}" there is none`).toEqual(kinds);
+    expect(share.split("Taxi")).toBe(t.split.sendText("Taxi"));
+    expect(share.debts).toBe(t.friend.linkText);
   });
 });
 

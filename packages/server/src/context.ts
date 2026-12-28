@@ -11,6 +11,8 @@ export interface TelegramUser {
   username?: string;
   language_code?: string;
   allows_write_to_pm?: boolean;
+  /** Not from Telegram: the time zone of the phone, "Europe/Belgrade", as the app says it. */
+  zone?: string;
 }
 
 export interface Platform {
@@ -51,6 +53,11 @@ export function webLink(site: string, token: string): string {
 /** Everything shared with one friend, in a browser. */
 export function debtsLink(site: string, token: string): string {
   return `${site}/d/${token}`;
+}
+
+/** The picture the page of a link is shown with where links are shown with one (cards.ts). It changes its address with what is on it: a messenger keeps what it was given once. */
+export function pictureLink(page: string, version: number): string {
+  return `${page}/card.png?v=${version}`;
 }
 
 /** The day `ms` is in, as the counts of events have it: by UTC. */
@@ -94,7 +101,7 @@ export class Context {
   /** Where to pay them, in their own words, and when they last said it is right, in seconds; set by `visit`. Empty and 0: they wrote nothing. */
   details = "";
   detailsAt = 0;
-  /** For what has to reach the user at once and must not wait in the database: a file with their data. */
+  /** For what can't wait in the database for its turn: a file with the user's data, a message they are about to send to a friend. */
   readonly telegram: Bot | null;
   /** See `Platform.think`. */
   readonly think: Platform["think"];
@@ -150,6 +157,17 @@ export class Context {
 /** The name Telegram has for someone, as we show it to their friends. */
 export function telegramName(user: TelegramUser): string {
   return [user.first_name, user.last_name].filter(Boolean).join(" ").trim().slice(0, 64) || "Someone";
+}
+
+/** The name of a time zone, or null for what isn't one here. */
+export function zoneNamed(name: string): string | null {
+  if (name.length > 64) return null;
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: name });
+    return name;
+  } catch {
+    return null;
+  }
 }
 
 /** Their @username as Telegram gives it, or null: for none, and for anything that is not one. It ends up in a link. */

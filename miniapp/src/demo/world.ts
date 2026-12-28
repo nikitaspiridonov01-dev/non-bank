@@ -2,8 +2,8 @@
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
-import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, deliver, handleUpdate } from "@nonbank/server";
-import { type Api, ApiFailure } from "../data/api.ts";
+import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, handleUpdate, splitPicture } from "@nonbank/server";
+import { type Api, ApiFailure, zone } from "../data/api.ts";
 import { type Paid, type Scanned, type Services, Store } from "../data/store.ts";
 import { spoken, t } from "../i18n/index.ts";
 import { Emitter } from "../lib/emitter.ts";
@@ -78,6 +78,14 @@ export interface BotMessage {
   file?: { name: string; type: string; text: string };
 }
 
+/** A message the bot has made ready for someone to send to a chat: a picture, a line under it and a button that opens the app. */
+export interface ReadyMessage {
+  text: string;
+  button: string;
+  /** The picture as its file, a PNG. */
+  picture: Uint8Array;
+}
+
 /** How long a request takes, so that the screens have to deal with it. */
 const LATENCY_MS = 120;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -97,6 +105,8 @@ export class World {
   readonly #invoices = new Map<string, { stars: number; payload: string }>();
   /** What the bot said when it was asked once more before the Stars were taken. */
   #agreed = false;
+  /** The messages left for sending, by their ids: what they say, and where their picture is. */
+  readonly #ready = new Map<string, { text: string; button: string; picture: URL }>();
 
   private constructor(db: Platform["db"]) {
     this.#platform = {
@@ -114,6 +124,14 @@ export class World {
           return link;
         }
         if (method === "answerPreCheckoutQuery") this.#agreed = params.ok === true;
+        if (method === "savePreparedInlineMessage") {
+          const { input_message_content: says, reply_markup: under } = params.result as {
+            input_message_content: { message_text: string; link_preview_options: { url: string } }; reply_markup: { inline_keyboard: { text: string }[][] };
+          };
+          const id = `demo${this.#ready.size + 1}`;
+          this.#ready.set(id, { text: says.message_text, button: under.inline_keyboard[0]?.[0]?.text ?? "", picture: new URL(says.link_preview_options.url) });
+          return { id };
+        }
         return true;
       },
     };
@@ -141,8 +159,9 @@ export class World {
     return async (method, input = {}) => {
       if (this.latency > 0) await wait(this.latency);
       try {
-        // Through JSON, as over the network: neither side can change the other's objects. With the language the app is in, as the real one sends it.
-        const result = await call(this.#platform, { ...user, language_code: spoken() }, method, JSON.parse(JSON.stringify(input)), this.#bot);
+        // Through JSON, as over the network: neither side can change the other's objects. With the language the app is in and the time
+        // zone of the device, as the real one sends them.
+        const result = await call(this.#platform, { ...user, language_code: spoken(), zone: zone() }, method, JSON.parse(JSON.stringify(input)), this.#bot);
         if (method !== "sync" && !this.#quiet) void this.#deliver();
         return JSON.parse(JSON.stringify(result)) as never;
       } catch (error) {
@@ -180,6 +199,14 @@ export class World {
       message: { message_id: Date.now() % 1_000_000, from, chat: { id: from.id, type: "private" }, successful_payment: { ...about, telegram_payment_charge_id: `demo-${this.newId()}` } },
     });
     return "paid";
+  }
+
+  /** What a message the bot left for sending looks like in the chat, with its picture drawn as the server draws it when Telegram asks. */
+  async ready(id: string): Promise<ReadyMessage | null> {
+    const message = this.#ready.get(id);
+    const [, kind, token = ""] = message?.picture.pathname.split("/") ?? [];
+    if (!message) return null;
+    return { ...message, picture: await (kind === "d" ? debtsPicture : splitPicture)(this.#platform, token) };
   }
 
   storage(who: Who): { cloud: CloudStore; local: LocalStore } {

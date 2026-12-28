@@ -13,6 +13,7 @@ import debtLinks from "../../../backend/migrations/0018_miniapp_debt_links.sql?r
 import usernames from "../../../backend/migrations/0019_miniapp_usernames.sql?raw";
 import tips from "../../../backend/migrations/0020_miniapp_tips.sql?raw";
 import details from "../../../backend/migrations/0021_miniapp_details.sql?raw";
+import zones from "../../../backend/migrations/0022_miniapp_zones.sql?raw";
 
 /** An empty database with the Mini App's tables, in the browser's memory. */
 export async function memoryDatabase(): Promise<Db> {
@@ -30,6 +31,7 @@ export async function memoryDatabase(): Promise<Db> {
   sqlite.exec(usernames);
   sqlite.exec(tips);
   sqlite.exec(details);
+  sqlite.exec(zones);
 
   const select = (sql: string, params: Statement["params"]) => {
     const query = positional(sql, params);

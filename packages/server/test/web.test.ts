@@ -61,7 +61,7 @@ describe("the web page of a split", () => {
     world.queries = 0;
     expect(await open()).toEqual({
       id: "split001", kind: "expense", mode: "amounts", title: "Dinner", emoji: "🍕", total: 3000, currency: "EUR", date: world.now - 60,
-      from: "Anna", bot: "test_bot",
+      from: "Anna", lang: "en", version: 1, bot: "test_bot",
       members: [{ id: "u1", name: "Anna", paid: 3000, owed: 1000 }, { id: borya, name: "Borya", paid: 0, owed: 2000 }],
       transfers: [{ from: borya, to: "u1", amount: 2000 }],
       lines: [],

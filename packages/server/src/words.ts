@@ -109,6 +109,23 @@ export interface Words {
 
   /** Under a file the bot sends. */
   files: { export: string; copy: string; other: string };
+
+  /** On the picture a link is shown with (cards.ts). It is read by everyone in the chat, so it says "you" to nobody in particular. */
+  card: {
+    /** What dates are written by. */
+    dates: string;
+    /** On the plate over whoever paid. */
+    paid: string;
+    /** Nothing stands between two people. */
+    even: string;
+    /** The kinds of expenses, as the app calls them (its `categories`), by their ids. */
+    kinds: Readonly<Record<string, string>>;
+  };
+  /** The message a link goes to a chat with (share.ts). It is sent as it is, by the user and to a friend: a title in it is not escaped. */
+  share: {
+    split: (title: string) => string;
+    debts: string;
+  };
 }
 
 const stars = (n: number) => (n === 1 ? "1 Star" : `${n} Stars`);
@@ -200,6 +217,21 @@ const en: Words = {
     export: "📦 Your Non Bank data, as you asked.",
     copy: "📦 A copy of your own expenses: one comes every month. Keep the file. Settings → Import brings everything back from it.",
     other: "📤 Your splits, written for another app. Open its import and choose this file.",
+  },
+
+  card: {
+    dates: "en-GB",
+    paid: "paid",
+    even: "All square",
+    kinds: {
+      groceries: "Groceries", food: "Food", transport: "Transport", rent: "Rent", utilities: "Utilities", subscription: "Subscriptions",
+      entertainment: "Fun", hotel: "Stay", fashion: "Clothes", healthcare: "Health", electronics: "Tech", maintenance: "Repairs",
+      education: "Learning", family: "Family", pet: "Pets", gift: "Gifts", salary: "Salary", investments: "Investments",
+    },
+  },
+  share: {
+    split: (title) => `“${title}” is split in Non Bank. Open it to see your share.`,
+    debts: "Everything we’ve split in Non Bank, and how we stand.",
   },
 };
 

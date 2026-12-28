@@ -105,4 +105,19 @@ export const de: Words = {
     copy: "📦 Eine Kopie deiner eigenen Ausgaben: Jeden Monat kommt eine. Heb die Datei auf. Einstellungen → Import stellt alles daraus wieder her.",
     other: "📤 Deine Splits für eine andere App. Öffne dort den Import und wähle diese Datei.",
   },
+
+  card: {
+    dates: "de",
+    paid: "bezahlt",
+    even: "Ihr seid quitt",
+    kinds: {
+      groceries: "Lebensmittel", food: "Essen", transport: "Fahrten", rent: "Miete", utilities: "Nebenkosten", subscription: "Abos",
+      entertainment: "Freizeit", hotel: "Unterkunft", fashion: "Kleidung", healthcare: "Gesundheit", electronics: "Technik", maintenance: "Reparaturen",
+      education: "Bildung", family: "Familie", pet: "Haustiere", gift: "Geschenke", salary: "Gehalt", investments: "Geldanlage",
+    },
+  },
+  share: {
+    split: (title) => `„${title}“ ist in Non Bank geteilt. Öffne den Link, um deinen Anteil zu sehen.`,
+    debts: "Alles, was wir in Non Bank geteilt haben, und wer wem was schuldet.",
+  },
 };

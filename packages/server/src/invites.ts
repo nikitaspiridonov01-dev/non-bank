@@ -1,4 +1,4 @@
-import type { Member } from "../../core/src/index.ts";
+import type { Member, SplitKind } from "../../core/src/index.ts";
 import { type Context, appLink, personUser, webLink } from "./context.ts";
 import { pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
@@ -18,9 +18,13 @@ export interface Invite {
 
 /** A link that lets someone see a split and say which of its people they are. */
 export async function createInvite(ctx: Context, input: Input): Promise<Invite> {
-  const split = matching(input, "split", ID);
-  const visible = await ctx.db.get(
-    `SELECT 1 FROM split_people sp JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL
+  return (await splitLink(ctx, matching(input, "split", ID))).invite;
+}
+
+/** The same, with what the split is: for the message that brings the link to a chat (share.ts). */
+export async function splitLink(ctx: Context, split: string): Promise<{ invite: Invite; split: { title: string; kind: SplitKind } }> {
+  const visible = await ctx.db.get<{ title: string; kind: SplitKind }>(
+    `SELECT s.title, s.kind FROM split_people sp JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL
       WHERE sp.split_id = :split AND sp.user_id = :user AND sp.gone = 0`,
     { split, user: ctx.user.id },
   );
@@ -30,13 +34,13 @@ export async function createInvite(ctx: Context, input: Input): Promise<Invite> 
     { split, user: ctx.user.id, soon: ctx.now + RENEW },
   );
   const token = existing?.token ?? ctx.newId(22);
-  const invite = { token, url: appLink(ctx.bot, `i_${token}`), web: webLink(ctx.site, token) };
-  if (existing) return invite;
+  const link = { invite: { token, url: appLink(ctx.bot, `i_${token}`), web: webLink(ctx.site, token) }, split: visible };
+  if (existing) return link;
   await ctx.db.run(
     "INSERT INTO invites (token, owner, split_id, created_at, expires_at) VALUES (:token, :user, :split, :now, :until)",
     { token, user: ctx.user.id, split, now: ctx.now, until: ctx.now + LIFETIME },
   );
-  return invite;
+  return link;
 }
 
 export interface InvitePreview {

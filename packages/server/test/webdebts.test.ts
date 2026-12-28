@@ -90,7 +90,7 @@ describe("the web page of everything shared", () => {
   it("shows what stands between the two, and what it comes from", async () => {
     world.queries = 0;
     expect(await open()).toEqual({
-      from: "Anna", name: "Borya", owner: "u1", person: borya, bot: "test_bot", pay: "", joined: false,
+      from: "Anna", lang: "en", changed: world.ms, name: "Borya", owner: "u1", person: borya, bot: "test_bot", pay: "", joined: false,
       sums: [{ currency: "EUR", amount: 2600, canMark: true, last: null }],
       splits: [
         { id: "split002", kind: "expense", title: "Taxi", emoji: "🚕", date: world.now - 60, currency: "EUR", moved: 600 },
@@ -159,7 +159,7 @@ describe("the web page of everything shared", () => {
   it("has nothing to show once the friend is on Telegram: it is all in their app", async () => {
     await boris.join(token);
     expect(await open()).toEqual({
-      from: "Anna", name: "Borya", owner: "u1", person: borya, bot: "test_bot", pay: "", joined: true, sums: [], splits: [], more: 0,
+      from: "Anna", lang: "en", changed: 0, name: "Borya", owner: "u1", person: borya, bot: "test_bot", pay: "", joined: true, sums: [], splits: [], more: 0,
     });
     expect((await pay()).marked).toBe(false);
     expect(await code(openWebDebtSplit(world.platform, token, "split001"))).toBe("invite_expired");

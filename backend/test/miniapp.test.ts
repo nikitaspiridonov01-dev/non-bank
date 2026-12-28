@@ -583,6 +583,15 @@ describe("the bot", () => {
   });
 });
 
+/** What a page says a link to it should be shown with. */
+const shownWith = (html: string) => Object.fromEntries([...html.matchAll(/<meta (?:property|name)="(?:og|twitter):([a-z:]+)" content="([^"]*)">/g)].map(([, name, value]) => [name, value]));
+/** The size of a PNG, from its first lines. */
+function sizeOf(file: ArrayBuffer): [wide: number, high: number] {
+  expect([...new Uint8Array(file, 0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  const view = new DataView(file);
+  return [view.getUint32(16), view.getUint32(20)];
+}
+
 describe("the page of a split in a browser", () => {
   const ana = initData(1001, "Ana");
   const TITLE = "<img src=x onerror=alert(1)>";
@@ -607,7 +616,7 @@ describe("the page of a split in a browser", () => {
     const pay = (me: string, to = "u1001") => app.fetch(new Request(`${invite.web}/paid`, {
       method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ me, to }),
     }));
-    return { app, friend, ...invite, page, pay };
+    return { app, asked: () => app.asked(), friend, ...invite, page, pay };
   }
 
   it("shows the split, the visitor's share and the way into Telegram", async () => {
@@ -659,6 +668,49 @@ describe("the page of a split in a browser", () => {
     const said = await gone.text();
     expect(said).toContain('<html lang="ru">');
     expect(said).toContain("Эта ссылка больше не работает");
+  });
+
+  it("comes to a chat with a picture of the split, drawn when it is asked for", async () => {
+    const { app, web, page, asked, friend } = await shared();
+    const shown = shownWith((await page()).html);
+    expect(shown).toMatchObject({ image: `${web}/card.png?v=1`, "image:type": "image/png", card: "summary_large_image", description: "Ana split this with you in Non Bank. Open it to see your share." });
+    const before = asked();
+    const picture = await app.fetch(new Request(shown.image!));
+    expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);
+    // Nothing else is done for it: it isn't a visit, and it doesn't count among what one address may ask for.
+    expect(asked() - before).toBe(2);
+    expect(sizeOf(await picture.arrayBuffer())).toEqual([Number(shown["image:width"]), Number(shown["image:height"])]);
+    // Another edition of the split has another address: a messenger keeps the picture it was given once.
+    const split = {
+      kind: "expense", mode: "amounts", title: "Taxi", emoji: "🚕", category: "transport", note: "", currency: "EUR",
+      total: 900, date: NOW - 60, members: [{ id: "u1001", paid: 900, owed: 300 }, { id: friend, paid: 0, owed: 600 }],
+    };
+    expect((await app.call(ana, "split_save", { id: "split0000001", base: 1, split })).status).toBe(200);
+    expect(shownWith((await page()).html).image).toBe(`${web}/card.png?v=2`);
+    // A link that leads nowhere has no picture, and no page in place of it.
+    const gone = await app.fetch(new Request("https://non-bank.app/s/nothing-here/card.png"));
+    expect([gone.status, await gone.text()]).toEqual([404, ""]);
+    expect((await app.fetch(new Request(`${web}/card.png`, { method: "POST" }))).status).toBe(404);
+  });
+
+  it("is in the language of the one who sent the link for a messenger, which says none of its own", async () => {
+    const { app, web } = await shared();
+    await app.call(ana, "sync", {}, { "x-language": "ru" });
+    const read = async (headers: Record<string, string>) => shownWith(await (await app.fetch(new Request(web, { headers }))).text());
+    expect((await read({ "user-agent": "TelegramBot (like TwitterBot)" })).description).toBe("Ana делит это с вами в Non Bank. Откройте, чтобы увидеть свою долю.");
+    expect((await read({ "accept-language": "de" })).description).toContain("in Non Bank");
+  });
+
+  it("says what went wrong with a picture to the log, and nothing to the messenger", async () => {
+    const { app, web } = await shared({ LOG_LEVEL: "error" });
+    app.raw.exec("UPDATE splits SET members = 'broken'");
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const picture = await app.fetch(new Request(`${web}/card.png?v=1`));
+    expect([picture.status, await picture.text()]).toEqual([500, ""]);
+    expect([...log.mock.calls, ...error.mock.calls].flat().join()).toContain("/s/card.png");
+    log.mockRestore();
+    error.mockRestore();
   });
 
   it("has the receipt however the split was shared, and whose each line is only by items", async () => {
@@ -910,6 +962,18 @@ describe("the page of everything shared with a friend, in a browser", () => {
     expect(one).toContain('<html lang="ru">');
     expect(one).toContain(`<a class="back" href="/d/${token}">‹ Всё общее: вы и Ana</a>`);
     expect(one).toContain(`<a class="button quiet above" href="/d/${token}">Оплатить вместе с остальным</a>`);
+  });
+
+  it("comes to a chat with a picture of what stands between the two, and each split with its own", async () => {
+    const { app, web, page } = await shared();
+    for (const [path, is] of [["", `${web}/card.png?v=${NOW * 1000}`], ["/split0000002", `${web}/split0000002/card.png?v=1`]] as const) {
+      const shown = shownWith((await page(path)).html);
+      expect(shown).toMatchObject({ image: is, card: "summary_large_image" });
+      const picture = await app.fetch(new Request(shown.image!));
+      expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);
+      expect(sizeOf(await picture.arrayBuffer())).toEqual([1200, 630]);
+    }
+    for (const path of ["/nosuchsplit/card.png", "/paid/card.png", "/split0000002/card.png/card.png"]) expect((await page(path)).status, path).toBe(404);
   });
 
   it("shows what the friend owes, what it comes from and the way into Telegram", async () => {

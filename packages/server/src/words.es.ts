@@ -102,4 +102,19 @@ export const es: Words = {
     copy: "📦 Una copia de tus gastos personales: llega una cada mes. Guarda el archivo. Ajustes → Importar lo recupera todo.",
     other: "📤 Tus repartos, en un archivo para otra app. Abre allí la importación y elige este archivo.",
   },
+
+  card: {
+    dates: "es",
+    paid: "pagado",
+    even: "Todo saldado",
+    kinds: {
+      groceries: "Supermercado", food: "Comida", transport: "Transporte", rent: "Alquiler", utilities: "Luz y agua", subscription: "Suscripciones",
+      entertainment: "Diversión", hotel: "Alojamiento", fashion: "Ropa", healthcare: "Salud", electronics: "Tecnología", maintenance: "Reparaciones",
+      education: "Educación", family: "Familia", pet: "Mascotas", gift: "Regalos", salary: "Sueldo", investments: "Inversiones",
+    },
+  },
+  share: {
+    split: (title) => `Reparto «${title}» en Non Bank. Ábrelo para ver tu parte.`,
+    debts: "Todo lo que hemos repartido en Non Bank y cómo van las cuentas.",
+  },
 };

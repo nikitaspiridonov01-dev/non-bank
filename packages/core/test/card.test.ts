@@ -1,0 +1,199 @@
+import { inflateSync } from "node:zlib";
+import { describe, expect, it } from "vitest";
+import { CARD_HIGH, CARD_WIDE, type SplitCard, debtsCard, splitCard } from "../src/card/index.ts";
+import { fitted, width, writable, written } from "../src/card/letters.ts";
+import { pictureOf } from "../src/card/pictures.ts";
+import { png } from "../src/card/png.ts";
+import { Sheet, blend, ink } from "../src/card/sheet.ts";
+import { DEFAULT_CATEGORIES } from "../src/categories.ts";
+import { CURRENCIES } from "../src/currency.ts";
+import { formatMoney } from "../src/money.ts";
+import { seeded } from "./random.ts";
+
+/** A PNG read back: its size, its colors, and the number of a color for each pixel. */
+function read(file: Uint8Array): { wide: number; high: number; colors: number[]; pixels: Uint8Array } {
+  expect([...file.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+  const view = new DataView(file.buffer, file.byteOffset, file.length);
+  const parts = new Map<string, Uint8Array>();
+  for (let at = 8; at < file.length;) {
+    const length = view.getUint32(at);
+    parts.set(String.fromCharCode(...file.subarray(at + 4, at + 8)), file.subarray(at + 8, at + 8 + length));
+    at += length + 12;
+  }
+  const head = parts.get("IHDR")!;
+  const size = new DataView(head.buffer, head.byteOffset, head.length);
+  const [wide, high] = [size.getUint32(0), size.getUint32(4)];
+  const palette = parts.get("PLTE")!;
+  const colors = Array.from({ length: palette.length / 3 }, (_, i) => palette[i * 3]! * 65536 + palette[i * 3 + 1]! * 256 + palette[i * 3 + 2]!);
+  // It is checked by the sum at its end as well: a wrong one doesn't inflate.
+  const rows = inflateSync(parts.get("IDAT")!);
+  expect(rows.length).toBe((wide + 1) * high);
+  const pixels = new Uint8Array(wide * high);
+  for (let y = 0; y < high; y += 1) {
+    expect(rows[y * (wide + 1)]).toBe(0);
+    pixels.set(rows.subarray(y * (wide + 1) + 1, (y + 1) * (wide + 1)), y * wide);
+  }
+  return { wide, high, colors, pixels };
+}
+/** How many pixels are of a color. */
+const count = (file: Uint8Array, hex: string): number => {
+  const { colors, pixels } = read(file);
+  const number = colors.indexOf(ink(hex));
+  return pixels.reduce((sum, pixel) => sum + (pixel === number ? 1 : 0), 0);
+};
+
+const people = [
+  { id: "u1", name: "Alex", paid: 8415, owed: 2682 },
+  { id: "u2", name: "Mila", paid: 0, owed: 2297 },
+  { id: "u3", name: "Boris", paid: 0, owed: 2185 },
+  { id: "pDan1234567", name: "Dan", paid: 0, owed: 1251 },
+];
+const card: SplitCard = {
+  title: "Trattoria Gatto", emoji: "🍕", kind: { title: "Food", hue: 30 }, day: "December 25", total: 8415, currency: "EUR", locale: "en",
+  people, words: { paid: "paid", untitled: "Split" },
+};
+
+describe("a picture as a file", () => {
+  it("is what was drawn, whatever that was", () => {
+    const next = seeded(7);
+    const upTo = (n: number) => Math.floor(next() * n);
+    for (let round = 0; round < 400; round += 1) {
+      const [wide, high] = [1 + upTo(round % 3 === 0 ? 8 : 300), 1 + upTo(12)];
+      const sheet = new Sheet(wide, high, upTo(4));
+      for (let i = upTo(12); i > 0; i -= 1) {
+        const [x, y] = [upTo(wide + 6) - 6 + next(), upTo(high + 4) - 4 + next()];
+        if (upTo(3) === 0) {
+          const [w, h] = [1 + upTo(12), 1 + upTo(6)];
+          sheet.stain(Float32Array.from({ length: w * h }, () => (upTo(9) - 4) / 8), Math.round(x), Math.round(y), w, h, upTo(4) * 5000);
+        } else if (upTo(4) === 0) sheet.veil(x, y, upTo(40), upTo(6), 0xffffff, 0.5);
+        else sheet.box(x, y, 1 + upTo(upTo(2) === 0 ? wide : 4) + next(), 1 + upTo(high), upTo(300) * 999);
+      }
+      const back = read(png(sheet));
+      expect([back.wide, back.high, back.colors]).toEqual([wide, high, sheet.colors]);
+      expect(Buffer.compare(back.pixels, sheet.pixels), `round ${round}`).toBe(0);
+    }
+  });
+
+  it("has no more colors than it can hold: the nearest there is stands in for another", () => {
+    const sheet = new Sheet(258, 1, 0);
+    for (let x = 0; x < 256; x += 1) sheet.box(x, 0, 1, 1, x * 0x010101);
+    sheet.box(256, 0, 1, 1, 0xfffffe);
+    sheet.box(257, 0, 1, 1, 0x010002);
+    const { colors, pixels } = read(png(sheet));
+    expect(colors).toHaveLength(256);
+    expect([...pixels.subarray(256)]).toEqual([255, 1]);
+  });
+
+  it("mixes a color with another", () => {
+    expect(blend(0x000000, 0xffffff, 0.5)).toBe(0x808080);
+    expect(blend(ink("#cfbdf5"), ink("#bda7ee"), 0)).toBe(ink("#cfbdf5"));
+  });
+});
+
+describe("letters", () => {
+  it("has those of every language the app speaks", () => {
+    for (const text of ["Größe, Übung: „Straße“", "¿Qué? ¡Año, niño!", "Œuvre, garçon, où l’été", "Ёжик ещё съел объявление №5", "Łódź, Đorđe, Ćevapi, Žižka", "Їжак, Ґанок, Ћирилица"]) {
+      expect(written(text)).toBe(text);
+    }
+  });
+
+  it("leaves out what it can't write", () => {
+    expect(written("Ужин 🍣 у Веры")).toBe("Ужин у Веры");
+    expect(written("寿司 lunch\n at  noon")).toBe("lunch at noon");
+    expect(written("寿司 🍣")).toBe("");
+    // A letter with its accent apart is the same letter.
+    expect(written("Ëlla")).toBe("Ëlla");
+  });
+
+  it("writes every currency, by its sign or by its code", () => {
+    for (const locale of ["en", "de", "es", "fr", "ru"]) {
+      for (const currency of [...CURRENCIES, "USDT", "TON"]) {
+        const text = formatMoney(-123_456_789, currency, { locale, sign: "never", drawn: (sign) => writable(sign, "sum") }).replace(/[\u00a0\u202f]/g, " ");
+        expect(writable(text, "sum"), text).toBe(true);
+      }
+    }
+  });
+
+  it("sets a text as large as its room lets it, and cuts its end when it would get too small", () => {
+    expect(fitted("Taxi", 500, 60, 40)).toEqual({ text: "Taxi", size: 60 });
+    const smaller = fitted("Groceries for the party", 600, 60, 40);
+    expect(smaller.text).toBe("Groceries for the party");
+    expect(smaller.size).toBeLessThan(60);
+    expect(width(smaller.text, smaller.size)).toBeLessThanOrEqual(600);
+    const cut = fitted("Groceries for the party at Vera’s on Saturday night", 600, 60, 40);
+    expect(cut.size).toBe(40);
+    expect(cut.text).toMatch(/^Groceries for .*\S…$/);
+    expect(width(cut.text, 40)).toBeLessThanOrEqual(600);
+    // Pairs that lean to each other stand closer.
+    expect(width("AV", 100)).toBeLessThan(width("A", 100) + width("V", 100));
+  });
+});
+
+describe("pictures", () => {
+  it("has one for every kind, and for an emoji however it is written", () => {
+    for (const { emoji, id } of DEFAULT_CATEGORIES) expect(pictureOf(emoji), id).toHaveLength(16);
+    expect(pictureOf("❤")).toEqual(pictureOf("❤️"));
+    expect(pictureOf("👍🏽")).not.toBeNull();
+    expect(pictureOf("abc")).toBeNull();
+    expect(pictureOf("")).toBeNull();
+  });
+});
+
+describe("the card of a split", () => {
+  it("is as large as links are shown, and light enough to be sent around", () => {
+    const file = splitCard(card);
+    const { wide, high, colors } = read(file);
+    expect([wide, high]).toEqual([CARD_WIDE, CARD_HIGH]);
+    expect(colors.length).toBeLessThan(256);
+    expect(file.length).toBeLessThan(60_000);
+  });
+
+  it("marks who paid", () => {
+    const one = count(splitCard(card), "#ffb547");
+    expect(one).toBeGreaterThan(3000);
+    const two = splitCard({ ...card, people: people.map((person, i) => ({ ...person, paid: i < 2 ? 4200 : 0 })) });
+    expect(count(two, "#ffb547")).toBeGreaterThan(2 * one);
+  });
+
+  it("stands however much there is to say, or little", () => {
+    const crowd = Array.from({ length: 50 }, (_, i) => ({ id: `u${i + 1}`, name: "Константин Константинопольский", paid: i * 1000, owed: 99_999_999 }));
+    for (const change of [
+      { people: crowd, total: 9_999_999_999, currency: "RSD", locale: "ru", title: "Очень длинное название ".repeat(4) },
+      { people: people.slice(0, 1), kind: null, title: "", day: "" },
+      { people: people.map((person) => ({ ...person, name: "名前 🐈", owed: 0 })), title: "🍣🍣", emoji: "?", currency: "VND" },
+      { currency: "XYZ", total: 1 },
+      { currency: "BTC", total: 21_000 },
+    ] satisfies Partial<SplitCard>[]) {
+      const { wide, high } = read(splitCard({ ...card, ...change }));
+      expect([wide, high]).toEqual([CARD_WIDE, CARD_HIGH]);
+    }
+  });
+
+  it("is another picture when something in it is another", () => {
+    const same = splitCard(card);
+    expect(Buffer.compare(same, splitCard({ ...card }))).toBe(0);
+    for (const change of [{ total: 8416 }, { title: "Trattoria Gatta" }, { emoji: "🍔" }, { day: "December 26" }, { kind: null }, { people: people.slice(1) }] satisfies Partial<SplitCard>[]) {
+      expect(Buffer.compare(same, splitCard({ ...card, ...change })), JSON.stringify(change)).not.toBe(0);
+    }
+  });
+});
+
+describe("the card of what stands between two people", () => {
+  const pair = { person: { id: "pMila123456", name: "Mila" }, owner: { id: "u1", name: "Alex" }, locale: "en", words: { even: "You and Alex are even" } };
+
+  it("has a coin for each way money has to go", () => {
+    const coin = (sums: { currency: string; amount: number }[]) => count(debtsCard({ ...pair, sums }), "#ffb547");
+    const one = coin([{ currency: "EUR", amount: 7577 }]);
+    expect(one).toBeGreaterThan(500);
+    expect(coin([{ currency: "EUR", amount: 7577 }, { currency: "RSD", amount: 120_000 }])).toBe(one);
+    expect(coin([{ currency: "EUR", amount: 7577 }, { currency: "RSD", amount: -120_000 }])).toBe(2 * one);
+    expect(coin([])).toBe(0);
+    expect(coin([{ currency: "EUR", amount: 0 }])).toBe(0);
+  });
+
+  it("stands with many currencies and long names", () => {
+    const sums = ["EUR", "RSD", "CHF", "RON", "USD", "GBP", "PLN"].map((currency, i) => ({ currency, amount: (i % 2 === 0 ? 1 : -1) * 123_456_789 }));
+    const { wide, high } = read(debtsCard({ ...pair, sums, person: { id: "p1", name: "Константин Константинопольский" }, locale: "ru" }));
+    expect([wide, high]).toEqual([CARD_WIDE, CARD_HIGH]);
+  });
+});

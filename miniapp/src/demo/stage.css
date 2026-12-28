@@ -26,9 +26,16 @@
 .note-card div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .note-card div:empty { display: none; }
 .stage-pay { position: absolute; inset: 0; z-index: 60; display: grid; align-items: end; padding: 10px 10px calc(24px + var(--tg-safe-area-inset-bottom, 0px)); background: rgb(0 0 0 / 0.42); }
+.stage-pay .note-card { background: var(--card); }
 .stage-pay p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; font: 550 17px/1.2 var(--display); }
 .stage-pay p span { display: flex; align-items: center; gap: 5px; }
 .stage-pay button:last-child { background: var(--accent); color: var(--on-accent); }
+/* A message as it will be in the chat: the picture, the words under it, and the button of the bot under both. */
+.stage-chat figure { display: grid; gap: 4px; margin: 10px -4px 12px; padding: 10px; border-radius: 18px; background: color-mix(in srgb, var(--field) 55%, var(--card)); }
+.stage-chat img { display: block; width: 100%; aspect-ratio: 1200 / 630; border-radius: 14px 14px 4px 4px; background: var(--fill); }
+.stage-chat figcaption { margin-top: -4px; padding: 9px 12px 10px; border-radius: 0 0 14px 14px; background: var(--card); line-height: 1.35; }
+.stage-chat figure span { min-height: 38px; border-radius: 10px; background: color-mix(in srgb, var(--on-field) 24%, transparent); font: 550 14px/38px var(--text); text-align: center; color: var(--ink); }
+.stage-chat div button:last-child { background: var(--accent-soft); color: var(--ink); }
 .note-card button { flex: 1; min-height: 38px; padding: 0 12px; border-radius: 13px; background: var(--accent-soft); font: 550 14px/1 var(--display); text-align: center; color: var(--ink); }
 .stage-help { color: var(--on-field); position: absolute; inset: 0; z-index: 40; padding: 24px 20px; background: var(--field-3); overflow-y: auto; }
 .stage-help h2:first-child { margin-top: 0; }

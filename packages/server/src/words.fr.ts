@@ -104,4 +104,19 @@ export const fr: Words = {
     copy: "📦 Une copie de vos dépenses perso\u00a0: il en arrive une chaque mois. Gardez ce fichier. Paramètres → Importer permet de tout récupérer.",
     other: "📤 Vos partages, prêts pour une autre appli. Ouvrez son import et choisissez ce fichier.",
   },
+
+  card: {
+    dates: "fr",
+    paid: "payé",
+    even: "Vous êtes quittes",
+    kinds: {
+      groceries: "Courses", food: "Repas", transport: "Transports", rent: "Loyer", utilities: "Charges", subscription: "Abonnements",
+      entertainment: "Loisirs", hotel: "Hébergement", fashion: "Vêtements", healthcare: "Santé", electronics: "High-tech", maintenance: "Réparations",
+      education: "Études", family: "Famille", pet: "Animaux", gift: "Cadeaux", salary: "Salaire", investments: "Placements",
+    },
+  },
+  share: {
+    split: (title) => `«\u00a0${title}\u00a0» est partagé dans Non Bank. Le lien montre la part de chacun.`,
+    debts: "Tout ce qu’on a partagé dans Non Bank, et où on en est.",
+  },
 };

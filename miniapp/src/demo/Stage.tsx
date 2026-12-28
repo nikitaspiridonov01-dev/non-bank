@@ -15,7 +15,7 @@ import { door } from "../wallets/door.ts";
 import { w } from "../wallets/words.ts";
 import { crowd } from "./crowd.ts";
 import { fill } from "./story.ts";
-import { type BotMessage, CAST, type Who, World } from "./world.ts";
+import { type BotMessage, CAST, type ReadyMessage, type Who, World } from "./world.ts";
 import "./stage.css";
 
 const PEOPLE: readonly Who[] = ["alex", "boris", "dan"];
@@ -51,7 +51,7 @@ const tries = (): string[] => [
   "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
   "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой, и приложение открывается уже на чтении чека.",
   `Новая трата → листок календаря → «${t.repeat.short.month}»: она повторяется сама. Или дата завтра: ждёт в «${t.expenses.planned}».`,
-  `Отправьте сплит («${t.split.sendIn}») и откройте ссылку как Dan: он ещё не в приложении.`,
+  `Отправьте сплит («${t.split.sendIn}»): видно, каким он придёт в чат, с картинкой. И откройте ссылку как Dan: он ещё не в приложении.`,
   `Новая трата → категория → плюс: своя категория с картинкой. Переименовать или удалить её можно в «${t.settings.title}» → «${t.category.title}».`,
   `«${t.home.groups}» над списком друзей: группы, и на странице друга — заметка о нём и его реквизиты.`,
   `«${t.settings.title}» → «${t.settings.language}»: язык приложения и сообщений бота. Здесь он один на всех, чьими глазами вы смотрите.`,
@@ -65,7 +65,8 @@ const tries = (): string[] => [
 /** How long the picture the app opens with is looked at when it is asked for: here there is nothing to wait for. */
 const LOOK_MS = 2600;
 
-type Note = BotMessage | { id: number; token: string };
+/** A split on its way to a chat: where its link leads, and the message it goes with, if there is one. */
+interface Sharing { token: string; message: ReadyMessage | null }
 /** A store that is not there yet has nothing to tell. */
 const nothing = () => () => {};
 /** Telegram's payment form, which the draft stands in for: whose it is, what it asks for, and where the answer goes. */
@@ -75,7 +76,8 @@ interface PayForm { who: Who; link: string; stars: number; answer: (came: Paid) 
 export function Stage() {
   const [world, setWorld] = useState<World | null>(null);
   const [view, setView] = useState<{ who: Who; start: string | null; visit: number }>({ who: "alex", start: null, visit: 0 });
-  const [notes, setNotes] = useState<Note[]>([]);
+  const [notes, setNotes] = useState<BotMessage[]>([]);
+  const [sharing, setSharing] = useState<Sharing | null>(null);
   const [help, setHelp] = useState(false);
   const [data, setData] = useState<Data>(asked);
   const [form, setForm] = useState<PayForm | null>(null);
@@ -126,7 +128,7 @@ export function Stage() {
     });
     return () => { current = false; };
   }, [data]);
-  const add = useCallback((note: Note) => setNotes((now) => [...now.slice(-1), note]), []);
+  const add = useCallback((note: BotMessage) => setNotes((now) => [...now.slice(-1), note]), []);
   useEffect(() => world?.messages.on(add), [world, add]);
   useEffect(() => {
     if (notes.length === 0) return;
@@ -145,6 +147,7 @@ export function Stage() {
     if (stores.current.get(who)?.state.gone) stores.current.delete(who);
     void closeForm(false);
     setNotes([]);
+    setSharing(null);
     setHelp(false);
     setView((now) => ({ who, start, visit: now.visit + 1 }));
   };
@@ -154,7 +157,8 @@ export function Stage() {
     if (!store) {
       store = world.store(who, {
         quiet: rest,
-        onShare: (token) => add({ id: Date.now(), token }), device: thisDevice(),
+        onShare: ({ token, message }) => void Promise.resolve(message && world.ready(message)).then((ready) => setSharing({ token, message: ready || null })),
+        device: thisDevice(),
         // Telegram's form asks for a yes before anything is paid: here a card of the draft does.
         pay: (link) => new Promise((answer) => setForm({ who, link, stars: world.invoice(link) ?? 0, answer })),
         ...(readForReal ? { scan: readForReal } : {}),
@@ -247,24 +251,33 @@ export function Stage() {
             {notes.map((note) => (
               <motion.div key={note.id} layout className="note-card" initial={{ y: -90, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -60, opacity: 0 }} transition={{ type: "spring", stiffness: 380, damping: 32 }}
                 drag="y" dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0.8, bottom: 0.1 }} onDragEnd={(_, { offset }) => { if (offset.y < -30) setNotes((now) => now.filter(({ id }) => id !== note.id)); }}>
-                {"token" in note ? (
-                  <>
-                    <small>Здесь Telegram покажет выбор чата</small>
-                    <p>Кто откроет ссылку?</p>
-                    <div>{PEOPLE.filter((who) => who !== view.who).map((who) => <button key={who} type="button" onClick={() => look(who, `i_${note.token}`)}>{CAST[who].first_name}</button>)}</div>
-                  </>
-                ) : (
-                  <>
-                    <small>{note.to === view.who ? "Бот пишет вам" : `Бот пишет: ${CAST[note.to].first_name}`}</small>
-                    <p>{bold(note.html)}</p>
-                    {note.file && <a className="note-file" href={fileLink(note.file)} download={note.file.name}><Pic emoji="📄" size={16} /> {note.file.name}<i>{size(note.file.text)}</i></a>}
-                    <div>{note.buttons.map((button) => <button key={button.text} type="button" onClick={() => void press(note, button)}>{button.text}</button>)}</div>
-                  </>
-                )}
+                <small>{note.to === view.who ? "Бот пишет вам" : `Бот пишет: ${CAST[note.to].first_name}`}</small>
+                <p>{bold(note.html)}</p>
+                {note.file && <a className="note-file" href={fileLink(note.file)} download={note.file.name}><Pic emoji="📄" size={16} /> {note.file.name}<i>{size(note.file.text)}</i></a>}
+                <div>{note.buttons.map((button) => <button key={button.text} type="button" onClick={() => void press(note, button)}>{button.text}</button>)}</div>
               </motion.div>
             ))}
           </AnimatePresence>
         </div>
+        {sharing && (
+          <div className="stage-pay">
+            <div className="note-card stage-chat" role="dialog" aria-label="Сообщение в чат">
+              <small>Здесь Telegram покажет выбор чата. В чат придёт:</small>
+              {sharing.message && (
+                <figure>
+                  <img src={pictureLink(sharing.message.picture)} alt="" />
+                  <figcaption>{sharing.message.text}</figcaption>
+                  <span>{sharing.message.button}</span>
+                </figure>
+              )}
+              <small>Кто откроет ссылку?</small>
+              <div>
+                {PEOPLE.filter((who) => who !== view.who).map((who) => <button key={who} type="button" onClick={() => look(who, `i_${sharing.token}`)}>{CAST[who].first_name}</button>)}
+                <button type="button" onClick={() => setSharing(null)}>Закрыть</button>
+              </div>
+            </div>
+          </div>
+        )}
         {form && (
           <div className="stage-pay">
             <div className="note-card" role="dialog" aria-label="Форма оплаты Telegram">
@@ -286,6 +299,11 @@ export function Stage() {
 function bold(html: string): React.ReactNode[] {
   const plain = (text: string) => text.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
   return html.split(/<b>(.*?)<\/b>/).map((part, i) => (i % 2 === 1 ? <b key={i}>{plain(part)}</b> : plain(part)));
+}
+
+/** A picture of the server's as an address to show it by. */
+function pictureLink(png: Uint8Array): string {
+  return `data:image/png;base64,${btoa(Array.from(png, (byte) => String.fromCharCode(byte)).join(""))}`;
 }
 
 /** A document from the bot, to save and look into: in Telegram it would be in the chat. */

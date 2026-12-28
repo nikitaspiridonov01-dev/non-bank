@@ -1,18 +1,22 @@
 // A split in a browser, for someone without Telegram:
 //
-//   GET  /s/<token>        the page: the split, the visitor's share, "I paid"
-//   POST /s/<token>/paid   the form of that page; answers with a redirect back
+//   GET  /s/<token>            the page: the split, the visitor's share, "I paid"
+//   POST /s/<token>/paid       the form of that page; answers with a redirect back
+//   GET  /s/<token>/card.png   the picture messengers show the link with (packages/server/src/cards.ts)
 //
 // Plain HTML and a form, so it works without scripts and in the browser a
 // messenger opens links in. What it shows and what "I paid" does is in
 // packages/server/src/web.ts. Off (404) until TELEGRAM_BOT_TOKEN is set.
-// It speaks the language the visitor's browser asks for (webwords.ts).
+// It speaks the language the visitor's browser asks for (webwords.ts). A
+// messenger that reads the page to show the link asks for none: then it is
+// the language of the one who sent it.
 
 import {
   type LineSharing, PIXEL_ART_SCRIPT, type PixelArt, type SplitLine, breakdown, formatMoney, ownPicture, pixelCat, sharing,
 } from "../../packages/core/src/index.ts";
+import { CARD_HIGH, CARD_WIDE } from "../../packages/core/src/card/index.ts";
 import {
-  ApiError, type WebDebt, type WebPerson, type WebSplit, appLink, countWebVisit, markPaidOnWeb, openWebSplit,
+  ApiError, type WebDebt, type WebPerson, type WebSplit, appLink, countWebVisit, markPaidOnWeb, openWebSplit, pictureLink, splitPicture,
 } from "../../packages/server/src/index.ts";
 import { logEvent } from "./log.ts";
 import { type MiniAppEnv, platformOf, send } from "./miniapp.ts";
@@ -28,10 +32,12 @@ export interface WebSplitEnv extends MiniAppEnv {
 /** The answer, or null when the path belongs to someone else. */
 export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: ExecutionContext): Promise<Response | null> {
   const url = new URL(req.url);
-  const match = /^\/s\/([^/]+)(\/paid)?$/.exec(url.pathname);
+  const match = /^\/s\/([^/]+)(?:\/(paid|card\.png))?$/.exec(url.pathname);
   if (!match || !env.TELEGRAM_BOT_TOKEN) return null;
-  const [, token = "", paying] = match;
+  const [, token = "", part] = match;
+  const paying = part === "paid";
   if (paying ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD") return null;
+  if (part === "card.png") return picturePage(env, "/s", splitPicture(platformOf(env), token));
 
   const busy = await tooBusy(req, env);
   if (busy) return busy;
@@ -50,7 +56,7 @@ export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: Execut
     const view = await openWebSplit(platform, token);
     ctx.waitUntil(countWebVisit(platform).catch(() => undefined));
     const nonce = newNonce();
-    return html(splitPage(view, { path: `/s/${token}`, token, asked: url.searchParams.get("me") }, url.origin, nonce, TEXT), 200, nonce);
+    return html(splitPage(view, { path: `/s/${token}`, token, asked: url.searchParams.get("me") }, url.origin, nonce, wordsFor(req, view.lang)), 200, nonce);
   } catch (error) {
     // A name that isn't in the split any more: the page says how it stands now.
     if (paying && error instanceof ApiError && error.code === "not_found") return redirect(`/s/${token}`);
@@ -58,8 +64,39 @@ export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: Execut
   }
 }
 
-/** The words for whoever sent this: in the language their browser reads. */
-export const wordsFor = (req: Request): WebWords => webWords(req.headers.get("accept-language"));
+/** The words for whoever asks: in the language their browser reads, or in the one of who sent them the link when they say none. */
+export const wordsFor = (req: Request, sender: string | null = null): WebWords => webWords(req.headers.get("accept-language") ?? sender);
+
+/**
+ * The picture of a link. A link that leads nowhere has none: whoever asks is
+ * a messenger, and has no use for a page that says so. It isn't counted
+ * among what one address may ask for: that would take the database longer
+ * than the picture does.
+ */
+export async function picturePage(env: WebSplitEnv, route: string, drawing: Promise<Uint8Array>): Promise<Response> {
+  const headers = { "referrer-policy": "no-referrer", "x-robots-tag": "noindex, nofollow", "x-content-type-options": "nosniff" };
+  try {
+    // Its address changes with what is on it.
+    return new Response(await drawing, { headers: { ...headers, "content-type": "image/png", "cache-control": "private, max-age=86400" } });
+  } catch (error) {
+    const gone = error instanceof ApiError;
+    if (!gone) logEvent(env, "error", { route: `${route}/card.png`, error: error instanceof Error ? error.message : String(error) });
+    return new Response(null, { status: gone ? 404 : 500, headers: { ...headers, "cache-control": "no-store" } });
+  }
+}
+
+/** What a messenger shows a link with, for the head of its page: a title, a line under it and the picture. */
+export function shownAs(title: string, description: string, picture: string): string {
+  return `<meta property="og:type" content="website">
+<meta property="og:site_name" content="Non Bank">
+<meta property="og:title" content="${esc(title)}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:image" content="${esc(picture)}">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="${CARD_WIDE}">
+<meta property="og:image:height" content="${CARD_HIGH}">
+<meta name="twitter:card" content="summary_large_image">`;
+}
 
 /** The answer when too much comes from one address, or null. */
 export async function tooBusy(req: Request, env: WebSplitEnv): Promise<Response | null> {
@@ -149,12 +186,7 @@ export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPl
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#cfbdf5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#35265b" media="(prefers-color-scheme: dark)">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Non Bank">
-<meta property="og:title" content="${esc(heading)}">
-<meta property="og:description" content="${esc(TEXT.description(view.from))}">
-<meta property="og:image" content="${esc(origin)}/og.png">
-<meta name="twitter:card" content="summary">
+${shownAs(heading, TEXT.description(view.from), pictureLink(`${origin}${path}`, view.version))}
 <link rel="icon" href="/favicon.ico">
 <style>${STYLE}</style>
 </head>

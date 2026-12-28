@@ -9,7 +9,10 @@ export interface PixelArt {
   shapes: [color: string, path: string][];
 }
 
-type Color = [red: number, green: number, blue: number];
+export type Color = [red: number, green: number, blue: number];
+
+/** The squares of a picture, row by row; null where there is nothing. */
+export type Squares = readonly (readonly (Color | null)[])[];
 
 /** Squares along a side of the picture itself; the rim adds one on each side. */
 export const CELLS = 14;
@@ -25,6 +28,12 @@ const far = (a: Color, b: Color) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a
  * draw an emoji writes its letters instead, and letters make no picture.
  */
 export function pixelArt(rgba: ArrayLike<number>, side: number, cells = CELLS, colors = 6): PixelArt | null {
+  const squares = pixelSquares(rgba, side, cells, colors);
+  return squares && rimmed(squares);
+}
+
+/** The same without its rim, and not yet as something to draw with. */
+export function pixelSquares(rgba: ArrayLike<number>, side: number, cells = CELLS, colors = 6): Squares | null {
   // What the picture takes up.
   let [left, top, right, bottom] = [side, side, -1, -1];
   for (let y = 0; y < side; y += 1) {
@@ -93,7 +102,7 @@ export function pixelArt(rgba: ArrayLike<number>, side: number, cells = CELLS, c
     }
     palette = palette.map((known, i) => (sums[i]![3]! > 0 ? [sums[i]![0]! / sums[i]![3]!, sums[i]![1]! / sums[i]![3]!, sums[i]![2]! / sums[i]![3]!] : known));
   }
-  return rimmed(grid.map((line) => line.map((color) => (color ? palette[nearestOf(color)]! : null))));
+  return grid.map((line) => line.map((color) => (color ? palette[nearestOf(color)]! : null)));
 }
 
 /**
@@ -104,30 +113,36 @@ export function pixelArt(rgba: ArrayLike<number>, side: number, cells = CELLS, c
  * into squares.
  */
 export function handDrawn(rows: readonly string[], colors: Readonly<Record<string, string>>): PixelArt {
+  return rimmed(handSquares(rows, colors));
+}
+
+/** The same without its rim. */
+export function handSquares(rows: readonly string[], colors: Readonly<Record<string, string>>): Squares {
   const color = (letter: string): Color | null => {
     const hex = colors[letter];
     return hex ? [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)] : null;
   };
   const cells = Math.max(rows.length, ...rows.map((row) => row.length));
-  return rimmed(Array.from({ length: cells }, (_, row) => Array.from({ length: cells }, (_, column) => color(rows[row]?.[column] ?? "."))));
+  return Array.from({ length: cells }, (_, row) => Array.from({ length: cells }, (_, column) => color(rows[row]?.[column] ?? ".")));
 }
 
-/** The squares of a picture, each of its final color, with a rim around them: one square in from every edge, and the rim in the dark of whatever it lies against. */
-function rimmed(grid: readonly (readonly (Color | null)[])[]): PixelArt {
+/** The squares of a picture with a rim around them: one square in from every edge, and the rim in the dark of whatever it lies against. */
+export function withRim(grid: Squares): (Color | null)[][] {
   const cells = grid.length;
-  const paint = (color: Color, dark = 1) => `rgb(${color.map((part) => Math.round(part * dark)).join(",")})`;
-  const size = cells + 2;
-  const squares: (string | null)[][] = Array.from({ length: size }, () => new Array<string | null>(size).fill(null));
-  grid.forEach((line, row) => line.forEach((color, column) => { if (color) squares[row + 1]![column + 1] = paint(color); }));
   const at = (row: number, column: number) => (row < 0 || column < 0 || row >= cells || column >= cells ? null : grid[row]![column]!);
-  for (let row = -1; row <= cells; row += 1) {
-    for (let column = -1; column <= cells; column += 1) {
-      if (at(row, column)) continue;
-      const beside = at(row, column - 1) ?? at(row, column + 1) ?? at(row - 1, column) ?? at(row + 1, column);
-      if (beside) squares[row + 1]![column + 1] = paint(beside, 0.42);
-    }
-  }
+  return Array.from({ length: cells + 2 }, (_, below) => Array.from({ length: cells + 2 }, (_, across) => {
+    const [row, column] = [below - 1, across - 1];
+    const inside = at(row, column);
+    if (inside) return inside;
+    const beside = at(row, column - 1) ?? at(row, column + 1) ?? at(row - 1, column) ?? at(row + 1, column);
+    return beside && beside.map((part) => part * 0.42) as Color;
+  }));
+}
 
+/** A picture with its rim, as something to draw with. */
+function rimmed(grid: Squares): PixelArt {
+  const squares = withRim(grid).map((line) => line.map((color) => color && `rgb(${color.map(Math.round).join(",")})`));
+  const size = squares.length;
   // Squares of one color next to each other in a row are one stroke.
   const paths = new Map<string, string>();
   squares.forEach((line, row) => {

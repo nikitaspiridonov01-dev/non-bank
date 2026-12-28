@@ -2,14 +2,14 @@ import { useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Split } from "../data/store.ts";
 import { explain, useStore } from "../data/view.ts";
-import { copyLink, haptic, shareLink } from "../telegram.ts";
+import { copyLink, haptic, shareLink, shareMessage } from "../telegram.ts";
 import { toast } from "../ui/toast.tsx";
 
 /**
- * `send` opens the choice of a chat to send a split to; a link meant for one
- * friend, `to`, is made for them alone: whoever opens it is them, and isn't
- * asked which of the names in the split is theirs. `copyWeb` is for a
- * friend without Telegram: a link to the split's page in a browser, handed to
+ * `send` opens the choice of a chat to send a split to, or to one friend,
+ * `to`, all that is shared with them: with its picture, or as a plain link
+ * where Telegram has no way to show that. `copyWeb` is for a friend
+ * without Telegram: a link to the split's page in a browser, handed to
  * the phone's own sharing, or copied where there is none.
  */
 export function useShareSplit(): { busy: boolean; send: (split: Split, to?: string) => Promise<void>; copyWeb: (split: Split) => Promise<void> } {
@@ -18,11 +18,10 @@ export function useShareSplit(): { busy: boolean; send: (split: Split, to?: stri
   const send = async (split: Split, to?: string) => {
     setBusy(true);
     try {
-      // A name that somebody else gave them can't have such a link from here: then it is the split's own.
-      const { token, url } = to ? await store.debtsLink(to).catch(() => store.invite(split.id)) : await store.invite(split.id);
+      const shared = await store.share(split.id, to);
       haptic.tap();
-      if (store.onShare) store.onShare(token);
-      else shareLink(url, t.split.sendText(split.title || t.split.payback));
+      if (store.onShare) store.onShare(shared);
+      else shareMessage(shared.message, () => shareLink(shared.url, t.split.sendText(split.title || t.split.payback)));
     } catch (error) {
       toast(explain(error));
     } finally {

@@ -4,6 +4,7 @@
 //   GET  /d/<token>           the page: what stands between the two, and the splits it comes from
 //   GET  /d/<token>/<split>   one of those splits, to read
 //   POST /d/<token>/paid      "I paid" for all of one currency; answers with a redirect back
+//   GET  …/card.png           the picture messengers show a link to either page with
 //
 // Plain HTML and a form, like the page of a split (websplit.ts), whose looks
 // it shares. What it shows and what "I paid" does is in
@@ -12,28 +13,32 @@
 
 import { formatMoney } from "../../packages/core/src/index.ts";
 import {
-  type WebDebts, type WebShared, type WebSum, appLink, countWebVisit, markDebtsPaidOnWeb, openWebDebtSplit, openWebDebts,
+  type WebDebts, type WebShared, type WebSum, appLink, countWebVisit, debtsPicture, markDebtsPaidOnWeb, openWebDebtSplit, openWebDebts, pictureLink,
+  sharedSplitPicture,
 } from "../../packages/server/src/index.ts";
 import { platformOf, send } from "./miniapp.ts";
 import {
-  PAGE_SCRIPT, STYLE, type WebSplitEnv, cat, day, esc, failed, formOf, html, newNonce, notice, picture, redirect, splitPage, tooBusy, where, wordsFor,
+  PAGE_SCRIPT, STYLE, type WebSplitEnv, cat, day, esc, failed, formOf, html, newNonce, notice, picture, picturePage, redirect, shownAs, splitPage, tooBusy,
+  where, wordsFor,
 } from "./websplit.ts";
 import type { WebWords } from "./webwords.ts";
 
 /** The answer, or null when the path belongs to someone else. */
 export async function handleWebDebts(req: Request, env: WebSplitEnv, ctx: ExecutionContext): Promise<Response | null> {
   const url = new URL(req.url);
-  const match = /^\/d\/([^/]+)(?:\/([^/]+))?$/.exec(url.pathname);
+  const match = /^\/d\/([^/]+?)(?:\/([^/]+?))??(\/card\.png)?$/.exec(url.pathname);
   if (!match || !env.TELEGRAM_BOT_TOKEN) return null;
-  const [, token = "", part] = match;
+  const [, token = "", part, pictured] = match;
   const paying = part === "paid";
-  if (paying ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD") return null;
+  if (paying ? req.method !== "POST" || pictured : req.method !== "GET" && req.method !== "HEAD") return null;
+  if (pictured) {
+    const platform = platformOf(env);
+    return picturePage(env, "/d", part === undefined ? debtsPicture(platform, token) : sharedSplitPicture(platform, token, part));
+  }
 
   const busy = await tooBusy(req, env);
   if (busy) return busy;
 
-  const SHARED = wordsFor(req);
-  const TEXT = SHARED.debts;
   const platform = platformOf(env, url.origin);
   const home = `/d/${token}`;
   try {
@@ -47,17 +52,19 @@ export async function handleWebDebts(req: Request, env: WebSplitEnv, ctx: Execut
     const nonce = newNonce();
     if (part !== undefined) {
       const { view, debts } = await openWebDebtSplit(platform, token, part);
-      const above = { href: home, text: TEXT.all(debts.from), pay: TEXT.payAll };
+      const SHARED = wordsFor(req, view.lang);
+      const above = { href: home, text: SHARED.debts.all(debts.from), pay: SHARED.debts.payAll };
       return html(splitPage(view, { path: `${home}/${part}`, token, asked: null, above }, url.origin, nonce, SHARED), 200, nonce);
     }
     const view = await openWebDebts(platform, token);
     ctx.waitUntil(countWebVisit(platform, "debts").catch(() => undefined));
+    const SHARED = wordsFor(req, view.lang);
     if (view.joined) {
-      return html(notice(TEXT.joined(view.name), TEXT.joinedNote(view.from), SHARED.lang, { href: appLink(view.bot), text: SHARED.openTelegram }), 200);
+      return html(notice(SHARED.debts.joined(view.name), SHARED.debts.joinedNote(view.from), SHARED.lang, { href: appLink(view.bot), text: SHARED.openTelegram }), 200);
     }
     return html(page(view, token, url.origin, nonce, SHARED), 200, nonce);
   } catch (error) {
-    return failed(env, "/d", error, SHARED);
+    return failed(env, "/d", error, wordsFor(req));
   }
 }
 
@@ -113,12 +120,7 @@ function page(view: WebDebts, token: string, origin: string, nonce: string, SHAR
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#cfbdf5" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#35265b" media="(prefers-color-scheme: dark)">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Non Bank">
-<meta property="og:title" content="${esc(heading)}">
-<meta property="og:description" content="${esc(TEXT.description(view.from))}">
-<meta property="og:image" content="${esc(origin)}/og.png">
-<meta name="twitter:card" content="summary">
+${shownAs(heading, TEXT.description(view.from), pictureLink(`${origin}${path}`, view.changed))}
 <link rel="icon" href="/favicon.ico">
 <style>${STYLE}</style>
 </head>

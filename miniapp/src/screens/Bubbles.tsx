@@ -1,10 +1,10 @@
-import { type Category, GENERAL } from "@nonbank/core";
+import { type Category, GENERAL, categoryHue } from "@nonbank/core";
 import { motion } from "motion/react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { type Field, arrange, byUse, look, nearest } from "../lib/bubbles.ts";
-import { bubbleHue, categoryTitle } from "../lib/categories.ts";
+import { categoryTitle } from "../lib/categories.ts";
 import "./bubbles.css";
 import { haptic } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
@@ -43,8 +43,8 @@ const COMING: Category = { id: "", emoji: "", title: "" };
 /** The colour a category's bubble has in the field, wherever else that bubble or its name is shown. With no id it is the colour a new one will have. */
 export function useKindHue(id?: string): number {
   const ordered = useCategoriesByUse(id === undefined ? COMING : undefined);
-  if (id === undefined) return bubbleHue(ordered.indexOf(COMING), ordered.length);
-  return bubbleHue(Math.max(0, ordered.findIndex((category) => category.id === id)), ordered.length);
+  if (id === undefined) return categoryHue(ordered.indexOf(COMING), ordered.length);
+  return categoryHue(Math.max(0, ordered.findIndex((category) => category.id === id)), ordered.length);
 }
 
 /** The name of a category on a tag of its bubble's colour: the same where an expense is typed and on the card it becomes. */
@@ -76,7 +76,7 @@ export function KindBubble({ emoji, category, on = false, thinking = false, gues
   emoji: string; category: string; on?: boolean; thinking?: boolean; guessed?: boolean;
 }) {
   const ordered = useCategoriesByUse();
-  const hueOf = (index: number) => bubbleHue(Math.max(0, index), ordered.length);
+  const hueOf = (index: number) => categoryHue(Math.max(0, index), ordered.length);
   const box = useRef<HTMLSpanElement>(null);
   // A bubble that is there when its screen arrives is there as it is; one that comes later pops in.
   const arrived = useRef(false);
@@ -433,7 +433,7 @@ export function CategoryField({ value, closing = false, onChoose, onNew }: {
         return (
           <button key={category?.id ?? "+"} type="button" ref={(node) => { nodes.current[i] = node; }}
             className={`category${category ? "" : " new"}${on ? " on" : ""}${chosen === i ? " popped" : ""}`} aria-pressed={category ? on : undefined} aria-label={title}
-            style={category ? { "--hue": bubbleHue(i, ordered.length) } as React.CSSProperties : undefined}
+            style={category ? { "--hue": categoryHue(i, ordered.length) } as React.CSSProperties : undefined}
             // A key chooses, and so does anything else that is not a finger; whatever has the focus is brought to the middle.
             onClick={(event) => { if (event.detail === 0) choose(i); }}
             onFocus={() => {

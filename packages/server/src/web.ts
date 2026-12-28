@@ -57,8 +57,11 @@ export interface WebSplit {
   total: number;
   currency: string;
   date: number;
-  /** Who sent the link. */
+  /** Who sent the link, and the language their app is in: for a visitor who doesn't say which one they read. */
   from: string;
+  lang: string;
+  /** Which edition of the split it is: one more with every change. */
+  version: number;
   /** The bot's username, for the way into the app. */
   bot: string;
   /** `pay`: where to pay them, in their words (account.ts), if they have said. */
@@ -86,9 +89,10 @@ interface Opened {
 /** A split and the link it was reached by. */
 export interface Found {
   split: SplitRow;
-  /** Who made the link: their id, and their name as they have it. */
+  /** Who made the link: their id, their name as they have it, and the language of their app. */
   owner: number;
   inviter: string;
+  lang: string;
 }
 
 /** The split behind a link. Throws "invite_expired" for a link that doesn't work, whatever the reason. */
@@ -185,29 +189,31 @@ function markId(split: string, person: string, to: string): string {
   return stableId("w", split, person, to);
 }
 
-async function open(platform: Platform, token: string): Promise<Opened> {
+/** The split a link leads to, with the time zone of whoever made the link. */
+export async function findSplit(platform: Platform, token: string): Promise<Found & { zone: string | null }> {
   const now = Math.floor(platform.now() / 1000);
   if (!ID.test(token)) throw new ApiError("invite_expired");
-  const split = await platform.db.get<SplitRow & { inviter: string; owner: number }>(
-    `SELECT s.*, u.name AS inviter, i.owner FROM invites i JOIN splits s ON s.id = i.split_id AND s.deleted_at IS NULL
+  const split = await platform.db.get<SplitRow & { inviter: string; owner: number; lang: string; zone: string | null }>(
+    `SELECT s.*, u.name AS inviter, u.lang, u.zone, i.owner FROM invites i JOIN splits s ON s.id = i.split_id AND s.deleted_at IS NULL
        JOIN users u ON u.id = i.owner
       WHERE i.token = :token AND i.expires_at > :now AND s.kind = 'expense'`,
     { token, now },
   );
   if (!split) throw new ApiError("invite_expired");
-  return viewOf(platform, { split, owner: split.owner, inviter: split.inviter });
+  return { split, owner: split.owner, inviter: split.inviter, lang: split.lang, zone: split.zone };
 }
 
-/**
- * What a split's page shows. With `only`, the visitor is known to be that
- * one of its people: nobody else can be picked on the page.
- */
-export async function viewOf(platform: Platform, { split, owner, inviter }: Found, only?: string): Promise<Opened> {
-  const { db } = platform;
-  const now = Math.floor(platform.now() / 1000);
+const open = async (platform: Platform, token: string): Promise<Opened> => viewOf(platform, await findSplit(platform, token));
 
-  // Names as the one who sent the link calls people, then as they call themselves.
-  const rows = await db.all<{
+/**
+ * Who is in a split, each of them once, however many of their names are in
+ * it. They are called what the one who sent its link (`owner`) calls them,
+ * then what they call themselves. `pay`: where to pay those who have said.
+ */
+export async function membersOf(platform: Platform, split: SplitRow, owner: number): Promise<{
+  members: Member[]; current: (id: string) => string; names: ReadonlyMap<string, { name: string }>; pay: ReadonlyMap<string, string>;
+}> {
+  const rows = await platform.db.all<{
     id: string; user_id: number | null; contact: string | null; owner: number | null; telegram: string | null; details: string | null; own: string | null;
   }>(
     `SELECT sp.person AS id, sp.user_id, p.name AS contact, p.owner, u.name AS telegram, u.details,
@@ -231,10 +237,19 @@ export async function viewOf(platform: Platform, { split, owner, inviter }: Foun
     const known = names.get(current(row.id));
     if (!known || rank < known.rank) names.set(current(row.id), { name, rank });
   }
-  const nameOf = (id: string) => names.get(id)?.name ?? "Someone";
   const pay = new Map(rows.flatMap((row) => (row.details ? [[current(row.id), row.details] as const] : [])));
+  return { members: mergeMembers(JSON.parse(split.members) as Member[], current), current, names, pay };
+}
 
-  const members = mergeMembers(JSON.parse(split.members) as Member[], current);
+/**
+ * What a split's page shows. With `only`, the visitor is known to be that
+ * one of its people: nobody else can be picked on the page.
+ */
+export async function viewOf(platform: Platform, { split, owner, inviter, lang }: Found, only?: string): Promise<Opened> {
+  const { db } = platform;
+  const now = Math.floor(platform.now() / 1000);
+  const { members, current, names, pay } = await membersOf(platform, split, owner);
+  const nameOf = (id: string) => names.get(id)?.name ?? "Someone";
   const owes = transfers(members);
   const free = members.filter((member) => member.id.startsWith("p") && (only === undefined || member.id === only));
   const debtsOf = (person: string) => owes.filter((transfer) => transfer.from === person);
@@ -295,7 +310,7 @@ export async function viewOf(platform: Platform, { split, owner, inviter }: Foun
     owner, marks,
     view: {
       id: split.id, kind: split.kind, mode: split.mode, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency,
-      date: split.date, from: inviter, bot: platform.bot,
+      date: split.date, from: inviter, lang, version: split.version, bot: platform.bot,
       members: members.map((member) => ({ ...member, name: nameOf(member.id), ...(pay.has(member.id) ? { pay: pay.get(member.id) } : {}) })),
       transfers: owes, lines, people,
     },

@@ -48,6 +48,3 @@ export function namedCategory(shown: readonly Category[], editing: Category | nu
     !shown.some(({ id }) => id === category.id) && (same(category.title, title) || same(categoryTitle(category), title)));
   return gone ? { id: gone.id, emoji, title: gone.title } : { id: ownCategoryId(title), emoji, title };
 }
-
-/** The color of a bubble by its place: from red at the first to violet at the last, whatever their number. */
-export const bubbleHue = (order: number, count: number): number => Math.round(12 + (order * 318) / Math.max(count - 1, 1));

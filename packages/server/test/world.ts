@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, Upload, call, deliver, handleUpdate, type Update } from "../src/index.ts";
 
-const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans", "0014_miniapp_photos", "0015_miniapp_sync_index", "0016_miniapp_sync_stamps", "0017_miniapp_weights", "0018_miniapp_debt_links", "0019_miniapp_usernames", "0020_miniapp_tips", "0021_miniapp_details"]
+const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans", "0014_miniapp_photos", "0015_miniapp_sync_index", "0016_miniapp_sync_stamps", "0017_miniapp_weights", "0018_miniapp_debt_links", "0019_miniapp_usernames", "0020_miniapp_tips", "0021_miniapp_details", "0022_miniapp_zones"]
   .map((name) => readFileSync(new URL(`../../../backend/migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
 
 /** A sync in full: nothing in it is left out as unchanged. */
@@ -31,6 +31,8 @@ export class World {
   menus = new Map<number, readonly [text: string, url: string]>();
   /** Payment forms the bot asked Telegram for. */
   invoices: { title: string; payload: string; currency: string; token: unknown; stars: number }[] = [];
+  /** Messages left with Telegram for someone to send: whose, what they say, the picture over it and the button under it. */
+  prepared: { id: string; to: number; text: string; picture: string; button: { text: string; url: string } }[] = [];
   /** What the bot said when Telegram asked before taking the Stars. */
   checkouts: { id: string; ok: boolean; error?: string }[] = [];
   /** Makes the bot fail the next time: an error to throw. */
@@ -98,6 +100,15 @@ export class World {
           const [price] = params.prices as { amount: number }[];
           this.invoices.push({ title: params.title as string, payload: params.payload as string, currency: params.currency as string, token: params.provider_token, stars: price!.amount });
           return `https://t.me/$form${this.invoices.length}`;
+        }
+        if (method === "savePreparedInlineMessage") {
+          const { user_id, result } = params as { user_id: number; result: Record<string, any> };
+          const { message_text: text, link_preview_options: shown } = result.input_message_content;
+          // As Telegram has it: large, and over the text.
+          if (shown.prefer_large_media !== true || shown.show_above_text !== true) throw new Error("a small picture");
+          const id = `ready${this.prepared.length + 1}`;
+          this.prepared.push({ id, to: user_id, text, picture: shown.url, button: result.reply_markup.inline_keyboard[0][0] });
+          return { id, expiration_date: this.now + 600 };
         }
         if (method === "answerPreCheckoutQuery") {
           this.checkouts.push({ id: params.pre_checkout_query_id as string, ok: params.ok as boolean, ...(typeof params.error_message === "string" && { error: params.error_message }) });

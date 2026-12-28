@@ -42,6 +42,9 @@ export function categoryByTitle(title: string, categories: Iterable<Category>): 
   return undefined;
 }
 
+/** The color of a category by its place: from red at the first to violet at the last, whatever their number. */
+export const categoryHue = (order: number, count: number): number => Math.round(12 + (order * 318) / Math.max(count - 1, 1));
+
 /**
  * The category with this id. One that is gone (deleted, or made by a friend
  * for a split) counts as "General": the expense keeps its id, so it gets

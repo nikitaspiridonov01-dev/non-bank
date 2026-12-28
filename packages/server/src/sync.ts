@@ -1,4 +1,4 @@
-import { type Context, telegramName, telegramUsername } from "./context.ts";
+import { type Context, telegramName, telegramUsername, zoneNamed } from "./context.ts";
 import type { Statement } from "./db.ts";
 import { type Input, bad } from "./input.ts";
 import { type Person, listPeople } from "./people.ts";
@@ -112,6 +112,9 @@ function parseCursor(cursor: unknown): { since: number; after: string } {
  * have chosen another than their Telegram's. `chat`: this is a message to
  * the bot and not the app, and all it knows is the language of Telegram
  * itself, a first guess that never replaces what the app has said.
+ *
+ * And the time zone of their phone, for the day on the picture of a link
+ * they send (cards.ts): of all that calls, only the app says it.
  */
 export async function visit(ctx: Context, chat = false): Promise<void> {
   const said = (ctx.user.language_code ?? "en").slice(0, 8);
@@ -119,24 +122,27 @@ export async function visit(ctx: Context, chat = false): Promise<void> {
   const username = telegramUsername(ctx.user);
   const known = await ctx.db.get<{
     name: string; named: number; lang: string; can_write: number; muted: number; seen_at: number; username: string | null;
-    details: string | null; details_at: number | null;
+    details: string | null; details_at: number | null; zone: string | null;
   }>(
-    "SELECT name, named, lang, can_write, muted, seen_at, username, details, details_at FROM users WHERE id = :id",
+    "SELECT name, named, lang, can_write, muted, seen_at, username, details, details_at, zone FROM users WHERE id = :id",
     { id: ctx.user.id },
   );
   const lang = chat && known ? known.lang : said;
   // A name they chose themselves stays; Telegram's follows Telegram.
   const name = known?.named === 1 ? known.name : telegramName(ctx.user);
+  const was = known?.zone ?? null;
+  const zone = ctx.user.zone === undefined || ctx.user.zone === was ? was : zoneNamed(ctx.user.zone) ?? was;
   const today = Math.floor(ctx.now / DAY);
   const first = !known || Math.floor(known.seen_at / DAY) < today;
-  const same = known && known.name === name && known.lang === lang && known.can_write >= allowed && known.username === username;
+  const same = known && known.name === name && known.lang === lang && known.can_write >= allowed && known.username === username && was === zone;
   if (first || !same) {
     const statements: Statement[] = [{
-      sql: `INSERT INTO users (id, name, lang, can_write, username, created_at, seen_at) VALUES (:id, :name, :lang, :allowed, :username, :now, :now)
+      sql: `INSERT INTO users (id, name, lang, can_write, username, zone, created_at, seen_at)
+            VALUES (:id, :name, :lang, :allowed, :username, :zone, :now, :now)
             ON CONFLICT (id) DO UPDATE SET name = CASE WHEN users.named = 1 THEN users.name ELSE excluded.name END,
               lang = excluded.lang, seen_at = excluded.seen_at, can_write = max(users.can_write, excluded.can_write),
-              username = excluded.username`,
-      params: { id: ctx.user.id, name, lang, allowed, username, now: ctx.now },
+              username = excluded.username, zone = excluded.zone`,
+      params: { id: ctx.user.id, name, lang, allowed, username, zone, now: ctx.now },
     }];
     if (!known) statements.push(ctx.count("users_new"));
     if (first) statements.push(ctx.count("users_active"));

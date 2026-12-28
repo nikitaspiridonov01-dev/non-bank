@@ -34,10 +34,10 @@ interface WebApp {
   openTelegramLink(url: string): void;
   openLink(url: string): void;
   close(): void;
-  shareMessage(id: string, done: (sent: boolean) => void): void;
+  shareMessage(id: string): void;
   requestWriteAccess(done: (granted: boolean) => void): void;
   openInvoice(url: string, done?: (status: string) => void): void;
-  onEvent(event: string, handler: () => void): void;
+  onEvent(event: string, handler: (about?: { error?: string }) => void): void;
   offEvent(event: string, handler: () => void): void;
   BackButton: { show(): void; hide(): void; onClick(handler: () => void): void };
   SettingsButton: { show(): void; onClick(handler: () => void): void };
@@ -220,6 +220,33 @@ export function shareLink(url: string, text: string): void {
   const share = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
   if (inTelegram) app!.openTelegramLink(share);
   else window.open(share, "_blank", "noopener");
+}
+
+/** What to do should Telegram fail to show the message it was given last. */
+let plainly: (() => void) | null = null;
+since("8.0", (tg) => tg.onEvent("shareMessageFailed", (about) => {
+  const instead = plainly;
+  plainly = null;
+  // Closed without picking a chat: that is an answer too.
+  if (about?.error !== "USER_DECLINED") instead?.();
+}));
+
+/**
+ * Lets the user pick a chat for a message the bot has made ready
+ * (packages/server/src/share.ts), by its id. `otherwise` is for where there
+ * is no such message, or Telegram can't show it: an older one doesn't know
+ * them, and a newer one says so when it comes to it.
+ */
+export function shareMessage(id: string | null, otherwise: () => void): void {
+  if (id === null || !inTelegram || !app!.isVersionAtLeast("8.0")) return otherwise();
+  plainly = otherwise;
+  try {
+    app!.shareMessage(id);
+  } catch {
+    // It takes the last one for open still. Whoever has tapped here has closed it.
+    plainly = null;
+    otherwise();
+  }
 }
 
 /**

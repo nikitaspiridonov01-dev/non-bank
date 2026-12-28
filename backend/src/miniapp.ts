@@ -42,6 +42,8 @@ export interface MiniAppEnv {
 
 /** A language as its code: "ru", "pt-BR". */
 const LANGUAGE = /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})?$/;
+/** A time zone by its name: "Europe/Belgrade", "Etc/GMT+3". */
+const ZONE = /^[A-Za-z][A-Za-z0-9_+/-]{1,63}$/;
 
 /** A split with a 200-line receipt is about 30 KB; an import of 40 of them stays well below this. */
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
@@ -72,7 +74,9 @@ async function handleCall(
   if (body === undefined) return json({ error: "bad_request", detail: "body" }, 400);
   // The app says which language it is in, and the bot writes to its user in that one: they may have picked another than their Telegram's.
   const spoken = LANGUAGE.exec(req.headers.get("x-language") ?? "")?.[0];
-  const user = spoken ? { ...caller.user, language_code: spoken } : caller.user;
+  // And where their phone is: what the server draws for them has days on it.
+  const zone = ZONE.exec(req.headers.get("x-zone") ?? "")?.[0];
+  const user = { ...caller.user, ...(spoken && { language_code: spoken }), ...(zone && { zone }) };
 
   try {
     if (method === "photo_get") {
@@ -125,8 +129,13 @@ export async function send(env: MiniAppEnv, token = env.TELEGRAM_BOT_TOKEN, plat
 }
 
 function bot(env: MiniAppEnv, token: string): Bot {
+  const ask = botCaller(token, env.TELEGRAM_API_URL || undefined);
   return {
-    call: botCaller(token, env.TELEGRAM_API_URL || undefined),
+    // What Telegram calls a bad request is a mistake of ours. Whoever asked goes on without the answer; what it was is for us to read.
+    call: (method, params) => ask(method, params).catch((error: unknown) => {
+      if (error instanceof BotError && error.code === 400) logEvent(env, "warn", { route: "bot", error: error.message });
+      throw error;
+    }),
     owners: (env.TELEGRAM_OWNER_IDS ?? "").split(",").map(Number).filter((id) => id > 0),
   };
 }

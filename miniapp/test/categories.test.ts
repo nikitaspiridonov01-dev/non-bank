@@ -1,6 +1,6 @@
-import { type Category, DEFAULT_CATEGORIES, ownCategoryId } from "@nonbank/core";
+import { type Category, DEFAULT_CATEGORIES, categoryHue, ownCategoryId } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { bubbleHue, categoryTitle, nameTaken, namedCategory, unnamedTitle } from "../src/lib/categories.ts";
+import { categoryTitle, nameTaken, namedCategory, unnamedTitle } from "../src/lib/categories.ts";
 
 const all = [...DEFAULT_CATEGORIES];
 const builtIn = (id: string) => all.find((category) => category.id === id)!;
@@ -77,11 +77,11 @@ describe("a category the user names", () => {
 
 describe("the field of bubbles to pick a category from", () => {
   it("colors them from red at the first to violet at the last, whatever their number", () => {
-    expect([bubbleHue(0, 21), bubbleHue(20, 21)]).toEqual([12, 330]);
-    expect([bubbleHue(0, 5), bubbleHue(4, 5)]).toEqual([12, 330]);
-    const hues = Array.from({ length: 21 }, (_, i) => bubbleHue(i, 21));
+    expect([categoryHue(0, 21), categoryHue(20, 21)]).toEqual([12, 330]);
+    expect([categoryHue(0, 5), categoryHue(4, 5)]).toEqual([12, 330]);
+    const hues = Array.from({ length: 21 }, (_, i) => categoryHue(i, 21));
     expect(hues.every((hue, i) => i === 0 || hue > hues[i - 1]!)).toBe(true);
     // One alone is still a color.
-    expect(bubbleHue(0, 1)).toBe(12);
+    expect(categoryHue(0, 1)).toBe(12);
   });
 });

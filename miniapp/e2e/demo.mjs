@@ -7540,6 +7540,25 @@ await run({
     await becomes(text(app.locator(".send-note > span")), "Dan can’t see this yet", "who it waits for");
     same(await app.locator(".send-note .link").textContent(), "No Telegram?", "and the way for a friend without Telegram");
     await app.getByRole("button", { name: "Send in Telegram" }).click();
+    // It comes to the chat with its picture, drawn by the server, and a button that opens it.
+    const message = page.locator(".stage-chat");
+    await becomes(() => message.locator("img").evaluate(async (img) => { await img.decode(); return [img.naturalWidth, img.naturalHeight]; }), [1200, 630], "the picture of the split");
+    same([await text(message.locator("figcaption"))(), await text(message.locator("figure > span"))()], ["“Trattoria Gatto” is split in Non Bank. Open it to see your share.", "Open"], "a line about it, and the button");
+    await message.getByRole("button", { name: "Закрыть" }).click();
+    await message.waitFor({ state: "detached" });
+    // Dan has a page of his own, and what is sent from there is for him alone: all that stands between the two.
+    await page.keyboard.press("Escape");
+    await app.locator(".layer.split").waitFor({ state: "detached" });
+    await app.locator(".home-page .row", { hasText: "Dan" }).first().click();
+    await app.locator(".send-card").getByRole("button").first().click();
+    await becomes(text(message.locator("figcaption")), "Everything we’ve split in Non Bank, and how we stand.", "the message with all of it");
+    const one = await message.locator("img").getAttribute("src");
+    await message.getByRole("button", { name: "Закрыть" }).click();
+    await page.keyboard.press("Escape");
+    await app.locator(".layer .send-card").waitFor({ state: "detached" });
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.getByRole("button", { name: "Send in Telegram" }).click();
+    same(await message.locator("img").getAttribute("src") === one, false, "each with a picture of its own");
     await page.locator(".note-card").getByRole("button", { name: "Dan" }).click();
     // Mila and Boris are known by their Telegram, so whoever opens it can only be Dan: he is told so, and not asked.
     await becomes(async () => [await text(app.locator(".invite-page h2"))(), await app.locator(".invite-cat").count()], ["Here you’re Dan", 0], "who he is here, without a question");

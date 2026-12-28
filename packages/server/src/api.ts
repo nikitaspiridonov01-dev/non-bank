@@ -13,6 +13,7 @@ import { photoFile } from "./photos.ts";
 import { deletePlan, extendPlan, savePlan } from "./plans.ts";
 import { saveReminders } from "./reminders.ts";
 import { settleAll } from "./settle.ts";
+import { shareSplit } from "./share.ts";
 import { getSplit, saveSplit, setDeleted } from "./splits.ts";
 import { sync, visit } from "./sync.ts";
 import { tipLink } from "./tips.ts";
@@ -33,6 +34,7 @@ const METHODS = {
   invite_accept: acceptInvite,
   invite_refuse: refuseInvite,
   debts_link: createDebtLink,
+  split_share: shareSplit,
   nudge,
   reminders_save: saveReminders,
   plan_save: savePlan,
@@ -52,7 +54,7 @@ const METHODS = {
 export type Method = keyof typeof METHODS;
 export type Result<M extends Method> = Awaited<ReturnType<(typeof METHODS)[M]>>;
 
-/** Runs one method for a user Telegram has vouched for. `bot` is for the one method that sends something at once. */
+/** Runs one method for a user Telegram has vouched for. `bot` is for the methods that need something of Telegram at once. */
 export async function call(platform: Platform, user: TelegramUser, method: string, input: unknown, bot: Bot | null = null): Promise<unknown> {
   if (!Object.hasOwn(METHODS, method)) throw new ApiError("unknown_method", method);
   const ctx = new Context(platform, user, bot);

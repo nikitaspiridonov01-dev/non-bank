@@ -110,7 +110,7 @@ describe("a picture drawn by hand", () => {
   it("stands for the cart, written with the mark that asks for a picture or without, and is as large as the others", () => {
     const cart = ownPicture("🛒");
     expect(cart?.size).toBe(CELLS + 2);
-    expect(ownPicture("🛒\uFE0F")).toBe(cart);
+    expect(ownPicture("🛒\uFE0F")).toEqual(cart);
     expect(ownPicture("🍕")).toBeNull();
     // Every square is painted once: no stroke lies over another.
     expect(squares(cart!).flat().filter(Boolean).length).toBeGreaterThan(80);

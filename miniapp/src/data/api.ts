@@ -18,6 +18,9 @@ export class ApiFailure extends Error {
 /** Calls a method of packages/server for the current user. Throws `ApiFailure`. */
 export type Api = <M extends Method>(method: M, input?: Record<string, unknown>) => Promise<Result<M>>;
 
+/** The time zone of this device by its name: "Europe/Belgrade". Empty where it isn't told. */
+export const zone = (): string => new Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+
 const TIMEOUT_MS = 20_000;
 /** Megabytes over a slow connection. */
 const FILE_TIMEOUT_MS = 120_000;
@@ -33,8 +36,11 @@ export function httpApi(initData: string): Api {
     try {
       response = await fetch(upload ? `/v2/${method}?${new URLSearchParams(about as Record<string, string>)}` : `/v2/${method}`, {
         method: "POST",
-        // The language the app speaks goes with every request: it is the one the bot then writes in.
-        headers: { "content-type": upload ? "text/plain;charset=utf-8" : "application/json", authorization: `tma ${initData}`, "x-language": spoken() },
+        // The language the app speaks goes with every request: it is the one the bot then writes in. So does the time zone of the
+        // phone: the picture a link is shown with has a day on it.
+        headers: {
+          "content-type": upload ? "text/plain;charset=utf-8" : "application/json", authorization: `tma ${initData}`, "x-language": spoken(), "x-zone": zone(),
+        },
         body: upload ? file : JSON.stringify(input),
         signal: within(upload ? FILE_TIMEOUT_MS : TIMEOUT_MS),
       });

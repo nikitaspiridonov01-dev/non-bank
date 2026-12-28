@@ -51,6 +51,8 @@ const botApi = createServer(async (req, res) => {
   const result = method === "getFile" ? { file_id: params.file_id, file_size: PICTURE.length, file_path: "photos/receipt.png" }
     // A payment form is a link of Telegram's own.
     : method === "createInvoiceLink" ? `https://t.me/$form${botCalls.filter((call) => call.method === method).length}`
+    // A message left for someone to send has an id they find it by.
+    : method === "savePreparedInlineMessage" ? { id: `ready${botCalls.length}`, expiration_date: 0 }
     : { message_id: botCalls.length };
   res.end(JSON.stringify(ok ? { ok: true, result } : { ok: false, description: "Not Found" }));
 });
@@ -123,6 +125,22 @@ const someRates = (route) => route.fulfill({
   body: JSON.stringify({ base: "USD", updated_at: new Date().toISOString(), rates: { USD: 1, EUR: 0.9, GRAM: 1.36141 } }),
 });
 const calls = (page) => page.evaluate(() => window.telegramCalls);
+/**
+ * Sends the split on the page in Telegram: the app shows the choice of a chat
+ * for the message the bot has made ready. Where its button leads, and its
+ * picture.
+ */
+const send = async (page) => {
+  const before = (await calls(page)).filter(([name]) => name === "shareMessage").length;
+  await page.getByRole("button", { name: "Send in Telegram" }).click();
+  await page.waitForFunction((n) => window.telegramCalls.filter(([name]) => name === "shareMessage").length > n, before);
+  const [, id] = (await calls(page)).findLast(([name]) => name === "shareMessage");
+  const { result } = botCalls[Number(id.replace("ready", "")) - 1].params;
+  return {
+    start: new URL(result.reply_markup.inline_keyboard[0][0].url).searchParams.get("startapp"), text: result.input_message_content.message_text,
+    picture: result.input_message_content.link_preview_options.url,
+  };
+};
 /** A line of the settings by its title. */
 const setting = (page, title) => page.locator(".settings .row", { has: page.getByText(title, { exact: true }) });
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
@@ -178,10 +196,12 @@ await run({
 
     // Dan is only a name so far: the card says so over the button that sends it to him.
     await becomes(text(alex.locator(".send-note > span")), "Dan can’t see this yet", "who it waits for");
-    await alex.getByRole("button", { name: "Send in Telegram" }).click();
-    await alex.waitForFunction(() => window.telegramCalls.some(([name]) => name === "openTelegramLink"));
-    const [, share] = (await calls(alex)).find(([name]) => name === "openTelegramLink");
-    const start = new URL(new URL(share).searchParams.get("url")).searchParams.get("startapp");
+    const { start, picture, text: line } = await send(alex);
+    same(line, "“Taxi” is split in Non Bank. Open it to see your share.", "the line it comes to the chat with");
+    // Telegram asks for the picture itself, from where the link leads.
+    const drawn = await fetch(picture);
+    same([drawn.status, drawn.headers.get("content-type")], [200, "image/png"], "the picture over it");
+    same([...new Uint8Array(await drawn.arrayBuffer())].slice(16, 24), [0, 0, 4, 176, 0, 0, 2, 118], "1200 by 630");
 
     // There is nobody but Dan it could be for: the app says who he is here, and doesn't ask.
     const dan = await enter(5004, "Dan", start);
@@ -209,10 +229,7 @@ await run({
     const alex = await enter(5271, "Alex");
     await split(alex, "Dan", "48.50", "Taxi");
     await becomes(debtsOf(alex), ["Dan You $24.25"], "the split is saved");
-    await alex.getByRole("button", { name: "Send in Telegram" }).click();
-    await alex.waitForFunction(() => window.telegramCalls.some(([name]) => name === "openTelegramLink"));
-    const [, share] = (await calls(alex)).find(([name]) => name === "openTelegramLink");
-    const start = new URL(new URL(share).searchParams.get("url")).searchParams.get("startapp");
+    const { start } = await send(alex);
 
     // Passed on in a chat, it is opened by Vera: she is taken for Dan, and says that she isn't.
     const vera = await enter(5273, "Vera", start);
@@ -235,14 +252,28 @@ await run({
     same([...alex.errors, ...vera.errors, ...dan.errors], [], "errors");
   },
 
+  "a split goes as a plain link where Telegram can't show the message with its picture, and nowhere when the choice of a chat is closed": async () => {
+    const alex = await enter(7101, "Alex");
+    await split(alex, "Dan", "48.50", "Taxi");
+    const links = async () => (await calls(alex)).filter(([name]) => name === "openTelegramLink").map(([, link]) => new URL(link));
+    const says = (what) => alex.evaluate((error) => { window.telegramShares = error; }, what);
+    await says("USER_DECLINED");
+    const { start } = await send(alex);
+    // One more time, and it is the first that would have come by now.
+    await says("UNSUPPORTED");
+    await send(alex);
+    await becomes(async () => (await links()).length, 1, "only the one that couldn't be shown");
+    const [link] = await links();
+    same([link.origin + link.pathname, link.searchParams.get("url"), link.searchParams.get("text")],
+      ["https://t.me/share/url", `https://t.me/test_bot?startapp=${start}`, "“Taxi” is split in Non Bank. Open it to see your share."], "the same link, with the same words next to it");
+    same(alex.errors, [], "errors");
+  },
+
   "a debt is sent with the wallet of Telegram: its form is opened for the friend, with the sum in Gram": async () => {
     const alex = await enter(5201, "Alex", undefined, undefined, someRates);
     await split(alex, "Dan", "48.50", "Taxi");
     await becomes(debtsOf(alex), ["Dan You $24.25"], "the split is saved");
-    await alex.getByRole("button", { name: "Send in Telegram" }).click();
-    await alex.waitForFunction(() => window.telegramCalls.some(([name]) => name === "openTelegramLink"));
-    const [, share] = (await calls(alex)).find(([name]) => name === "openTelegramLink");
-    const dan = await enter(5204, "Dan", new URL(new URL(share).searchParams.get("url")).searchParams.get("startapp"), undefined, someRates);
+    const dan = await enter(5204, "Dan", (await send(alex)).start, undefined, someRates);
     await becomes(text(dan.locator(".split-head h1")), "Taxi", "the split, in his app");
     await becomes(debtsOf(dan), ["You Alex $24.25"], "Dan sees what he owes");
     await dan.evaluate(() => window.telegramBack());

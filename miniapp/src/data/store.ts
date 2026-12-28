@@ -3,7 +3,7 @@ import {
   type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
   DEFAULT_SETTINGS, NOTE_KEY, balances, fetchRates, mergeMembers, randomId, reminders, renamed,
 } from "@nonbank/core";
-import type { DebtLink, Invite, InvitePreview, Person, Plan, Split, SplitData, SplitDetails } from "@nonbank/server";
+import type { DebtLink, Invite, InvitePreview, Person, Plan, Shared, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
 import { later } from "../lib/later.ts";
 import { titleKey } from "../lib/names.ts";
@@ -85,8 +85,8 @@ export interface Services {
   photo?: (id: string, n: number) => Promise<{ file: File; count: number }>;
   /** A receipt to try the scanner on, in the demo. */
   sample?: Scanned;
-  /** What happens to an invite instead of sending it, in the demo. */
-  onShare?: (token: string) => void;
+  /** What happens to a split that is sent to a friend instead of sending it, in the demo. */
+  onShare?: (shared: Shared) => void;
   /** What the device tells about where it is: a newcomer's amounts start in the money of that country. */
   device?: Device;
   /** Shows Telegram's payment form for a link of the bot's, and says what came of it. Left out where there is no Telegram to show it. */
@@ -812,6 +812,15 @@ export class Store {
     return this.#api("invite_create", { split });
   }
 
+  /**
+   * The same, on its way to a chat: with a message that has the picture of
+   * the split. For one friend, `to`, the link is made for them alone: whoever
+   * opens it is them, and isn't asked which of the names is theirs.
+   */
+  share(split: string, to?: string): Promise<Shared> {
+    return this.#api("split_share", { split, ...(to !== undefined && { person: to }) });
+  }
+
   /** A link to everything shared with a friend who isn't on Telegram: a page for a browser, with what stands between the two. */
   debtsLink(person: string): Promise<DebtLink> {
     return this.#api("debts_link", { person });
@@ -1184,7 +1193,7 @@ export class Store {
     return this.#services.sample;
   }
 
-  get onShare(): ((token: string) => void) | undefined {
+  get onShare(): Services["onShare"] {
     return this.#services.onShare;
   }
 

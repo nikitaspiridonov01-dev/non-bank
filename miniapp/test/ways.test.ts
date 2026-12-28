@@ -94,6 +94,42 @@ describe("a way that was set up", () => {
     expect(turn(again, "amounts", "items", "me").draft.people).toEqual(["me", "ana"]);
   });
 
+  it("has whoever was said to have paid last, wherever that was said", () => {
+    // By the items of a receipt the user paid; then the same evening evenly, and it was Ana and Bo who paid.
+    const lines = [line("l0", 600, ["me"]), line("l1", 400, ["ana", "bo"])];
+    let now: Shared = opened(draft({ mode: "items", total: "", people: ["me", "ana", "bo"], lines }), "me");
+    now = turn(now, "items", "equal", "me");
+    expect(now.draft.paid).toBe("me");
+    now = settle(now, "equal", { ...now.draft, paid: { ana: "", bo: "" } }, "me");
+    // Back by the items: who had what is as it was left, and who paid is what was said since.
+    now = turn(now, "equal", "items", "me");
+    expect([now.draft.paid, whose(now.draft), draftProblem(now.draft)]).toEqual([{ ana: "", bo: "" }, ["me", "ana+bo"], null]);
+    // And the other way round, also on the way over one's own, which is paid by the user whatever was said.
+    now = settle(now, "items", { ...now.draft, paid: "bo" }, "me");
+    expect(turn(now, "items", "equal", "me").draft.paid).toBe("bo");
+    expect(turn(now, "items", "amounts", "me").draft.paid).toBe("bo");
+    const own = turn(now, "items", "own", "me");
+    expect([own.draft.paid, turn(own, "own", "items", "me").draft.paid]).toEqual(["me", "bo"]);
+  });
+
+  it("as one paying for another stays with those two, and says who paid to the others", () => {
+    let now: Shared = opened(draft({ people: ["me", "ana", "bo"], paid: "bo" }), "me");
+    now = turn(now, "equal", "for", "me");
+    now = settle(now, "for", { ...now.draft, people: ["me"], paid: "ana" }, "me");
+    expect(turn(now, "for", "equal", "me").draft).toMatchObject({ people: ["me", "ana", "bo"], paid: "ana" });
+    // Said otherwise there: for whom Bo would have paid nobody knows, so it is still Ana for the user.
+    now = turn(now, "for", "equal", "me");
+    now = settle(now, "equal", { ...now.draft, paid: "bo" }, "me");
+    expect(turn(now, "equal", "for", "me").draft).toMatchObject({ people: ["me"], paid: "ana" });
+  });
+
+  it("takes over what each of several put in as it stands now, also after the currency was changed", () => {
+    const start = opened(draft({ people: ["me", "ana"], paid: { me: "4.25", ana: "5.75" } }), "me");
+    const there = turn(start, "equal", "amounts", "me");
+    const changed = { ...there, draft: { ...there.draft, currency: "JPY", paid: { me: "4", ana: "6" } } };
+    expect(turn(changed, "amounts", "equal", "me").draft.paid).toEqual({ me: "4", ana: "6" });
+  });
+
   it("keeps percent and parts, and several payers", () => {
     const parts = draft({ mode: "amounts", people: ["me", "ana"], weights: { unit: "parts", of: { me: "2", ana: "1" } }, paid: { me: "6", ana: "4" } });
     const start = opened(parts, "me");

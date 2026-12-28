@@ -1972,8 +1972,8 @@ await run({
     await becomes(text(step(app).locator(".step-title")), "Who to split with", "the question of this way");
     await becomes(text(step(app).locator(".step-foot .button")), "Continue · 3 selected", "the same three");
     await next(app);
-    // This way was told that it was the user: it has what it was told, whatever was said of the other one since.
-    await payer(app, "You");
+    // This way was told that it was the user, and since then the other one that it was Mila: who paid is the same whatever the way.
+    await payer(app, "Mila");
     await person(app, "You");
     await app.locator(".flow").waitFor({ state: "detached" });
     await becomes(stands, ["set", 1, "You paid, split evenly between 3 people"], "evenly again");
@@ -2036,6 +2036,46 @@ await run({
       await app.getByRole("button", { name: "Back", exact: true }).last().click();
       await app.locator(".expense").waitFor({ state: "detached" });
     }
+    same(page.errors, [], "errors");
+  },
+
+  "who paid is the same whatever the way: a receipt that was shared before has whoever was said to have paid since": async () => {
+    const { page, app } = await alex();
+    const plate = text(app.locator(".compose .way-line"));
+    /** What the plate leads to, up to who paid: what comes first there is known already, and only has to be agreed to. */
+    const through = async (first) => {
+      await app.locator(".compose .way-line").click();
+      await becomes(text(step(app).locator(".step-title")), first, "the steps of this way");
+      await next(app);
+    };
+    // Saved by items, and the user paid. Now it is shared evenly, and it turns out that Mila and Dan did.
+    await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
+    await app.getByRole("button", { name: "Edit" }).click();
+    await becomes(plate, "You paid, split by items between 4 people", "as it was saved");
+    await turn(app, "Split evenly");
+    await through("Who to split with");
+    await payer(app, "You");
+    await app.getByRole("button", { name: "Someone else, or several people" }).click();
+    for (const name of ["You", "Mila", "Dan"]) await person(app, name);
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "How much did each pay?", "two of them");
+    await next(app);
+    await becomes(plate, "2 people paid, split evenly between 4 people", "evenly, and who paid is new");
+    // Back by items: who had what is as it was left. Who paid is not what this way was told once, but what was said last.
+    await turn(app, "Split by items in receipt");
+    await becomes(plate, "Confirm who had what", "to be confirmed");
+    await through("Review the split");
+    await becomes(async () => [await text(step(app).locator(".step-title"))(), await text(step(app).locator(".shares-list"))()], ["How much did each pay?", "Mila €42.08 Dan €42.07"], "the two who paid, nobody is asked anew");
+    // A step back it is asked who they were: both are ticked, and a tap makes it one of them.
+    await page.keyboard.press("Escape");
+    await becomes(async () => [await text(step(app).locator(".step-title"))(), await step(app).locator(".roster .row.on .row-title").allInnerTexts()], ["Who paid", ["Mila", "Dan"]], "both are ticked");
+    await person(app, "Dan");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await becomes(plate, "Dan paid, split by items between 4 people", "one of them, after all");
+    // And it holds the other way round.
+    await turn(app, "Split evenly");
+    await through("Who to split with");
+    await payer(app, "Dan");
     same(page.errors, [], "errors");
   },
 

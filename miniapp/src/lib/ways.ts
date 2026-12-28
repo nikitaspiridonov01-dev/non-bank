@@ -1,7 +1,8 @@
 // The ways to share an expense stand side by side at the top of its
 // screen, and a finger turns from one to the next. Nothing is lost by
 // turning: each way keeps what it was set up with, and a way that was never
-// set up starts with the people who are already in.
+// set up starts with the people who are already in. Who paid is the same
+// whatever the way: it is what was said last, wherever it was said.
 //
 // Turning is looking, and not choosing yet: the expense goes on being what it
 // is (`Book.is`) until the steps of another way have been gone through. An
@@ -112,13 +113,21 @@ export function fresh(way: Way, me: string, crowd: Crowd | null): Sharing {
 /**
  * Another way is turned to the middle. The way that leaves keeps what it
  * had, if the user has set it up; the one that comes is as it was left, or
- * begins with the company so far.
+ * begins with the company so far. Who paid may have been said since it was
+ * left, at another way: that holds here too. Only one who paid for another
+ * is a part of the way itself, and stays with whom they paid for.
  */
 export function turn<T extends Shared>(now: T, from: Way, to: Way, me: string): T {
   if (from === to) return now;
   const kept = now.kept[from] ? { ...now.kept, [from]: sharingOf(now.draft) } : now.kept;
-  return { ...now, kept, draft: withSharing(now.draft, kept[to] ?? fresh(to, me, now.crowd)) };
+  const crowd = now.crowd && together(from) ? { ...now.crowd, paid: now.draft.paid } : now.crowd;
+  const left = kept[to];
+  const comes = left === undefined ? fresh(to, me, crowd) : crowd && together(to) ? { ...left, paid: crowd.paid } : left;
+  return { ...now, kept, crowd, draft: withSharing(now.draft, comes) };
 }
+
+/** Several share it, whoever paid: neither the user's own, nor one paying for another. */
+const together = (way: Way): boolean => way !== "own" && way !== "for";
 
 /**
  * The steps of a way are done, and `draft` is what they came to. That is

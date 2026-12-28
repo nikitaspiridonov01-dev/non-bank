@@ -248,7 +248,7 @@
 
 | Что | Где видно | Файл | Как поставить |
 |---|---|---|---|
-| Картинка описания | в пустом чате с ботом, над «What can this bot do?» | `description.gif`; если BotFather его не возьмёт — `description.png` | `/mybots` → бот → **Edit Bot → Edit Description Picture** → прислать файл |
+| Картинка описания | в пустом чате с ботом, над «What can this bot do?» | `description.gif`; если BotFather его не возьмёт — `description.png` | `/mybots` → бот → **Edit Bot → Edit Description Picture** → прислать файл в чат с BotFather (как отправлять GIF — ниже) |
 | Экран загрузки | доли секунды, пока Telegram открывает приложение | `loading.svg`, цвета ниже | `/mybots` → бот → **Bot Settings → Configure Mini App → Configure Splash Screen** |
 | Ссылка на приложение с большой картинкой | в любом чате, куда её отправили | `link.png` и, по желанию, `link.gif` | шаги ниже |
 
@@ -257,9 +257,11 @@
 1. [@BotFather](https://t.me/BotFather) → `/newapp` → выбрать бота.
 2. Название: `Non Bank`. Описание: `Split bills with friends and see who owes whom, in any currency.` (или по-русски, оно одно на всех).
 3. Картинка 640×360: прислать `docs/bot/link.png`.
-4. Анимация: прислать `docs/bot/link.gif` или ответить `/empty`, если она не нужна.
+4. Анимация: прислать `docs/bot/link.gif` или ответить `/empty`: добавить её можно и потом, через `/editapp`.
 5. Адрес: `https://staging.non-bank.app/app/` (у боевого бота `https://non-bank.app/app/`).
 6. Короткое имя: `app`. Получится ссылка `t.me/non_bank_bot/app`: её и отправляйте вместо ссылки на профиль.
+
+**Если BotFather отвечает «Please send a GIF».** Значит, Telegram отправил файл как видео: на сообщении стоит длительность («00:02»), а не метка «GIF». Так делает Telegram на Mac (проверено 28 декабря, со сжатием и без). Отправьте с iPhone: сохраните файл в «Фото», в чате с BotFather скрепка → выберите его, без подписи. GIF должен уйти с меткой «GIF». Запасной путь — Telegram в браузере, web.telegram.org/k. Картинку описания тоже присылайте в чат, а не через Mini App самого BotFather: там, судя по [жалобе](https://bugs.telegram.org/c/66760), она становится неподвижной.
 
 Шаги собраны по описаниям в сети ([TON](https://docs.ton.org/v3/guidelines/dapps/tma/guidelines/publishing), [BotHelp](https://help.bothelp.io/en/telegram-mini-apps/)): порядок вопросов у BotFather может быть другим. То же самое есть в его собственном Mini App: Mini Apps → Create Direct Link. Поменять картинку потом: `/editapp`.
 

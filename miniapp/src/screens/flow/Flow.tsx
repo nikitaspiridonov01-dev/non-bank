@@ -371,8 +371,8 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       case "payer":
         return (
           <Step title={t.flow.payer.title} note={t.flow.payer.note}>
-            <Roster single ids={[...new Set([me, ...work.people, ...(typeof work.paid === "string" ? [work.paid] : [])])]}
-              picked={typeof work.paid === "string" ? [work.paid] : []} onPick={(id) => done({ ...work, paid: id })} />
+            {/* Several of them have paid so far: all are ticked, and a tap makes it one. */}
+            <Roster single ids={[...new Set([me, ...work.people, ...draftPayers(work)])]} picked={draftPayers(work)} onPick={(id) => done({ ...work, paid: id })} />
             <Tap className="link step-more" onClick={() => go({ name: "payers" })}><Icon name="people" size={18} />{t.flow.payer.more}</Tap>
           </Step>
         );

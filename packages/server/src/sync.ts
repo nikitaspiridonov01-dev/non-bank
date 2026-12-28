@@ -1,5 +1,6 @@
 import { type Context, telegramName, telegramUsername, zoneNamed } from "./context.ts";
 import type { Statement } from "./db.ts";
+import { type Group, listGroups } from "./groups.ts";
 import { type Input, bad } from "./input.ts";
 import { type Person, listPeople } from "./people.ts";
 import { type Plan, listPlans } from "./plans.ts";
@@ -11,7 +12,7 @@ const OVERLAP_MS = 5000;
 const DAY = 86_400;
 
 /** What a row of `sync` has besides the split: whether the user is out of it, and when it last changed for them. */
-type ChangedRow = Omit<SplitRow, "lines"> & { has_lines: number; gone: number; changed: number };
+type ChangedRow = Omit<SplitRow, "lines"> & { has_lines: number; group_id: string | null; gone: number; changed: number };
 
 const COLUMNS = `s.id, s.kind, s.mode, s.title, s.emoji, s.category, s.note, s.currency, s.total, s.date, s.members,
             s.lines IS NOT NULL AS has_lines, s.created_by, s.created_at, s.updated_by, s.changed_at, s.version, s.deleted_at`;
@@ -29,6 +30,8 @@ export interface SyncResult {
   people: Person[] | null;
   /** The user's plans, all of them: splits that will be made by themselves. Like `people`, only with the last page, and null when unchanged. */
   plans: Plan[] | null;
+  /** The groups the user sees, all of them. Like `people`. */
+  groups: Group[] | null;
   splits: Split[];
   /** Splits that were deleted or that the user is no longer part of. */
   gone: string[];
@@ -43,9 +46,11 @@ export interface SyncResult {
  * so it opens at once and this stays a cheap query.
  *
  * `light` is the look the app takes every half a minute while it is open:
- * when no split has changed, people and plans are not worked out again and
- * come as null. A friend's new name alone reaches the app with its next
- * full sync, which it makes whenever it comes to the front.
+ * when no split has changed, people, groups and plans are not worked out
+ * again and come as null. A group that has changed brings the groups, and
+ * people as well: whoever has come into it is a new friend. A friend's new
+ * name alone reaches the app with its next full sync, which it makes
+ * whenever it comes to the front.
  */
 export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
   const { since, after } = parseCursor(input.cursor);
@@ -55,6 +60,7 @@ export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
   const more = rows.length === PAGE;
   // Nothing new among the splits, and the app said that is all it wants to know.
   const same = input.light === true && input.cursor !== undefined && rows.length === 0;
+  const alike = same && ctx.groupsAt < since;
   const splits: Split[] = [];
   const gone: string[] = [];
   for (const row of rows) {
@@ -63,8 +69,9 @@ export async function sync(ctx: Context, input: Input): Promise<SyncResult> {
   }
   return {
     me: { id: ctx.me, name: ctx.name, named: ctx.named, canWrite: ctx.canWrite, muted: ctx.muted, details: ctx.details, detailsAt: ctx.detailsAt },
-    people: more ? [] : same ? null : await listPeople(ctx),
+    people: more ? [] : alike ? null : await listPeople(ctx),
     plans: more ? [] : same ? null : await listPlans(ctx),
+    groups: more ? [] : alike ? null : await listGroups(ctx),
     splits,
     gone: input.cursor === undefined ? [] : gone,
     cursor: more ? `${last!.changed}.${last!.id}` : String(ctx.ms),
@@ -83,8 +90,8 @@ function changedSplits(ctx: Context, since: number, after: string): Promise<Chan
   const recent = since > 0
     ? "AND split_id IN (SELECT split_id FROM split_people WHERE user_id = :user AND changed_at >= :since)" : "";
   return ctx.db.all<ChangedRow>(
-    `SELECT ${COLUMNS}, mine.gone, max(s.changed_at, mine.changed_at) AS changed
-       FROM (SELECT split_id, min(gone) AS gone, max(changed_at) AS changed_at
+    `SELECT ${COLUMNS}, mine.group_id, mine.gone, max(s.changed_at, mine.changed_at) AS changed
+       FROM (SELECT split_id, min(gone) AS gone, max(changed_at) AS changed_at, max(CASE WHEN gone = 0 THEN group_id END) AS group_id
                FROM split_people WHERE user_id = :user ${recent} GROUP BY split_id) mine
        JOIN splits s ON s.id = mine.split_id
       WHERE max(s.changed_at, mine.changed_at) > :since
@@ -105,7 +112,8 @@ function parseCursor(cursor: unknown): { since: number; after: string } {
 
 /**
  * Remembers the user and their current name. One read, plus a write on the
- * first visit of a day.
+ * first visit of a day. The read says as well whether there is news of
+ * their groups: the look for news asks for nothing else then.
  *
  * Their language as well: the one the bot writes to them in. The app says
  * with every call which language it is in, and that is the one: they may
@@ -122,9 +130,11 @@ export async function visit(ctx: Context, chat = false): Promise<void> {
   const username = telegramUsername(ctx.user);
   const known = await ctx.db.get<{
     name: string; named: number; lang: string; can_write: number; muted: number; seen_at: number; username: string | null;
-    details: string | null; details_at: number | null; zone: string | null;
+    details: string | null; details_at: number | null; zone: string | null; groups_at: number | null;
   }>(
-    "SELECT name, named, lang, can_write, muted, seen_at, username, details, details_at, zone FROM users WHERE id = :id",
+    `SELECT name, named, lang, can_write, muted, seen_at, username, details, details_at, zone,
+            (SELECT max(g.changed_at) FROM group_people mine JOIN groups g ON g.id = mine.group_id WHERE mine.user_id = :id AND mine.joined = 1) AS groups_at
+       FROM users WHERE id = :id`,
     { id: ctx.user.id },
   );
   const lang = chat && known ? known.lang : said;
@@ -155,4 +165,5 @@ export async function visit(ctx: Context, chat = false): Promise<void> {
   ctx.muted = known?.muted === 1;
   ctx.details = known?.details ?? "";
   ctx.detailsAt = ctx.details ? known?.details_at ?? 0 : 0;
+  ctx.groupsAt = known?.groups_at ?? 0;
 }

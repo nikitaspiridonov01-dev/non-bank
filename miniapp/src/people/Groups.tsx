@@ -1,21 +1,22 @@
-// Groups of friends.
+// Groups of friends, as they are made and changed.
 //
-// A group is a name the user gives to some of their friends: the flat, the
-// trip, the office. A friend can be in several. It does two things: the
-// list of friends can be narrowed to it, and where a split asks who is in
-// it, a tap on the group picks all of them. It is the user's own sorting:
-// it lives in their Telegram cloud (packages/core/src/friends.ts), the
-// server knows nothing of it, and the friends don't see it.
+// A group is a name for some of the user's friends: the flat, the trip, the
+// office. A friend can be in several. The splits that are said to be of it
+// are counted together on its page (Group.tsx), and where a split asks who
+// is in it, a tap on the group picks all of them. The server keeps it (its
+// groups.ts): whoever comes into it by a link sees it as well, and can
+// change it like anyone in it.
 //
-// A group is made and changed on a screen of its own, laid out like the one
-// a friend is added on: its name is typed at once, and whoever is ticked
-// comes to stand in the grass at the top.
+// It is made and changed on a screen of its own, laid out like the one a
+// friend is added on: its name is typed at once, and whoever is ticked
+// comes to sit in the clearing at the top. Nobody has to be: the others can
+// be invited once the group is there.
 
-import { type FriendGroup, GROUP_KEY, MAX_GROUPS, MAX_GROUP_NAME, cleanGroupName, groupLine, groupsWith, toggled } from "@nonbank/core";
+import { MAX_GROUPS, MAX_GROUP_NAME, cleanGroupName } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { t } from "../i18n/index.ts";
-import { newId } from "../data/store.ts";
+import type { Group } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { useGroups } from "../lib/groups.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -35,51 +36,63 @@ const STANDING = 5;
 
 /**
  * A group on a screen of its own: a new one, or one to rename, to put
- * friends into and take them out of, or to delete. `first` are the friends
- * a new one begins with.
+ * friends into and take them out of, or to be done with. `first` are the
+ * friends a new one begins with.
  */
-export function GroupScreen({ id, first = [] }: { id?: string; first?: readonly string[] }) {
+export function GroupEdit({ id, first = [] }: { id?: string; first?: readonly string[] }) {
   const store = useStore();
   const nav = useNav();
-  const state = useApp((s) => s);
+  const me = useApp((state) => state.me.id);
   const was = useGroups().find((group) => group.id === id);
   const [name, setName] = useState(was?.name ?? "");
   const [people, setPeople] = useState<readonly string[]>(was?.people ?? first);
   const [busy, setBusy] = useState(false);
-  const [deleting, setDeleting] = useState(false);
-  const friends = useRanked().filter((person) => person !== state.me.id);
+  const [leaving, setLeaving] = useState(false);
+  const friends = useRanked().filter((person) => person !== me);
   const typed = cleanGroupName(name);
   const here = friends.filter((person) => people.includes(person));
+  /** Someone else sees it as well: then it isn't the user's to delete, only to leave. */
+  const shared = (was?.joined.length ?? 0) > 0;
 
   const save = async () => {
-    if (!typed || here.length === 0 || busy) return;
+    if (!typed || busy) return;
     setBusy(true);
     try {
-      await store.note([groupLine({ id: was?.id ?? newId(12), name: typed, people: here })]);
-      haptic.success();
-      nav.close();
+      if (was) {
+        const [add, remove] = [here.filter((person) => !was.people.includes(person)), was.people.filter((person) => !here.includes(person))];
+        if (typed !== was.name || add.length + remove.length > 0) await store.changeGroup(was.id, { ...(typed === was.name ? {} : { name: typed }), add, remove });
+        haptic.success();
+        nav.close();
+      } else {
+        const made = await store.createGroup(typed, here);
+        haptic.success();
+        nav.replace({ name: "group", id: made });
+      }
     } catch (error) {
+      haptic.error();
       toast(explain(error));
       setBusy(false);
     }
   };
-  const remove = async () => {
+  const leave = async () => {
     if (!was) return;
+    // The page of the group lies under this screen, and has nothing more to show either.
+    nav.close();
+    nav.close();
     try {
-      await store.note([], [GROUP_KEY + was.id]);
+      await store.leaveGroup(was.id);
       haptic.success("drop");
-      toast(f.groupDeleted(was.name));
-      nav.close();
+      toast(shared ? f.groupLeftIt(was.name) : f.groupDeleted(was.name));
     } catch (error) {
       toast(explain(error));
     }
   };
 
   return (
-    <div className="layer group garden">
+    <div className="layer group camp">
       <div className="hero group-hero">
         <Sky />
-        <Header plain>{was && <IconButton icon="trash" label={t.delete} onClick={() => setDeleting(true)} />}</Header>
+        <Header plain>{was && <IconButton icon={shared ? "exit" : "trash"} label={shared ? f.groupLeave : t.delete} onClick={() => setLeaving(true)} />}</Header>
         {/* Whoever is in the group stands in the grass; nobody yet, and the place waits for them. */}
         <div className="group-place" aria-hidden="true">
           <AnimatePresence initial={false} mode="popLayout">
@@ -106,67 +119,41 @@ export function GroupScreen({ id, first = [] }: { id?: string; first?: readonly 
         <Roster ids={friends} picked={people} onPick={(person) => { restKeys(); setPeople(people.includes(person) ? people.filter((other) => other !== person) : [...people, person]); }} />
       </div>
       <div className="footer">
-        <Button busy={busy} disabled={!typed || here.length === 0} onClick={() => void save()}>
-          {typed && here.length > 0 ? f.groupSave(here.length) : !typed ? f.groupNeedsName : f.groupNeedsPeople}
-        </Button>
+        <Button busy={busy} disabled={!typed} onClick={() => void save()}>{!typed ? f.groupNeedsName : f.groupSave(here.length)}</Button>
       </div>
-      <Confirm open={deleting} title={f.groupDeleteAsk(was?.name ?? "")} note={f.groupDeleteNote} yes={t.delete} onYes={() => void remove()} onClose={() => setDeleting(false)} />
+      <Confirm open={leaving} icon={shared ? "exit" : "trash"} title={shared ? f.groupLeaveAsk(was?.name ?? "") : f.groupDeleteAsk(was?.name ?? "")}
+        note={shared ? f.groupLeaveNote : f.groupDeleteNote} yes={shared ? f.groupLeaveYes : t.delete} onYes={() => void leave()} onClose={() => setLeaving(false)} />
     </div>
   );
 }
 
-/**
- * The groups as a row of chips over a list of friends: all of them, or one
- * group. The one picked can be changed by the pencil next to it, and the
- * plus makes a new one, while there is room for more.
- */
-export function GroupChips({ value, onChange }: { value: string | null; onChange: (group: string | null) => void }) {
+/** After the groups there are, the way to another: a key among them, in the colour of one. */
+export function NewGroup() {
   const nav = useNav();
   const groups = useGroups();
-  const on = groups.find((group) => group.id === value);
-  // The one that is picked is seen whole: at the edge of the row the pencil came over it.
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const [bar, chip] = [row.current?.getBoundingClientRect(), row.current?.querySelector(".chip.on")?.getBoundingClientRect()];
-    if (bar && chip) row.current!.scrollBy({ left: chip.left + chip.width / 2 - bar.left - bar.width / 2, behavior: "smooth" });
-  }, [value]);
-  return (
-    <div className="group-bar">
-      <div ref={row} className="chips group-chips" role="radiogroup" aria-label={f.groups}>
-        {groups.length > 0 && <Tap className={on ? "chip" : "chip on"} role="radio" aria-checked={!on} feel="select" onClick={() => onChange(null)}>{f.groupAll}</Tap>}
-        {groups.map((group) => (
-          <Tap key={group.id} className={group.id === on?.id ? "chip on" : "chip"} role="radio" aria-checked={group.id === on?.id} aria-label={f.groupChip(group.name, group.people.length)}
-            feel="select" onClick={() => onChange(group.id)}>
-            {group.name}<small>{group.people.length}</small>
-          </Tap>
-        ))}
-        {groups.length < MAX_GROUPS && (
-          <Tap className="chip group-add" onClick={() => nav.open({ name: "group" })}><Icon name="plus" size={16} />{groups.length === 0 ? f.groupNew : f.groupNewShort}</Tap>
-        )}
-      </div>
-      {on && <IconButton icon="edit" label={f.groupEdit(on.name)} onClick={() => nav.open({ name: "group", id: on.id })} />}
-    </div>
-  );
+  if (groups.length >= MAX_GROUPS) return null;
+  return <Tap className="group-tile group-add" onClick={() => nav.open({ name: "groupEdit" })}><Icon name="plus" size={22} /><b>{f.groupNew}</b></Tap>;
 }
 
 /**
- * On the page of a friend: the groups they are in, each a tap from the
- * screen it is changed on, and the way to put them into another.
+ * On the page of a friend: the groups they are in, each a tap from its own
+ * page, and the way to put them into another.
  */
 export function FriendGroups({ id, children }: { id: string; children?: React.ReactNode }) {
   const nav = useNav();
   const store = useStore();
   const state = useApp((s) => s);
-  const groups = useGroups();
+  const { groups } = state;
   const [choosing, setChoosing] = useState(false);
-  const mine = groupsWith(groups, id);
+  const mine = groups.filter((group) => group.people.includes(id));
   const name = nameOf(state, id);
-  const add = () => (groups.length === 0 ? nav.open({ name: "group", first: [id] }) : setChoosing(true));
-  const toggle = (group: FriendGroup) => void store.note([groupLine(toggled(group, id))]).catch((error) => toast(explain(error)));
+  const add = () => (groups.length === 0 ? nav.open({ name: "groupEdit", first: [id] }) : setChoosing(true));
+  const toggle = ({ id: group, people }: Group) =>
+    void store.changeGroup(group, people.includes(id) ? { remove: [id] } : { add: [id] }).catch((error) => toast(explain(error)));
   return (
     <div className="friend-chips">
       {mine.map((group) => (
-        <Tap key={group.id} className="chip in-group" aria-label={f.groupEdit(group.name)} onClick={() => nav.open({ name: "group", id: group.id })}>
+        <Tap key={group.id} className="chip in-group" onClick={() => nav.open({ name: "group", id: group.id })}>
           <Icon name="people" size={16} />{group.name}
         </Tap>
       ))}
@@ -189,7 +176,7 @@ export function FriendGroups({ id, children }: { id: string; children?: React.Re
           })}
         </div>
         {groups.length < MAX_GROUPS && (
-          <Tap className="link group-pick-new" onClick={() => { setChoosing(false); nav.open({ name: "group", first: [id] }); }}><Icon name="plus" size={18} />{f.groupNew}</Tap>
+          <Tap className="link group-pick-new" onClick={() => { setChoosing(false); nav.open({ name: "groupEdit", first: [id] }); }}><Icon name="plus" size={18} />{f.groupNew}</Tap>
         )}
       </Sheet>
     </div>

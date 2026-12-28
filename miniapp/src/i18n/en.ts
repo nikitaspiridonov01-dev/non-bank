@@ -516,7 +516,7 @@ export const en = {
     together: "What you shared",
     rename: "Rename",
     removed: (who: string) => `${who} removed`,
-    inUse: "They are in a split. Delete it first.",
+    inUse: "They are in a split, or in a group others see too. Take them out of it first.",
     nothing: "Nothing shared yet",
     /** A friend added by name, on a screen of their own. */
     new: "New friend",

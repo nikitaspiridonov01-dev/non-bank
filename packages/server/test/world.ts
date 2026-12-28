@@ -2,11 +2,12 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, Upload, call, deliver, handleUpdate, type Update } from "../src/index.ts";
 
-const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans", "0014_miniapp_photos", "0015_miniapp_sync_index", "0016_miniapp_sync_stamps", "0017_miniapp_weights", "0018_miniapp_debt_links", "0019_miniapp_usernames", "0020_miniapp_tips", "0021_miniapp_details", "0022_miniapp_zones"]
+const SCHEMA = ["0010_miniapp", "0011_miniapp_muted", "0012_miniapp_named", "0013_miniapp_plans", "0014_miniapp_photos", "0015_miniapp_sync_index", "0016_miniapp_sync_stamps", "0017_miniapp_weights", "0018_miniapp_debt_links", "0019_miniapp_usernames", "0020_miniapp_tips", "0021_miniapp_details", "0022_miniapp_zones", "0023_miniapp_groups"]
   .map((name) => readFileSync(new URL(`../../../backend/migrations/${name}.sql`, import.meta.url), "utf8")).join("\n");
 
 /** A sync in full: nothing in it is left out as unchanged. */
-export type Full = Omit<Result<"sync">, "people" | "plans"> & { people: NonNullable<Result<"sync">["people"]>; plans: NonNullable<Result<"sync">["plans"]> };
+export type Full = Omit<Result<"sync">, "people" | "plans" | "groups">
+  & { people: NonNullable<Result<"sync">["people"]>; plans: NonNullable<Result<"sync">["plans"]>; groups: NonNullable<Result<"sync">["groups"]> };
 
 export interface Sent {
   to: number; text: string; buttons: { text: string; url?: string; callback_data?: string }[];
@@ -166,7 +167,7 @@ export class User {
     this.id = `u${telegram.id}`;
   }
 
-  /** A sync asked for in full has the people and the plans in it; the light one is `look`. */
+  /** A sync asked for in full has the people, the groups and the plans in it; the light one is `look`. */
   call(method: "sync", input?: Record<string, unknown>): Promise<Full>;
   call<M extends Method>(method: M, input?: Record<string, unknown>): Promise<Result<M>>;
   async call<M extends Method>(method: M, input: Record<string, unknown> = {}): Promise<Result<M>> {
@@ -199,6 +200,7 @@ export class User {
       page = await this.call("sync", { cursor: page.cursor });
       all.splits.push(...page.splits);
       all.people = page.people;
+      all.groups = page.groups;
       all.cursor = page.cursor;
     }
     return all;

@@ -5,6 +5,7 @@ import {
 import type { Context } from "./context.ts";
 import { type Statement, pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
+import { groupNew, readGroup, regroup } from "./groups.ts";
 import { ID, type Input, PERSON, bad, integer, list, matching, object, oneOf, text } from "./input.ts";
 import { resolvePeople } from "./people.ts";
 import { type MadeBy, madeBy } from "./plans.ts";
@@ -31,6 +32,11 @@ export interface SplitData {
    * (`sync`): the card and the editor get it with `split_get`.
    */
   weights?: ShareWeights | null;
+  /**
+   * The group it is in, for whoever reads or saves it (groups.ts). In a
+   * save, null is none, and without it the split stays where it is.
+   */
+  group?: string | null;
 }
 
 /** A split as lists show it: everything but the receipt and the history. */
@@ -67,20 +73,24 @@ export interface SplitRow {
   created_by: number; created_at: number; updated_by: number; changed_at: number; version: number; deleted_at: number | null;
 }
 
-export function toSplit(row: Omit<SplitRow, "lines" | "weights"> & { has_lines: number }): Split {
+/** A split as one of the people in it has it: with the group it is in for them. */
+type OwnRow = SplitRow & { group_id: string | null };
+
+export function toSplit(row: Omit<OwnRow, "lines" | "weights"> & { has_lines: number }): Split {
   return {
     id: row.id, kind: row.kind, mode: row.mode, title: row.title, emoji: row.emoji, category: row.category,
     note: row.note, currency: row.currency, total: row.total, date: row.date,
     members: JSON.parse(row.members) as Member[],
     version: row.version, createdBy: `u${row.created_by}`, createdAt: row.created_at, changedAt: row.changed_at,
     hasLines: row.has_lines === 1,
+    ...(row.group_id && { group: row.group_id }),
   };
 }
 
 /** The split if the user takes part in it, whoever created it. */
-async function load(ctx: Context, id: string): Promise<SplitRow> {
-  const row = await ctx.db.get<SplitRow>(
-    `SELECT s.* FROM splits s JOIN split_people sp ON sp.split_id = s.id
+async function load(ctx: Context, id: string): Promise<OwnRow> {
+  const row = await ctx.db.get<OwnRow>(
+    `SELECT s.*, sp.group_id FROM splits s JOIN split_people sp ON sp.split_id = s.id
       WHERE s.id = :id AND sp.user_id = :user AND sp.gone = 0 LIMIT 1`,
     { id, user: ctx.user.id },
   );
@@ -147,10 +157,12 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
   const lines = withHonestPercents(read);
   // Only where there are any: a split without them looks as it always did, also as the template of a plan.
   const weights = kind === "expense" && mode === "amounts" ? readWeights(input.weights, total, members) : null;
+  const group = readGroup(input);
   return {
     data: {
       kind, mode, currency, total, members,
       ...(weights ? { weights } : {}),
+      ...(group === undefined ? {} : { group }),
       title: text(input, "title", 60, { empty: true }),
       emoji: text(input, "emoji", 16),
       category: text(input, "category", 40),
@@ -240,7 +252,13 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
   const creator = before ? before.created_by : ctx.user.id;
   const people = [...new Set([...data.members.map((m) => m.id), ...(creator > 0 ? [`u${creator}`] : [])])];
   const changes = before ? diff(before, data, linked, current) : [];
-  if (before && changes.length === 0) return { version: base };
+  const was = before?.group_id ?? null;
+  const group = data.group === undefined ? was : data.group;
+  if (before && changes.length === 0) {
+    // Only the group is another one: that is where the split is listed, and no change of it. No history, and no messages.
+    if (group !== was) await ctx.db.batch([regroup(ctx, id, null, group, was)]);
+    return { version: base };
+  }
   const added = before ? people.filter((person) => !known.has(person) && person !== `u${creator}`) : people;
 
   const guard = "EXISTS (SELECT 1 FROM splits WHERE id = :id AND write_id = :write)";
@@ -261,6 +279,8 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
             ON CONFLICT (split_id, person) DO UPDATE SET gone = 0, user_id = excluded.user_id, changed_at = excluded.changed_at`,
       params: { id, write, ms: ctx.ms, people: JSON.stringify(people) },
     },
+    // Also where it stays in the group it was in: someone new in the split may see that group.
+    ...(group === null && was === null ? [] : [regroup(ctx, id, write, group, was)]),
     remember(ctx, id, write, version, before ? "edited" : "created", changes),
     tell(ctx, id, write, data.kind === "payback" ? "payback" : "added", added),
     ...(before ? [tell(ctx, id, write, "edited", people.filter((p) => !added.includes(p))), tellRemoved(ctx, id, write)] : []),
@@ -292,6 +312,7 @@ export async function addSplits(
   const seen = JSON.stringify(splits.flatMap(({ id, data }) =>
     [...new Set([...data.members.map((m) => m.id), ctx.me])].map((person) => [id, person])));
   const ids = JSON.stringify(splits.map(({ id }) => id));
+  const groups = new Set(splits.flatMap(({ data }) => data.group ?? []));
   const field = (name: string) => `json_extract(j.value, '$.${name}')`;
   const params = { write, user: ctx.user.id, now: ctx.now, ms: ctx.ms };
   const [saved = 0] = await ctx.db.batch([
@@ -320,6 +341,7 @@ export async function addSplits(
             ON CONFLICT (split_id, version) DO NOTHING`,
       params: { now: ctx.now, user: ctx.user.id, write, ids },
     },
+    ...[...groups].map((group) => groupNew(ctx, splits.filter(({ data }) => data.group === group).map(({ id }) => id), write, group)),
     ...after(write, ids),
   ]);
   return saved;

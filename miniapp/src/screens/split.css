@@ -19,9 +19,10 @@
 .split-stand.borrowed { color: var(--minus); }
 :root[data-shade="dark"] .split-stand { background: rgb(0 0 0 / 0.32); }
 /* How it was divided, and whether it comes back: a quiet line under the part that is open. */
-.split-how { display: grid; justify-items: center; gap: 10px; margin: -8px 20px -6px; }
-.split-mode { font-size: 14px; text-align: center; color: var(--ink-2); }
-.split-repeats { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; min-height: 36px; padding: 0 12px; border-radius: 999px; font: 550 14px/1.2 var(--text); color: var(--accent); background: var(--accent-soft); }
+.split-how { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 8px; margin: -8px 20px -6px; }
+.split-mode { flex: 1 0 100%; font-size: 14px; text-align: center; color: var(--ink-2); }
+.split-repeats, .split-group { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; min-height: 36px; padding: 0 12px; border-radius: 999px; font: 550 14px/1.2 var(--text); }
+.split-repeats { color: var(--accent); background: var(--accent-soft); }
 :root[data-shade="dark"] .split-repeats { color: var(--on-field); }
 
 .split-page { display: grid; gap: 24px; padding: 18px 0 24px; }

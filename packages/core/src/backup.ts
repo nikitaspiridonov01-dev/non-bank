@@ -25,6 +25,8 @@ export interface BackupSplit {
   total: Minor;
   date: number;
   members: (Member & { name: string })[];
+  /** The name of the group it belongs to, where it does. */
+  group?: string;
 }
 
 export interface Backup {
@@ -48,9 +50,11 @@ export interface Backup {
    */
   wallets?: [id: string, value: unknown][];
   /**
-   * What the user keeps about their friends for themselves: a note about
-   * each, and the groups they sort them into (friends.ts), as lines of
-   * their log too. Not in a copy of someone who keeps neither.
+   * What the user keeps about their friends for themselves, as lines of
+   * their log too: a note about each (friends.ts). In older copies also the
+   * groups they sorted friends into, which are on the server now; brought
+   * back, those find their way there. Not in a copy of someone who keeps
+   * nothing of the kind.
    */
   friends?: [id: string, value: unknown][];
 }

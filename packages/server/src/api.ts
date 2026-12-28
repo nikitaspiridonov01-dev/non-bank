@@ -4,6 +4,7 @@ import { type Input, object } from "./input.ts";
 import { deleteMe, saveDetails, saveMe } from "./account.ts";
 import type { Bot } from "./bot.ts";
 import { sendFile } from "./files.ts";
+import { bringIntoGroup, changeGroup, createGroup, leaveGroup } from "./groups.ts";
 import { guessCategory } from "./guess.ts";
 import { importFile, importIos } from "./import.ts";
 import { acceptInvite, createInvite, openInvite, refuseInvite, unlinkPerson } from "./invites.ts";
@@ -29,6 +30,10 @@ const METHODS = {
   person_save: savePerson,
   person_delete: deletePerson,
   person_unlink: unlinkPerson,
+  group_create: createGroup,
+  group_change: changeGroup,
+  group_leave: leaveGroup,
+  group_bring: bringIntoGroup,
   invite_create: createInvite,
   invite_open: openInvite,
   invite_accept: acceptInvite,

@@ -15,6 +15,7 @@ import { Cat } from "../ui/Cat.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Feed } from "./Feed.tsx";
+import { GroupTiles } from "./GroupTiles.tsx";
 import { AddFriend } from "./People.tsx";
 import { PersonRow } from "./rows.tsx";
 import { Seesaw } from "./Seesaw.tsx";
@@ -35,7 +36,7 @@ export function Home() {
   const store = useStore();
   const nav = useNav();
   const state = useApp((s) => s);
-  const { me, debts, splits, expenses, synced, trouble, people, welcomed, rates, unsent } = state;
+  const { me, debts, splits, expenses, synced, trouble, people, groups, welcomed, rates, unsent } = state;
   // Made without a connection: what still waits to be sent, and what the server wouldn't take.
   const waiting = [...unsent.values()].filter((why) => why === null).length;
   const refused = [...unsent].filter(([, why]) => why !== null).map(([id]) => id);
@@ -57,7 +58,7 @@ export function Home() {
   const { part: wallets, count: watched } = useWallets();
 
   const { currency, open, net, missing } = useMemo(() => overview(state), [state]);
-  const newcomer = synced && splits.length === 0 && people.length === 0;
+  const newcomer = synced && splits.length === 0 && people.length === 0 && groups.length === 0;
   // Nothing to show yet: the page says where to begin instead.
   const starting = synced && splits.length === 0 && expenses.length === 0;
   /** The coin of the example has landed: its debt is off the seesaw. It is remembered at once, the good news stays a moment longer. */
@@ -68,7 +69,7 @@ export function Home() {
   const sum = useMemo(() => exampleAmount(currency, rates), [currency, rates]);
   const landExample = useCallback(() => { setPlayed(true); void store.welcome(); }, [store]);
   const endExample = useCallback(() => { setOver(true); void store.welcome(); }, [store]);
-  // Someone with a friend or a split has no use for an example any more.
+  // Someone with a friend, a group or a split has no use for an example any more.
   useEffect(() => {
     if (synced && !newcomer) void store.welcome();
   }, [store, synced, newcomer]);
@@ -130,9 +131,9 @@ export function Home() {
               </AnimatePresence>
               {starting && <Starts />}
               {/* With something on the page already, friends have their place on it even before the first one. */}
-              {(people.length > 0 || !starting) && (
-                <Section title={t.home.friends} ref={friends}
-                  action={people.length > 1 ? <Tap className="link" onClick={() => nav.open({ name: "friends" })}>{t.home.groups}</Tap> : undefined}>
+              {(people.length > 0 || groups.length > 0 || !starting) && (
+                <Section title={t.home.friends} ref={friends} action={<Tap className="link" onClick={() => nav.open({ name: "friends" })}>{t.home.groups}</Tap>}>
+                  <GroupTiles />
                   {people.length > 0 && (
                     <div className="list">
                       {/* The rows are there with the page. They used to come up one after another: while a phone was busy opening the app, those

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  GROUP_KEY, MAX_GROUP_NAME, MAX_NOTE, NOTE_KEY, cleanGroupName, cleanNote, groupLine, groupsWith, noteAbout, noteLines, readGroups, toggled,
-} from "../src/index.ts";
+import { GROUP_KEY, MAX_GROUP_NAME, MAX_NOTE, NOTE_KEY, cleanGroupName, cleanNote, noteAbout, noteLines, readGroups } from "../src/index.ts";
 
 const reader = (lines: Record<string, unknown>) => (key: string) => lines[key];
 const dan = { id: "u7", aliases: ["pOldDan00001", "pOlderDan002"] };
@@ -29,7 +27,7 @@ describe("a note about a friend", () => {
   });
 });
 
-describe("groups of friends", () => {
+describe("groups of friends, as they were kept before the server had them", () => {
   const friends = [dan, { id: "u8", aliases: [] }, { id: "pVera00000001", aliases: [] }];
 
   it("are read by name, with everyone under the id of today", () => {
@@ -42,19 +40,10 @@ describe("groups of friends", () => {
       [`${GROUP_KEY}bad4`, null],
     ], friends);
     expect(groups).toEqual([{ id: "flat", name: "Flat", people: [] }, { id: "trip", name: "Trip to Rome", people: ["u7", "u8"] }]);
-    expect(groupsWith(groups, "u7").map(({ id }) => id)).toEqual(["trip"]);
-    expect(groupsWith(groups, "pVera00000001")).toEqual([]);
   });
 
   it("have a short name", () => {
     expect(cleanGroupName("  a \n b  ")).toBe("a b");
     expect(cleanGroupName("x".repeat(60))).toHaveLength(MAX_GROUP_NAME);
-  });
-
-  it("take a friend in and let them out", () => {
-    const trip = { id: "trip", name: "Trip", people: ["u7"] };
-    expect(toggled(trip, "u8").people).toEqual(["u7", "u8"]);
-    expect(toggled(trip, "u7").people).toEqual([]);
-    expect(groupLine({ id: "trip", name: " Trip ", people: ["u7", "u8", "u7"] })).toEqual(["g:trip", { name: "Trip", people: ["u7", "u8"] }]);
   });
 });

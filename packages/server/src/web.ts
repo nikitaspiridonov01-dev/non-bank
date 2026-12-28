@@ -162,6 +162,12 @@ export async function markPaidOnWeb(
             ON CONFLICT (split_id, person) DO UPDATE SET gone = 0, user_id = excluded.user_id, changed_at = excluded.changed_at`,
       params: { id, write, ms, people: JSON.stringify([...new Set([person, to, `u${told}`])]) },
     },
+    // Paid in the group the split is in, for those who have it in one.
+    {
+      sql: `UPDATE split_people SET group_id = (SELECT max(paid.group_id) FROM split_people paid WHERE paid.split_id = :of AND paid.user_id = split_people.user_id AND paid.gone = 0)
+             WHERE split_id = :id AND user_id IS NOT NULL AND ${guard}`,
+      params: { id, write, of: view.id },
+    },
     {
       sql: `INSERT INTO changes (split_id, version, at, by_user, kind, diff)
             SELECT :id, :version, :now, 0, :kind, :diff WHERE ${guard}

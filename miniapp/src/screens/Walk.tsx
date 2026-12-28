@@ -121,8 +121,13 @@ export function Walk({ me }: { me: string }) {
   );
 }
 
-/** What has an upper edge to stand on: the cards of the page. Not while something is looked for: what is found is all there is to see then. */
-const BLOCKS = ".home-page > .section > :is(.list, .month), .home-page .feed:not(.searching) .day-group > .list";
+/**
+ * What has an upper edge to stand on: the cards of the page, and the row of
+ * groups in place of the list of friends right under it, over which there is
+ * no room. Not while something is looked for: what is found is all there is
+ * to see then.
+ */
+const BLOCKS = ".home-page > .section > :is(.group-tiles, .list:not(.group-tiles + .list), .month), .home-page .feed:not(.searching) .day-group > .list";
 /** Pixels a millisecond. Scrolled faster than the first, the page is gone from under the cat: it falls, or a balloon takes it up. Slower than the second, it looks for a ledge again. */
 const [FAST, SLOW] = [1.7, 0.75];
 /** The speed of the page is that of about this long, however often a phone tells where the page is. */
@@ -236,10 +241,10 @@ function walk(cat: HTMLElement, air: HTMLElement): () => void {
   /** Everyone on the seesaw hops, one after another. */
   const cheer = (high: number) => hopping([...hero.querySelectorAll(".seesaw-seat > .cat, .seesaw-me > .cat")].map((one, i) => ({ one, high, wait: i * 45 })), 320);
 
-  /** What stands in a card near by feels it when the cat lands on it: the pictures of its rows, or the bars of the month, one after another from there. */
+  /** What stands in a card near by feels it when the cat lands on it: the pictures of its rows, whoever is in a group, or the bars of the month, one after another from there. */
   const wave = (on: HTMLElement) => {
     const from = cat.getBoundingClientRect();
-    hopping([...on.querySelectorAll(".avatar, .tile, .days-bars b")].flatMap((one) => {
+    hopping([...on.querySelectorAll(".avatar, .tile, .group-tile .cat, .days-bars b")].flatMap((one) => {
       const box = one.getBoundingClientRect();
       const far = Math.hypot(box.left - from.left, box.top - from.bottom);
       return far < WAVE ? [{ one, high: Number((5 * (1 - far / WAVE)).toFixed(1)), wait: far * 0.8 }] : [];

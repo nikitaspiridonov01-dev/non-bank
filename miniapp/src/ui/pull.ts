@@ -30,6 +30,12 @@ export function take({ pointerId, pointerType, isPrimary }: PointerEvent): void 
 }
 for (const gone of ["pointerup", "pointercancel"]) window.addEventListener(gone, (event) => taken.delete((event as PointerEvent).pointerId), true);
 
+/** Whether what the finger is on is scrolled sideways, and not to its beginning: going right brings that back, and the screen stays where it is. */
+function along(from: Element, screen: Element): boolean {
+  for (let at: Element | null = from; at !== null && at !== screen; at = at.parentElement) if (at.scrollLeft > 0) return true;
+  return false;
+}
+
 /** What is selected on the page now. */
 export const selected = (): string => String(getSelection() ?? "");
 
@@ -68,7 +74,7 @@ export function usePull(screen: RefObject<HTMLElement | null>, pulling: Pulling)
       if (event.target.closest("[data-pull]") !== element) return;
       const edge = event.target.classList.contains("edge");
       // A mouse selects text and drags things: it pulls only by the edge.
-      if (!edge && (event.pointerType === "mouse" || event.target.closest(HOLDS))) return;
+      if (!edge && (event.pointerType === "mouse" || event.target.closest(HOLDS) || along(event.target, element))) return;
       touch = { id: event.pointerId, x: event.clientX, y: event.clientY, edge, on: false, text: selected(), trail: [] };
     };
 

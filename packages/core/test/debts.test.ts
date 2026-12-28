@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  type Member, type SplitForBalance,
-  addSums, balances, between, inCurrency, position, transfers,
+  type Member, type SplitForBalance, type SplitOfGroup,
+  NO_GROUP, addSums, balances, between, groupBalances, inCurrency, position, transfers,
 } from "../src/index.ts";
 import { seeded } from "./random.ts";
 
@@ -111,6 +111,97 @@ describe("balances", () => {
       }
       expect(everything).toBe(0);
     }
+  });
+});
+
+describe("balances by group", () => {
+  let days = 0;
+  /** An expense or a payment of a day after the ones before it; without a group, outside of all of them. */
+  const thing = (kind: "expense" | "payback", rows: [string, number, number][], group?: string | null, currency = "USD"): SplitOfGroup => {
+    days += 1;
+    return { id: `s${String(days).padStart(4, "0")}`, kind, group, ...split(rows, currency, NOW - (10_000 - days) * 86_400) };
+  };
+  /** Someone paid it all, for the other one. */
+  const owes = (person: string, amount: number, group?: string | null) => thing("expense", [["me", amount, 0], [person, 0, amount]], group);
+  const iOwe = (person: string, amount: number, group?: string | null) => thing("expense", [["me", 0, amount], [person, amount, 0]], group);
+  const paysMe = (person: string, amount: number, group?: string | null) => thing("payback", [[person, amount, 0], ["me", 0, amount]], group);
+  const iPay = (person: string, amount: number, group?: string | null) => thing("payback", [["me", amount, 0], [person, 0, amount]], group);
+  const parts = (...splits: SplitOfGroup[]) =>
+    Object.fromEntries([...groupBalances(splits, "me", NOW)].map(([group, people]) => [group || "outside", Object.fromEntries([...people].map(([id, sums]) => [id, sums.USD]))]));
+
+  it("keep what belongs to a group in it, and the rest outside", () => {
+    expect(parts()).toEqual({});
+    expect(parts(owes("A", 50, "trip"), owes("B", 20, "trip"), iOwe("A", 5, "flat"), owes("A", 7), owes("B", 1, null)))
+      .toEqual({ trip: { A: 50, B: 20 }, flat: { A: -5 }, outside: { A: 7, B: 1 } });
+    // Money handed over in a group pays what is owed there, and nothing else.
+    expect(parts(owes("A", 50, "trip"), owes("A", 7), paysMe("A", 50, "trip"))).toEqual({ outside: { A: 7 } });
+    expect(parts(owes("A", 50, "trip"), owes("A", 7), paysMe("A", 60, "trip"))).toEqual({ trip: { A: -10 }, outside: { A: 7 } });
+  });
+
+  it("are all even once a friend has paid everything at once", () => {
+    expect(parts(owes("A", 50, "trip"), owes("A", 30, "flat"), owes("A", 7), paysMe("A", 87))).toEqual({});
+    // Also where each owes the other in another group: only what was left of it on the whole was handed over.
+    expect(parts(owes("A", 50, "trip"), iOwe("A", 20, "flat"), paysMe("A", 30))).toEqual({});
+    expect(parts(owes("A", 50, "trip"), iOwe("A", 80, "flat"), iPay("A", 30))).toEqual({});
+    // What comes after it is owed where it belongs.
+    expect(parts(owes("A", 50, "trip"), iOwe("A", 20, "flat"), paysMe("A", 30), iOwe("A", 4, "trip"))).toEqual({ trip: { A: -4 } });
+    // Others in the same group still owe what they did.
+    expect(parts(owes("A", 50, "trip"), owes("B", 20, "trip"), paysMe("A", 50))).toEqual({ trip: { B: 20 } });
+  });
+
+  it("have a part of a debt paid where it has been open the longest", () => {
+    expect(parts(owes("A", 50, "trip"), owes("A", 30, "flat"), paysMe("A", 60))).toEqual({ flat: { A: 20 } });
+    expect(parts(owes("A", 7), owes("A", 50, "trip"), paysMe("A", 10))).toEqual({ trip: { A: 47 } });
+    // The other way round in another group stays as it is, as long as the two aren't even.
+    expect(parts(owes("A", 50, "trip"), iOwe("A", 20, "flat"), paysMe("A", 10))).toEqual({ trip: { A: 40 }, flat: { A: -20 } });
+    // Money that goes against the debt on the whole pays what is owed that way first.
+    expect(parts(owes("A", 50, "trip"), iOwe("A", 20, "flat"), iPay("A", 15))).toEqual({ trip: { A: 50 }, flat: { A: -5 } });
+  });
+
+  it("have what was paid ahead outside, for what comes to be owed after it", () => {
+    expect(parts(paysMe("A", 100))).toEqual({ outside: { A: -100 } });
+    expect(parts(paysMe("A", 100), owes("A", 30, "trip"))).toEqual({ outside: { A: -70 } });
+    expect(parts(paysMe("A", 100), owes("A", 30, "trip"), owes("A", 90, "flat"))).toEqual({ flat: { A: 20 } });
+    expect(parts(owes("A", 50, "trip"), iOwe("A", 20, "flat"), paysMe("A", 40))).toEqual({ outside: { A: -10 } });
+    // It doesn't pay what the other one owes by it, nor what is handed over in a group.
+    expect(parts(paysMe("A", 100), iOwe("A", 30, "trip"))).toEqual({ outside: { A: -100 }, trip: { A: -30 } });
+    expect(parts(paysMe("A", 100), iPay("A", 30, "trip"))).toEqual({ outside: { A: -100 }, trip: { A: 30 } });
+  });
+
+  it("go by the day a thing happened on, not by when it was written down, and leave out what is planned", () => {
+    const [dinner, all, late] = [owes("A", 50, "trip"), paysMe("A", 50), owes("A", 20, "trip")];
+    expect(parts(late, all, dinner)).toEqual({ trip: { A: 20 } });
+    expect(parts({ ...owes("A", 50, "trip"), date: NOW + 60 })).toEqual({});
+  });
+
+  it("add up to the balance with each person, and are the same from the other side", () => {
+    const random = seeded(23);
+    const ids = ["me", "A", "B", "C"];
+    const groups = ["trip", "flat", "office", null, undefined];
+    const one = <T>(from: readonly T[]): T => from[Math.floor(random() * from.length)]!;
+    for (let round = 0; round < 400; round++) {
+      const splits = Array.from({ length: 1 + Math.floor(random() * 14) }, (): SplitOfGroup => {
+        const amount = 1 + Math.floor(random() * 60);
+        const from = one(ids);
+        const to = one(ids.filter((id) => id !== from));
+        if (random() < 0.4) return thing("payback", [[from, amount, 0], [to, 0, amount]], one(groups), one(["USD", "EUR"]));
+        const people = [from, ...ids.filter((id) => id !== from && random() < 0.6)];
+        return thing("expense", people.map((id, i) => [id, i === 0 ? amount * people.length : 0, amount]), one(groups), one(["USD", "EUR"]));
+      });
+      const whole = balances(splits, "me", NOW);
+      const mine = groupBalances(splits, "me", NOW);
+      const sums = new Map(ids.slice(1).map((id) => [id, [...mine.values()].reduce((all, people) => addSums(all, people.get(id) ?? {}), {})]));
+      for (const [id, sum] of sums) expect(sum).toEqual(whole.get(id) ?? {});
+      for (const id of ids.slice(1)) {
+        const theirs = groupBalances(splits, id, NOW);
+        for (const group of new Set([...mine.keys(), ...theirs.keys()])) {
+          expect(addSums(mine.get(group)?.get(id) ?? {}, theirs.get(group)?.get("me") ?? {})).toEqual({});
+        }
+      }
+      // Nothing is listed for nothing.
+      for (const people of mine.values()) for (const sum of people.values()) expect(Object.values(sum).every((amount) => amount !== 0) && Object.keys(sum).length > 0).toBe(true);
+    }
+    expect(NO_GROUP).toBe("");
   });
 });
 

@@ -1,6 +1,6 @@
 import type { Minor } from "./money.ts";
 import { type Rates, convert } from "./currency.ts";
-import { type Member, compareIds } from "./split.ts";
+import { type Member, type SplitKind, compareIds } from "./split.ts";
 
 /** `from` owes `to`. */
 export interface Transfer {
@@ -105,6 +105,114 @@ export function balances(
     }
   }
   return result;
+}
+
+/** A split as the balances of groups need it. */
+export interface SplitOfGroup extends SplitForBalance {
+  id: string;
+  kind: SplitKind;
+  /** The group it belongs to. Without one it is outside of all of them. */
+  group?: string | null;
+}
+
+/** What is outside of every group, among the balances by group. */
+export const NO_GROUP = "";
+/**
+ * Stands before the id of a group the user has left, or that is gone, in
+ * what a split says of its group. The split is free for another one, but
+ * what was paid back in that group still counts there and nowhere else: the
+ * sums of the other groups stay what they were.
+ */
+export const LEFT_GROUP = "~";
+
+/**
+ * The balances of `balances`, by the group they come from: for each group,
+ * and for what is outside of all of them (`NO_GROUP`), what stands between
+ * `me` and each person there. Zero is left out.
+ *
+ * An expense of a group is owed in that group, and money handed over in a
+ * group pays what is owed there. Money handed over outside of any group
+ * pays what is open between the two, wherever it comes from: once a friend
+ * has paid all there was between them and `me`, they owe nothing in any
+ * group either. So the parts always add up to the balance with a person,
+ * and both of the two see the same.
+ */
+export function groupBalances(splits: Iterable<SplitOfGroup>, me: string, now: number = Math.floor(Date.now() / 1000)): Map<string, Map<string, ByCurrency>> {
+  const pairs = new Map<string, Map<string, Open>>();
+  // In the order things happened in: what a payment paid is what was open on that day.
+  const past = [...splits].filter((split) => split.date <= now).sort((a, b) => a.date - b.date || compareIds(a.id, b.id));
+  for (const { members, currency, kind, group } of past) {
+    for (const t of transfers(members)) {
+      const other = t.to === me ? t.from : t.from === me ? t.to : null;
+      if (other === null) continue;
+      if (!pairs.has(other)) pairs.set(other, new Map());
+      const sums = pairs.get(other)!;
+      if (!sums.has(currency)) sums.set(currency, new Map());
+      const open = sums.get(currency)!;
+      const amount = t.to === me ? t.amount : -t.amount;
+      if (kind === "expense") owe(open, group || NO_GROUP, amount);
+      else if (group) add(open, group, amount);
+      else payOff(open, amount);
+    }
+  }
+  const result = new Map<string, Map<string, ByCurrency>>();
+  for (const [person, sums] of pairs) {
+    for (const [currency, open] of sums) {
+      const ahead = open.get(AHEAD) ?? 0;
+      open.delete(AHEAD);
+      add(open, NO_GROUP, ahead);
+      for (const [group, amount] of open) {
+        if (!result.has(group)) result.set(group, new Map());
+        const people = result.get(group)!;
+        people.set(person, { ...people.get(person), [currency]: amount });
+      }
+    }
+  }
+  return result;
+}
+
+/** What is open between two people in one currency, by group, the longest open first. */
+type Open = Map<string, Minor>;
+/** Among those: what one has given the other outside of any group when there was nothing to pay. It is for what comes to be owed later. */
+const AHEAD = "+";
+
+function add(open: Open, group: string, by: Minor): void {
+  const next = (open.get(group) ?? 0) + by;
+  if (next === 0) open.delete(group);
+  else open.set(group, next);
+}
+
+/** Pays with `amount` what is open the other way round, the longest open first. Returns what is left of it. */
+function against(open: Open, amount: Minor): Minor {
+  let left = amount;
+  for (const [group, sum] of [...open]) {
+    if (left === 0) break;
+    if (sum > 0 === left > 0) continue;
+    const part = Math.sign(left) * Math.min(Math.abs(sum), Math.abs(left));
+    add(open, group, part);
+    left -= part;
+  }
+  return left;
+}
+
+function owe(open: Open, group: string, amount: Minor): void {
+  const ahead = new Map([...open].filter(([key]) => key === AHEAD));
+  const left = against(ahead, amount);
+  if (left !== amount) add(open, AHEAD, amount - left);
+  add(open, group, left);
+}
+
+function payOff(open: Open, amount: Minor): void {
+  const sums = [...open.values()];
+  const net = sums.reduce((all, sum) => all + sum, 0);
+  if (net !== 0 && net > 0 !== amount > 0 && Math.abs(amount) >= Math.abs(net)) {
+    // The two are even by it, or past that. Debts that went both ways, each in a group of its own, are gone with it.
+    const owed = sums.reduce((all, sum) => all + Math.max(sum, 0), 0);
+    const both = Math.min(owed, owed - net);
+    against(open, both);
+    against(open, -both);
+  }
+  add(open, AHEAD, against(open, amount));
 }
 
 /**

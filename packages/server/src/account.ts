@@ -1,6 +1,7 @@
 import { type Context, telegramName } from "./context.ts";
 import { pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
+import { unseen } from "./groups.ts";
 import { type Input, lines, text } from "./input.ts";
 import { forget } from "./plans.ts";
 
@@ -58,9 +59,10 @@ export async function saveDetails(ctx: Context, input: Input): Promise<{ details
 }
 
 /**
- * Deletes everything about the user. In splits with other people only the
- * name stays, no longer tied to Telegram: the others still need to know who
- * owed what. Splits nobody else can see go away with the account.
+ * Deletes everything about the user. In splits and groups with other
+ * people only the name stays, no longer tied to Telegram: the others still
+ * need to know who owed what. What nobody else can see goes away with the
+ * account.
  */
 export async function deleteMe(ctx: Context, input: Input): Promise<Record<string, never>> {
   if (input.confirm !== true) throw new ApiError("bad_request", "confirm");
@@ -95,15 +97,22 @@ export async function deleteMe(ctx: Context, input: Input): Promise<Record<strin
       params: pick(values, ["user", "ms"]),
     },
     {
-      sql: `UPDATE split_people SET person = CASE WHEN person = :me THEN :stub ELSE person END, user_id = NULL, changed_at = :ms
+      sql: `UPDATE split_people SET person = CASE WHEN person = :me THEN :stub ELSE person END, user_id = NULL, group_id = NULL, changed_at = :ms
              WHERE user_id = :user`,
       params: pick(values, ["user", "me", "stub", "ms"]),
+    },
+    ...unseen(ctx),
+    { sql: "UPDATE groups SET changed_at = :ms WHERE id IN (SELECT group_id FROM group_people WHERE user_id = :user)", params: pick(values, ["user", "ms"]) },
+    { sql: "UPDATE groups SET created_by = 0 WHERE created_by = :user", params: user },
+    {
+      sql: `UPDATE group_people SET person = CASE WHEN person = :me THEN :stub ELSE person END, user_id = NULL, joined = 0 WHERE user_id = :user`,
+      params: pick(values, ["user", "me", "stub"]),
     },
     { sql: "UPDATE changes SET by_user = 0 WHERE by_user = :user", params: user },
     // Names the user gave to others may still be in splits other people see.
     { sql: "UPDATE people SET user_id = NULL WHERE user_id = :user", params: user },
     { sql: "UPDATE people SET owner = 0, ios_id = NULL WHERE owner = :user", params: user },
-    { sql: "DELETE FROM people WHERE owner = 0 AND id NOT IN (SELECT person FROM split_people)" },
+    { sql: "DELETE FROM people WHERE owner = 0 AND id NOT IN (SELECT person FROM split_people) AND id NOT IN (SELECT person FROM group_people)" },
     { sql: "DELETE FROM invites WHERE owner = :user", params: user },
     { sql: "DELETE FROM reminders WHERE user_id = :user", params: user },
     { sql: "DELETE FROM photos WHERE user_id = :user", params: user },

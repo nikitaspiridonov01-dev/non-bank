@@ -28,8 +28,8 @@ async function alex({ framed = false, keys = 0 } = {}) {
  * it stays down until `lift`. `resting` is what happens under it before it
  * moves.
  */
-async function touched({ before } = {}) {
-  const page = await open(url, { before, where: { locale: "en-US", timezoneId: "UTC", hasTouch: true } });
+async function touched({ before, query = "" } = {}) {
+  const page = await open(url + query, { before, where: { locale: "en-US", timezoneId: "UTC", hasTouch: true } });
   const app = page.locator(".app");
   await app.locator(".home-page .row").first().waitFor();
   await page.waitForTimeout(900);
@@ -64,7 +64,7 @@ const walker = (page) => page.evaluate(() => {
   const [cat, view] = [document.querySelector(".walk-cat"), document.querySelector(".scroll.home").getBoundingClientRect()];
   if (cat.dataset.is !== "sits") return cat.dataset.is;
   const feet = cat.getBoundingClientRect().bottom;
-  const off = Math.min(...[...document.querySelectorAll(".home-page :is(.list, .month)")].map((card) => Math.abs(card.getBoundingClientRect().top - feet)));
+  const off = Math.min(...[...document.querySelectorAll(".home-page :is(.group-tiles, .list, .month)")].map((card) => Math.abs(card.getBoundingClientRect().top - feet)));
   return off < 1.5 && feet > view.top + 45 && feet < view.bottom ? "on a card" : `${off} from a card, at ${feet - view.top}`;
 });
 /** Where the screens of the pile stand: each frame, and the screen inside it that a finger pulls. */
@@ -95,8 +95,9 @@ const split = add;
 const step = (app) => app.locator(".flow").last().locator(":scope > .layer").last();
 /** What stands on the plank of an expense, in the middle: a tap on it is how its sharing is set up. */
 const who = (app) => app.locator(".compose .scenes-slide.on .who");
-/** The way in the middle of an expense, by its name. */
-const middle = (app) => text(app.locator(".compose .way-name"));
+/** The way in the middle of an expense, by its name; and the group it is of, which stands next to that. */
+const middle = (app) => text(app.locator(".compose .way-name > span"));
+const inGroup = (app) => () => app.locator(".compose .way-name .in-group").allInnerTexts();
 /** A screen that slid in has come to rest: what is dragged on it is under the finger from the start. */
 const arrived = (app, screen) => becomes(() => app.locator(screen).evaluate((element) => Math.round(element.getBoundingClientRect().left - element.closest(".app").getBoundingClientRect().left)), 0, `${screen} has come`);
 /** Another way is turned to by its dot under the plank. */
@@ -111,6 +112,26 @@ const way = async (app, name) => {
   await turn(app, name);
   await who(app).click();
 };
+/** The page of a group, opened from its tile on the first page. */
+const group = async (app, name) => {
+  await app.locator(".home-page .group-tile", { hasText: name }).click();
+  const place = app.locator(".layer:has(.group-scene)").last();
+  await becomes(() => place.evaluate((node) => Math.round(node.getBoundingClientRect().left - node.closest(".app").getBoundingClientRect().left)), 0, "the page of the group has come");
+  return place;
+};
+/** What it says: what the user gets back or owes in all of it, who is in it with what stands between them, who of them is awake at the fire, and what was shared there. */
+const said = (place) => () => place.evaluate((place) => {
+  const words = (node) => node.innerText.replace(/\s+/g, " ").trim();
+  const [people, shared] = place.querySelectorAll(".section");
+  return {
+    head: words(place.querySelector(".friend-head")),
+    people: [...people.querySelectorAll(".row")].map(words),
+    awake: [...place.querySelectorAll(".group-mate")].filter((mate) => !mate.querySelector(".cat.asleep")).map((mate) => mate.getAttribute("aria-label")),
+    shared: [...shared.querySelectorAll(".row .row-title")].map(words),
+  };
+});
+/** Everyone in the list of the first page, with what stands between them and the user in all. */
+const everyone = (app) => () => app.locator(".home-page .list").first().locator(".row").evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
 /** What is asked before a bin takes something away, answered with yes. */
 const yes = (app, question) => app.locator(".sheet", { hasText: question }).getByRole("button", { name: "Delete", exact: true }).click();
 const person = (app, name) => step(app).locator(".roster .row", { hasText: name }).click();
@@ -1680,8 +1701,13 @@ await run({
     await becomes(() => step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila", "Boris"], "a tap on the group ticks all of it, and nobody else");
     same(await step(app).locator(".recent-group.on").allInnerTexts(), ["Weekend crew"], "and it is the one marked now");
     await becomes(() => app.locator(".compose .scenes-slide.on .bench-seat").count(), 3, "their cats are on the plank of the expense already");
+    // One of them less, and it is an expense of that group still. Taken out of the group, whoever is ticked stays so.
     await person(app, "Boris");
-    await becomes(() => step(app).locator(".recent-group.on").count(), 0, "one of them less is no longer that company");
+    await becomes(() => step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila"], "without him");
+    same(await step(app).locator(".recent-group.on").allInnerTexts(), ["Weekend crew"], "it is of the group still");
+    await step(app).locator(".recent-group.named").click();
+    await becomes(() => step(app).locator(".recent-group.on").count(), 0, "and then it isn't");
+    same(await step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila"], "with the same people in it");
     // A step slides as a movement of the browser's own, not written by a script frame after frame: it goes on evenly while the page draws the step that comes.
     const sliding = () => page.evaluate(() => [...document.querySelectorAll(".flow > .layer.clear")].map((layer) => layer.getAnimations()
       .filter((one) => one.playState === "running" && Object.keys(one.effect.getKeyframes()[0] ?? {}).includes("transform")).length));
@@ -7131,33 +7157,24 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "friends are sorted into groups: one is made on a screen of its own, narrows the list of friends and says what its people come to together, and is changed and deleted from its pencil": async () => {
+  "a group of friends is made on a screen of its own and opens then; from its pencil it is renamed, others come into it, and it is deleted": async () => {
     const { page, app } = await alex();
     await app.locator(".home-page .section header .link", { hasText: "Groups" }).click();
     const list = app.locator(".friends-page");
     await list.waitFor();
-    const chips = () => list.locator(".group-chips .chip").evaluateAll((all) => all.map((chip) => chip.getAttribute("aria-label") ?? chip.innerText.trim()));
-    const rows = () => list.locator(".list .row .row-title").allInnerTexts();
-    const top = async () => Math.round((await list.locator(".list").boundingBox()).y);
-    const sum = text(list.locator(".group-sum"));
-    await becomes(chips, ["All", "Weekend crew, 2 friends", "New"], "everyone, the group there is, and the way to another");
-    await becomes(async () => [await rows(), await sum(), await list.locator(".group-bar .icon-button").count()], [["Mila", "Dan", "Boris", "Vera"], "Together you get back €67.74", 0],
-      "everyone while no group is picked, and what they all come to, as on the first page");
-    const colours = await list.locator(".group-chips .chip").evaluateAll((all) => all.map((chip) => getComputedStyle(chip).backgroundColor));
-    same([new Set(colours).size, colours[2]], [3, await page.evaluate(() => {
+    const tiles = () => list.locator(".group-tile").evaluateAll((all) => all.map((tile) => tile.innerText.replace(/\s+/g, " ").trim()));
+    const friends = ["Mila", "Dan", "Boris", "Vera"];
+    await becomes(tiles, ["Weekend crew You owe €6", "New group"], "the group there is, and the way to another");
+    same(await list.locator(".list .row .row-title").allInnerTexts(), friends, "and everyone under them");
+    const colours = await list.locator(".group-tile").evaluateAll((all) => all.map((tile) => getComputedStyle(tile).backgroundColor));
+    same(colours[1], await page.evaluate(() => {
       const probe = document.body.appendChild(Object.assign(document.createElement("i"), { style: "color: var(--accent)" }));
       const { color } = getComputedStyle(probe);
       probe.remove();
       return color;
-    })], "it has the colour of a button, and looks like neither the group picked nor the others");
-    // The page has come to rest before anything on it is measured.
-    await becomes(async () => Math.round((await list.boundingBox()).x - (await app.boundingBox()).x), 0, "the page has come");
-    const stood = await top();
-    await list.locator(".group-chips .chip", { hasText: "Weekend crew" }).click();
-    await becomes(rows, ["Mila", "Boris"], "only the people of the group");
-    same([await sum(), await top(), await list.locator(".group-chips .chip.on").count()], ["Together you get back €49.43", stood, 1], "what the two come to together; the list stands where it stood");
+    }), "it has the colour of a button, and doesn't look like one more of them");
 
-    // Another one: its name is typed at once, and whoever is ticked stands in the grass.
+    // Another one: its name is typed at once, and whoever is ticked comes to sit at the top. Nobody has to be: a name is enough.
     await list.locator(".group-add").click();
     const screen = app.locator(".layer.group");
     await screen.waitFor();
@@ -7166,7 +7183,7 @@ await run({
     same([await text(button)(), await button.isDisabled(), await text(screen.locator(".group-place"))(), await text(screen.locator(".group-form h1"))()],
       ["Give it a name", true, "Tick who is in it", "New group"], "nothing to save yet, and the button says what is missing");
     await page.keyboard.type("  Party   people ");
-    await becomes(text(button), "Tick who is in it", "a name, and nobody in it yet");
+    await becomes(async () => [await text(button)(), await button.isDisabled()], ["Save", false], "a name is all it takes");
     await screen.locator(".roster .row", { hasText: "Dan" }).click();
     await screen.locator(".roster .row", { hasText: "Vera" }).click();
     await becomes(text(button), "Save · 2 friends", "two friends in it");
@@ -7174,13 +7191,18 @@ await run({
     same(await screen.locator(".roster .row .row-title").allInnerTexts(), ["Mila", "Boris", "Dan", "Vera"], "friends only: the user is in every group of theirs");
     await button.click();
     await screen.waitFor({ state: "detached" });
-    await becomes(chips, ["All", "Party people, 2 friends", "Weekend crew, 2 friends", "New"], "the new group among the others, by name, its name tidied");
-    await list.locator(".group-chips .chip", { hasText: "Party people" }).click();
-    await becomes(rows, ["Dan", "Vera"], "its people");
-    same([await sum(), await top()], ["Together you get back €18.31", stood], "what they come to: one owes, the other is owed");
 
-    // The pencil next to the chips is of the group that is picked.
-    await list.getByRole("button", { name: "Change Party people", exact: true }).click();
+    // The page of the new one is there in place of the form.
+    const place = app.locator(".layer:has(.group-scene)").last();
+    const title = text(place.locator(".header h1, .header .title").first());
+    await becomes(said(place), { head: "All square", people: ["Dan settled up", "Vera settled up"], awake: [], shared: [] }, "its page: two friends, and nothing shared yet");
+    same([await place.locator(".header").innerText(), await text(place.locator(".empty h2, .empty b, .empty .empty-title").first())()], ["Party people", "Nothing shared here yet"], "by its name, tidied");
+    await page.keyboard.press("Escape");
+    await place.waitFor({ state: "detached" });
+    await becomes(tiles, ["Party people All square", "Weekend crew You owe €6", "New group"], "the newest stands first, and going back leads to the friends");
+
+    await list.locator(".group-tile", { hasText: "Party people" }).click();
+    await place.getByRole("button", { name: "Change Party people", exact: true }).click();
     await screen.waitFor();
     same([await screen.locator("#group-name").inputValue(), await screen.locator(".roster .row.on .row-title").allInnerTexts(), await text(screen.locator(".group-form h1"))(), await page.evaluate(() => document.activeElement?.id ?? "")],
       ["Party people", ["Dan", "Vera"], "Group", ""], "as it is, to be changed; no keys come up over it");
@@ -7190,19 +7212,157 @@ await run({
     await becomes(text(button), "Save · 2 friends", "one out, one in");
     await button.click();
     await screen.waitFor({ state: "detached" });
-    await becomes(chips, ["All", "Party, 2 friends", "Weekend crew, 2 friends", "New"], "renamed");
-    await becomes(rows, ["Mila", "Dan"], "the list is still narrowed to it, with who is in it now");
+    await becomes(async () => [await place.locator(".header").innerText(), (await said(place)()).people], ["Party", ["Mila settled up", "Dan settled up"]], "renamed, with who is in it now");
 
     // Deleting it takes the group away, and nobody of it.
-    await list.getByRole("button", { name: "Change Party", exact: true }).click();
+    await place.getByRole("button", { name: "Change Party", exact: true }).click();
     await screen.waitFor();
     await screen.getByRole("button", { name: "Delete", exact: true }).click();
     await becomes(text(app.locator(".sheet", { hasText: "Delete Party?" }).locator("p").first()), "Only the group goes. The friends in it and everything you shared stay.", "what deleting it means");
     await yes(app, "Delete Party?");
     await screen.waitFor({ state: "detached" });
-    await becomes(chips, ["All", "Weekend crew, 2 friends", "New"], "the group is gone");
-    await becomes(async () => [await rows(), await sum()], [["Mila", "Dan", "Boris", "Vera"], "Together you get back €67.74"], "and the list is of everyone again");
+    await place.waitFor({ state: "detached" });
+    await becomes(tiles, ["Weekend crew You owe €6", "New group"], "the group is gone, and so is its page");
+    same(await list.locator(".list .row .row-title").allInnerTexts(), friends, "everyone is still there");
     await becomes(text(app.locator(".toast")), "Party deleted", "the app says so");
+    same(page.errors, [], "errors");
+  },
+
+  "a group has a page of its own: what is owed in it, what was shared there, and what was shared before and can be added; in all everyone owes what they owed": async () => {
+    const { page, app } = await alex();
+    const owed = await everyone(app)();
+    const tile = text(app.locator(".home-page .group-tile"));
+    same(await tile(), "Weekend crew You owe €6", "the group stands over the friends, with what the user owes in it");
+    const place = await group(app, "Weekend crew");
+    const [mila, crew] = ["Mila owes you €32", ["You paid Boris back", "Concert tickets", "Weekend house"]];
+    await becomes(said(place), { head: "You owe €6", people: ["Boris you owe €38", mila], awake: ["Mila", "You", "Boris"], shared: crew }, "one sum for all of it, and under it who owes whom");
+    same([await text(place.locator(".group-spent"))(), await loose(page)], ["€456 together, your share €152", []], "what it all came to; every amount can be copied");
+
+    // What only these three shared, and is in no group, can be counted here too: all of it, unless something is left out.
+    await place.locator(".group-bring").click();
+    const sheet = app.getByRole("dialog", { name: "Add to Weekend crew" });
+    const offered = sheet.locator(".group-offered .row");
+    await becomes(() => offered.evaluateAll((rows) => rows.map((row) => [row.querySelector(".row-title").innerText, row.querySelector("[data-copy]").innerText, row.getAttribute("aria-checked")].join(" ").replace(/\s+/g, " "))),
+      ["Taxi to the airport RSD 2,400 true", "Coffee €9.60 true"], "two splits of before");
+    await offered.filter({ hasText: "Coffee" }).click();
+    await sheet.getByRole("button", { name: "Add 1 split" }).click();
+    await becomes(said(place), { head: "You owe RSD 1,200 and €6", people: ["Boris you owe €38 RSD 1,200", mila], awake: ["Mila", "You", "Boris"], shared: ["Taxi to the airport", ...crew] }, "it is counted with the others, the larger sum first");
+    await becomes(text(app.locator(".toast")), "1 split added to the group", "the app says so");
+    await becomes(text(place.locator(".group-bring")), "Add an earlier split", "the one that was left out still can be");
+    await page.keyboard.press("Escape");
+    await place.waitFor({ state: "detached" });
+    same(await everyone(app)(), owed, "in all nobody owes more or less for it");
+    same(/^Weekend crew You owe €1\d\.\d\d$/.test(await tile()), true, `with two kinds of money in it the tile says one sum: ${await tile()}`);
+    same(page.errors, [], "errors");
+  },
+
+  "a debt is settled within its group: the payment is one of that group, and what the two owe each other elsewhere stays": async () => {
+    const { page, app } = await alex();
+    const place = await group(app, "Weekend crew");
+    await place.locator(".settle-key").click();
+    const asking = app.locator(".sheet:has(.group-owing)");
+    await becomes(() => asking.locator(".row").evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["Boris you owe €38", "Mila owes you €32"], "several owe or are owed: with whom?");
+    await asking.locator(".row", { hasText: "Boris" }).click();
+    const sheet = app.getByRole("dialog", { name: "Settle up · Weekend crew" });
+    await sheet.waitFor();
+    await asking.waitFor({ state: "detached" });
+    await rest(page, ".sheet, .sheet .coin");
+    same((await typedIn(page, ".sheet")()), "€38", "what is owed in this group, not in all");
+    await drag(page, sheet.locator(".coin"), 260);
+    await sheet.waitFor({ state: "detached" });
+    await becomes(said(place), { head: "You get back €32", people: ["Mila owes you €32", "Boris settled up"], awake: ["Mila", "You"], shared: ["You paid Boris back", "You paid Boris back", "Concert tickets", "Weekend house"] },
+      "paid, and he has fallen asleep by the fire");
+    // Only one is left to settle with: nothing is asked. A row that is pulled leads there as well.
+    await clearNotes(page);
+    await place.locator(".settle-key").click();
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    same([await asking.count(), await typedIn(page, ".sheet")()], [0, "€32"], "straight to the one there is");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    await drag(page, place.locator(".row", { hasText: "Mila" }), -190);
+    await sheet.waitFor();
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await place.waitFor({ state: "detached" });
+    // In all the user owed him 16.15: with 38 paid, he owes the rest.
+    await becomes(debt(app, "Boris"), "Boris owes you, you owe €21.85 RSD 1,200", "in all, it is less by what was paid");
+    same(page.errors, [], "errors");
+  },
+
+  "an expense begun on the page of a group is one of that group, says so, and is taken out of it where its people are picked": async () => {
+    const { page, app } = await alex();
+    const place = await group(app, "Weekend crew");
+    await place.getByRole("button", { name: "New split" }).click();
+    await app.locator(".compose").waitFor();
+    await becomes(async () => [await middle(app)(), await inGroup(app)()], ["Split evenly", ["Weekend crew"]], "all of them are in it already, and so is the group");
+    // One's own expense is nobody else's, and in no group.
+    await turn(app, "Your own expense");
+    same(await inGroup(app)(), [], "nothing of a group on one's own");
+    await turn(app, "Split evenly");
+    same(await inGroup(app)(), ["Weekend crew"], "and it is back with the people");
+    await page.keyboard.type("30");
+    await save(app);
+    const card = app.locator(".layer.split").last();
+    await card.waitFor();
+    same(await text(card.locator(".split-group"))(), "Weekend crew", "the card says which group it is of");
+    await clearNotes(page);
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached" });
+    const crew = ["You paid Boris back", "Concert tickets", "Weekend house"];
+    await becomes(said(place), { head: "You get back €14", people: ["Mila owes you €42", "Boris you owe €28"], awake: ["Mila", "You", "Boris"], shared: ["Other", ...crew] }, "and it is counted there");
+
+    // Where its people are picked, the group is marked. A tap takes the expense out of it, and leaves everyone in.
+    await place.locator(".row", { hasText: "Other" }).click();
+    await card.waitFor();
+    await edit(app);
+    await who(app).click();
+    await becomes(() => step(app).locator(".recent-group.on").allInnerTexts(), ["Weekend crew"], "the group it is of");
+    await step(app).locator(".recent-group.on").click();
+    await becomes(() => step(app).locator(".recent-group.on").count(), 0, "it isn't any more");
+    same(await step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila", "Boris"], "with the same people in it");
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Who paid", "on to who paid");
+    await step(app).locator(".row", { hasText: "You" }).first().click();
+    await app.locator(".flow").waitFor({ state: "detached" });
+    same(await inGroup(app)(), [], "no group next to the way");
+    await save(app);
+    await becomes(() => app.locator(".compose").count(), 0, "saved");
+    same(await card.locator(".split-group").count(), 0, "nor on its card");
+    await clearNotes(page);
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached" });
+    await becomes(async () => { const { head, shared } = await said(place)(); return [head, shared]; }, ["You owe €6", crew], "and what stands in the group is what it was");
+    same(page.errors, [], "errors");
+  },
+
+  "a finger moves the row of groups along, moves the page up and down from it, and pulls the screen back only where the row begins": async () => {
+    const { page, app, pull, lift } = await touched({ query: "?data=crowd" });
+    await app.locator(".home-page .section header .link", { hasText: "Groups" }).click();
+    const list = app.locator(".friends-page");
+    const strip = list.locator(".group-tiles");
+    await rest(page, ".friends-page .group-tiles");
+    const at = () => strip.evaluate((node) => Math.round(node.scrollLeft));
+    const y = await strip.evaluate((node) => Math.round(node.getBoundingClientRect().top + 50));
+    await pull(330, y, -240);
+    await becomes(async () => await at() > 100, true, "the row goes along with the finger");
+    await page.waitForTimeout(900);
+    const along = await at();
+    await pull(60, y, 150, 0, { hold: true });
+    const back = await at();
+    same([back < along, (await pile(page)).at(-1).screen], [true, 0], `the other way it comes back (${along} to ${back}), and the screen isn't pulled with it`);
+    await lift();
+    await page.waitForTimeout(900);
+    // Up and down it is the page that moves, wherever the finger is.
+    await pull(195, y, 0, -160);
+    await becomes(() => list.evaluate((node) => node.scrollTop > 60), true, "up and down the page goes on under it");
+    await page.waitForTimeout(900);
+    await list.evaluate((node) => { node.scrollTop = 0; });
+    await strip.evaluate((node) => { node.scrollLeft = 0; });
+    await page.waitForTimeout(700);
+    await pull(60, y, 240);
+    await list.waitFor({ state: "detached" });
     same(page.errors, [], "errors");
   },
 
@@ -7220,13 +7380,12 @@ await run({
     await becomes(chips, ["Weekend crew", "Group", "Note"], "and his page says so under the sheet already");
     await page.keyboard.press("Escape");
     await becomes(() => app.locator(".sheet").count(), 0, "the sheet is closed");
-    // The chip of a group leads to the group itself.
+    // The chip of a group leads to the page of that group.
     await app.locator(".friend-chips").last().locator(".chip.in-group").click();
-    const screen = app.locator(".layer.group");
-    await screen.waitFor();
-    same([await screen.locator("#group-name").inputValue(), await screen.locator(".roster .row.on .row-title").allInnerTexts()], ["Weekend crew", ["Mila", "Boris", "Dan"]], "the group, with him in it");
+    const place = app.locator(".layer:has(.group-scene)").last();
+    await becomes(async () => [await place.locator(".header").innerText(), (await said(place)()).people], ["Weekend crew", ["Boris you owe €38", "Mila owes you €32", "Dan settled up"]], "the group, with him in it");
     await page.keyboard.press("Escape");
-    await screen.waitFor({ state: "detached" });
+    await place.waitFor({ state: "detached" });
     await page.keyboard.press("Escape");
     await app.locator(".hero.friend").waitFor({ state: "detached" });
 

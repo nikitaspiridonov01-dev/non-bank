@@ -159,6 +159,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
       }],
     };
   };
+  /** The group it is one of, for the one who looks. */
+  const group = state.groups.find((one) => one.id === split.group);
   // A category of the friend who made the split may be unknown here: then its picture is all there is.
   const kind = state.categories.find((category) => category.id === split.category);
 
@@ -243,9 +245,14 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
               items={shown?.items ?? []} charges={shown?.charges ?? []} outcome={outcome(one.id)} onFriend={(friend) => nav.open({ name: "friend", id: friend })}
               part={(line) => partOfLine(line, one.id, ids)} />
           )}
-          {!payback && (!told || (plan?.rule && coming !== "stopped")) && (
+          {(!(payback || told) || group || (plan?.rule && coming !== "stopped")) && (
             <div className="split-how">
-              {!told && <p className="split-mode">{divided}</p>}
+              {!payback && !told && <p className="split-mode">{divided}</p>}
+              {group && (
+                <Tap className="split-group in-group" onClick={() => nav.open({ name: "group", id: group.id })}>
+                  <Icon name="people" size={16} /><span>{group.name}</span><Icon name="next" size={13} />
+                </Tap>
+              )}
               {plan?.rule && coming !== "stopped" && (
                 <Tap className="split-repeats" feel="select" onClick={() => setComing("open")}>
                   <Icon name="repeat" size={15} />{t.plan.card.repeats(repeatLabel(plan.rule, split.date))}<Icon name="next" size={13} />

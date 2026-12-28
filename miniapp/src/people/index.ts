@@ -8,4 +8,5 @@ export { FriendsScreen } from "../screens/Friends.tsx";
 export { NewFriend } from "../screens/NewFriend.tsx";
 export { PaybackSheet, SettleSheet } from "../screens/Settle.tsx";
 export { DetailsTip } from "./Details.tsx";
-export { GroupScreen } from "./Groups.tsx";
+export { GroupScreen } from "./Group.tsx";
+export { GroupEdit } from "./Groups.tsx";

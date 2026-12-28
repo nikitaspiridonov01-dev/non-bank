@@ -35,9 +35,10 @@ export function OtherAppSheet({ open, onClose, onSent, allow }: { open: boolean;
     return people.filter((person) => met.has(person.id));
   }, [people, splits]);
   const written = useMemo(() => {
-    const group = groups.find((one) => one.id === scope);
-    const only = scope === "" ? null : new Set([me.id, ...(group ? group.people : [scope])]);
-    return toWrite(splits, { only, me: me.id, categoryTitle: (id) => categoryTitle(categoryOf(categories, id)) });
+    // Of a group, what was shared in it: also with someone who isn't in it any more, and nothing its people shared elsewhere.
+    const group = groups.some((one) => one.id === scope);
+    const only = scope === "" || group ? null : new Set([me.id, scope]);
+    return toWrite(group ? splits.filter((split) => split.group === scope) : splits, { only, me: me.id, categoryTitle: (id) => categoryTitle(categoryOf(categories, id)) });
   }, [splits, groups, scope, me.id, categories]);
 
   const send = async (kind: Kind) => {
@@ -81,7 +82,7 @@ export function OtherAppSheet({ open, onClose, onSent, allow }: { open: boolean;
         {(friends.length > 0 || groups.length > 0) && (
           <div className="chips other-app-chips" role="radiogroup" aria-label={x.whose}>
             {chip("", x.everyone)}
-            {groups.filter((group) => group.people.length > 0).map((group) => chip(group.id, group.name, <Icon name="people" size={16} />))}
+            {groups.filter((group) => splits.some((split) => split.group === group.id)).map((group) => chip(group.id, group.name, <Icon name="people" size={16} />))}
             {friends.map((person) => chip(person.id, person.name, <span className="chip-cat"><Cat id={person.id} size={20} /></span>))}
           </div>
         )}

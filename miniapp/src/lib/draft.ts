@@ -33,6 +33,8 @@ export interface Draft {
   /** One person, or how much each of several put in. With nothing typed for any of them they paid the same, whatever the total is. */
   paid: string | Typed;
   lines: readonly SplitLine[];
+  /** The group it belongs to, null once it was taken out of one. Undefined for one that has never been in any. */
+  group?: string | null | undefined;
 }
 
 export type Problem =
@@ -202,6 +204,7 @@ export function toSplit(draft: Draft, now: number): { data: SplitData; lines: Sp
       currency: draft.currency, total, date: draft.date ?? now,
       members: everyone.map((id) => ({ id, paid: paid.get(id) ?? 0, owed: shares.get(id) ?? 0 })),
       ...(kept ? { weights: kept } : {}),
+      ...(draft.group === undefined ? {} : { group: draft.group }),
     },
     // The receipt stays with the split however it is shared; whose each line is, only by items.
     lines: draft.mode === "items" ? draft.lines.map(tidyLine) : draft.lines.map((line) => sharedLike(line, { assignees: [] })),
@@ -230,5 +233,6 @@ export function fromSplit(split: SplitData, lines: readonly SplitLine[]): Draft 
       : Object.fromEntries(paying.map((m) => [m.id, evenly ? "" : text(m.paid)])),
     // A percent is kept only where the amount is what it comes to: opening a split never changes what it comes to.
     lines: withHonestPercents(lines),
+    ...(split.group ? { group: split.group } : {}),
   };
 }

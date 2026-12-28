@@ -101,6 +101,8 @@ export class Context {
   /** Where to pay them, in their own words, and when they last said it is right, in seconds; set by `visit`. Empty and 0: they wrote nothing. */
   details = "";
   detailsAt = 0;
+  /** When a group they see was last changed, its name or its people, in milliseconds; set by `visit`. 0: they see none. */
+  groupsAt = 0;
   /** For what can't wait in the database for its turn: a file with the user's data, a message they are about to send to a friend. */
   readonly telegram: Bot | null;
   /** See `Platform.think`. */

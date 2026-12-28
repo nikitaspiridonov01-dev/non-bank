@@ -48,7 +48,7 @@
 :root[data-shade="dark"] .link { color: var(--on-field-2); }
 
 /* The companies of the last weeks, one tap each: a row that scrolls sideways if there are more than fit. */
-.step-recent { display: flex; gap: 8px; margin: 14px -16px 0; padding: 0 16px 2px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; }
+.step-recent { display: flex; gap: 8px; margin: 14px -16px 0; padding: 0 16px 2px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x pan-y; }
 .step-recent::-webkit-scrollbar { display: none; }
 .recent-group { flex: none; display: inline-flex; align-items: center; gap: 8px; max-width: 78%; min-height: 44px; padding: 6px 14px 6px 8px; border-radius: 16px; background: var(--card); box-shadow: var(--lift); font: 550 15px/1.2 var(--text); }
 .recent-group > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

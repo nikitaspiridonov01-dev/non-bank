@@ -36,6 +36,10 @@
 .section > header { display: flex; align-items: center; justify-content: space-between; min-height: 32px; margin-bottom: 8px; padding: 0 4px; }
 .section h2 { font: 600 19px/1.2 var(--display); }
 
+/* A group where it is only said: on a split of it, on a friend who is in it. A tag in the colours of its page. */
+.in-group { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; border-radius: 999px; color: var(--on-camp); background: var(--camp); }
+.in-group > svg { flex: none; }
+.in-group > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .list { background: var(--card); border-radius: 22px; box-shadow: var(--lift); overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; }
 .list > * + * { position: relative; }

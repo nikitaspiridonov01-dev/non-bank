@@ -1,24 +1,28 @@
-// What a user keeps about their friends for themselves: a note about each,
-// and the groups they sort them into. These are lines of their own log
-// (log.ts), so they live in their Telegram cloud, on all their devices, and
-// nobody else reads them:
+// What a user keeps about their friends for themselves: a note about each.
+// It is a line of their own log (log.ts), so it lives in their Telegram
+// cloud, on all their devices, and nobody else reads it:
 //
 //   n:<person>  the note, a text
-//   g:<group>   { name, people }
 //
 // A friend who comes to Telegram gets a new id there, and the one they had
 // becomes an alias of theirs (the server's people.ts). So a line is looked
 // for under every id a friend has had, and written under the one of today.
+//
+// The groups friends are sorted into were lines there as well:
+//
+//   g:<group>   { name, people }
+//
+// Now they are on the server, where others can be in them too (its
+// groups.ts). What is still found here, or comes back with an old copy, the
+// app hands over to the server under the same id, and takes the line away.
 
 import { GROUP_KEY, MAX_GROUP_NAME, MAX_NOTE, NOTE_KEY } from "./keys.ts";
-
-/** More than this is no longer a row of chips over a list. */
-export const MAX_GROUPS = 12;
 
 /** A friend as far as their ids go. */
 export interface Known { id: string; aliases: readonly string[] }
 
-export interface FriendGroup {
+/** A group as a line of the log had it. */
+export interface KeptGroup {
   id: string;
   name: string;
   /** Under the ids of today, each once, and only friends there still are. */
@@ -56,14 +60,15 @@ export function noteLines({ id, aliases }: Known, text: string): { put: [key: st
 export const cleanGroupName = (name: string): string => name.replace(/\s+/g, " ").trim().slice(0, MAX_GROUP_NAME);
 
 /**
- * The groups, by name. `lines` are the lines of the log whose keys begin
- * with `GROUP_KEY`; `friends` is everyone the user can split with now:
- * whoever is no longer among them is no longer in a group either.
+ * The groups there still are lines of, by name. `lines` are those of the
+ * log whose keys begin with `GROUP_KEY`; `friends` is everyone the user can
+ * split with now: whoever is no longer among them is no longer in a group
+ * either.
  */
-export function readGroups(lines: Iterable<readonly [key: string, value: unknown]>, friends: readonly Known[]): FriendGroup[] {
+export function readGroups(lines: Iterable<readonly [key: string, value: unknown]>, friends: readonly Known[]): KeptGroup[] {
   const current = new Map<string, string>();
   for (const { id, aliases } of friends) for (const one of [id, ...aliases]) current.set(one, id);
-  const groups: FriendGroup[] = [];
+  const groups: KeptGroup[] = [];
   for (const [key, value] of lines) {
     if (typeof value !== "object" || value === null) continue;
     const { name, people } = value as { name?: unknown; people?: unknown };
@@ -72,17 +77,4 @@ export function readGroups(lines: Iterable<readonly [key: string, value: unknown
     groups.push({ id: key.slice(GROUP_KEY.length), name: cleanGroupName(name), people: [...here] });
   }
   return groups.sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
-}
-
-/** The line a group is kept as. */
-export const groupLine = ({ id, name, people }: FriendGroup): [key: string, value: { name: string; people: string[] }] =>
-  [GROUP_KEY + id, { name: cleanGroupName(name), people: [...new Set(people)] }];
-
-/** The groups a friend is in, in the order they are listed. */
-export const groupsWith = (groups: readonly FriendGroup[], person: string): FriendGroup[] => groups.filter(({ people }) => people.includes(person));
-
-/** The group with a friend put into it, or taken out. */
-export function toggled(group: FriendGroup, person: string): FriendGroup {
-  const inside = group.people.includes(person);
-  return { ...group, people: inside ? group.people.filter((id) => id !== person) : [...group.people, person] };
 }

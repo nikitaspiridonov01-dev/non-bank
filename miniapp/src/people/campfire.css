@@ -1,0 +1,19 @@
+.campfire { --px: 4px; position: relative; flex: none; display: block; width: calc(15 * var(--px)); height: calc(15 * var(--px)); }
+/* The light of it on the clearing, and on whoever is around it. */
+.campfire::before {
+  content: ""; position: absolute; left: 50%; bottom: calc(-2 * var(--px)); width: calc(44 * var(--px)); height: calc(26 * var(--px)); transform: translateX(-50%); pointer-events: none;
+  background: radial-gradient(closest-side, rgb(255 176 82 / 0.5), rgb(255 160 70 / 0.18) 55%, transparent); animation: glow 2.4s steps(4) infinite alternate;
+}
+.campfire svg { position: relative; display: block; width: 100%; height: 100%; }
+/* One flame at a time. The first stands still where nothing is to move. */
+.campfire g { opacity: 0; animation: flame 0.66s steps(1) infinite; }
+.campfire g:nth-of-type(1) { opacity: 1; }
+.campfire g:nth-of-type(2) { animation-delay: -0.44s; }
+.campfire g:nth-of-type(3) { animation-delay: -0.22s; }
+.campfire i { position: absolute; left: 50%; top: 12%; width: var(--px); height: var(--px); background: #ff9a3c; opacity: 0; animation: spark 3.4s steps(9) infinite; }
+.campfire i:nth-of-type(2) { left: 36%; animation-delay: -1.3s; animation-duration: 4.2s; }
+.campfire i:nth-of-type(3) { left: 62%; animation-delay: -2.5s; animation-duration: 3.8s; }
+@keyframes flame { 0% { opacity: 1; } 33.4%, 100% { opacity: 0; } }
+@keyframes glow { from { opacity: 0.65; } to { opacity: 1; } }
+@keyframes spark { 0%, 55% { transform: none; opacity: 0; } 58% { opacity: 1; } 100% { transform: translate(6px, -46px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .campfire g { animation: none; } .campfire i { display: none; } }

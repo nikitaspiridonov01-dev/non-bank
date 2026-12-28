@@ -37,32 +37,45 @@ const en = {
   yes: "Yes",
   change: "Change",
 
-  // Groups of friends.
-  groups: "Groups",
+  // Groups of friends, as they are made and changed.
   group: "Group",
   groupNew: "New group",
-  /** On a chip next to other groups, and on the chip of a friend's page. */
-  groupNewShort: "New",
+  /** On a chip of a friend's page: the way to put them into one. */
   groupShort: "Group",
-  groupAll: "All",
   groupName: "Flat, trip, office…",
   groupNobody: "Tick who is in it",
   groupNeedsName: "Give it a name",
-  groupNeedsPeople: "Tick who is in it",
-  groupSave: (n: number) => `Save · ${n} ${n === 1 ? "friend" : "friends"}`,
+  groupSave: (n: number) => (n === 0 ? "Save" : `Save · ${n} ${n === 1 ? "friend" : "friends"}`),
   groupEdit: (name: string) => `Change ${name}`,
   groupsOf: (name: string) => `Groups with ${name}`,
   groupDeleteAsk: (name: string) => `Delete ${name}?`,
   groupDeleteNote: "Only the group goes. The friends in it and everything you shared stay.",
   groupDeleted: (name: string) => `${name} deleted`,
-  /** A group as its chip is read out. */
-  groupChip: (name: string, n: number) => `${name}, ${n} ${n === 1 ? "friend" : "friends"}`,
-  /** Under the chips: what the people listed come to, together. */
-  groupTogether: "Together",
-  groupOwed: (sum: string) => `you get back ${sum}`,
-  groupOwes: (sum: string) => `you owe ${sum}`,
-  /** Nobody of a group is in the list as it is narrowed now. */
-  groupEmpty: "Nobody of this group here",
+  // Someone else sees the group as well: then it is not the user's to delete, only to leave.
+  groupLeave: "Leave the group",
+  groupLeaveAsk: (name: string) => `Leave ${name}?`,
+  groupLeaveNote: "The others keep the group. What you shared stays with you, and so do the debts.",
+  groupLeaveYes: "Leave",
+  groupLeftIt: (name: string) => `You left ${name}`,
+
+  // The page of a group.
+  groupPeople: "Members",
+  groupRest: (n: number) => `${n} more`,
+  /** Next to the debt of someone who took part in something here, and isn't in the group, or isn't any more. */
+  groupLeft: "not in the group",
+  /** Of a friend who hasn't come by the group's link yet, once others have. */
+  groupNotIn: "doesn’t see the group yet",
+  /** Under the heading of what was shared: what all of it came to, and the user's part. */
+  groupSpent: (all: string, mine: string) => `${all} together, your share ${mine}`,
+  groupNone: "Nothing shared here yet",
+  groupNoneNote: "What you add here counts in the group, and in your overall total too.",
+  groupBring: (n: number) => (n === 1 ? "Add an earlier split" : `Add ${n} earlier splits`),
+  groupBringTitle: (name: string) => `Add to ${name}`,
+  groupBringNote: "Only people of the group took part in these. They stay as they are, and from now on count in the group too.",
+  groupBringYes: (n: number) => `Add ${n} ${n === 1 ? "split" : "splits"}`,
+  groupBrought: (n: number) => `${n} ${n === 1 ? "split" : "splits"} added to the group`,
+  groupGone: "This group isn’t here any more",
+  groupGoneNote: "It was deleted, or you are no longer in it. Everything you shared is still in your list.",
   noteShort: "Note",
 };
 

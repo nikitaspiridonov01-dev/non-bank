@@ -3,7 +3,7 @@
 // dozen currencies, dinners of fifteen, long names, tiny and huge amounts.
 // It is laid over the usual story, so everybody of that is in it as well.
 
-import { type Expense, type SplitLine, Book, CloudLog, allocate, equalShares, groupLine, itemShares, minorDigits, settled } from "@nonbank/core";
+import { type Expense, type SplitLine, Book, CloudLog, allocate, equalShares, itemShares, minorDigits, settled } from "@nonbank/core";
 import { WALLET_KEY, encodeWallet, recognise, walletId } from "@nonbank/core/chains";
 import type { SplitData } from "@nonbank/server";
 import { SAMPLE_WALLETS } from "./chain.ts";
@@ -179,10 +179,29 @@ export async function crowd(world: World): Promise<void> {
   await plan({ title: "Cleaning", emoji: "🧹", category: "maintenance" }, 4_500, [ALEX, f.katya, f.lyosha], { every: "week", days: [6], time: "09:00" }, 4, 7, 12);
   await world.ago(20, () => mila("details_save", { details: "Bank of the Example, Zürich\nMila Example\nIBAN CH00 0000 0000 0000 0000 0\nBIC EXAMPLEXXX\n\nRevolut @mila.demo\nPayPal mila@example.org" }));
 
+  // Groups of every size: a large one with many kinds of money in it, and with someone from outside; one that nothing was brought into yet,
+  // though there is what could be (`null`); and two in which nothing was ever shared.
+  const groups: [id: string, name: string, people: string[], also: string[] | null][] = [
+    ["SkiInTheAlps", "Лыжи", [MILA, BORIS, f.sasha, f.soren, f.jb, f.chloe, f.anna, f.leo, f.yo], ["Flat, petrol and the ferry"]],
+    ["BakerStreet1", "Flat on Baker Street", [f.katya, f.lyosha, f.soren, f.yo], []],
+    ["GamesOnWed12", "Настольные игры в среду", [MILA, f.priya, f.noor, f.yuki], null],
+    ["OfficeLunch1", "Office", [f.sasha, f.max, f.anna, f.annaP, f.priya, f.tomas, f.yuki, f.noor, f.giorgos, f.lyosha, f.leo], []],
+  ];
+  const free = new Map((await alex("sync")).splits.map((split) => [split.id, split]));
+  for (const [group, name, people, also] of groups) {
+    const inside = new Set([ALEX, ...people]);
+    const theirs = [...free.values()].filter((split) => also?.includes(split.title) || split.members.every((member) => inside.has(member.id)));
+    for (const split of theirs) free.delete(split.id);
+    await world.ago(100, () => alex("group_create", { id: group, name, people }));
+    if (also) await alex("group_bring", { id: group, splits: theirs.map((split) => split.id) });
+  }
+  await world.ago(110, () => alex("group_create", { id: "FamilyOfFour", name: "Семья", people: [f.max, f.katya] }));
+  await world.ago(120, () => alex("group_create", { id: "TheBandAgain", name: "Band", people: [f.tomas, f.giorgos] }));
+
   await personal(world, f, at, roll);
 }
 
-/** Alex's own: a year of expenses, categories of their own, everything that repeats, groups, notes and wallets. */
+/** Alex's own: a year of expenses, categories of their own, everything that repeats, notes and wallets. */
 async function personal(world: World, f: Record<Name, string>, at: (days: number) => number, roll: ReturnType<typeof dice>): Promise<void> {
   const { cloud, local } = world.storage("alex");
   const book = new Book(new CloudLog({ cloud, local, device: "desktop" }));
@@ -214,12 +233,6 @@ async function personal(world: World, f: Record<Name, string>, at: (days: number
     every({ every: "week", days: [2], time: "19:00" }, 3_500, "music", "Piano lesson"), every({ every: "month", days: [15], time: "09:00" }, 4_900, "healthcare", "Gym"),
     every({ every: "month", days: [20], time: "09:00" }, 999, "subscription", "Облако для фотографий и резервных копий"), every({ every: "year", month: 3, day: 14, time: "09:00" }, 38_000, "general", "Insurance", "CHF"),
   );
-  const groups: [id: string, name: string, people: string[]][] = [
-    ["ski", "Лыжи", [MILA, BORIS, f.sasha, f.soren, f.jb, f.chloe, f.anna, f.leo, f.yo]], ["flat", "Flat on Baker Street", [f.katya, f.lyosha, f.soren, f.yo]],
-    ["office", "Office", [f.sasha, f.max, f.anna, f.annaP, f.priya, f.tomas, f.yuki, f.noor, f.giorgos, f.lyosha, f.leo]], ["family", "Семья", [f.sasha, f.leo]],
-    ["games", "Настольные игры по средам", [MILA, f.priya, f.noor, f.yuki]], ["band", "Band", [f.tomas, f.giorgos]],
-  ];
-  await book.log.put(groups.map(([group, name, people]) => groupLine({ id: group, name, people })));
   await book.log.put([
     [`n:${f.sasha}`, "Карта для переводов: 0000 0000 0000 0000, банк «Пример»\nНе ест рыбу и орехи"], [`n:${f.max}`, "IBAN DE00 0000 0000 0000 0000 00"], [`n:${MILA}`, "Любит, когда долг возвращают в франках"],
   ]);

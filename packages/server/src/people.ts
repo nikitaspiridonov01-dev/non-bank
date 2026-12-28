@@ -37,9 +37,11 @@ interface PersonRow {
 }
 
 /**
- * Everyone the user added, and everyone in their splits. Who is in the
- * splits is found first, each of them once, and only then their names: the
- * same few people are in most of a user's splits.
+ * Everyone the user added, everyone in their splits, and everyone in the
+ * groups they see. Who is in the splits is found first, each of them once,
+ * and only then their names: the same few people are in most of a user's
+ * splits. Someone who is only in a group with the user comes with their
+ * name alone: where to pay them is for those who have something to pay.
  */
 export async function listPeople(ctx: Context): Promise<Person[]> {
   const rows = await ctx.db.all<PersonRow>(
@@ -53,7 +55,12 @@ export async function listPeople(ctx: Context): Promise<Person[]> {
      UNION
      SELECT p.id, p.user_id, p.name, p.owner, u.name, u.username, u.details, u.details_at
        FROM people p LEFT JOIN users u ON u.id = p.user_id
-      WHERE p.owner = :user`,
+      WHERE p.owner = :user
+     UNION
+     SELECT gp.person, gp.user_id, p.name, p.owner, u.name, NULL, NULL, NULL
+       FROM group_people mine JOIN group_people gp ON gp.group_id = mine.group_id
+       LEFT JOIN people p ON p.id = gp.person LEFT JOIN users u ON u.id = gp.user_id
+      WHERE mine.user_id = :user AND mine.joined = 1`,
     { user: ctx.user.id },
   );
 
@@ -63,7 +70,7 @@ export async function listPeople(ctx: Context): Promise<Person[]> {
     if (id === ctx.me) {
       // Someone's contact that turned out to be this user: their old splits name it.
       const self = people.get(id) ?? { id, name: ctx.name, telegram: true, own: false, aliases: [], rank: 0 };
-      if (row.id !== id) self.aliases.push(row.id);
+      if (row.id !== id && !self.aliases.includes(row.id)) self.aliases.push(row.id);
       people.set(id, self);
       continue;
     }
@@ -74,17 +81,17 @@ export async function listPeople(ctx: Context): Promise<Person[]> {
       own && row.contact ? [row.contact, 0]
       : row.telegram ? [row.telegram, 1]
       : [row.contact ?? "Someone", 2];
+    // The same person may come more than once: under names they had before, and from a group without what the splits tell of them.
+    const told = { ...(row.username && { username: row.username }), ...(row.details && { details: row.details, detailsAt: row.details_at ?? 0 }) };
     const known = people.get(id);
     if (!known) {
-      people.set(id, {
-        id, name, telegram: row.user_id !== null, own, aliases: row.id === id ? [] : [row.id], rank, ...(row.username && { username: row.username }),
-        ...(row.details && { details: row.details, detailsAt: row.details_at ?? 0 }),
-      });
+      people.set(id, { id, name, telegram: row.user_id !== null, own, aliases: row.id === id ? [] : [row.id], rank, ...told });
       continue;
     }
     if (rank < known.rank) Object.assign(known, { name, rank });
+    Object.assign(known, told);
     known.own ||= own;
-    if (row.id !== id) known.aliases.push(row.id);
+    if (row.id !== id && !known.aliases.includes(row.id)) known.aliases.push(row.id);
   }
   return [...people.values()]
     .map(({ rank: _, ...person }) => person)
@@ -93,9 +100,9 @@ export async function listPeople(ctx: Context): Promise<Person[]> {
 
 /**
  * The current id of everyone in `ids`, and proof that the user may put them
- * into a split: people they added, people they already share a split with,
- * and themselves. Without this check anyone could send splits, and with them
- * messages from the bot, to any Telegram user.
+ * into a split: people they added, people they already share a split or a
+ * group with, and themselves. Without this check anyone could send splits,
+ * and with them messages from the bot, to any Telegram user.
  */
 export async function resolvePeople(
   ctx: Context,
@@ -111,7 +118,10 @@ export async function resolvePeople(
                          WHERE other.person = j.value)
              OR EXISTS (SELECT 1 FROM split_people other
                           JOIN split_people mine ON mine.split_id = other.split_id AND mine.user_id = :user AND mine.gone = 0
-                         WHERE other.user_id = CAST(substr(j.value, 2) AS INTEGER) AND j.value LIKE 'u%')) AS allowed
+                         WHERE other.user_id = CAST(substr(j.value, 2) AS INTEGER) AND j.value LIKE 'u%')
+             OR EXISTS (SELECT 1 FROM group_people mine JOIN group_people other ON other.group_id = mine.group_id
+                         WHERE mine.user_id = :user AND mine.joined = 1
+                           AND (other.person = j.value OR (other.user_id = CAST(substr(j.value, 2) AS INTEGER) AND j.value LIKE 'u%')))) AS allowed
        FROM json_each(:ids) j LEFT JOIN people p ON p.id = j.value`,
     { user: ctx.user.id, ids: JSON.stringify(ids) },
   );
@@ -163,7 +173,11 @@ export async function savePerson(ctx: Context, input: Input): Promise<{ id: stri
   return { id };
 }
 
-/** Removes someone the user added, unless they are in a split. */
+/**
+ * Removes someone the user added, unless they are in a split or in a group
+ * that others see as well: there the name is somebody's still. Out of the
+ * groups that only the user sees they go by this.
+ */
 export async function deletePerson(ctx: Context, input: Input): Promise<Record<string, never>> {
   const id = matching(input, "id", PERSON);
   const column = personUser(id) === null ? "id = :id" : "user_id = CAST(substr(:id, 2) AS INTEGER)";
@@ -180,12 +194,22 @@ export async function deletePerson(ctx: Context, input: Input): Promise<Record<s
       WHERE p.${column} AND p.owner = :user LIMIT 1`,
     { id, user: ctx.user.id },
   );
-  if (planned) throw new ApiError("in_use");
-  const [, deleted] = await ctx.db.batch([
+  // Under any of their names: as a friend is one person, whatever they are called there.
+  const inside = `SELECT gp.group_id, gp.person FROM people p JOIN group_people gp ON gp.person = p.id OR gp.user_id = p.user_id
+       JOIN group_people mine ON mine.group_id = gp.group_id AND mine.user_id = :user AND mine.joined = 1
+      WHERE p.${column} AND p.owner = :user`;
+  const together = planned ?? await ctx.db.get(
+    `SELECT 1 FROM (${inside}) seen JOIN group_people other ON other.group_id = seen.group_id AND other.joined = 1 AND other.user_id <> :user LIMIT 1`,
+    { id, user: ctx.user.id },
+  );
+  if (together) throw new ApiError("in_use");
+  const deleted = (await ctx.db.batch([
+    { sql: `UPDATE groups SET changed_at = :ms WHERE id IN (SELECT group_id FROM (${inside}))`, params: { id, user: ctx.user.id, ms: ctx.ms } },
+    { sql: `DELETE FROM group_people WHERE (group_id, person) IN (${inside})`, params: { id, user: ctx.user.id } },
     // The link to what was shared with them has nobody to show anything to.
     { sql: `DELETE FROM invites WHERE owner = :user AND person IN (SELECT id FROM people WHERE ${column} AND owner = :user)`, params: { id, user: ctx.user.id } },
     { sql: `DELETE FROM people WHERE ${column} AND owner = :user`, params: { id, user: ctx.user.id } },
-  ]);
+  ])).at(-1);
   if (deleted === 0) throw new ApiError("not_found", "person");
   return {};
 }

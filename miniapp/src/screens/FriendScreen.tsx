@@ -154,7 +154,7 @@ function FriendCat({ id, name, asleep }: { id: string; name: string; asleep: boo
  * amounts are typed with, and on it the coin that will be handed over. Now
  * and then the coin turns, and when the key is pressed it jumps out of it.
  */
-function SettleKey({ onClick }: { onClick: () => void }) {
+export function SettleKey({ quiet = false, onClick }: { quiet?: boolean; onClick: () => void }) {
   const coin = useRef<HTMLSpanElement>(null);
   const toss = () => {
     if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -167,7 +167,7 @@ function SettleKey({ onClick }: { onClick: () => void }) {
     onClick();
   };
   return (
-    <Tap className="pixel-key main settle-key" onClick={toss}>
+    <Tap className={quiet ? "pixel-key quiet settle-key" : "pixel-key main settle-key"} onClick={toss}>
       <span className="pixel-key-face"><span ref={coin} className="settle-key-coin"><Coin size={33} /></span>{t.friend.settle}</span>
     </Tap>
   );

@@ -76,6 +76,8 @@ export interface Composing {
   plan?: Plan;
   /** Friends a new split is started with. */
   people?: readonly string[];
+  /** The group it is made in: once it is shared, it is one of that group. */
+  group?: string;
   /** The user came to split something: it opens on a way to share it, not as their own. */
   flow?: boolean;
   /** A photo of a receipt the user sent to the bot's chat: it is read at once, to be split. */
@@ -89,7 +91,7 @@ export interface Composing {
  * else is in it: the same screen for both. The ways to share it stand side
  * by side at its top, and a finger turns from one to the next.
  */
-export function Compose({ split, expense, card = false, repeat, plan, people, flow = false, photo, scan = false }: Composing) {
+export function Compose({ split, expense, card = false, repeat, plan, people, group, flow = false, photo, scan = false }: Composing) {
   const store = useStore();
   const me = useApp((s) => s.me.id);
   const currency = useApp((s) => s.settings.currency);
@@ -108,7 +110,7 @@ export function Compose({ split, expense, card = false, repeat, plan, people, fl
   // Should it become a split, its picture is the one of its category: turning from one way to the next doesn't change what it is.
   const emoji = categoryOf(categories, from?.category ?? GENERAL)?.emoji ?? "🧾";
   // What repeats has no receipt: it is the same amount every time.
-  return <Composer draft={{ ...own(me, currency, from, date, repeat ? [] : expense?.lines), emoji }} expense={expense} card={card} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
+  return <Composer draft={{ ...own(me, currency, from, date, repeat ? [] : expense?.lines), emoji, ...(group === undefined ? {} : { group }) }} expense={expense} card={card} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
 }
 
 /** An expense of the user's own as a draft: nobody else in it, paid by them. With the receipt it was read from, if it has one. */
@@ -359,6 +361,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const now = () => Math.floor(Date.now() / 1000);
   // A split that is saved already stays on its day. Anything else may be for a day ahead, or come back.
   const planning = mine || !saved;
+  /** The group it is one of, as long as it is shared: what is the user's own is of none. */
+  const inside = mine ? undefined : state.groups.find(({ id }) => id === draft.group);
   const coming = mine ? null : planFor(draft.date, rule, now());
   const name = (id: string) => short(nameOf(state, id));
 
@@ -838,8 +842,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
       <div className={calc && asPercent !== null && !kinds ? "compose-top offering" : "compose-top"}>
         {/* Which way is in the middle. Its name leads where a tap on the scene does, and so does the plate under the amount. Money that came in
-            is nobody else's: there it leads nowhere. */}
-        <Tap className="way-name" aria-disabled={income || undefined} feel={income ? null : "tap"} whileTap={income ? {} : { scale: 0.97 }} onClick={share}>{t.compose.slides[slide].name}</Tap>
+            is nobody else's: there it leads nowhere. The group the expense is of stands next to it: it is picked where the people are. */}
+        <Tap className="way-name" aria-disabled={income || undefined} feel={income ? null : "tap"} whileTap={income ? {} : { scale: 0.97 }} onClick={share}>
+          <span>{t.compose.slides[slide].name}</span>
+          {inside && <small className="in-group"><Icon name="people" size={14} /><span>{inside.name}</span></small>}
+        </Tap>
 
         {/* What it came to stands in the middle of the room between the ways and the keys, and right under it how that is shared: a finger that has
             typed it has not far to go. With the kinds open, a tap on it brings the keys back. */}

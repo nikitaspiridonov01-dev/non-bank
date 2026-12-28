@@ -1,0 +1,32 @@
+/* A group on its page: what stands between its people and the user, and under it all of them around a fire (Group.tsx). */
+.group-scene { position: relative; min-height: 204px; display: flex; flex-direction: column; justify-content: space-between; padding: 12px 20px 0; }
+.group-scene .friend-head { flex: none; padding-bottom: 20px; }
+.group-scene .group-missing { margin-top: 4px; font-size: 13px; }
+.group-fireside { --cat: 60px; position: relative; display: flex; align-items: flex-end; justify-content: center; gap: 2px; margin: 0 -8px; }
+.group-fireside .campfire { margin: 0 6px; }
+/* The fire is behind whoever sits next to it: its light is on them all. */
+.group-mate { position: relative; z-index: 1; flex: none; display: block; line-height: 0; }
+.group-mate > span { display: block; }
+.group-mate .cat { width: var(--cat); height: calc(0.9 * var(--cat)); }
+/* On the right of the fire they look the other way: at it. */
+.group-mate.right .cat { transform: scaleX(-1); }
+.group-fireside.many { --cat: 50px; gap: 0; }
+.group-fireside.many .campfire { --px: 3px; margin: 0 4px; }
+.group-fireside .group-more { align-self: center; margin-left: 4px; padding: 5px 8px; border-radius: 11px; background: var(--field-3); color: var(--on-field); font: 600 14px/1 var(--display); }
+@media (max-width: 359px) {
+  .group-fireside { --cat: 50px; }
+  .group-fireside .campfire { --px: 3px; }
+  .group-fireside.many { --cat: 40px; }
+}
+:where(:root[data-short]) .group-scene { min-height: 176px; }
+
+/* Under the heading of what was shared: what all of it came to. */
+.group-spent { margin: -4px 0 8px; padding: 0 4px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+.group-bring { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin-top: 12px; }
+/* Splits of before, each to be left out by a tap. */
+.group-offered { flex: 0 1 auto; margin: 0 -16px; padding: 0 16px 12px; }
+.sheet.tall .group-offered { flex: 1; }
+.group-offered .row-note b { font-weight: 600; color: var(--ink); }
+.group-offered .row { height: 64px; border-radius: 0; background: none; box-shadow: none; }
+.group-offered .row + .row { border-top: 1px solid var(--line); }
+.group-offered + .button { flex: none; margin-top: 8px; }

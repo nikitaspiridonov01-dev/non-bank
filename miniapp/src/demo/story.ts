@@ -1,7 +1,7 @@
 // What happened before the demo opens: three weeks of splits between
 // friends, and Alex's own expenses.
 
-import { type Expense, type SplitLine, Book, CloudLog, breakdown, equalShares, groupLine, itemShares } from "@nonbank/core";
+import { type Expense, type SplitLine, Book, CloudLog, breakdown, equalShares, itemShares } from "@nonbank/core";
 import type { SplitData } from "@nonbank/server";
 import { RECEIPT, receiptLines } from "./receipt.ts";
 import { CAST, type World } from "./world.ts";
@@ -42,9 +42,14 @@ export async function fill(world: World): Promise<{ invite: string }> {
 
   // Boris has said where to pay him: Alex, who owes him, sees it on his page and where the debt is settled.
   await world.ago(20, () => boris("details_save", { details: "Revolut @boris.demo\nIBAN DE00 0000 0000 0000 0000 00" }));
-  await world.ago(19, () => save(boris, equally("Weekend house", "🏡", "hotel", 36_000, at(19), BORIS, [ALEX, MILA, BORIS])));
-  await world.ago(15, () => save(alex, equally("Concert tickets", "🎸", "entertainment", 9_600, at(15), ALEX, [ALEX, MILA, BORIS])));
-  await world.ago(12, () => save(alex, payback(ALEX, BORIS, 5_000, at(12))));
+  // The two Alex shares most with are a group of their own, and some of what they shared since is counted in it.
+  const group = "WeekendCrew1";
+  await world.ago(20, () => alex("group_create", { id: group, name: "Weekend crew", people: [MILA, BORIS] }));
+  const house = await world.ago(19, () => save(boris, equally("Weekend house", "🏡", "hotel", 36_000, at(19), BORIS, [ALEX, MILA, BORIS])));
+  await world.ago(18, () => alex("group_bring", { id: group, splits: [house] }));
+  // From here on it is said as they are made.
+  await world.ago(15, () => save(alex, { ...equally("Concert tickets", "🎸", "entertainment", 9_600, at(15), ALEX, [ALEX, MILA, BORIS]), group }));
+  await world.ago(12, () => save(alex, { ...payback(ALEX, BORIS, 5_000, at(12)), group }));
   await world.ago(9, () => save(alex, equally("Present for Vera’s sister", "🎁", "gift", 4_500, at(9), vera, [ALEX, MILA, vera])));
   await world.ago(6, () => save(boris, equally("Taxi to the airport", "🚕", "transport", 240_000, at(6), BORIS, [ALEX, BORIS], "RSD")));
 
@@ -120,6 +125,4 @@ async function personal(world: World, at: (days: number) => number): Promise<voi
   await book.save(...spent.map((entry) => expense(entry)), expense([22.2, 240_000, "salary", "Salary"], true));
   await book.saveRepeat(...repeats);
   await book.saveSettings({ currency: "EUR" });
-  // The two Alex shares most with are a group of their own: one tap where a split asks who is in it.
-  await book.log.put([groupLine({ id: "weekend", name: "Weekend crew", people: [MILA, BORIS] })]);
 }

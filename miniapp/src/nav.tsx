@@ -16,8 +16,10 @@ export type Route =
   | { name: "friend"; id: string }
   /** Everyone the user splits with: the first page lists only those it has rows for. */
   | { name: "friends" }
-  /** A group of friends to name and fill: a new one, with whoever it begins with, or the one with this id. */
-  | { name: "group"; id?: string; first?: readonly string[] }
+  /** A group of friends: who is in it, what stands between them and the user, what they shared. */
+  | { name: "group"; id: string }
+  /** The same to name and fill: a new one, with whoever it begins with, or the one with this id. */
+  | { name: "groupEdit"; id?: string; first?: readonly string[] }
   /** An expense or income of the user's own, to look at. */
   | { name: "expense"; id: string }
   /** A new friend, by name. Whoever asked for them hears who it is. */

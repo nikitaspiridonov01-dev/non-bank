@@ -82,10 +82,20 @@ export async function link(ctx: Context, person: string, user: number): Promise<
   const [linked] = await ctx.db.batch([
     { sql: "UPDATE people SET user_id = :user WHERE id = :person AND user_id IS NULL", params: { person, user } },
     {
-      sql: `UPDATE split_people SET user_id = :user, changed_at = :ms
+      // A split of a group they see already is in it for them as well.
+      sql: `UPDATE split_people SET user_id = :user, changed_at = :ms,
+                   group_id = (SELECT other.group_id FROM split_people other
+                                 JOIN group_people gp ON gp.group_id = other.group_id AND gp.user_id = :user AND gp.joined = 1
+                                WHERE other.split_id = split_people.split_id AND other.gone = 0 LIMIT 1)
              WHERE person = :person AND EXISTS (SELECT 1 FROM people WHERE id = :person AND user_id = :user)`,
       params: { person, user, ms: ctx.ms },
     },
+    // In groups it is only known now who the name is. To see one of them takes its own link.
+    {
+      sql: `UPDATE group_people SET user_id = :user WHERE person = :person AND EXISTS (SELECT 1 FROM people WHERE id = :person AND user_id = :user)`,
+      params: { person, user },
+    },
+    { sql: "UPDATE groups SET changed_at = :ms WHERE id IN (SELECT group_id FROM group_people WHERE person = :person AND user_id = :user)", params: { person, user, ms: ctx.ms } },
     {
       // For the others in those splits a name has become a person on Telegram: their next look brings it.
       sql: `UPDATE split_people SET changed_at = :ms
@@ -107,7 +117,8 @@ export async function link(ctx: Context, person: string, user: number): Promise<
 
 /**
  * The wrong person said "that's me": the name goes back to being only a
- * name, and the splits disappear from their app.
+ * name, and the splits disappear from their app, with the groups they saw
+ * by that name.
  */
 export async function unlinkPerson(ctx: Context, input: Input): Promise<Record<string, never>> {
   const id = matching(input, "id", PERSON);
@@ -152,13 +163,24 @@ async function release(ctx: Context, owner: number, user: number, names: readonl
     pick(values, ["owner", "user", "ids"]),
   );
   const saved = "SELECT split_id FROM split_people WHERE person = :telegram AND gone = 0 AND split_id IN (SELECT id FROM splits WHERE created_by = :owner)";
+  // Groups they were put into after they joined: there they are listed by the Telegram id, and don't see it. Whoever came into one by its
+  // link came as themselves, and stays.
+  const listed = `SELECT gp.group_id FROM group_people gp JOIN group_people mine ON mine.group_id = gp.group_id AND mine.user_id = :owner AND mine.joined = 1
+      WHERE gp.person = :telegram AND gp.joined = 0`;
   await ctx.db.batch([
+    { sql: `UPDATE groups SET changed_at = :ms WHERE id IN (SELECT group_id FROM group_people WHERE person IN (SELECT value FROM json_each(:ids)) OR person = :telegram)`, params: pick(values, ["ids", "telegram", "ms"]) },
     ...(another ? [] : [
+      {
+        sql: `INSERT INTO group_people (group_id, person, user_id, joined) SELECT group_id, :name, NULL, 0 FROM (${listed})
+              WHERE true ON CONFLICT (group_id, person) DO NOTHING`,
+        params: pick(values, ["name", "telegram", "owner"]),
+      },
+      { sql: `DELETE FROM group_people WHERE person = :telegram AND group_id IN (${listed})`, params: pick(values, ["telegram", "owner"]) },
       // Put the name back into them.
       {
         sql: `INSERT INTO split_people (split_id, person, user_id, gone, changed_at)
               SELECT split_id, :name, NULL, 0, :ms FROM (${saved})
-              WHERE true ON CONFLICT (split_id, person) DO UPDATE SET user_id = NULL, gone = 0, changed_at = excluded.changed_at`,
+              WHERE true ON CONFLICT (split_id, person) DO UPDATE SET user_id = NULL, group_id = NULL, gone = 0, changed_at = excluded.changed_at`,
         params: pick(values, ["name", "telegram", "owner", "ms"]),
       },
       {
@@ -189,9 +211,10 @@ async function release(ctx: Context, owner: number, user: number, names: readonl
       params: pick(values, ["ids", "user", "ms"]),
     },
     {
-      sql: "UPDATE split_people SET user_id = NULL, changed_at = :ms WHERE person IN (SELECT value FROM json_each(:ids))",
+      sql: "UPDATE split_people SET user_id = NULL, group_id = NULL, changed_at = :ms WHERE person IN (SELECT value FROM json_each(:ids))",
       params: pick(values, ["ids", "ms"]),
     },
+    { sql: "UPDATE group_people SET user_id = NULL, joined = 0 WHERE person IN (SELECT value FROM json_each(:ids))", params: pick(values, ["ids"]) },
     { sql: "UPDATE people SET user_id = NULL WHERE id IN (SELECT value FROM json_each(:ids))", params: pick(values, ["ids"]) },
   ]);
 }

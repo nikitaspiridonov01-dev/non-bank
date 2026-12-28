@@ -19,7 +19,7 @@ import { Button, Sheet, Tap, settle, spring, useLetGo } from "../../ui/kit.tsx";
 import { type Pulling, usePull } from "../../ui/pull.ts";
 import { COMES_MS } from "../../ui/rise.ts";
 import { Strip, underway } from "../../ui/slide.ts";
-import { useGroups } from "../../lib/groups.ts";
+import { byUse, useGroups } from "../../lib/groups.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
 import { ItemsStep, ReviewStep } from "./Items.tsx";
@@ -310,11 +310,11 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
         // Only to be confirmed, with the people it was shared between so far that is all, where the way asks no more of them. With anybody else, who paid is asked again as well.
         const sure = start === "confirm" && afterPeople(work, total)[0]?.name === "payer" ? draft.people : undefined;
         return (
-          <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent sure={sure}
+          <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent sure={sure} group={work.group}
             // Nobody is in it yet: the user is, unless they say otherwise.
             first={work.people.length > 0 ? work.people : [me]} onTicked={live ? setTicked : undefined}
-            onNext={(people) => {
-              const next = withPeople(work, people);
+            onNext={(people, group) => {
+              const next = { ...withPeople(work, people), group };
               if (sure && alike(people, sure)) return done(next);
               setWork(next);
               go(...afterPeople(next, draftTotal(next)));
@@ -487,23 +487,31 @@ function Front({ pulling, low, level = false, scrolled, children }: {
 const alike = (some: readonly string[], others: readonly string[]) => some.length === others.length && some.every((id) => others.includes(id));
 
 /**
- * Several people to tick: who is in, or who paid. With `recent`, the
- * companies of the last weeks are one tap each.
+ * Several people to tick: who is in, or who paid. With `recent`, the groups
+ * and the companies of the last weeks are one tap each.
+ *
+ * A group is more than its people: what is shared with a tap on it is
+ * counted in that group (`group`), also with someone more or someone less.
+ * A second tap takes it out of the group and leaves the people.
  */
-function People({ title, note, hint, first, recent = false, listed = false, sure, onTicked, onNext }: {
+function People({ title, note, hint, first, recent = false, listed = false, sure, group: before, onTicked, onNext }: {
   title: string; note: string; hint?: string; first: readonly string[]; recent?: boolean;
+  /** The group it is of so far. */
+  group?: string | null | undefined;
   /** With these people ticked nothing more is asked: the button says so. */
   sure?: readonly string[] | undefined;
   /** They stand as the list has them, whoever was ticked first: those who paid take no turns, and are asked what they paid in the order they are always seen in. */
   listed?: boolean;
   /** Who is ticked, told with every tick: the expense shows them at once. */
   onTicked?: ((people: readonly string[]) => void) | undefined;
-  onNext: (people: string[]) => void;
+  /** `group`: null once it was taken out of one, and undefined where there has never been any. */
+  onNext: (people: string[], group: string | null | undefined) => void;
 }) {
   const state = useApp((s) => s);
   const me = state.me.id;
   const friends = state.people.length;
   const [picked, setPicked] = useState<readonly string[]>(first);
+  const [group, setGroup] = useState(before);
   const [added, setAdded] = useState<string[]>([]);
   const ranked = useRanked(added);
   const search = useFriendSearch(ranked, "find-friend");
@@ -515,7 +523,7 @@ function People({ title, note, hint, first, recent = false, listed = false, sure
   const key = chosen.join();
   useEffect(() => { onTicked?.(chosen); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
   // The companies the user has split with lately, whatever the way was: the way is the one in the middle of the expense now.
-  const groups = useMemo(() => {
+  const companies = useMemo(() => {
     if (!recent) return [];
     const past = state.splits.filter((split) => split.kind === "expense").map((split) => ({
       mode: split.mode, date: split.date, createdAt: split.createdAt,
@@ -531,23 +539,33 @@ function People({ title, note, hint, first, recent = false, listed = false, sure
   const names = (people: readonly string[]) => list(people.filter((id) => id !== me).map((id) => nameOf(state, id)));
   const same = (people: readonly string[]) => alike(people, chosen);
   const next = sure && same(sure) ? t.flow.confirm : t.flow.next;
-  // The groups the user sorts friends into: one tap is the user and everyone of the group. A company of lately that is one of them is said once.
-  const saved = useGroups().filter((group) => group.people.length > 0).map((group) => ({ ...group, people: [me, ...group.people] }));
-  const lately = groups.filter((people) => !saved.some((group) => group.people.length === people.length && people.every((id) => group.people.includes(id))));
+  // The user's groups: a tap is the user and everyone of the group. The one it is of stands first, then the ones in use. A company of lately
+  // that is one of them is said once.
+  const { splits } = state;
+  const every = useGroups();
+  const [now] = useState(() => Math.floor(Date.now() / 1000));
+  const groups = useMemo(() => (recent ? byUse(every, splits, now).sort((a, b) => Number(b.id === before) - Number(a.id === before)).map((one) => ({ ...one, people: [me, ...one.people] })) : []),
+    [recent, every, splits, now, before, me]);
+  const lately = companies.filter((people) => !groups.some((one) => alike(one.people, people)));
+  /** Of no group: said, if it was of one, and left unsaid if it never was. */
+  const none = before === undefined ? undefined : null;
   return (
     <Step title={title} note={note}
-      footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen)}>{chosen.length > 0 ? `${next} · ${t.flow.people.selected(chosen.length)}` : next}</Button>}>
-      {saved.length + lately.length > 0 && !search.typed && (
+      footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen, group)}>{chosen.length > 0 ? `${next} · ${t.flow.people.selected(chosen.length)}` : next}</Button>}>
+      {groups.length + lately.length > 0 && !search.typed && (
         <div className="step-recent" role="group" aria-label={t.flow.recent}>
-          {saved.map((group) => (
-            <Tap key={group.id} className={same(group.people) ? "recent-group named on" : "recent-group named"} aria-pressed={same(group.people)} feel="select"
-              onClick={() => setPicked(group.people)}>
-              <Avatars ids={group.people.filter((id) => id !== me)} size={30} max={3} />
-              <span>{group.name}</span>
-            </Tap>
-          ))}
+          {groups.map(({ id, name, people }) => {
+            const on = group === id;
+            return (
+              <Tap key={id} className={on ? "recent-group named on" : "recent-group named"} aria-pressed={on} feel="select"
+                onClick={() => { setGroup(on ? none : id); if (!on) setPicked(people); }}>
+                {people.length > 1 ? <Avatars ids={people.filter((id) => id !== me)} size={30} max={3} /> : <Icon name="people" />}
+                <span>{name}</span>
+              </Tap>
+            );
+          })}
           {lately.map((people) => (
-            <Tap key={people.join()} className={same(people) ? "recent-group on" : "recent-group"} aria-pressed={same(people)} feel="select" onClick={() => setPicked(people)}>
+            <Tap key={people.join()} className={!group && same(people) ? "recent-group on" : "recent-group"} aria-pressed={!group && same(people)} feel="select" onClick={() => { setGroup(none); setPicked(people); }}>
               <Avatars ids={people.filter((id) => id !== me)} size={30} max={3} />
               <span>{names(people)}</span>
             </Tap>

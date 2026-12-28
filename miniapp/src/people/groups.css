@@ -21,25 +21,14 @@
 :where(:root[data-short]) .group-form { padding-top: 12px; gap: 8px; }
 :where(:root[data-short]) .group-form h1 { font-size: 20px; }
 
-/* The groups over a list of friends: one row of chips, and next to it the pencil of the one that is picked. */
-/* The row is as tall with the pencil as without it: nothing under it moves when a group is picked. */
-.group-bar { display: flex; align-items: center; gap: 4px; height: 44px; margin: 0 -16px 8px; padding: 0 8px 0 16px; }
-.group-chips { flex: 1; min-width: 0; padding-right: 8px; touch-action: pan-x; }
-.group-chips .chip { display: inline-flex; align-items: center; gap: 6px; }
-.group-chips .chip small { font-size: 13px; opacity: 0.6; }
-/* What makes another is a button, not one more of them: in the colour of one. */
-.group-add { background: var(--accent); color: var(--on-accent); }
-.group-bar .icon-button { flex: none; }
-/* Under the chips, of the group that is picked: what all of its people come to together. */
-.group-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; padding: 0 6px; font-size: 14px; color: var(--ink-2); }
-.group-sum span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group-sum b { flex: none; font-weight: 600; color: var(--ink); }
-.group-sum b.plus { color: var(--plus); }
-.group-sum b.minus { color: var(--minus); }
+/* What makes another is a button, not one more of them: in the colour of one. Alone on the page it is as wide as the page and no taller than a button. */
+.group-tile.group-add { width: auto; min-width: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; background: var(--accent); color: var(--on-accent); text-align: center; }
+.group-tile.group-add b { white-space: normal; }
+.group-tile.group-add:first-child { flex: 1; flex-direction: row; height: 52px; font-size: 16px; }
 
 /* On the page of a friend: the groups they are in, the way into another, and the way to a note. */
 .friend-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .friend-chips .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px 0 10px; }
-.friend-chips .chip.in-group { background: color-mix(in srgb, var(--garden) 60%, var(--card)); color: var(--ink); }
+.friend-chips .chip.in-group { background: var(--camp); color: var(--on-camp); }
 .group-pick .row-note .avatars { display: inline-flex; }
 .group-pick-new { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 48px; margin-top: 8px; }

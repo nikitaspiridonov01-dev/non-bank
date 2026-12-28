@@ -149,10 +149,11 @@ export class World {
   }
 
   /** Runs `act` as if it were that many days ago. */
-  async ago(days: number, act: () => Promise<unknown>): Promise<void> {
+  async ago<T>(days: number, act: () => Promise<T>): Promise<T> {
     this.#shift = -Math.round(days * 86_400_000);
-    await act();
+    const came = await act();
     this.#shift = 0;
+    return came;
   }
 
   api(user: TelegramUser): Api {

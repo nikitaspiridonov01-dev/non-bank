@@ -2,11 +2,12 @@ import { type Minor, convert, minorDigits, noteAbout, rate } from "@nonbank/core
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { t } from "../i18n/index.ts";
-import type { Split } from "../data/store.ts";
+import type { Group, Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { useCoinBook } from "../lib/coins.ts";
 import { day, marketRate, money, plainAmount } from "../lib/format.ts";
 import { GRAM, gramLink } from "../lib/gram.ts";
+import { standings } from "../lib/groups.ts";
 import { tag } from "../lib/seesaw.ts";
 import { type Key, press, retyped, typedAmount, typedParts, typing } from "../lib/typed.ts";
 import { copyText, haptic, openInTelegram } from "../telegram.ts";
@@ -19,21 +20,25 @@ import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet } from "./DateSheet.tsx";
 import "./settle.css";
 
-/** Pay a friend back, or note that they paid: the coin goes from one cat to the other. */
-export function SettleSheet({ person, onClose }: { person: string | null; onClose: () => void }) {
+/**
+ * Pay a friend back, or note that they paid: the coin goes from one cat to
+ * the other. In a `group` it is what stands between the two there, and the
+ * payment is one of that group.
+ */
+export function SettleSheet({ person, group, onClose }: { person: string | null; group?: Group; onClose: () => void }) {
   return (
-    <Sheet open={person !== null} onClose={onClose} title={t.settle.title}>
-      {person !== null && <Settle person={person} onDone={onClose} />}
+    <Sheet open={person !== null} onClose={onClose} title={group ? `${t.settle.title} · ${group.name}` : t.settle.title}>
+      {person !== null && <Settle person={person} group={group?.id} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function Settle({ person, onDone }: { person: string; onDone: () => void }) {
+function Settle({ person, group, onDone }: { person: string; group: string | undefined; onDone: () => void }) {
   const store = useStore();
   const state = useApp((s) => s);
   const { rates } = state;
   // The debts as they were when the sheet opened: they are gone as soon as the coin lands.
-  const [debts] = useState(() => byValue(state.debts.get(person) ?? {}, state));
+  const [debts] = useState(() => byValue((group === undefined ? state.debts : standings(state).get(group))?.get(person) ?? {}, state));
   /** What it is counted in: the currency of the debt that is paid back, or with no debt whatever it is paid in. */
   const [currency, setCurrency] = useState(debts[0]?.[0] ?? state.settings.currency);
   /** A debt may be paid in another currency: then that one is typed, and the debt takes what it is worth at the market rate. */
@@ -92,8 +97,8 @@ function Settle({ person, onDone }: { person: string; onDone: () => void }) {
   };
   const pay = async () => {
     try {
-      if (all) await store.settleAll(person, debts, { from, currency: pays, amount: typed });
-      else await store.payBack(from, to, amount, currency);
+      if (all) await store.settleAll(person, debts, { from, currency: pays, amount: typed }, group);
+      else await store.payBack(from, to, amount, currency, group);
       toast(typed === 0 ? t.settle.all.done(name) : iPay ? t.settle.paid(name) : t.settle.got(name));
     } catch (error) {
       haptic.error();

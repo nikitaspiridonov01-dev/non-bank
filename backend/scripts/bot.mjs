@@ -55,7 +55,7 @@ const SHAPE = `The value doesn't look like a token from @BotFather (digits, a co
   + `${token.length} characters, ${token.includes(":") ? "with" : "without"} a colon${/\s/.test(token) ? ", with spaces or line breaks inside" : ""}`;
 
 if (!token) throw new Error("TELEGRAM_BOT_TOKEN is not set");
-const { id, username, has_main_web_app: hasApp } = await call("getMe");
+const { id, username } = await call("getMe");
 
 /**
  * The bot's picture is the icon of the iPhone app, drawn by
@@ -102,4 +102,7 @@ if (action === "setup") {
 
 const { url, pending_update_count: waiting, last_error_message: error } = await call("getWebhookInfo");
 console.log(`@${username}: updates go to ${url || "nobody"}, ${waiting} waiting${error ? `, last error: ${error}` : ""}`);
+// Asked for only now: the setup may have changed it.
+const { has_main_web_app: hasApp, supports_inline_queries: answers } = await call("getMe");
+console.log(`In other chats it ${answers ? "offers its user's groups to invite to" : "doesn't answer: send /setinline to @BotFather, see docs/telegram-bots.md"}.`);
 if (!hasApp) console.log("Main Mini App is not enabled yet: links like t.me/<bot>?startapp=… won't open the app. See docs/telegram-bots.md.");

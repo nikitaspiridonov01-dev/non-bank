@@ -251,6 +251,7 @@
 В любом чате можно набрать `@<имя бота>` и отправить приглашение в свою группу. У Telegram это называется inline-режим, и боту его надо включить.
 
 - Включает его выкладка (`setMySettings` в `backend/scripts/bot.mjs`): руками ничего делать не нужно.
+- На тестовом боте включено 28 декабря. Проверить: workflow `miniapp`, `deploy: check`, в логе строка «In other chats it …».
 - Если Telegram откажет, выкладка не остановится, а скажет об этом в логе: «The bot doesn't answer in other chats yet». Тогда в [@BotFather](https://t.me/BotFather): `/setinline` → выбрать бота → прислать текст подсказки, которая стоит в поле после имени бота: `Invite friends to a group`.
 - Выключить: `/setinline` → бот → `/empty`. Приглашать со страницы группы можно и без него.
 - Картинки приглашения в приложение и маленькие картинки списка лежат рядом с приложением: `miniapp/public/bot/hello.png`, `app.png`, `group.png`. Их рисует тот же `miniapp/scripts/bot-pictures.mjs`.

@@ -234,7 +234,7 @@ describe("POST /v2/<method>", () => {
     await app.settle();
     expect(telegram).toHaveLength(1);
     expect(telegram[0]).toMatchObject({ method: "sendMessage", params: { chat_id: 1001 } });
-    expect(telegram[0]!.params.text).toBe("👋 <b>Boris</b> теперь в Non Bank: это «Boris» из ваших сплитов. Общие сплиты теперь видны вам обоим.");
+    expect(telegram[0]!.params.text).toBe("👋 <b>Boris</b> теперь в Non Bank. Общие сплиты теперь видны вам обоим.");
     expect(telegram[0]!.params.reply_markup.inline_keyboard.flat().map((button: { text: string }) => button.text)).toEqual(["Открыть", "Это не тот человек"]);
     // Boris's app said nothing, so his is the language of his Telegram, which says none: English.
     expect(lang(1002)).toBe("en");

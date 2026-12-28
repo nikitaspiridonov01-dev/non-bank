@@ -66,7 +66,7 @@ export const ru: Words = {
     `💸 ${name}: ${amount} отмечено как возврат${to === null ? "" : ` (получатель — ${to})`}${title === null ? " на веб-странице всех ваших общих сплитов" : ` на веб-странице сплита ${title}`}.`,
 
   reminder: (emoji, what) => `${emoji} Сегодня по плану: ${what}.`,
-  joined: (who, name) => `👋 ${who} теперь в Non Bank: это ${name === null ? "ваш друг" : `«${name}»`} из ваших сплитов. Общие сплиты теперь видны вам обоим.`,
+  joined: (who, name) => `👋 ${who} теперь в Non Bank${name === null ? "" : `: это «${name}» из ваших сплитов`}. Общие сплиты теперь видны вам обоим.`,
   groupJoined: (who, group, name) => `👋 ${who} теперь в группе ${group}.${name === null ? "" : ` В вашем списке это «${name}».`}`,
   nudge: (who, sum) => `👋 ${who} напоминает: вы должны ${sum}.`,
   imported: (who, count) => `📥 ${who} переносит сюда свою историю из другого приложения: ${manyRu(count, {

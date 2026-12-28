@@ -51,7 +51,7 @@ export function FriendScreen({ id }: { id: string }) {
       toast(t.friend.reminded(name));
     } catch (error) {
       haptic.warning();
-      toast(explain(error));
+      toast(error instanceof ApiFailure && error.code === "too_often" ? t.friend.remindedAlready : explain(error));
     }
   };
   /** For a friend without Telegram: a page in a browser with everything the two share. */

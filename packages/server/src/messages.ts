@@ -92,14 +92,19 @@ export function render(row: Pending): Message | null {
   const bold = (name: string | null) => `<b>${escape(name ?? w.someone)}</b>`;
   const quoted = (title: string | null) => w.quote(escape(title || w.split));
   const money = (amount: number, currency: string) => escape(formatMoney(amount, currency, { locale: w.locale }));
+  /** Debts in several currencies, one after another: a plus between them would read as a sum. */
+  const each = (sums: readonly [string, number][]) =>
+    new Intl.ListFormat(w.locale, { type: "conjunction" }).format(sums.map(([currency, amount]) => money(amount, currency)));
   const who = bold(row.actor_name);
   if (row.kind === "reminder") {
     const { id, emoji, text } = JSON.parse(row.ref) as { id: string; emoji: string; text: string };
     return { text: w.reminder(escape(emoji), escape(text || w.plannedExpense)), buttons: [{ text: w.open, open: `r_${id}` }] };
   }
   if (row.kind === "joined") {
+    // The name the reader knows them by, unless it is their own: "Dan joined as Dan" says nothing.
+    const as = row.person_name === row.actor_name ? null : row.person_name;
     return {
-      text: w.joined(who, row.person_name === null ? null : escape(row.person_name)),
+      text: w.joined(who, as === null ? null : escape(as)),
       buttons: [{ text: w.open, open: "home" }, { text: w.notThem, action: `unlink ${row.ref}` }],
     };
   }
@@ -129,7 +134,7 @@ export function render(row: Pending): Message | null {
   }
   if (row.kind === "settled" || row.kind === "unsettled") {
     const { id, sums, paid } = JSON.parse(row.ref) as Settled;
-    const all = new Intl.ListFormat(w.locale, { type: "conjunction" }).format(sums.map(([currency, amount]) => money(amount, currency)));
+    const all = each(sums);
     const open: Button = { text: w.open, open: row.actor === null ? "home" : `p_u${row.actor}` };
     if (row.kind === "unsettled") return { text: w.settled.cancelled(who, all), buttons: [open] };
     return {
@@ -139,7 +144,7 @@ export function render(row: Pending): Message | null {
   }
   if (row.kind === "nudge") {
     const { person, owes } = JSON.parse(row.ref) as { person: string; owes: [string, number][] };
-    return { text: w.nudge(who, owes.map(([currency, amount]) => money(amount, currency)).join(" + ")), buttons: [{ text: w.settleUp, open: `p_${person}` }] };
+    return { text: w.nudge(who, each(owes)), buttons: [{ text: w.settleUp, open: `p_${person}` }] };
   }
 
   if (row.title === null || row.currency === null || row.members === null || row.total === null) return null;

@@ -279,6 +279,13 @@ describe("messages", () => {
     expect((await boris.everything()).splits).toEqual([]);
   });
 
+  it("don't say a name twice when the friend goes by it themselves", async () => {
+    const person = await anna.add("Boris");
+    await anna.split("first000", [["u1", 3000, 1000], [person, 0, 2000]]);
+    await boris.join((await anna.call("invite_create", { split: "first000" })).token);
+    expect(await lines()).toEqual(["1: 👋 <b>Boris</b> joined and now sees the splits you share."]);
+  });
+
   it("tell about a new split and what it means for the reader", async () => {
     await connect();
     await world.messages();
@@ -471,7 +478,7 @@ describe("nudges", () => {
 
     await anna.call("nudge", { person: "u2" });
     const [message] = await world.messages();
-    expect(message).toMatchObject({ to: 2, text: "👋 <b>Anna</b> reminds you: you owe €20 + $5." });
+    expect(message).toMatchObject({ to: 2, text: "👋 <b>Anna</b> reminds you: you owe €20 and $5." });
     expect(message!.buttons[0]!.url).toBe("https://t.me/test_bot?startapp=p_u1");
     expect(await code(anna.call("nudge", { person: "u2" }))).toBe("too_often");
     expect(await code(boris.call("nudge", { person: "u1" }))).toBe("bad_request: person");

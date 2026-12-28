@@ -13,20 +13,23 @@ const TOKEN = `12345678:${"a".repeat(35)}`;
 
 let server: Server;
 let calls: { method: string; type: string; body: Buffer }[];
-/** How many pictures the bot has, and what Telegram says no to, by the method. */
+/** How many pictures the bot has, whether it answers in other chats, and what Telegram says no to, by the method. */
 let pictures: number;
+let inline: boolean;
 let refused: Record<string, string>;
 
 beforeEach(async () => {
   calls = [];
   pictures = 0;
+  inline = false;
   refused = {};
   server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
     const method = req.url!.replace(`/bot${TOKEN}/`, "");
     calls.push({ method, type: req.headers["content-type"] ?? "", body: Buffer.concat(chunks) });
-    const result = method === "getMe" ? { id: 12345678, username: "test_bot", has_main_web_app: true }
+    if (method === "setMySettings" && !(method in refused)) inline = true;
+    const result = method === "getMe" ? { id: 12345678, username: "test_bot", has_main_web_app: true, supports_inline_queries: inline }
       : method === "getUserProfilePhotos" ? { total_count: pictures, photos: [] }
       : method === "getWebhookInfo" ? { url: "https://site.test/tg/webhook", pending_update_count: 0 }
       : true;
@@ -73,11 +76,15 @@ describe("setting the bot up", () => {
   });
 
   it("lets it answer in any chat, and says who else can when Telegram doesn't take that from here", async () => {
-    expect(await setup()).not.toContain("::warning::");
+    const done = await setup();
+    expect(done).not.toContain("::warning::");
+    expect(done).toContain("In other chats it offers its user's groups to invite to.");
     expect(sent("setMySettings")).toEqual([{ supports_inline_queries: true, inline_query_placeholder: "Invite friends to a group" }]);
     expect(sent("setWebhook")[0]!.allowed_updates).toContain("inline_query");
     refused = { setMySettings: "Not Found: method not found" };
+    inline = false;
     const said = await setup();
+    expect(said).toContain("In other chats it doesn't answer: send /setinline to @BotFather");
     expect(said).toContain("::warning::The bot doesn't answer in other chats yet: send /setinline to @BotFather. setMySettings: Not Found: method not found");
     expect(said).toContain("@test_bot is set up for https://site.test");
   });

@@ -197,7 +197,7 @@ const en: Words = {
     `💸 ${name} marked ${amount} as paid back${to === null ? "" : ` to ${to}`}${title === null ? ", on the web page of everything you share" : ` for ${title}, on its web page`}.`,
 
   reminder: (emoji, what) => `${emoji} ${what} is due today.`,
-  joined: (who, name) => `👋 ${who} joined as ${name ?? "your friend"} and now sees the splits you share.`,
+  joined: (who, name) => `👋 ${who} joined${name === null ? "" : ` as ${name}`} and now sees the splits you share.`,
   groupJoined: (who, group, name) => `👋 ${who} joined ${group}${name === null ? "" : ` as ${name}`}.`,
   nudge: (who, sum) => `👋 ${who} reminds you: you owe ${sum}.`,
   imported: (who, count) =>

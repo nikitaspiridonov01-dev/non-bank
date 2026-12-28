@@ -75,7 +75,6 @@ export function sentence(code: FailureCode): string {
   if (code === "conflict") return t.split.conflict;
   if (code === "in_use") return t.friend.inUse;
   if (code === "taken") return t.invite.taken;
-  if (code === "too_often") return t.friend.remindedAlready;
   if (code === "invite_expired") return t.invite.expired;
   if (code === "cant_write") return t.errors.cantWrite;
   return t.errors.internal;

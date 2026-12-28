@@ -196,9 +196,12 @@ function spread(spots: Spot[], parts: readonly number[], { rx, ry }: Lens, view:
  *
  * What doesn't fit goes on up and down, never sideways: no name is cut at
  * the sides, and a finger knows which way there is more.
+ *
+ * `seen` is what is seen of it, where that is another view than the one
+ * they take their places for: they keep them, and only the lens is another.
  */
-export function arrange(uses: readonly number[], view: Lens, ways = 1): Field {
-  const lens = { rx: view.rx, ry: Math.min(view.ry, view.rx * 1.5) };
+export function arrange(uses: readonly number[], view: Lens, ways = 1, seen = view): Field {
+  const lens = { rx: seen.rx, ry: Math.min(seen.ry, seen.rx * 1.5) };
   if (uses.length === 0) return { wide: WIDEST, spots: Array.from({ length: ways }, (_, i) => ({ x: 0, y: i * (ENOUGH + AIR), r: ENOUGH / 2 })), lens, over: false };
   const count = uses.length + ways;
   const usual = Math.max(NARROW, Math.min(BROAD, (2 * view.rx) / ABREAST));
@@ -231,7 +234,7 @@ export function arrange(uses: readonly number[], view: Lens, ways = 1): Field {
   const own = Array<number>(ways).fill(0);
   spread(spots, [...uses.map((_, i) => 0.6 + 0.4 / Math.sqrt(1 + i)), ...own], box, view, 160, 0.4);
   const wide = spread(spots, [...weigh(uses), ...own], box, view, 90, 0.1);
-  return { wide, spots, lens, over: more > 1 };
+  return { wide, spots, lens, over: box.ry > seen.ry - SIDE };
 }
 
 /** What is in the middle is at least this wide, next to the widest and in pixels: wide enough for its name. */

@@ -215,6 +215,18 @@ describe("the field", () => {
     expect(arrange(YEAR, view(PAGE), 2).over).toBe(false);
   });
 
+  it("keeps everybody's place where less of the field is seen: only the lens is another", () => {
+    const [whole, low] = [arrange(YEAR, view([393, 363]), 2), arrange(YEAR, view([393, 363]), 2, view([393, 273]))];
+    expect([low.spots, low.wide]).toEqual([whole.spots, whole.wide]);
+    expect(low.lens).toEqual({ rx: 196.5, ry: 136.5 });
+    // Nobody waits outside of a page of its own; through a lower window somebody does.
+    expect([arrange(YEAR, view(PAGE), 2).over, arrange(YEAR, view(PAGE), 2, view([376, 290])).over]).toEqual([false, true]);
+    // What is in the middle is as large as it was, and still nobody is over anybody.
+    const [before, after] = [whole, low].map((field) => look(field, { x: 0, y: 0 }));
+    expect(after![0]).toEqual(before![0]);
+    expect(closest(after!)).toBeGreaterThan(-0.1);
+  });
+
   it("never lets two of them overlap, wherever it has been moved to", () => {
     for (const size of VIEWS) {
       for (const uses of [NEVER, BEGUN, YEAR, [...YEAR, ...YEAR].sort((a, b) => b - a)]) {

@@ -87,4 +87,6 @@
 :root[data-shade="dark"] .who-list .row-right { color: var(--on-field-2); }
 .who-forget { display: block; margin: 14px auto 0; padding: 8px 14px; }
 /* The kinds, as where an expense is typed: the field has all the room of the sheet. */
-.move-kinds { position: relative; flex: 1; min-height: 0; display: flex; }
+.move-kinds { --foot: max(calc(var(--bottom) + 8px), calc(var(--keyboard, 0px) + 12px)); position: relative; flex: 1; min-height: 0; display: flex; }
+/* The line one is looked up with comes in over the field, which begins under it then. */
+.move-kinds .bubbles.under { margin-top: 56px; }

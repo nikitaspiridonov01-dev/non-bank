@@ -315,8 +315,8 @@ input:focus { outline: none; }
 :where(:root[data-short]) .way-line { padding-block: 3px; }
 /* The amount is drawn smaller than its line is there: what stands under it keeps a little away from it all the same. */
 :where(:root[data-short]) .compose-amount { --plate: 26px; gap: 4px; }
-:where(:root[data-short]) .compose-bottom, :where(:root[data-short]) .compose-keys { gap: 8px; }
-:where(:root[data-short]) .compose-bottom { padding-top: 4px; }
+:where(:root[data-short]) .compose-keys { gap: 8px; }
+:where(:root[data-short]) .compose-bottom { --apart: 8px; padding-top: 4px; }
 :where(:root[data-short]) .compose .keypad > button { height: 41px; }
 :where(:root[data-short]) .coin-row { padding-top: 14px; }
 .farewell { display: grid; place-items: center; padding: 0 28px; }

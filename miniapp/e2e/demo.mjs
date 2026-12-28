@@ -3873,15 +3873,25 @@ await run({
     await making.getByRole("button", { name: "Save" }).click();
     await making.waitFor({ state: "detached" });
     await becomes(text(move.locator(".move-kind")), "🍕 Category Pizza nights", "and it is what the transfer was");
-    // Looked up by its name or by what it is for, on a sheet over the field: both are gone once it is found.
+    // Looked up by its name or by what it is for, on the very same sheet: a line comes in over the bubbles, and they come together under it.
     await move.locator(".move-kind").click();
     await app.locator(".bubbles .category.find").click();
     await app.locator("#find-kind").fill("pizza");
-    const looked = app.locator(".sheet", { has: page.locator("#find-kind") });
-    await becomes(() => looked.locator(".category:not([inert])").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")).sort()), ["Food", "New category: Pizza", "Pizza nights"], "the one that is called so, and the one a pizza is filed under");
+    same([await sheet.count(), await app.locator(".bubbles").count()], [1, 1], "no other sheet, and no other field");
+    await becomes(() => sheet.locator(".category:not([inert])").evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")).sort()), ["Food", "New category: Pizza", "Pizza nights"], "the one that is called so, and the one a pizza is filed under");
     await rest(page, ".sheet .category:not([inert])");
-    await looked.locator('.category[aria-label="Food"]').click();
-    await becomes(() => sheet.count(), 0, "both sheets are gone");
+    const [line, circles] = [await app.locator(".look").boundingBox(), await sheet.locator(".category:not([inert])").evaluateAll((all) => all.map((one) => one.getBoundingClientRect().top))];
+    same(Math.min(...circles) >= line.y + line.height, true, "what was found is under the line, and none of it behind it");
+    // Going back puts the line away, and only that; the sheet is left by going back once more.
+    await page.keyboard.press("Escape");
+    await app.locator(".look").waitFor({ state: "detached" });
+    same([await sheet.count(), await sheet.locator(".category:not([inert])").count()], [1, 22], "all of them are back, on the same sheet");
+    await sheet.locator(".category.find").click();
+    await app.locator("#find-kind").fill("pizza");
+    await becomes(() => sheet.locator(".category:not([inert])").count(), 3, "looked up anew");
+    await rest(page, ".sheet .category:not([inert])");
+    await sheet.locator('.category[aria-label="Food"]').click();
+    await becomes(() => sheet.count(), 0, "the sheet is gone");
     await becomes(text(move.locator(".move-kind")), "🍽️ Category Food", "and one that was there is what the transfer was again");
     await move.locator(".move-words").click();
     same(await sheet.locator("#move-title").getAttribute("placeholder"), "pizza night", "what it is called by itself is there to be written over");
@@ -5056,25 +5066,24 @@ await run({
 
   "a category is looked up from among the bubbles: by its name, by what it is for, and what isn't there is made with the word that was typed": async () => {
     const { page, app } = await alex();
-    const [sheet, screen] = [app.locator(".sheet"), app.locator(".category-screen")];
+    const [field, screen, line] = [app.locator(".compose .bubbles"), app.locator(".category-screen"), app.locator("#find-kind")];
     const kind = text(app.locator(".compose-kind"));
-    /** What can be picked on the sheet, as it is drawn, the likeliest first: the one in the middle is that. */
-    const there = () => sheet.locator(".bubbles").evaluate((box) => {
+    /** What can be picked, as it is drawn, the likeliest first: the one in the middle is that. */
+    const there = () => field.evaluate((box) => {
       const view = box.getBoundingClientRect();
       const all = [...box.querySelectorAll(".category:not([inert])")].map((one) => {
         const at = one.getBoundingClientRect();
         return { name: one.getAttribute("aria-label"), x: at.left + at.width / 2, y: at.top + at.height / 2, wide: at.width, top: at.top - view.top };
       });
-      const kinds = all.filter(({ name }) => !name.startsWith("New category"));
-      const first = [...kinds].sort((a, b) => Math.abs(a.x - view.left - view.width / 2) - Math.abs(b.x - view.left - view.width / 2) || b.wide - a.wide)[0];
-      return { names: all.map(({ name }) => name), first: first?.name, all };
+      return { names: all.map(({ name }) => name), all };
     });
     const names = async () => (await there()).names;
     const look = async () => {
-      await app.locator(".compose .category.find").click();
-      await sheet.locator("#find-kind").waitFor();
+      await field.locator(".category.find").click();
+      await line.waitFor();
       await becomes(() => page.evaluate(() => document.activeElement?.id), "find-kind", "it is typed into at once");
     };
+    const rested = () => rest(page, ".compose .category:not([inert])");
     await add(app);
     await page.keyboard.type("12");
     await app.locator(".compose-kind").click();
@@ -5083,56 +5092,134 @@ await run({
     // By the letters its name begins with. The others are gone, and those that are left come together under the line.
     await page.keyboard.type("re");
     await becomes(names, ["Rent", "Repairs", "New category: Re"], "what begins so");
-    await rest(page, ".sheet .category:not([inert])");
+    await rested();
     const { all } = await there();
     same([all.every(({ wide }) => wide > 44), all.slice(0, 2).every(({ wide }) => wide > 90)], [true, true], "large, with so much room for them");
     same(Math.min(...all.map(({ top }) => top)) < 60, true, "right under the line that is typed into");
     same(all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1)).length, 0, "and none over another");
     // By what a word is for: a taxi is filed under transport. The key that ends the typing only puts the keyboard away.
-    await sheet.locator("#find-kind").fill("taxi");
+    await line.fill("taxi");
     await becomes(names, ["Transport", "New category: Taxi"], "what a taxi is");
     await page.keyboard.press("Enter");
     await becomes(() => page.evaluate(() => document.activeElement?.id ?? ""), "", "the line is let go of");
-    same(await sheet.count(), 1, "and what was found stays to be picked");
-    await rest(page, ".sheet .category:not([inert])");
-    await sheet.locator('.category[aria-label="Transport"]').click();
-    await becomes(async () => [await app.locator(".sheet").count(), await app.locator(".bubbles").count()], [0, 0], "one tap picks it, and the sheet and the field are gone");
-    same(await kind(), "🚗 Transport", "the expense has it");
+    same(await line.inputValue(), "taxi", "and what was found stays to be picked");
+    await rested();
+    await field.locator('.category[aria-label="Transport"]').click();
+    await field.waitFor({ state: "detached" });
+    same([await kind(), await line.count()], ["🚗 Transport", 0], "one tap picks it, and the field is gone with the line");
+    same((await text(app.locator(".compose-sum"))()).replace(/ /g, ""), "€12", "the sum is back over the keys");
 
-    // What isn't there is made: the plus takes the word along. Going back from there leaves the field as it was.
+    // What isn't there is made: the plus takes the word along. Going back from there finds what was typed as it was left.
     await app.locator(".compose-kind").click();
     await look();
     await page.keyboard.type("fishing");
     await becomes(names, ["New category: Fishing"], "nothing is called that");
-    await rest(page, ".sheet .category:not([inert])");
-    await sheet.locator(".category.new").click();
+    await rested();
+    await field.locator(".category.new").click();
     await screen.waitFor();
     same([await app.locator("#category-title").inputValue(), await text(screen.locator(".category-preview .sr"))()], ["Fishing", "🎣"], "the new category is called so already, and has the picture its name says");
-    await becomes(() => app.locator(".sheet").count(), 0, "the sheet is gone");
     await page.keyboard.press("Escape");
     await screen.waitFor({ state: "detached" });
-    same(await app.locator(".compose .bubbles").count(), 1, "back among the bubbles");
-    await look();
-    same(await sheet.locator("#find-kind").inputValue(), "", "looked up anew, nothing is typed yet");
-    await page.keyboard.type("fishing");
-    await becomes(names, ["New category: Fishing"], "still nothing");
-    await rest(page, ".sheet .category:not([inert])");
-    await sheet.locator(".category.new").click();
+    same([await line.inputValue(), await names()], ["fishing", ["New category: Fishing"]], "back among the bubbles, and at what was looked for");
+    await rested();
+    await field.locator(".category.new").click();
     await screen.getByRole("button", { name: "Save" }).click();
     await screen.waitFor({ state: "detached" });
     await becomes(kind, "🎣 Fishing", "saved, it is what the expense is");
-    same(await app.locator(".bubbles").count(), 0, "and the field is gone with it");
+    same([await app.locator(".bubbles").count(), await line.count()], [0, 0], "and the field is gone with it");
     // It is found from now on, and one that is called just so is not offered a second time.
     await app.locator(".compose-kind").click();
     await look();
+    same(await line.inputValue(), "", "looked up anew, nothing is typed yet");
     await page.keyboard.type("Fish");
     await becomes(names, ["Fishing", "New category: Fish"], "found by how it begins");
     await page.keyboard.type("ing");
     await becomes(names, ["Fishing"], "there is one called so: no other is offered");
-    // Going back leaves the sheet, and only that.
+    // Going back leaves the line, and only that.
     await page.keyboard.press("Escape");
-    await becomes(() => app.locator(".sheet").count(), 0, "the sheet is gone");
-    same([await app.locator(".compose .bubbles").count(), await kind()], [1, "🎣 Fishing"], "the bubbles are there, and nothing has changed");
+    await line.waitFor({ state: "detached" });
+    same([await field.count(), (await names()).length, await kind()], [1, 22, "🎣 Fishing"], "all the bubbles are there, and nothing has changed");
+    same(page.errors, [], "errors");
+  },
+
+  "looking a category up is the field itself turned into it: the glass flies up and is the line, the bubbles stay the same ones, and nothing opens over them": async () => {
+    // Under a keyboard as tall as that of a large iPhone.
+    const { page, app } = await alex({ keys: 336 });
+    const [field, line] = [app.locator(".compose .bubbles"), app.locator(".look")];
+    /** Everything that is drawn there and has a name, where it stands on the screen. */
+    const where = () => field.locator(".category:not([inert])").evaluateAll((all) => all.map((one) => { const at = one.getBoundingClientRect(); return `${one.getAttribute("aria-label")} ${Math.round(at.x)} ${Math.round(at.y)} ${Math.round(at.width)}`; }));
+    const seen = (selector) => app.locator(selector).evaluate((node) => { const at = node.getBoundingClientRect(); return [Math.round(at.x), Math.round(at.y)]; });
+    /** What of the screen is out of sight while one is looked up. */
+    const hidden = () => app.locator(".compose-top, .scenes-dots, .compose-about").evaluateAll((all) => all.map((one) => getComputedStyle(one).visibility));
+    await page.evaluate(() => {
+      const { animate } = Element.prototype;
+      window.flown = [];
+      Element.prototype.animate = function (frames, how) {
+        const at = this.getBoundingClientRect();
+        if (this.matches(".look-ground")) window.flown.push({ x: at.x, y: at.y, frames: frames.map(({ transform, clipPath }) => transform ?? clipPath) });
+        return animate.call(this, frames, how);
+      };
+    });
+    /** Where the ground of the line was flown from and to, as circles as wide as the round end of it. */
+    const flown = () => page.evaluate(() => {
+      const [{ x, y, frames }] = window.flown.splice(0).filter(({ frames }) => frames[0].startsWith("translate"));
+      return frames.map((frame) => { const [dx, dy, scale] = frame.match(/-?[\d.]+(?=px|\))/g).map(Number); return [x + dx + 24, y + dy + 24, scale * 48]; });
+    });
+    const near = (a, b) => a.every((each, i) => Math.abs(each - b[i]) < 3);
+    const circle = (box) => [box.x + box.width / 2, box.y + box.width / 2, box.width];
+    await add(app);
+    await page.keyboard.type("12");
+    await app.locator(".compose-kind").click();
+    await rest(page, ".compose .category");
+    const [stood, glass, heading, leaf] = [await where(), circle(await field.locator(".category.find").boundingBox()), await seen(".compose-title"), await seen(".compose-date")];
+    await field.evaluate((box) => { window.those = [...box.querySelectorAll(".category")]; });
+
+    await field.locator(".category.find").click();
+    await line.waitFor();
+    same([await app.locator(".sheet").count(), await field.count()], [0, 1], "no sheet, and no second field");
+    const [from, to] = await flown();
+    await rest(page, ".compose .category:not([inert])");
+    const at = await line.boundingBox();
+    same([near(from, glass), near(to, [at.x + 24, at.y + 24, 48])], [true, true], `the glass flew from where it was among the bubbles to the left end of the line: ${from} to ${to}`);
+    same(await field.evaluate((box) => [...box.querySelectorAll(".category")].every((one, i) => one === window.those[i])), true, "the bubbles are the ones they were");
+    await becomes(hidden, ["hidden", "hidden", "hidden"], "what stood over the field has made way for it");
+    same([await seen(".compose-title"), await seen(".compose-date")], [heading, leaf], "the heading is where it was");
+    // With nothing typed they stand to each other as they did. The keyboard lies over the lower ones; the plus is whole over it.
+    const places = (list) => Object.fromEntries(list.map((each) => { const [, name, x, y] = each.match(/^(.*) (-?\d+) (-?\d+) \d+$/); return [name, [Number(x), Number(y)]]; }));
+    const [then, now] = [places(stood), places(await where())];
+    const apart = (all, name) => [all[name][0] - all.Food[0], all[name][1] - all.Food[1]];
+    for (const name of ["Groceries", "Transport", "Rent"]) same(apart(then, name).every((each, i) => Math.abs(each - apart(now, name)[i]) < 14), true, `${name} is where it was next to Food: ${apart(then, name)} and ${apart(now, name)}`);
+    const keys = 780 - 336;
+    const plus = await field.locator(".category.new").boundingBox();
+    same([at.y + at.height < keys - 150, plus.y + plus.height <= keys - 3, plus.y + plus.height > keys - 60], [true, true, true], `the line at ${at.y}, and the plus down to ${plus.y + plus.height} over keys from ${keys}`);
+
+    // The cross takes away what is typed; with nothing typed, the line. The glass flies back to its place, and everything is as it was.
+    await page.keyboard.type("ta");
+    await line.getByRole("button", { name: "Erase" }).click();
+    same([await app.locator("#find-kind").inputValue(), await page.evaluate(() => document.activeElement?.id)], ["", "find-kind"], "what was typed is gone, and the line is typed into");
+    await line.getByRole("button", { name: "Close" }).click();
+    await line.waitFor({ state: "detached" });
+    const [off, home] = await flown();
+    same([near(off, [at.x + 24, at.y + 24, 48]), near(home, glass)], [true, true], `it flew from the line to where the glass is among the bubbles: ${off} to ${home}`);
+    await app.locator(".look-ground").waitFor({ state: "detached" });
+    await becomes(where, stood, "every one of them is where it was");
+    same(await hidden(), ["visible", "visible", "visible"], "and so is all that stands over them");
+
+    // A tap on what is over the line only puts the line away: the day isn't asked about.
+    await field.locator(".category.find").click();
+    await line.waitFor();
+    await page.mouse.click(leaf[0] + 20, leaf[1] + 20);
+    await line.waitFor({ state: "detached" });
+    same([await app.locator(".sheet").count(), await field.count()], [0, 1], "no sheet of days, and the bubbles are there");
+    // Going back twice is the keys.
+    await field.locator(".category.find").click();
+    await line.waitFor();
+    await page.keyboard.press("Escape");
+    await line.waitFor({ state: "detached" });
+    same(await field.count(), 1, "first to the bubbles");
+    await page.keyboard.press("Escape");
+    await field.waitFor({ state: "detached" });
+    same([await app.locator(".compose").count(), (await text(app.locator(".compose-sum"))()).replace(/ /g, "")], [1, "€12"], "then to the sum and its keys");
     same(page.errors, [], "errors");
   },
 
@@ -7245,7 +7332,7 @@ await run({
     await tap(app.locator(".category.find"));
     await kept("find-kind", "the line a category is looked up on");
     await page.keyboard.press("Escape");
-    await app.locator(".sheet").waitFor({ state: "detached" });
+    await app.locator(".look").waitFor({ state: "detached" });
     for (let i = 0; i < 3 && (await app.locator(".compose").count()) > 0; i += 1) { await page.keyboard.press("Escape"); await page.waitForTimeout(600); }
     same(await app.locator(".compose").count(), 0, "and from there, back to the list");
     // The same for any sheet that is typed into, however it was opened: while it is new, a press on its shade takes

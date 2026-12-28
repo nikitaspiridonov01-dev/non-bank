@@ -1,9 +1,10 @@
 /* The categories as a field of pixel bubbles. A bubble is a circle drawn on twelve by twelve squares, as wide as the widest there can be (WIDEST in lib/bubbles.ts); where it is and how large is set by the field itself, many times a second.
-   The field goes down to the edge of the screen, or of the keyboard. What it keeps free there, where the screen of a phone is round at the corners, is its padding; and so is the little it keeps free at the top, where the ring around a bubble has to be whole. */
+   The field goes down to the edge of the screen: what it stands in says how far that is under its own foot, `--foot`. What it keeps free there, where the screen of a phone is round at the corners or a keyboard lies over it, is its padding; and so is the little it keeps free at the top, where the ring around a bubble has to be whole. */
 .bubbles {
-  --d: 128px; --spare: max(0px, var(--bottom) - 14px - var(--keyboard, 0px)); padding: 8px 0 var(--spare); position: relative; isolation: isolate; flex: 1; min-height: 0;
-  margin: 0 -16px calc(var(--keyboard, 0px) - max(var(--bottom) + 8px, var(--keyboard, 0px) + 12px)); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
+  --d: 128px; --spare: max(0px, var(--bottom) - 14px); padding: 8px 0 var(--spare); position: relative; isolation: isolate; flex: 1; min-height: 0;
+  margin: 0 -16px calc(-1 * var(--foot, 0px)); overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none;
 }
+.bubbles.under { padding-bottom: max(var(--spare), var(--keyboard, 0px)); }
 .bubbles:active { cursor: grabbing; }
 /* The field has no upper edge. A bubble that goes over it gets pale as a whole, which the field itself sees to; the line it is
    cut along lies under a short veil in the colour of the page. A veil, not a mask over the field: the bubbles
@@ -42,3 +43,18 @@
 :root[data-shade="dark"] .bubble-face { background: hsl(var(--hue) 40% 30%); background: oklch(0.4 0.085 var(--hue)); }
 :root[data-shade="dark"] .bubble-face::before, :root[data-shade="dark"] .bubble-face::after { background: rgb(255 255 255 / 0.2); }
 :root[data-shade="dark"] .category.way .bubble-face { background: var(--fill); }
+
+/* The line a category is looked up with. It stands over the field, where whatever shows the field has made room for it. Its ground is the bubble of the glass rolled out, and is moved by itself (Field.tsx); the words on it and the cross come once it is there. */
+.look { position: absolute; z-index: 3; left: 0; right: 0; top: 0; height: 48px; display: flex; align-items: center; padding: 0 14px 0 46px; transition: opacity 0.16s; }
+.look.gone { opacity: 0; }
+.look-ground { position: absolute; inset: 0; background: var(--fill); color: var(--ink-2); border-radius: 16px; transform-origin: 24px 24px; will-change: transform; }
+.look-ground.landing { z-index: 3; bottom: auto; height: 48px; pointer-events: none; transition: opacity 0.14s; }
+.look-ground.there { opacity: 0; }
+.look-ground > svg { position: absolute; left: 14px; top: 14px; width: 20px; height: 20px; }
+.look input { position: relative; flex: 1; height: 100%; color: var(--ink); -webkit-appearance: none; appearance: none; animation: look-words 0.16s 0.2s ease-out both; }
+.look input::placeholder { color: inherit; opacity: 0.55; }
+.look input::-webkit-search-cancel-button { display: none; }
+.look .search-clear { position: relative; color: var(--ink-3); animation: look-in 0.16s 0.2s ease-out both; }
+@keyframes look-words { from { color: transparent; } }
+@keyframes look-in { from { opacity: 0; } }
+.look-out { display: none; }

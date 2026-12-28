@@ -44,10 +44,10 @@ import "./compose.css";
 const stepsPart = later(() => import("./flow/Flow.tsx"), true);
 /** What an expense is by what it is called: needed once the first of them has been given a name. */
 const guessing = later(() => import("../lib/guess.ts"), true);
-/** The field a kind is picked from, and the sheet one is looked up on. */
+/** The field a kind is picked from, or looked up in. */
 const fieldPart = later(() => import("./Field.tsx"), true);
 
-type Open = "words" | "currency" | "date" | "kind" | "leave" | "mine" | "delete" | null;
+type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | null;
 
 /**
  * How long the bubble of the kind is seen making up its mind when the
@@ -212,6 +212,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const [kinds, setKinds] = useState(false);
   /** They are going: the keys come back once they are gone. */
   const [closing, setClosing] = useState(false);
+  /** One of them is looked up by its name: they have all the room there is under the heading then. */
+  const [looking, setLooking] = useState(false);
   /** The kind is being worked out from what the expense is called. */
   const [thinking, setThinking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -281,9 +283,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     clearTimeout(going.current);
     stood.current = stands();
     setClosing(false);
+    setLooking(false);
     setKinds(on);
     // Choosing by hand ends what was being worked out.
     if (on) stopThinking();
+  };
+  const toLook = (on: boolean) => {
+    stood.current = stands();
+    setLooking(on);
   };
   // They take more room than the keys did. What stood over the keys is in its new place at once, and is seen going
   // there from where it was: only it is moved, nothing on the screen is laid out a second time on the way.
@@ -300,7 +307,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [kinds]);
+  }, [kinds, looking]);
   /** The bubbles go first, the way they came; then the keys are back. */
   const closeKinds = () => {
     if (!kinds || closing) return;
@@ -814,7 +821,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const newKind = (title = "") => nav.open({ name: "category", title, onSaved: (made) => chosenKind.current(made) });
 
   return (
-    <div ref={screen} className={`layer compose${income ? " income" : ""}${kinds ? " kinds" : ""}${wording ? " wording" : ""}`}>
+    <div ref={screen} className={`layer compose${income ? " income" : ""}${kinds ? " kinds" : ""}${looking ? " looking" : ""}${wording ? " wording" : ""}`}>
       <Scenes screen={screen} down={down} slides={slides} at={SLIDES.indexOf(slide)} onAt={(at) => turnTo(SLIDES[at] ?? "own")} still={flow !== null || busy || kinds || wording} sudden={sudden.current}>
         {/* What a header would hold lies in the corners of the sky. While the steps are open they have their own way back. */}
         {(flow === null || sheet) && (
@@ -916,8 +923,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         </motion.div>
         {kinds && field && (
           <div className="compose-kinds">
-            {/* A kind that isn't among them is made on the spot: the plus among the bubbles leads there. The glass looks one up by its name. */}
-            <field.CategoryField value={draft.category} closing={closing} onChoose={chooseKind} onNew={newKind} onLook={() => setOpen("kind")} />
+            {/* A kind that isn't among them is made on the spot: the plus among the bubbles leads there. The glass looks one up by its name, right here: the row over the field makes way for the line that is typed into. */}
+            <field.CategoryField value={draft.category} closing={closing} looking={looking} y={aboutY} onChoose={chooseKind} onNew={newKind} onLook={toLook} />
           </div>
         )}
         {/* The keys stay where they are under the kinds, out of sight and out of reach: they are back at once. */}
@@ -981,8 +988,6 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         )}
       </AnimatePresence>
       <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change(inCurrency(draft, code))} onClose={() => setOpen(null)} />
-      {field && <field.KindSheet open={open === "kind"} value={draft.category} onClose={() => setOpen(null)}
-        onChoose={(found) => { setOpen(null); chooseKind(found); }} onNew={(called) => { setOpen(null); newKind(called); }} />}
       <DateSheet open={open === "date"} value={draft.date} future={planning} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
         repeat={planning ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, note: dateNote() } : undefined} />
       <Sheet open={open === "leave"} onClose={() => setOpen(null)} title={t.compose.leave}>

@@ -146,6 +146,10 @@ const everyone = (app) => () => app.locator(".home-page .list").first().locator(
 const yes = (app, question) => app.locator(".sheet", { hasText: question }).getByRole("button", { name: "Delete", exact: true }).click();
 const person = (app, name) => step(app).locator(".roster .row", { hasText: name }).click();
 const next = (app) => step(app).locator(".step-foot .button").click();
+/** Who paid is asked, at the end of the steps whatever they were opened for: with the tick at the one who paid so far. */
+const payer = async (app, so) => {
+  await becomes(async () => [await text(step(app).locator(".step-title"))(), await step(app).locator(".roster .row.on .row-title").allInnerTexts()], ["Who paid", [so]], "who paid, with the tick at who it was so far");
+};
 /**
  * The friends who drop in on a receipt of the user's own, once they have all come: how many they are and what they ask; whether they
  * stand at the right edge of the screen, the last of them half behind it, with their question at their left; whether there is air
@@ -871,7 +875,9 @@ await run({
     await share(app, "Boris");
     await step(app).locator(".share-status.left").click();
     await page.keyboard.press("Enter");
-    // Who paid is known already: putting the shares right is all that was asked.
+    // The steps are the same ones whatever they were opened for: who paid is known already, and is seen all the same.
+    await payer(app, "You");
+    await person(app, "You");
     await becomes(text(app.locator(".way-line")), "You paid, split by amount between 2 people", "ready");
     await page.keyboard.type("0");
     await becomes(text(app.locator(".way-line")), "Shares don’t add up to €300", "the total changed under the shares");
@@ -902,10 +908,10 @@ await run({
     await step(app).locator(".keypad").waitFor();
     await step(app).getByRole("radio", { name: "Equally" }).click();
     await next(app);
-    await becomes(text(app.locator(".way-line")), "2 people paid equally, split evenly between 2 people", "back on the expense, which says so");
+    await becomes(text(app.locator(".way-line")), "2 people paid, split evenly between 2 people", "back on the expense");
     // A dearer evening: what each paid follows the total, nothing has to be put right.
     await page.keyboard.type("0");
-    await becomes(text(app.locator(".way-line")), "2 people paid equally, split evenly between 2 people", "nothing is wrong with it");
+    await becomes(text(app.locator(".way-line")), "2 people paid, split evenly between 2 people", "nothing is wrong with it");
     await save(app);
     await becomes(() => app.locator(".podium-paid").allInnerTexts().then((marks) => marks.map((mark) => mark.replace(/\s+/g, " ")).join(", ")), "paid €450, paid €450", "half of it each");
     // Opened again it is still "the same each", not two amounts that happen to be alike.
@@ -956,12 +962,14 @@ await run({
     await becomes(text(step(app).locator(".share-status")), "Adds up", "ten times each");
     await page.keyboard.press("Enter");
     await becomes(text(app.locator(".way-line")), "2 people paid, split by percent between 2 people", "put right");
-    // Shared evenly there are no shares to look at: who is in it comes first, and who paid how much right after. Turned to, with the same people it is one tap.
+    // Shared evenly there are no shares to look at: who is in it comes first, and who paid how much right after.
     await turn(app, "Split evenly");
     await becomes(text(app.locator(".way-line")), "Confirm who is in it", "the same company, to be shared evenly once that is confirmed");
     await app.locator(".way-line").click();
-    await becomes(text(step(app).locator(".step-foot .button")), "Confirm · 2 selected", "nothing more is asked after this");
+    await becomes(text(step(app).locator(".step-foot .button")), "Continue · 2 selected", "on to who paid");
     await next(app);
+    await becomes(async () => [await text(step(app).locator(".step-title"))(), await text(step(app).locator(".shares-list"))()], ["How much did each pay?", "You €700 Adds up Mila €300"], "who paid how much, as it was said for the other way");
+    await page.keyboard.press("Enter");
     await app.locator(".flow").waitFor({ state: "detached" });
     await becomes(text(app.locator(".way-line")), "2 people paid, split evenly between 2 people", "shared evenly, and who paid is as it was");
     await page.keyboard.press("Backspace");
@@ -1651,6 +1659,8 @@ await run({
     await next(app);
     await becomes(text(step(app).locator(".step-title")), "Review the split", "the shares once more");
     await next(app);
+    await payer(app, "You");
+    await person(app, "You");
     await becomes(text(app.locator(".way-line")), "You paid, split by items between 4 people", "nothing is missing");
     await save(app);
     await becomes(text(app.locator(".split .card-amount").last()), "€86.65", "saved with the new total");
@@ -1943,9 +1953,11 @@ await run({
       await page.keyboard.type(sum);
     }
     await page.keyboard.press("Enter");
-    // Who paid was said the first time, and isn't asked again.
+    // Who paid was said the first time. It is asked again all the same: the steps don't end sooner here than there.
+    await payer(app, "You");
+    await person(app, "Mila");
     await app.locator(".flow").waitFor({ state: "detached" });
-    await becomes(stands, ["set", 1, "You paid, split by amount between 3 people"], "by amounts now");
+    await becomes(stands, ["set", 1, "Mila paid, split by amount between 3 people"], "by amounts now, and as it was said last");
     same([await ready(), await dots()], [1, ["Split unevenly: in the middle, is this"]], "and the mark went over to it");
     await turn(app, "Split evenly");
     await becomes(stands, ["call", 0, "Confirm who is in it"], "set up before, and not what the expense is");
@@ -1955,14 +1967,14 @@ await run({
     await becomes(stands, [], "nothing under it");
     same(await dots(), ["Your own expense: in the middle", "Split unevenly: is this"], "it is still shared by amounts");
     await turn(app, "Split evenly");
-    // The key that saves leads to what is still to be confirmed. With the same people one tap is all.
+    // The key that saves leads to what is still to be confirmed: the same steps as the first time, with what is known filled in.
     await save(app);
     await becomes(text(step(app).locator(".step-title")), "Who to split with", "the question of this way");
-    await becomes(text(step(app).locator(".step-foot .button")), "Confirm · 3 selected", "one tap, and no question after it");
-    await person(app, "Boris");
-    await becomes(text(step(app).locator(".step-foot .button")), "Continue · 2 selected", "with other people who paid is asked again");
-    await person(app, "Boris");
+    await becomes(text(step(app).locator(".step-foot .button")), "Continue · 3 selected", "the same three");
     await next(app);
+    // This way was told that it was the user: it has what it was told, whatever was said of the other one since.
+    await payer(app, "You");
+    await person(app, "You");
     await app.locator(".flow").waitFor({ state: "detached" });
     await becomes(stands, ["set", 1, "You paid, split evenly between 3 people"], "evenly again");
     same(await dots(), ["Split evenly: in the middle, is this"], "and marked as that");
@@ -1991,6 +2003,8 @@ await run({
     await turn(app, "Split evenly");
     await app.locator(".compose .way-line").click();
     await next(app);
+    await payer(app, "You");
+    await person(app, "You");
     await app.locator(".flow").waitFor({ state: "detached" });
     await becomes(stands, ["set", 1, "You paid, split evenly between 4 people"], "evenly");
     await becomes(button, ["Save as split evenly", 1], "ready to be saved as that");
@@ -1999,6 +2013,8 @@ await run({
     await app.locator(".compose .way-line").click();
     await becomes(text(step(app).locator(".step-title")), "Review the split", "all of it in one look");
     await next(app);
+    await payer(app, "You");
+    await person(app, "You");
     await app.locator(".flow").waitFor({ state: "detached" });
     await becomes(stands, ["set", 1, "You paid, split by items between 4 people"], "by items, as it was");
     same([await button(), await dots()], [["Save", 1], ["Split by items in receipt: in the middle, is this"]], "nothing to change after all");

@@ -3,16 +3,18 @@ import { BACKUP_APP, type Backup, type IosImport, NotABackup, readBackup } from 
 import { NotAnIosBackup, importIos } from "@nonbank/core/ios";
 import type { Foreign } from "@nonbank/core/exchange";
 import { classifyKind } from "@nonbank/core/receipt";
-import { type MouseEvent, useRef, useState } from "react";
+import { type MouseEvent, useEffect, useRef, useState } from "react";
 import { LANGUAGES, languageFor, spoken, t } from "../i18n/index.ts";
 import { ApiFailure } from "../data/api.ts";
 import type { Store } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { x } from "../exchange/words.ts";
+import { walletsPart } from "../lib/chain.ts";
 import { feed, table } from "../lib/feed.ts";
 import { fullDate, percent } from "../lib/format.ts";
 import { BALLOON } from "../lib/balloon.ts";
 import { later, useLater } from "../lib/later.ts";
+import { payPart } from "../lib/pay.ts";
 import { setSounds, sound } from "../lib/sound.ts";
 import { STAR } from "../lib/star.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -80,6 +82,8 @@ export function Settings() {
   const [thanking, setThanking] = useState(false);
   const [paying, setPaying] = useState(false);
   const [speaking, setSpeaking] = useState(false);
+  // Both have a row here, and a file of their own: by the time a row is tapped its page is here, and opens whole.
+  useEffect(() => { for (const part of phone === "android" ? [walletsPart] : [walletsPart, payPart]) void part.load().catch(() => {}); }, []);
   /** Runs a change of a switch; what went wrong is said, not thrown. */
   const change = (work: () => Promise<unknown>) => void work().catch((error) => toast(explain(error)));
   // Two things have to agree before the bot writes: Telegram, and the user's own switch here.

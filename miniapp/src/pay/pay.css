@@ -18,6 +18,10 @@
 .pay-action { display: grid; margin-top: 10px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font-size: 15px; line-height: 20px; }
 .pay-action > p { padding: 12px 14px; font-size: 15px; line-height: 21px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pay-action u { text-decoration: none; color: var(--accent); }
+/* The address, for the moment until it is known: its place is kept. */
+.pay-coming { display: inline-block; width: 52%; height: 14px; border-radius: 7px; background: var(--fill); vertical-align: -2px; }
+.pay-action u { animation: pay-known 0.25s both; }
+@keyframes pay-known { from { opacity: 0; } }
 .pay-action dl { margin: 0; }
 .pay-action dl > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; margin-left: 14px; padding-right: 14px; border-top: 1px solid var(--line); }
 .pay-action dt { color: var(--ink-2); }

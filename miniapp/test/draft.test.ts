@@ -1,7 +1,7 @@
 import type { SplitLine } from "@nonbank/core";
 import { checkSplit } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, toSplit, withLines } from "../src/lib/draft.ts";
+import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, payersOf, toSplit, withLines } from "../src/lib/draft.ts";
 import { press, retyped, typedAmount, typedParts, typing } from "../src/lib/typed.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
@@ -89,6 +89,13 @@ describe("what several people paid, saved and opened again", () => {
     expect(fromSplit(toSplit(draft({ paid: { me: "4", bo: "6" } }), 1000).data, []).paid).toEqual({ me: "4", bo: "6" });
     // The odd cent with the second of them: nobody splits a bill that way without typing it.
     expect(fromSplit(toSplit(draft({ total: "10.01", paid: { me: "5", bo: "5.01" } }), 1000).data, []).paid).toEqual({ me: "5", bo: "5.01" });
+  });
+
+  it("is told by who put something in; before there is an amount, by who was named", () => {
+    expect(payersOf(draft({ total: "", paid: "ana" }))).toEqual(["ana"]);
+    expect(payersOf(draft({ total: "", paid: { me: "", bo: "" } }))).toEqual(["me", "bo"]);
+    expect(payersOf(draft({ paid: { me: "", bo: "" } }))).toEqual(["me", "bo"]);
+    expect(payersOf(draft({ paid: { me: "10", bo: "0" } }))).toEqual(["me"]);
   });
 });
 

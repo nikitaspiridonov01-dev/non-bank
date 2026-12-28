@@ -8,7 +8,7 @@
 
 import type { Expense } from "@nonbank/core";
 import type { PayLink } from "@nonbank/server";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { paidByPhone } from "../lib/feed.ts";
@@ -41,6 +41,25 @@ const A_WHILE = 100;
 /** How many of the purchases that came by themselves are shown here. */
 const SHOWN = 3;
 
+/**
+ * What the server said last of the user's address, as this phone remembers
+ * it, all but the address itself. By that the page knows which of its two
+ * faces to open with, and stands there whole while the server is asked: the
+ * answer fills in the address and confirms the rest.
+ */
+const kept = {
+  key: (me: string) => `nb-pay-${me}`,
+  /** `last`: when the newest purchase came that is in the list. One newer than what is remembered says that it has worked since. */
+  get(me: string, last: number): PayLink {
+    let [paidAt, quiet, at] = [0, false, 0];
+    try { [paidAt, quiet, at] = JSON.parse(localStorage.getItem(this.key(me)) ?? "[0,false,0]") as [number, boolean, number]; } catch { /* it opens with the steps then */ }
+    return { url: "", heard: null, heardAt: 0, paidAt: last > at ? last : paidAt, quiet };
+  },
+  set(me: string, link: PayLink | null): void {
+    try { localStorage.setItem(this.key(me), JSON.stringify([link?.paidAt ?? 0, link?.quiet ?? false, Math.floor(Date.now() / 1000)])); } catch { /* the same */ }
+  },
+};
+
 /** A line of text that names what stands in another app: those names are looked for over there, and stand out. */
 function Named({ children }: { children: string }) {
   return children.split("*").map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : part));
@@ -50,8 +69,15 @@ export function PayScreen() {
   const store = useStore();
   const me = useApp((state) => state.me);
   const expenses = useApp((state) => state.expenses);
-  /** The user's address and what came to it; null when they have none, undefined until that is known. */
+  /** The purchases that came by themselves, the latest first. */
+  const came = useMemo(() => expenses.filter(({ id }) => paidByPhone(id)).sort((a, b) => b.date - a.date), [expenses]);
+  /** The user's address and what came to it, as the server says; null when they have none, undefined until it has answered. */
   const [link, setLink] = useState<PayLink | null | undefined>(undefined);
+  /** The same until then, by what is known here. */
+  const [guess] = useState(() => kept.get(me.id, came[0]?.date ?? 0));
+  const shown = link === undefined ? guess : link;
+  /** The address was asked for before it was here. */
+  const [wanted, setWanted] = useState(false);
   const [failed, setFailed] = useState<{ error: unknown } | null>(null);
   /** The steps once more, though it works: for another phone. What has come before that is no answer to them. */
   const [again, setAgain] = useState<{ since: number } | null>(null);
@@ -64,6 +90,7 @@ export function PayScreen() {
   const hear = useCallback((now: PayLink | null) => {
     const was = before.current;
     before.current = now;
+    kept.set(me.id, now);
     setLink(now);
     if (!was || !now?.heard || now.heardAt === was.heardAt) return;
     if (now.heard === "bare") return haptic.warning();
@@ -74,7 +101,7 @@ export function PayScreen() {
     page.current?.scrollTo({ top: 0 });
     burst(innerWidth / 2, innerHeight * 0.3);
     void store.sync(true);
-  }, [store]);
+  }, [store, me.id]);
   const ask = useCallback(async (input: { set?: "on" | "off"; quiet?: boolean } = {}) => hear(await store.desk.api("pay_link", input)), [store, hear]);
   /** Makes the address, or finds the one there is. */
   const open = useCallback(() => {
@@ -83,8 +110,9 @@ export function PayScreen() {
   }, [ask]);
   useEffect(open, [open]);
 
-  const works = link != null && link.paidAt > 0 && again === null;
-  const listens = link != null && !works;
+  const works = shown !== null && shown.paidAt > 0 && again === null;
+  const teaches = shown !== null && !works;
+  const listens = teaches && link != null;
   useEffect(() => {
     if (!listens) return;
     let times = 0;
@@ -109,7 +137,7 @@ export function PayScreen() {
   /** Runs a change; what went wrong is said, not thrown. */
   const change = (work: () => Promise<unknown>) => void work().catch((error: unknown) => toast(explain(error)));
   const copy = async () => {
-    if (!link) return;
+    if (!link) return setWanted(true);
     await copyText(link.url);
     haptic.success("tick");
     toast(t.copied(p.address));
@@ -125,7 +153,6 @@ export function PayScreen() {
     await ask({ quiet: !on });
   };
   const heard = link && link.heardAt > (again?.since ?? 0) ? link.heard : null;
-  const came = expenses.filter(({ id }) => paidByPhone(id)).sort((a, b) => b.date - a.date).slice(0, SHOWN);
 
   return (
     <div className="layer">
@@ -136,40 +163,42 @@ export function PayScreen() {
           <Till me={me.id} />
           <span className="hero-ground" />
         </div>
-        {failed ? <Failed error={failed.error} again={open} /> : link !== undefined && (
+        {failed ? <Failed error={failed.error} again={open} /> : (
           <div className="pay-page">
             <h2>{works ? p.on : p.head}</h2>
             <p>{p.note}</p>
-            {link === null ? <Button icon="phone" onClick={open}>{p.start}</Button>
-              : works ? <Works link={link} came={came} tells={writes && !link.quiet} onTell={(on) => change(() => tell(on))} onCopy={() => void copy()}
-                onAgain={() => { setAgain({ since: link.heardAt }); page.current?.scrollTo({ top: 0 }); }} onStop={() => setStopping(true)} />
+            {shown === null ? <Button icon="phone" onClick={open}>{p.start}</Button>
+              : works ? <Works paidAt={shown.paidAt} came={came.slice(0, SHOWN)} tells={writes && !shown.quiet} onTell={(on) => change(() => tell(on))} onCopy={() => void copy()}
+                // Before the server has answered, nobody knows what came last: what comes from here on couldn't be told from it.
+                onAgain={() => { if (!link) return; setAgain({ since: link.heardAt }); page.current?.scrollTo({ top: 0 }); }} onStop={() => setStopping(true)} />
               : (
                 <>
                   <p>{p.once}</p>
                   <Segmented value={version} onChange={setVersion} label={p.which}
                     options={(["earlier", "latest"] as const).map((value) => ({ value, label: p.versions[value] }))} />
-                  <Steps version={version} url={link.url} onCopy={() => void copy()} />
+                  <Steps version={version} url={shown.url} waits={wanted && !shown.url} onCopy={() => void copy()} />
                 </>
               )}
             <ul className="pay-limits">{p.limits.map((line) => <li key={line}><Named>{line}</Named></li>)}</ul>
           </div>
         )}
       </div>
-      {listens && !failed && <Heard heard={heard} />}
+      {teaches && !failed && <Heard heard={heard} />}
       <Confirm open={stopping} title={p.offTitle} note={p.offNote} yes={p.offYes} onClose={() => setStopping(false)}
         onYes={() => change(async () => { await ask({ set: "off" }); setAgain(null); page.current?.scrollTo({ top: 0 }); })} />
     </div>
   );
 }
 
-function Steps({ version, url, onCopy }: { version: Version; url: string; onCopy: () => void }) {
+/** `url` is empty until it is known; `waits`: somebody has tapped to copy it, and it is on its way. */
+function Steps({ version, url, waits, onCopy }: { version: Version; url: string; waits: boolean; onCopy: () => void }) {
   return (
     <ol className="ask-steps pay-steps">
       {WAYS[version].map((step) => (
         <li key={step}>
           <b><Named>{p.steps[step][0]}</Named></b>
           <p><Named>{p.steps[step][1]}</Named></p>
-          {step === "copy" && <Button icon="copy" onClick={onCopy}>{p.copy}</Button>}
+          {step === "copy" && <Button icon="copy" busy={waits} onClick={onCopy}>{p.copy}</Button>}
           {step === "fields" && <Action url={url} />}
         </li>
       ))}
@@ -182,7 +211,7 @@ function Action({ url }: { url: string }) {
   const { get, method, body, shop, sum } = p.action;
   return (
     <div className="pay-action">
-      <p>{get} <u>{url.replace(/^https:\/\//, "")}</u></p>
+      <p>{get} {url ? <u>{url.replace(/^https:\/\//, "")}</u> : <span className="pay-coming" />}</p>
       <dl>
         <div><dt>{method}</dt><dd>POST</dd></div>
         <div><dt>{body}</dt><dd>JSON</dd></div>
@@ -207,8 +236,8 @@ function Heard({ heard }: { heard: PayLink["heard"] }) {
 }
 
 /** Set up, and it has brought something: what came last, and what else there is to say about it. */
-function Works({ link, came, tells, onTell, onCopy, onAgain, onStop }: {
-  link: PayLink; came: readonly Expense[]; tells: boolean; onTell: (on: boolean) => void; onCopy: () => void; onAgain: () => void; onStop: () => void;
+function Works({ paidAt, came, tells, onTell, onCopy, onAgain, onStop }: {
+  paidAt: number; came: readonly Expense[]; tells: boolean; onTell: (on: boolean) => void; onCopy: () => void; onAgain: () => void; onStop: () => void;
 }) {
   const nav = useNav();
   return (
@@ -219,7 +248,7 @@ function Works({ link, came, tells, onTell, onCopy, onAgain, onStop }: {
             <ExpenseRow key={expense.id} expense={expense} onClick={() => nav.open(expense.amount === 0 ? { name: "compose", expense } : { name: "expense", id: expense.id })} />
           ))}
           {/* Everything that came is a split by now, or was deleted. */}
-          {came.length === 0 && <Row left={<span className="tile"><Icon name="check" /></span>} title={dayAndTime(link.paidAt)} />}
+          {came.length === 0 && <Row left={<span className="tile"><Icon name="check" /></span>} title={dayAndTime(paidAt)} />}
         </div>
       </Section>
       <Section>

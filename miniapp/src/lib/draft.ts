@@ -141,6 +141,12 @@ export function draftPaid(draft: Draft): Map<string, Minor> {
   return new Map([...fillIn(draft.paid, named, total, draft.currency).amounts].filter(([, amount]) => amount > 0));
 }
 
+/** Who paid, to be told in words. Before there is an amount nobody has put any in: then it is everyone who was named. */
+export function payersOf(draft: Draft): string[] {
+  const paid = [...draftPaid(draft).keys()];
+  return paid.length > 0 || typeof draft.paid === "string" ? paid : Object.keys(draft.paid);
+}
+
 /** The sum nobody has yet (positive) or that is too much (negative), for "amounts" or for several payers. */
 export function draftLeft(draft: Draft, side: "owed" | "paid"): Minor {
   const typed = side === "owed" ? draft.owed : draft.paid;

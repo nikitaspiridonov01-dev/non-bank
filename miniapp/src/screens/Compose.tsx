@@ -10,7 +10,7 @@ import { goBack, useBack } from "../lib/back.ts";
 import { type Room, piles } from "../lib/bench.ts";
 import { OPERATOR_SIGN, type Operator, type Sum, leftAmount, operate, percentTyped, pressSum, sumOf, sumTyped } from "../lib/calc.ts";
 import { paidByPhone } from "../lib/feed.ts";
-import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, paidEvenly, payingFor, toSplit } from "../lib/draft.ts";
+import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, payersOf, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
 import type { Guess } from "../lib/guess.ts";
@@ -418,16 +418,10 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     if ((photo || scanning) && flow === null) begin("photo");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the expense opens
   }, []);
-  /**
-   * Where the steps begin. With nobody in it yet, at the first of them, and
-   * through them all; otherwise at the one that is missing something, and
-   * only as far as it takes to mend it, or to confirm it.
-   */
-  const missing: Start = !set || unread ? "focus" : trouble !== null && trouble !== "no_receipt" ? trouble : asks ? "confirm" : "focus";
   /** While there is no amount, a receipt can say it. By items the receipt is where the split begins: who had what comes right after it. */
   const scannable = total === 0 && !locked && !income;
   const scan = () => begin(way === "items" ? "focus" : "scan");
-  /** The scene in the middle was tapped, or the line under it: on to who is in it, or to what is missing. */
+  /** The scene in the middle was tapped, or the line under it: on to who is in it, or to what else the way asks, and through to who paid. */
   const share = () => {
     // With the kinds open a tap on anything else puts them away.
     if (kinds) return closeKinds();
@@ -435,7 +429,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     // The free place on the plank is for company. Evenly is how most share, and a receipt by what each one had; any other way is a turn
     // further. Nothing is turned yet: the expense is the user's own until someone is in it, and who that is, is asked right under its plank.
     if (mine) return begin("focus", sharable ? "items" : "equal");
-    begin(missing);
+    begin("focus");
   };
 
   // An amount that comes from a receipt is not typed, and nothing is worked out on it.
@@ -571,10 +565,10 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       return setWorking(null);
     }
     if (problem === "amount") return shake();
-    // What is missing is one of the steps: straight to it.
+    // What is missing is one of the steps: straight to them.
     if (trouble || asks) {
       haptic.warning();
-      return begin(missing);
+      return begin("focus");
     }
     if (!mine) return void saveSplit();
     if (saved) return setOpen("mine");
@@ -602,8 +596,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
   // What the screen says
 
-  const paid = [...draftPaid(draft).keys()];
-  const paidBy = paid.length === 1 ? t.split.paid(name(paid[0]!)) : paidEvenly(draft) ? t.split.severalPaidEvenly(paid.length) : t.split.severalPaid(paid.length);
+  const payers = payersOf(draft);
+  const paidBy = payers.length === 1 ? t.split.paid(name(payers[0]!)) : t.split.severalPaid(payers.length);
   const pair = payingFor(draft);
   /**
    * How a way to share stands. It asks for its steps, as a button does;
@@ -624,7 +618,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     }
     if (way === "for") return pair ? t.compose.paidFor(name(pair.payer), pair.other === me ? t.toYou : name(pair.other)) : t.compose.slides.for.line;
     // Shares given as percent or as parts are named that way until the split is saved with its amounts.
-    return t.compose.ways[way === "amounts" ? shareWay(draft.weights?.unit ?? way) : way](paidBy, t.people(draft.people.length));
+    return t.compose.ways[way === "amounts" ? shareWay(draft.weights?.unit ?? way) : way](paidBy, draft.people.length);
   };
   /** A way to share it has been in the middle since the expense was opened. Until then a word under the amount tells that there are some: later it is known. */
   const looked = useRef(false);

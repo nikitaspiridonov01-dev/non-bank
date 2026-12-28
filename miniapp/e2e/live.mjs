@@ -1292,9 +1292,29 @@ await run({
   "an iPhone tells of a payment at its owner's address: the app says that it got through, the expense comes by itself, and the bot's message leads to it for good": async () => {
     const page = await enter(7401, "Nora");
     const copied = await ownClipboard(page);
+    /** Opens the page while the server is slow to answer. Gives what it looks like meanwhile, and what lets the answer through. */
+    const opened = async () => {
+      let answer;
+      const held = new Promise((resolve) => { answer = resolve; });
+      await page.route("**/v2/pay_link", async (route) => { await held; await route.continue(); });
+      await setting(page, "Apple Pay").click();
+      await page.locator(".pay-page").waitFor();
+      return async () => { answer(); await page.unroute("**/v2/pay_link"); };
+    };
+    const stands = async () => [await text(page.locator(".pay-page > h2"))(), await page.locator(".pay-steps > li").count(), await page.locator(".pay-heard").count(),
+      await page.locator(".pay-page").evaluate((one) => Math.round(one.scrollHeight))];
     await page.getByRole("button", { name: "Settings" }).click();
-    await setting(page, "Apple Pay").click();
-    await page.getByRole("button", { name: "Copy the address" }).click();
+    const first = await opened();
+    // The page is there whole, down to the line that waits for the phone: only the address is still on its way, and has its place.
+    const whole = await stands();
+    same([whole.slice(0, 3), await page.locator(".pay-coming").count()], [["Purchases add themselves", 7, 1], 1], "nothing is missing but the address");
+    const copy = page.getByRole("button", { name: "Copy the address" });
+    await copy.click();
+    await becomes(() => copy.getAttribute("aria-busy"), "true", "tapped too soon, the button says that it is on its way");
+    await first();
+    await becomes(() => copy.getAttribute("aria-busy"), "false", "it is here");
+    same([await stands(), await page.locator(".pay-coming").count()], [whole, 0], "and nothing has moved for it");
+    await copy.click();
     const address = await copied();
     same(address.replace(/\w{22}$/, "…"), `${site}/pay/…`, "an address on this server");
     /** What the shortcut sends, and what it is answered. */
@@ -1312,6 +1332,12 @@ await run({
     same((await told({ shop: "LIDL SRBIJA 0451", sum: "12,30\u00a0€" }))[0], 200, "a payment");
     await becomes(text(page.locator(".pay-page > h2")), "It’s on", "that it works", 12_000);
     await becomes(text(page.locator(".pay-page .row").first()), "🛒 Lidl Srbija 0451 €12.30", "the purchase, among the groceries");
+    // Opened again it is known to work before the server says so.
+    await page.keyboard.press("Escape");
+    await page.locator(".pay-page").waitFor({ state: "detached" });
+    const second = await opened();
+    same([(await stands()).slice(0, 3), await text(page.locator(".pay-page .row").first())()], [["It’s on", 0, 0], "🛒 Lidl Srbija 0451 €12.30"], "what it says at once");
+    await second();
 
     // The bot may not write to her yet: she has never written to it. Telegram asks her when she wants it to.
     const tells = page.getByRole("switch", { name: "Message from the bot" });

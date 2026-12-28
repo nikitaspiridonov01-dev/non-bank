@@ -6,7 +6,7 @@ import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { useBack } from "../../lib/back.ts";
 import { type Draft, type Way, draftPayers, draftTotal, paidEvenly, payingFor, withLines, withPeople } from "../../lib/draft.ts";
-import { type Start, type Step as Place, afterPeople, endsEarly, firstSteps, isLow, isSheet, payerSteps, standing, stepKey } from "../../lib/flow.ts";
+import { type Start, type Step as Place, afterPeople, firstSteps, isLow, isSheet, payerSteps, standing, stepKey } from "../../lib/flow.ts";
 import { list } from "../../lib/format.ts";
 import { type Guess, filedAs, guess, pastWith } from "../../lib/guess.ts";
 import { READY_MS } from "../../lib/later.ts";
@@ -140,8 +140,6 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
    * receipt is looked into, and the list still stands at that line, not at its top. A step that is come to anew begins at its top.
    */
   const scrolls = useRef(new Map<string, number>());
-  /** The run was opened to put right what the way asks: it ends as soon as that is done, who paid isn't asked again. */
-  const fixing = endsEarly(start);
   const place = path[path.length - 1]!;
   /** The step in front is a sheet over the expense: the run itself is out of sight meanwhile. */
   const sheeted = isSheet(place);
@@ -325,21 +323,17 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
             next={place.then === "split" ? t.flow.next : t.done} onFriends={own && place.then === "done" ? () => keepReceipt("split") : undefined}
             onChange={(lines) => setWork(withLines(work, lines))} onBought={(bought) => setWork({ ...work, bought })} onNext={() => keepReceipt(place.then)} />
         );
-      case "people": {
-        // Only to be confirmed, with the people it was shared between so far that is all, where the way asks no more of them. With anybody else, who paid is asked again as well.
-        const sure = start === "confirm" && afterPeople(work, total)[0]?.name === "payer" ? draft.people : undefined;
+      case "people":
         return (
-          <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent sure={sure} group={work.group}
+          <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent group={work.group}
             // Nobody is in it yet: the user is, unless they say otherwise.
             first={work.people.length > 0 ? work.people : [me]} onTicked={live ? setTicked : undefined}
             onNext={(people, group) => {
               const next = { ...withPeople(work, people), group };
-              if (sure && alike(people, sure)) return done(next);
               setWork(next);
               go(...afterPeople(next, draftTotal(next)));
             }} />
         );
-      }
       case "shares":
         return (
           <AmountsStep title={t.flow.shares.title} people={work.people} total={total} currency={currency} date={work.date} first={work.owed} weights={work.weights ?? null}
@@ -348,7 +342,6 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
               // Everyone gets a number, zero included: a share left open would be filled in for them.
               // With percent or parts the amounts come from those, and what was typed as amounts only waits.
               const next = { ...work, owed: weights ? typed : Object.fromEntries(work.people.map((id) => [id, typed[id] || "0"])), weights };
-              if (fixing) return done(next);
               setWork(next);
               go(...payerSteps(next, total));
             }} />
@@ -373,7 +366,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       case "review":
         return (
           <ReviewStep lines={work.lines} bought={work.bought} people={work.people} currency={currency}
-            onConfirm={() => (fixing ? done(work) : go(...payerSteps(work, total)))} />
+            onConfirm={() => go(...payerSteps(work, total))} />
         );
       case "payer":
         return (
@@ -513,12 +506,10 @@ const alike = (some: readonly string[], others: readonly string[]) => some.lengt
  * counted in that group (`group`), also with someone more or someone less.
  * A second tap takes it out of the group and leaves the people.
  */
-function People({ title, note, hint, first, recent = false, listed = false, sure, group: before, onTicked, onNext }: {
+function People({ title, note, hint, first, recent = false, listed = false, group: before, onTicked, onNext }: {
   title: string; note: string; hint?: string; first: readonly string[]; recent?: boolean;
   /** The group it is of so far. */
   group?: string | null | undefined;
-  /** With these people ticked nothing more is asked: the button says so. */
-  sure?: readonly string[] | undefined;
   /** They stand as the list has them, whoever was ticked first: those who paid take no turns, and are asked what they paid in the order they are always seen in. */
   listed?: boolean;
   /** Who is ticked, told with every tick: the expense shows them at once. */
@@ -557,7 +548,6 @@ function People({ title, note, hint, first, recent = false, listed = false, sure
   }, [recent, state.splits, state.people, me]);
   const names = (people: readonly string[]) => list(people.filter((id) => id !== me).map((id) => nameOf(state, id)));
   const same = (people: readonly string[]) => alike(people, chosen);
-  const next = sure && same(sure) ? t.flow.confirm : t.flow.next;
   // The user's groups: a tap is the user and everyone of the group. The one it is of stands first, then the ones in use. A company of lately
   // that is one of them is said once.
   const { splits } = state;
@@ -570,7 +560,7 @@ function People({ title, note, hint, first, recent = false, listed = false, sure
   const none = before === undefined ? undefined : null;
   return (
     <Step title={title} note={note}
-      footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen, group)}>{chosen.length > 0 ? `${next} · ${t.flow.people.selected(chosen.length)}` : next}</Button>}>
+      footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen, group)}>{chosen.length > 0 ? `${t.flow.next} · ${t.flow.people.selected(chosen.length)}` : t.flow.next}</Button>}>
       {groups.length + lately.length > 0 && !search.typed && (
         <div className="step-recent" role="group" aria-label={t.flow.recent}>
           {groups.map(({ id, name, people }) => {

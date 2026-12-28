@@ -142,6 +142,14 @@ describe("the languages the app speaks", () => {
     expect(forms(ru.tip.send)).toEqual([
       "Отправить 1 звезду", "Отправить 2 звезды", "Отправить 5 звёзд", "Отправить 11 звёзд", "Отправить 21 звезду", "Отправить 22 звезды", "Отправить 25 звёзд", "Отправить 101 звезду",
     ]);
+    // People who share something are counted in words, as long as those are the words one would say.
+    const { split, compose } = ru;
+    expect([split.paid(ru.you), split.paid("Мила"), ...[2, 7, 8, 21, 22].map(split.severalPaid)]).toEqual(
+      ["Вы платите", "Платит Мила", "Платят двое", "Платят семеро", "Платят 8 человек", "Платит 21 человек", "Платят 22 человека"]);
+    expect([2, 3, 7, 8, 21, 22].map((n) => compose.ways.equal("Вы платите", n))).toEqual([
+      "Вы платите, делим пополам", "Вы платите, делим поровну на троих", "Вы платите, делим поровну на семерых", "Вы платите, делим поровну на 8 человек",
+      "Вы платите, делим поровну на 21 человека", "Вы платите, делим поровну на 22 человека",
+    ]);
     // A thousand is written apart, the way the language writes it.
     expect(ru.time.count.days(1500)).toBe("1\u00a0500 дней");
     expect(forms(en.time.count.days).slice(0, 3)).toEqual(["1 day", "2 days", "5 days"]);

@@ -2,9 +2,15 @@
 // question per step and one way forward; "back" returns to the previous
 // question, down to the expense itself. How to share it at all is not a
 // step: the ways stand side by side on the expense, see ways.ts.
+//
+// Whatever a run was opened for, to say it all for the first time, to
+// confirm it for another way or to put something right, it is the same
+// run: it goes on from where it opens and ends with who paid, with
+// everything that is known already filled in. A run that ended sooner was
+// taken for a broken one.
 
 import { type Minor, unassigned } from "@nonbank/core";
-import { type Draft, type Problem, type Way, draftPayers } from "./draft.ts";
+import { type Draft, type Way, draftPayers } from "./draft.ts";
 
 /** After a receipt: on to who had what, or back to the expense with its total. */
 export type Then = "split" | "done";
@@ -26,28 +32,11 @@ export type Step =
 
 /**
  * Where a run begins: at what the way in the middle is about ("focus"), at
- * the same when it only has to be confirmed ("confirm": the people came from
- * another way, or this one was set up before that other), at a receipt
- * alone, at a photo of one that came from the bot's chat ("photo"), or at
- * what keeps the expense from being saved.
+ * a receipt alone, or at a photo of one that came from the bot's chat
+ * ("photo").
  */
-export type Start = "focus" | "confirm" | "scan" | "photo" | "receipt" | Exclude<Problem, "amount" | "no_receipt">;
+export type Start = "focus" | "scan" | "photo" | "receipt";
 
-/**
- * Whether a run is over as soon as what the way asks is answered. It is
- * when it was opened to confirm or to put right the shares, the items or who
- * is in it: who paid was said already and isn't asked again. It isn't when
- * it walks through everything, or when who paid is what is wrong.
- */
-export function endsEarly(start: Start): boolean {
-  return start === "confirm" || start === "people" || start === "unassigned" || start.startsWith("owed");
-}
-
-/**
- * The steps that leave the cats of the expense in sight: who is in it and
- * who paid are a list of people to tap, on a sheet under the plank they
- * stand on. Everything else needs the whole screen.
- */
 /**
  * The people who are ticked, in the order they stand in the split. Whoever
  * was in it already keeps their place, and whoever is ticked now follows
@@ -72,6 +61,11 @@ export function isSheet(step: Step): boolean {
   return step.name === "scan";
 }
 
+/**
+ * The steps that leave the cats of the expense in sight: who is in it and
+ * who paid are a list of people to tap, on a sheet under the plank they
+ * stand on. Everything else needs the whole screen.
+ */
 export function isLow(step: Step): boolean {
   return step.name === "people" || step.name === "payer" || step.name === "payers" || step.name === "forPayer" || step.name === "forOther";
 }
@@ -110,7 +104,7 @@ export function firstSteps(draft: Draft, way: Way, total: Minor, start: Start): 
   // By items there is nothing to hand out before there is a receipt.
   if (way === "items" && draft.lines.length === 0) return [{ name: "scan", then: "split" }];
   // Nobody is in it yet: that comes first, whatever else is missing.
-  if (start === "people" || draft.people.length === 0) return [{ name: "people" }];
+  if (draft.people.length === 0) return [{ name: "people" }];
 
   // Whatever is wrong, the run opens at what the way itself asks: the shares, the items, or who is in it. What is wrong with
   // who paid is put right where that is asked, which comes after: the shares are in sight first, then who paid how much.

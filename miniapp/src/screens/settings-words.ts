@@ -15,7 +15,7 @@ const en = {
   payNote: "Purchases add themselves",
   /** A switch: an expense read from a receipt is dated by it, not by the day it is added. */
   receiptDate: "Use the receipt’s date",
-  receiptDateNote: "For scanned expenses",
+  receiptDateNote: "If a date is found on the receipt, it becomes the date of the expense",
   /** Sends an invitation to the app itself, to a chat the user picks. */
   share: "Share Non Bank",
   shareNote: "An invitation with a picture",

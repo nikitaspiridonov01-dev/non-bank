@@ -6,6 +6,8 @@ import { plurals } from "./plurals.ts";
 
 const many = plurals("en");
 
+const peopleOf = (n: number) => many(n, { one: "# person", other: "# people" });
+
 export const en = {
   locale: "en",
   /** The days of a week over a calendar: one letter each, or as short as the calendars of the language have them. */
@@ -71,7 +73,7 @@ export const en = {
       months: (n: number) => many(n, { one: "# month", other: "# months" }),
     },
   },
-  people: (n: number) => many(n, { one: "# person", other: "# people" }),
+  people: peopleOf,
 
   create: { title: "Add" },
 
@@ -140,9 +142,8 @@ export const en = {
     goneNote: "Someone deleted it, or took you out of it.",
     deleteAsk: "Delete this split?",
     showAll: "Show all",
-    severalPaid: (n: number) => many(n, { one: "# person paid", other: "# people paid" }),
-    /** Each of them the same. */
-    severalPaidEvenly: (n: number) => many(n, { one: "# person paid", other: "# people paid equally" }),
+    /** How much each of them put in isn't said: the coins next to the cats show it, and "evenly" is for the way it is shared. */
+    severalPaid: (n: number) => `${peopleOf(n)} paid`,
     youLent: "you lent",
     youBorrowed: "you owe",
     /** Under the user's share of a split, in the list of everything. */
@@ -305,12 +306,12 @@ export const en = {
     itemsScan: "Scan a receipt to assign items",
     /** Under the name of the way, once someone is in it: the name says how it is split, this says between whom. */
     ways: {
-      equal: (paid: string, people: string) => `${paid}, split evenly between ${people}`,
-      amounts: (paid: string, people: string) => `${paid}, split by amount between ${people}`,
-      percent: (paid: string, people: string) => `${paid}, split by percent between ${people}`,
-      parts: (paid: string, people: string) => `${paid}, split by parts between ${people}`,
-      time: (paid: string, people: string) => `${paid}, split by time between ${people}`,
-      items: (paid: string, people: string) => `${paid}, split by items between ${people}`,
+      equal: (paid: string, people: number) => `${paid}, split evenly between ${peopleOf(people)}`,
+      amounts: (paid: string, people: number) => `${paid}, split by amount between ${peopleOf(people)}`,
+      percent: (paid: string, people: number) => `${paid}, split by percent between ${peopleOf(people)}`,
+      parts: (paid: string, people: number) => `${paid}, split by parts between ${peopleOf(people)}`,
+      time: (paid: string, people: number) => `${paid}, split by time between ${peopleOf(people)}`,
+      items: (paid: string, people: number) => `${paid}, split by items between ${peopleOf(people)}`,
     },
     /** The button that saves an expense as something else than it was saved as before. */
     saveAs: {

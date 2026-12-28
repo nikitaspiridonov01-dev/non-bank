@@ -30,6 +30,11 @@ const expensesOf = (n: number) => many(n, { one: "# трата", few: "# тра�
 const itemsOf = (n: number) => many(n, { one: "# позиция", few: "# позиции", many: "# позиций", other: "# позиции" });
 const friendsOf = (n: number) => many(n, { one: "# друг", few: "# друга", many: "# друзей", other: "# друга" });
 const peopleOf = (n: number) => many(n, { one: "# человек", few: "# человека", many: "# человек", other: "# человека" });
+/** "Двое", "на троих": people who do something together, as they are counted in words. From eight on they are counted in figures, like everybody else. */
+const TOGETHER = ["", "", "двое", "трое", "четверо", "пятеро", "шестеро", "семеро"];
+const AMONG = ["", "одного", "двоих", "троих", "четверых", "пятерых", "шестерых", "семерых"];
+const paying = (n: number) => (TOGETHER[n] ? `Платят ${TOGETHER[n]}` : many(n, { one: "Платит # человек", few: "Платят # человека", many: "Платят # человек", other: "Платят # человека" }));
+const among = (n: number) => `на ${AMONG[n] || many(n, { one: "# человека", few: "# человека", many: "# человек", other: "# человека" })}`;
 const membersOf = (n: number) => many(n, { one: "# участник", few: "# участника", many: "# участников", other: "# участника" });
 const ownerless = (n: number) => many(n, { one: "# позиция пока ничья", few: "# позиции пока ничьи", many: "# позиций пока ничьи", other: "# позиции пока ничьи" });
 
@@ -178,8 +183,7 @@ const ru: Strings = {
     goneNote: "Его удалили, или вас из него убрали.",
     deleteAsk: "Удалить этот сплит?",
     showAll: "Показать все",
-    severalPaid: (n) => many(n, { one: "Платит # человек", few: "Платят # человека", many: "Платят # человек", other: "Платят # человека" }),
-    severalPaidEvenly: (n) => many(n, { one: "Платит # человек поровну", few: "Платят # человека поровну", many: "Платят # человек поровну", other: "Платят # человека поровну" }),
+    severalPaid: paying,
     youLent: "вам должны",
     youBorrowed: "вы должны",
     lent: (sum) => `вам должны ${sum}`,
@@ -187,7 +191,7 @@ const ru: Strings = {
     even: "без долга",
     notYours: "без вас",
     paidBack: (from, to) => (isYou(from) ? `Вы вернули долг: ${to}` : isYou(to) ? `Вам вернули долг: ${from}` : `Возврат долга: ${from} → ${to}`),
-    paidFor: (from, to) => (isYou(to) ? `${from} платит, вы возвращаете` : `${isYou(from) ? "Вы платите" : `${from} платит`}, ${to} возвращает`),
+    paidFor: (from, to) => (isYou(to) ? `${from} платит, вы вернёте` : `${isYou(from) ? "Вы платите" : `${from} платит`}, ${to} вернёт`),
     paidForWord: "платит за",
     payback: "Возврат долга",
     shares: "Кто сколько должен",
@@ -299,7 +303,7 @@ const ru: Strings = {
     guessing: "Подбираем категорию…",
     guessed: "выбрана по названию",
     keys: "Назад к цифрам",
-    paidFor: (who, whom) => (whom === TO_YOU ? `${who} платит, вы возвращаете` : `${isYou(who) ? "Вы платите" : `${who} платит`}, ${whom} возвращает`),
+    paidFor: (who, whom) => (whom === TO_YOU ? `${who} платит, вы вернёте` : `${isYou(who) ? "Вы платите" : `${who} платит`}, ${whom} вернёт`),
     slides: {
       in: { name: "Доход", line: "Деньги, которые пришли" },
       own: { name: "Личная трата", line: "Запишите трату или смахните, чтобы разделить" },
@@ -309,14 +313,14 @@ const ru: Strings = {
       for: { name: "Заплатить за другого", line: "Выберите, кто платит и за кого" },
     },
     again: { equal: "Подтвердите, кто участвует", items: "Подтвердите, кто что брал", amounts: "Подтвердите доли", for: "Подтвердите, кто платит и за кого" },
-    itemsScan: "Сначала сканируйте чек",
+    itemsScan: "Сначала отсканируйте чек",
     ways: {
-      equal: (paid, people) => `${paid} · поровну · ${people}`,
-      amounts: (paid, people) => `${paid} · по суммам · ${people}`,
-      percent: (paid, people) => `${paid} · в процентах · ${people}`,
-      parts: (paid, people) => `${paid} · по частям · ${people}`,
-      time: (paid, people) => `${paid} · по времени · ${people}`,
-      items: (paid, people) => `${paid} · по чеку · ${people}`,
+      equal: (paid, people) => `${paid}, делим ${people === 2 ? "пополам" : `поровну ${among(people)}`}`,
+      amounts: (paid, people) => `${paid}, делим по суммам ${among(people)}`,
+      percent: (paid, people) => `${paid}, делим в процентах ${among(people)}`,
+      parts: (paid, people) => `${paid}, делим по частям ${among(people)}`,
+      time: (paid, people) => `${paid}, делим по времени ${among(people)}`,
+      items: (paid, people) => `${paid}, делим по чеку ${among(people)}`,
     },
     saveAs: {
       in: "Сохранить как доход", own: "Сохранить как личную трату", equal: "Сохранить поровну", items: "Сохранить по чеку",
@@ -326,8 +330,8 @@ const ru: Strings = {
       people: "Выберите, кто участвует",
       unassigned: ownerless,
       owedUnset: "Укажите долю каждого",
-      owed: (total) => `Доли в сумме не дают ${total}`,
-      paid: (total) => `Оплаты в сумме не дают ${total}`,
+      owed: (total) => `Сумма долей не равна ${total}`,
+      paid: (total) => `Сумма оплат не равна ${total}`,
     },
     leave: "Выйти без сохранения?",
     leaveNote: "Введённое пропадёт.",
@@ -853,7 +857,7 @@ const more: PartWords["more"] = {
   pay: "Apple Pay",
   payNote: "Покупки записываются сами",
   receiptDate: "Брать дату с чека",
-  receiptDateNote: "Для отсканированных трат",
+  receiptDateNote: "Если в чеке распознана дата, она станет датой траты",
   share: "Поделиться приложением",
   shareNote: "Приглашение с картинкой",
 };

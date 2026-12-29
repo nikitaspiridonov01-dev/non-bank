@@ -1,0 +1,84 @@
+name: edge
+
+# Asked once, from a machine that reaches Cloudflare directly: what the test
+# server's edge answers to a request that is broken the way a shortcut on an
+# iPhone can break it (an empty row under "Headers" and the like).
+
+on:
+  push:
+    paths:
+      - ".github/workflows/edge.yml"
+
+permissions: {}
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: pip install --quiet --break-system-packages h2==4.3.0 || pip install --quiet h2==4.3.0
+      - run: |
+          cat > ask.py <<'PY'
+          import re, socket, ssl
+          from h2.config import H2Configuration
+          from h2.connection import H2Connection
+          from h2.events import ConnectionTerminated, DataReceived, ResponseReceived, StreamEnded, StreamReset
+          HOST, BODY = "staging.non-bank.app", b'{"me":"","shop":"","sum":""}'
+          def tls(*protocols):
+              ctx = ssl.create_default_context(); ctx.set_alpn_protocols(list(protocols))
+              return ctx.wrap_socket(socket.create_connection((HOST, 443), 10), server_hostname=HOST)
+          def two(extra=(), path=b"/pay", body=BODY, length=None):
+              with tls("h2") as s:
+                  s.settimeout(10)
+                  c = H2Connection(H2Configuration(client_side=True, validate_outbound_headers=False, normalize_outbound_headers=False, header_encoding=None))
+                  c.initiate_connection()
+                  c.send_headers(1, [(b":method", b"POST"), (b":scheme", b"https"), (b":authority", HOST.encode()), (b":path", path), (b"accept", b"*/*"), (b"content-type", b"application/json"),
+                      (b"accept-language", b"ru"), (b"user-agent", b"edge-check"), (b"content-length", str(len(body) if length is None else length).encode()), *extra])
+                  c.send_data(1, body, end_stream=True)
+                  s.sendall(c.data_to_send())
+                  head, text = {}, b""
+                  while True:
+                      data = s.recv(65536)
+                      if not data: return head, text, "closed"
+                      for event in c.receive_data(data):
+                          if isinstance(event, ResponseReceived): head = {bytes(k).decode(): bytes(v).decode() for k, v in event.headers}
+                          elif isinstance(event, DataReceived): text += event.data
+                          elif isinstance(event, StreamReset): return head, text, f"reset {event.error_code}"
+                          elif isinstance(event, ConnectionTerminated): return head, text, f"goaway {event.error_code}"
+                          elif isinstance(event, StreamEnded): return head, text, ""
+                      s.sendall(c.data_to_send())
+          def one(extra=()):
+              with tls("http/1.1") as s:
+                  s.settimeout(10)
+                  s.sendall(b"\r\n".join([b"POST /pay HTTP/1.1", b"Host: " + HOST.encode(), b"Accept-Language: ru", b"User-Agent: edge-check", b"Connection: close", b"Content-Type: application/json",
+                      b"Content-Length: " + str(len(BODY)).encode(), *extra]) + b"\r\n\r\n" + BODY)
+                  got = b""
+                  while data := s.recv(65536): got += data
+              top, _, text = got.partition(b"\r\n\r\n")
+              rows = top.decode("latin1").split("\r\n")
+              return {":status": rows[0].split(" ", 1)[1], **{k.lower(): v.strip() for k, _, v in (row.partition(":") for row in rows[1:])}}, text, ""
+          for name, ask in {
+              "2  as it should be": lambda: two(),
+              "2  empty name, empty value": lambda: two([(b"", b"")]),
+              "2  empty name, a value": lambda: two([(b"", b"x")]),
+              "2  a name, empty value": lambda: two([(b"x-shop", b"")]),
+              "2  a name with a space": lambda: two([(b"x shop", b"1")]),
+              "2  a name in Cyrillic": lambda: two([("ключ".encode(), b"1")]),
+              "2  a value in Cyrillic": lambda: two([(b"x-shop", "Магазин".encode())]),
+              "2  content type twice": lambda: two([(b"content-type", b"application/json")]),
+              "2  host as well": lambda: two([(b"host", HOST.encode())]),
+              "2  a space after the address": lambda: two(path=b"/pay "),
+              "2  %20 after the address": lambda: two(path=b"/pay%20"),
+              "2  no body": lambda: two(body=b""),
+              "2  a shorter body than told": lambda: two(length=len(BODY) + 5),
+              "1  as it should be": lambda: one(),
+              "1  empty name, empty value": lambda: one([b": "]),
+              "1  empty name, a value": lambda: one([b": x"]),
+          }.items():
+              try:
+                  head, text, end = ask()
+                  said = re.sub(r"a_[0-9A-Za-z]{22}", "a_<22>", text.decode("utf-8", "replace"))
+                  print(f"{name:32}", head.get(":status"), head.get("server"), head.get("content-type"), end, repr(said[:220]), flush=True)
+              except Exception as e: print(f"{name:32}", type(e).__name__, str(e)[:160], flush=True)
+          PY
+          python3 ask.py

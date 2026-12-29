@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { hearPhone } from "../src/index.ts";
+import { hearPhone, hearShortcut } from "../src/index.ts";
 import { type User, World, code } from "./world.ts";
 
 let world: World;
@@ -72,6 +72,137 @@ describe("the address a phone sends its payments to", () => {
     world.wait(60);
     await hear(token, paid(" ", " "));
     expect(await heard()).toEqual(["trial", world.now, at]);
+  });
+});
+
+describe("the shortcut that is given along ready-made", () => {
+  /** An iPhone with a copy of it: it sends what it was given last along, and keeps and opens a link when it is given one. */
+  function iphone() {
+    const phone = {
+      kept: "", opened: 0,
+      /** What the app is opened with. */
+      get goesBy() { return phone.kept.replace("https://t.me/test_bot?startapp=a_", ""); },
+      async run(shop = "", sum = ""): Promise<string> {
+        const heard = await hearShortcut(world.platform, [["me", phone.kept], ...paid(shop, sum)]);
+        if (typeof heard === "string") return heard;
+        phone.kept = heard.open;
+        phone.opened += 1;
+        return "opens";
+      },
+    };
+    return phone;
+  }
+  const join = (user: User, phone: string) => user.call("pay_link", { set: "on", phone, join: true });
+
+  it("is given something to go by when it is run by hand, and sends payments to whoever says that the phone is theirs", async () => {
+    const phone = iphone();
+    world.queries = 0;
+    expect(await phone.run()).toBe("opens");
+    expect(phone.kept).toMatch(/^https:\/\/t\.me\/test_bot\?startapp=a_[0-9A-Za-z]{22}$/);
+    // Nobody is known by it yet, and nothing was written down: anyone may ask for one.
+    expect([world.queries, world.rows("SELECT * FROM phone_links")]).toEqual([0, []]);
+    expect(await phone.run("Maxi", "€5.00")).toBe("unknown");
+    // The app is opened with it, and asks whose it is.
+    expect(await anna.call("pay_link", { set: "on", phone: phone.goesBy })).toMatchObject({ phone: "new", heard: null });
+    expect(await phone.run("Maxi", "€6.00")).toBe("unknown");
+    world.wait(20);
+    expect(await join(anna, phone.goesBy)).toEqual({ url: expect.stringMatching(/\/pay\/[0-9A-Za-z]{22}$/), heard: "trial", heardAt: world.now, paidAt: 0, quiet: false, phone: "mine" });
+    world.wait(60);
+    expect(await phone.run("Maxi", "€7.00")).toBe("paid");
+    expect(await waiting(anna)).toMatchObject([{ shop: "Maxi", sum: "€7.00", at: world.now }]);
+    expect(await world.messages()).toMatchObject([{ to: 1, text: "💳 <b>Maxi</b>, €7.00\nIt’s with your expenses now. Paid for others too? Split it." }]);
+    expect(await anna.call("pay_link")).toEqual({ url: expect.any(String), heard: "paid", heardAt: world.now, paidAt: world.now, quiet: false });
+    expect(phone.opened).toBe(1);
+  });
+
+  it("goes by the same when it is run by hand again, and the app knows the phone", async () => {
+    const phone = iphone();
+    await phone.run();
+    // Telegram wasn't opened, or nobody has said that it is theirs: something new, for what nobody knows may be anything.
+    const first = phone.kept;
+    await phone.run();
+    expect(phone.kept).not.toBe(first);
+    await join(anna, phone.goesBy);
+    const own = phone.kept;
+    world.wait(3600);
+    expect([await phone.run(), phone.kept]).toEqual(["opens", own]);
+    expect(await anna.call("pay_link", { set: "on", phone: phone.goesBy })).toMatchObject({ phone: "mine", heard: "trial", heardAt: world.now });
+    expect(world.rows("SELECT user_id FROM phone_links")).toEqual([{ user_id: 1 }]);
+  });
+
+  it("belongs to whoever said so first", async () => {
+    const phone = iphone();
+    await phone.run();
+    await join(anna, phone.goesBy);
+    expect(await boris.call("pay_link", { set: "on", phone: phone.goesBy })).toMatchObject({ phone: "other", heard: null });
+    expect(await join(boris, phone.goesBy)).toMatchObject({ phone: "other", heard: null });
+    expect(await phone.run("Maxi", "€7.00")).toBe("paid");
+    expect([(await waiting(anna)).length, (await waiting(boris)).length]).toEqual([1, 0]);
+    // Nor can what somebody sends their payments to by hand be taken for a phone.
+    expect(await join(boris, await phoneOf(anna))).toMatchObject({ phone: "other", heard: null });
+    expect(world.rows("SELECT user_id FROM phone_links")).toEqual([{ user_id: 1 }]);
+    expect(await join(anna, await phoneOf(anna))).toMatchObject({ phone: "mine" });
+  });
+
+  it("is one of several ways a user's payments may come, and each of them is one payment", async () => {
+    const [old, fresh] = [iphone(), iphone()];
+    for (const phone of [old, fresh]) {
+      await phone.run();
+      await join(anna, phone.goesBy);
+    }
+    const address = await phoneOf(anna);
+    await old.run("Maxi", "€7.00");
+    await fresh.run("Lidl", "€8.00");
+    // An iPhone that was set up by hand before has both, and tells of a payment by each of them.
+    await fresh.run("Bakery", "€1.20");
+    expect(await hear(address, paid("Bakery", "€1.20"))).toBe("paid");
+    expect((await waiting(anna)).map(({ shop }) => shop).sort()).toEqual(["Bakery", "Lidl", "Maxi"]);
+    expect(await world.messages()).toHaveLength(3);
+    // Turned off, all of them are; and the next run by hand begins from the beginning.
+    await anna.call("pay_link", { set: "off" });
+    expect([await old.run("Maxi", "€9.00"), await fresh.run("Maxi", "€9.00"), await hear(address, paid("Maxi", "€9.00"))]).toEqual(["unknown", "unknown", "unknown"]);
+    const before = fresh.kept;
+    await fresh.run();
+    expect(fresh.kept).not.toBe(before);
+    expect(await join(anna, fresh.goesBy)).toMatchObject({ phone: "mine", heard: "trial", paidAt: 0 });
+    expect([await old.run("Maxi", "€9.00"), await fresh.run("Maxi", "€9.00")]).toEqual(["unknown", "paid"]);
+  });
+
+  it("is kept for ten phones of a user, and forgotten with the account", async () => {
+    const phones = Array.from({ length: 11 }, iphone);
+    for (const phone of phones) {
+      await phone.run();
+      await join(anna, phone.goesBy);
+      world.wait(60);
+    }
+    const his = iphone();
+    await his.run();
+    await join(boris, his.goesBy);
+    expect([await phones[0]!.run("Maxi", "€1.00"), await phones[1]!.run("Maxi", "€2.00"), await phones[10]!.run("Maxi", "€3.00")]).toEqual(["unknown", "paid", "paid"]);
+    expect(world.rows("SELECT user_id, count(*) AS n FROM phone_links GROUP BY user_id")).toEqual([{ user_id: 1, n: 10 }, { user_id: 2, n: 1 }]);
+    await anna.call("me_delete", { confirm: true });
+    expect(world.rows("SELECT user_id FROM phone_links")).toEqual([{ user_id: 2 }]);
+    expect(await phones[10]!.run("Maxi", "€4.00")).toBe("unknown");
+  });
+
+  it("is told apart from what isn't one, and nothing but what we gave is taken for what a phone goes by", async () => {
+    // Put together by hand, and not finished yet: neither of the two has a place in it.
+    for (const fields of [[], [["me", ""]], [["me", "https://t.me/test_bot?startapp=a_aaaaaaaaaaaaaaaaaaaaaa"]]] as Fields[]) {
+      expect(await hearShortcut(world.platform, fields)).toBe("bare");
+    }
+    const token = await phoneOf(anna);
+    // A link as another Telegram may have it, in whichever field it came.
+    for (const [name, value] of [["me", `tg://resolve?domain=test_bot&startapp=a_${token}`], ["Text", ` https://t.me/test_bot/app?startapp=a_${token}\n`]] as const) {
+      expect(await hearShortcut(world.platform, [[name, value], ...paid("Maxi", "€1.00")]), value).toBe("paid");
+      world.wait(100);
+    }
+    for (const value of ["", token, `https://t.me/test_bot?startapp=b_${token}`, `https://t.me/test_bot?startapp=a_${token}x`, `https://t.me/test_bot?startapp=a_${token.slice(1)}`]) {
+      expect(await hearShortcut(world.platform, [["me", value], ...paid("Maxi", "€1.00")]), value).toBe("unknown");
+    }
+    for (const [input, wrong] of [
+      [{ set: "on", phone: "short" }, "phone"], [{ set: "on", phone: 5 }, "phone"], [{ set: "on", phone: `${token}x` }, "phone"],
+      [{ set: "on", join: true }, "join"], [{ phone: token, join: true }, "join"], [{ set: "off", phone: token, join: true }, "join"], [{ set: "on", phone: token, join: 1 }, "join"],
+    ] as const) expect(await code(anna.call("pay_link", input)), JSON.stringify(input)).toBe(`bad_request: ${wrong}`);
   });
 });
 

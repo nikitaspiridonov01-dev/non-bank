@@ -730,8 +730,10 @@ export function useShake(): [number, () => void] {
  * that does it, and the one that leaves all as it is. Asked wherever a tap
  * on a bin would take a whole expense or split away.
  */
-export function Confirm({ open, title, note, yes, no = t.cancel, icon = "trash", onYes, onClose }: {
+export function Confirm({ open, title, note, yes, no = t.cancel, icon = "trash", kind = "danger", onYes, onClose }: {
   open: boolean; title: string; note: string; yes: string;
+  /** "main": nothing is lost by saying yes. */
+  kind?: "danger" | "main";
   /** What leaves all as it is. "Cancel", unless cancelling is the very thing asked about. */
   no?: string;
   icon?: IconName; onYes: () => void; onClose: () => void;
@@ -740,7 +742,7 @@ export function Confirm({ open, title, note, yes, no = t.cancel, icon = "trash",
     <Sheet open={open} onClose={onClose} title={title}>
       <p className="leave-note">{note}</p>
       <div className="leave-buttons">
-        <Button kind="danger" icon={icon} onClick={() => { onClose(); onYes(); }}>{yes}</Button>
+        <Button kind={kind} icon={icon} onClick={() => { onClose(); onYes(); }}>{yes}</Button>
         <Button kind="quiet" onClick={onClose}>{no}</Button>
       </div>
     </Sheet>

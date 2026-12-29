@@ -34,8 +34,8 @@ export type Route =
   | { name: "category"; id?: string; title?: string; onSaved?: (category: Category) => void }
   /** The address an AI and others can read the user's expenses at. */
   | { name: "access" }
-  /** How payments with the phone come in by themselves; or the one of them the bot wrote about, to be split. */
-  | { name: "pay"; bought?: string }
+  /** How payments with the phone come in by themselves; or the one of them the bot wrote about, to be split; or a phone that has just opened the app to be connected. */
+  | { name: "pay"; bought?: string; phone?: string }
   /** The addresses the user watches: all of them, one, or one transfer. */
   | { name: "wallets"; wallet?: string; move?: string };
 

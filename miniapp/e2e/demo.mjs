@@ -8941,27 +8941,32 @@ await run({
     const only = text(app.locator(".pay-only"));
     const says = "Works only when you hold the iPhone to a terminal What you pay for with Apple Pay online or inside an app doesn’t come: the iPhone doesn’t tell about it.";
     same(await only(), says, "what comes and what doesn’t, before there is anything to do");
-    // This browser can do what an iPhone's can since iOS 27, and there the shortcut is given along with its automation: hardly anything is left to do.
-    same(await steps(), ["Add the ready shortcut", "Switch its automation on", "Press ▶ once"], "on iOS 27");
+    // This browser can do what an iPhone's can since iOS 27, and there the shortcut is given along with its automation: hardly anything is left to do, and nothing to take along.
+    same(await steps(), ["Add the ready shortcut", "Switch its automation on", "Let it run while locked", "Press ▶ in it once"], "on iOS 27");
     same(await heard(), "Waiting for your iPhone", "nothing has come yet");
-    await app.getByRole("button", { name: "Add to Shortcuts" }).click();
-    const there = page.getByRole("dialog", { name: "Приложение «Команды»" });
-    await there.waitFor();
-    const address = await copied();
-    same(/^https:\/\/non-bank\.app\/pay\/[0-9A-Za-z]{22}$/.test(address), true, `an address of the user's own is along: ${address}`);
-    await there.getByRole("button", { name: "Всё сделано" }).click();
-    await becomes(heard, "Your iPhone got through!", "it was run once over there", 9000);
+    /** The ready shortcut is added, and run by hand over there: that opens the app by itself. */
+    const run = async () => {
+      await app.getByRole("button", { name: "Add to Shortcuts" }).click();
+      await page.getByRole("dialog", { name: "Приложение «Команды»" }).getByRole("button", { name: "Нажать ▶" }).click();
+    };
+    await run();
+    await becomes(heard, "Your iPhone got through!", "the app knows whose iPhone it is", 9000);
+    same([await copied(), await app.locator(".sheet").count()], [undefined, 0], "nothing was taken along, and nothing is asked: they had just gone for it");
+    const done = () => app.locator(".pay-steps > li[data-done] > b").allInnerTexts();
+    same(await done(), ["Add the ready shortcut", "Press ▶ in it once"], "what is done for certain");
     // Whoever would rather do it by hand is shown how, from the beginning of it.
     await app.getByRole("button", { name: "Set it up by hand" }).click();
     await becomes(steps, ["Copy your address", "Start a shortcut", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Let it run while locked", "Press ▶ once"], "the same by hand");
     same(await app.locator(".pay-steps").evaluate((list) => list.getBoundingClientRect().top > 0), true, "seen from its first step");
+    same(await done(), [], "nobody knows how far they are with that");
     await app.getByRole("button", { name: "Copy the address" }).click();
     await toasted(app, "Copied the address");
-    same(await copied(), address, "the same address");
+    const address = await copied();
+    same(/^https:\/\/non-bank\.app\/pay\/[0-9A-Za-z]{22}$/.test(address), true, `an address of the user's own: ${address}`);
     same(await text(app.locator(".pay-action"))(), `Get contents of ${address.replace("https://", "")} Method POST Request Body JSON shop Merchant sum Amount`, "the action as it has to look");
     same(await text(app.locator(".pay-steps > li").nth(4).locator("p").first())(), "Call them shop and sum, as below. For what is in them, choose Transaction over the keys, tap that word and pick Merchant or Amount.", "what the payment is called there");
     await app.getByRole("button", { name: "Take the ready shortcut" }).click();
-    await becomes(async () => (await steps()).length, 3, "and back");
+    await becomes(async () => (await steps()).length, 4, "and back");
     // Up to iOS 26 an automation can't be given along.
     await app.getByRole("radio", { name: "iOS 17–26" }).click();
     await becomes(steps, ["Copy your address", "Start an automation", "Tick your cards", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Press ▶ once"], "on iOS 17 to 26");
@@ -8987,14 +8992,20 @@ await run({
     await becomes(heard, "Waiting for your iPhone", "it listens again");
     await app.getByRole("button", { name: "Copy the address" }).click();
     same(await copied(), address, "the same address");
-    await page.keyboard.press("Escape");
-    await setting(app, "Apple Pay").click();
+    // The ready shortcut is run by hand once more. With an iPhone that brings purchases already there is nothing to wait for on the page, and it is said in passing.
+    await app.getByRole("radio", { name: "iOS 27" }).click();
+    await run();
+    await toasted(app, "Your iPhone got through!");
+    same([await head(), await app.locator(".pay-heard").count()], ["It’s on", 0], "it works, as before");
     await app.getByRole("button", { name: "Turn it off" }).click();
     await app.locator(".sheet", { hasText: "Turn off Apple Pay?" }).getByRole("button", { name: "Turn off", exact: true }).click();
     await becomes(async () => [await app.locator(".pay-page").getByRole("button", { name: "Set it up" }).count(), await app.locator(".pay-page .row").count()], [1, 0], "off: it can be set up again");
     same(await head(), "Purchases add themselves", "as it was in the beginning");
-    // With a new address: the old one is dead for good.
+    // With a new address: the old one is dead for good, and what the phone went by as well.
     await app.getByRole("button", { name: "Set it up", exact: true }).click();
+    await becomes(heard, "Waiting for your iPhone", "from the beginning");
+    await run();
+    await becomes(heard, "Your iPhone got through!", "connected anew", 9000);
     await app.getByRole("button", { name: "Set it up by hand" }).click();
     await app.getByRole("button", { name: "Copy the address" }).click();
     same(await copied() === address, false, "another address");

@@ -262,6 +262,12 @@ describe("an invitation to the app itself", () => {
     world.refuse = new BotError(400, "savePreparedInlineMessage: Bad Request");
     expect(await anna.call("app_share")).toEqual({ url: MESSAGE.button.url, text: MESSAGE.text, message: null });
   });
+
+  it("goes by the app's own link, where it has one, for that is shown with a picture; the button in the message has no need of it", async () => {
+    world.platform.app = "app";
+    expect(await anna.call("app_share")).toEqual({ url: "https://t.me/test_bot/app", text: MESSAGE.text, message: "ready1" });
+    expect(world.prepared).toEqual([{ id: "ready1", to: 1, ...MESSAGE }]);
+  });
 });
 
 describe("the bot's name in the text field of a chat", () => {

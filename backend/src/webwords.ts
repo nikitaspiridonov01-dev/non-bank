@@ -111,6 +111,8 @@ const en = {
     trial: "It works. Now pay for something in a shop, with the iPhone held to the terminal: it adds itself to Non Bank.",
     bare: "Non Bank got a message with no shop and no sum in it. The method has to be POST and the request body JSON, with two text fields: shop and sum. If that’s how it is, try a real payment in a shop.",
     unknown: "This address doesn’t work any more. Copy the new one in Non Bank: Settings → Apple Pay.",
+    /** The shortcut that is given along ready-made, before it has been run by hand, or after Apple Pay was turned off in the app. */
+    unjoined: "This iPhone isn’t connected to Non Bank. Press ▶ in the shortcut once.",
     often: "Too many payments at once. Try again in a few minutes.",
     broken: "Something went wrong. Try again in a minute.",
   },

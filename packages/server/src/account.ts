@@ -117,6 +117,7 @@ export async function deleteMe(ctx: Context, input: Input): Promise<Record<strin
     { sql: "DELETE FROM reminders WHERE user_id = :user", params: user },
     { sql: "DELETE FROM photos WHERE user_id = :user", params: user },
     { sql: "DELETE FROM phones WHERE user_id = :user", params: user },
+    { sql: "DELETE FROM phone_links WHERE user_id = :user", params: user },
     { sql: "DELETE FROM purchases WHERE user_id = :user", params: user },
     { sql: "DELETE FROM accesses WHERE user_id = :user", params: user },
     { sql: "DELETE FROM access_parts WHERE user_id = :user", params: user },

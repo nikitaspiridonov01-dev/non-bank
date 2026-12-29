@@ -5,6 +5,7 @@ import worker, { type Env } from "../src/index.ts";
 import { DB_CALLS_PER_RUN } from "../src/miniapp.ts";
 import { PROVIDERS } from "../src/router.ts";
 import { verifyInitData } from "../src/telegram.ts";
+import { WEB_WORDS } from "../src/webwords.ts";
 import { testDatabase } from "./d1.ts";
 
 const TOKEN = "123456:test-token";
@@ -249,6 +250,14 @@ describe("POST /v2/<method>", () => {
     await off.settle();
     expect(telegram).toEqual([]);
     expect((await setup().fetch(new Request("https://non-bank.app/v2/sync"))).status).toBe(404);
+  });
+});
+
+describe("an invitation to the app", () => {
+  it("goes by the link the app has of its own at the bot, once it was given one", async () => {
+    for (const [env, url] of [[{}, "https://t.me/test_bot?startapp=home"], [{ TELEGRAM_APP_NAME: "app" }, "https://t.me/test_bot/app"]] as const) {
+      expect((await setup(env as Partial<Env>).call(initData(5, "Anna"), "app_share")).body.result).toMatchObject({ url });
+    }
   });
 });
 
@@ -1469,7 +1478,7 @@ describe("a phone that tells of a payment with Apple Pay", () => {
     for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args) => { lines.push(args.map(String).join(" ")); });
     for (const set of ["off", "on"]) await app.call(anna(), "pay_link", { set });
     expect(await app.json({ shop: "Maxi", sum: "€1.00" })).toEqual([404, "This address doesn’t work any more. Copy the new one in Non Bank: Settings → Apple Pay."]);
-    for (const path of ["/pay", "/pay/", "/pay/short", `/pay/${"a".repeat(23)}`, `/pay/${"a".repeat(22)}/more`]) {
+    for (const path of ["/pay/short", `/pay/${"a".repeat(23)}`, `/pay/${"a".repeat(22)}/more`, "/pays", "/pay//"]) {
       expect((await app.fetch(new Request(`https://non-bank.app${path}`, { method: "POST", body: "{}" }))).status, path).toBe(404);
     }
     // The database is gone for a moment: said, and logged without the address.
@@ -1484,6 +1493,50 @@ describe("a phone that tells of a payment with Apple Pay", () => {
     vi.restoreAllMocks();
   });
 
+  it("comes from a shortcut that is the same for everybody as well: run by hand it is answered with a link to the app, and that is what it goes by", async () => {
+    const app = setup({ LOG_LEVEL: "debug" } as Partial<Env>);
+    const lines: string[] = [];
+    for (const level of ["log", "info", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation((...args) => { lines.push(args.map(String).join(" ")); });
+    const run = async (me: string, shop = "", sum = "", language = "ru-RU,ru;q=0.9") => {
+      const res = await app.fetch(new Request("https://non-bank.app/pay", {
+        method: "POST", headers: { "content-type": "application/json", "accept-language": language }, body: JSON.stringify({ me, shop, sum }),
+      }));
+      return [res.status, await res.text(), res.headers.get("content-type")] as const;
+    };
+    const [status, link, type] = await run("");
+    expect([status, type]).toEqual([200, "text/plain; charset=utf-8"]);
+    expect(link).toMatch(/^https:\/\/t\.me\/test_bot\?startapp=a_[0-9A-Za-z]{22}$/);
+    const token = link.slice(-22);
+    // Nobody has said yet that it is theirs.
+    expect((await run(link, "Maxi", "€5.00")).slice(0, 2)).toEqual([404, "Этот iPhone не подключён к Non Bank. Нажмите ▶ в команде один раз."]);
+    expect((await app.call(anna(), "pay_link", { set: "on", phone: token })).body.result).toMatchObject({ phone: "new", heard: null });
+    expect((await app.call(anna(), "pay_link", { set: "on", phone: token, join: true })).body.result).toMatchObject({ phone: "mine", heard: "trial" });
+    expect((await run(link, "Maxi", "€6.00")).slice(0, 2)).toEqual([200, "Эта оплата уже в Non Bank."]);
+    await app.settle();
+    expect(telegram).toMatchObject([{ method: "sendMessage", params: { chat_id: 5 } }]);
+    expect((await app.call(anna(), "sync")).body.result.purchases).toMatchObject([{ shop: "Maxi", sum: "€6.00", at: NOW }]);
+    // By hand once more: the same link, and so the same phone.
+    expect((await run(link))[1]).toBe(link);
+    // Not finished yet, opened as a page, or only looked at.
+    const bare = [400, "Non Bank got a message with no shop and no sum in it. The method has to be POST and the request body JSON, with two text fields: shop and sum. If that’s how it is, try a real payment in a shop."];
+    for (const init of [{ method: "POST", body: "{}" }, { method: "GET" }, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ me: link }) }]) {
+      const res = await app.fetch(new Request("https://non-bank.app/pay/", init));
+      expect([res.status, await res.text()]).toEqual(bare);
+    }
+    for (const init of [{ method: "HEAD" }, { headers: { "user-agent": "TelegramBot (like TwitterBot)" } }]) {
+      const res = await app.fetch(new Request("https://non-bank.app/pay", init));
+      expect([res.status, await res.text()]).toEqual([200, ""]);
+    }
+    expect(lines.filter((line) => line.includes(token) || line.includes("Maxi"))).toEqual([]);
+    vi.restoreAllMocks();
+  });
+
+  it("is answered with a link only where that is to be opened: the shortcut tells one by the sign that every link has", () => {
+    for (const [language, { phone: said }] of Object.entries(WEB_WORDS)) {
+      for (const [name, text] of Object.entries(said)) expect(text, `${language}: ${name}`).not.toContain("://");
+    }
+  });
+
   it("can't be asked without end from one place, and is off where there is no bot", async () => {
     const app = await phone({ PER_IP_SHARE_PER_MINUTE_LIMIT: "3" } as Partial<Env>);
     const answers = [];
@@ -1491,6 +1544,6 @@ describe("a phone that tells of a payment with Apple Pay", () => {
     expect(answers.map(([status]) => status)).toEqual([200, 200, 200, 429]);
     expect(answers[3]![1]).toBe("Too many payments at once. Try again in a few minutes.");
     const off = setup({ TELEGRAM_BOT_TOKEN: undefined });
-    expect((await off.fetch(new Request(app.url, { method: "POST", body: "{}" }))).status).toBe(404);
+    for (const url of [app.url, "https://non-bank.app/pay"]) expect((await off.fetch(new Request(url, { method: "POST", body: "{}" }))).status).toBe(404);
   });
 });

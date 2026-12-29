@@ -20,6 +20,9 @@
 :root[data-shade="dark"] .pay-steps b strong { color: var(--on-field-2); }
 .pay-steps .button { margin-top: 10px; min-height: 46px; font-size: 16px; }
 .pay-page > .pay-by-hand { justify-self: start; min-height: 44px; margin: 2px 4px 0; }
+/* Done for certain: a tick in the place of its number. */
+.pay-steps li[data-done]::before { content: ""; background: var(--plus); }
+.pay-done { position: absolute; left: 0; top: -2px; display: grid; place-items: center; width: 28px; height: 28px; color: var(--card); }
 /* The action over there, with everything in its place. */
 .pay-action { display: grid; margin-top: 10px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font-size: 15px; line-height: 20px; }
 .pay-action > p { padding: 12px 14px; font-size: 15px; line-height: 21px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -46,11 +49,13 @@
 .pay-heard p { display: grid; gap: 1px; font-size: 14px; line-height: 19px; color: var(--ink-2); }
 .pay-heard b { font: 600 16px/20px var(--display); color: var(--ink); }
 .pay-heard[data-heard="trial"] .pay-heard-sign { background: var(--plus); color: var(--card); }
-.pay-heard[data-heard="bare"] .pay-heard-sign { background: color-mix(in srgb, var(--wood) 30%, var(--card)); color: var(--ink); }
+.pay-heard:is([data-heard="bare"], [data-heard="other"]) .pay-heard-sign { background: color-mix(in srgb, var(--wood) 30%, var(--card)); color: var(--ink); }
 @media (prefers-reduced-motion: no-preference) {
   /* It listens. */
   .pay-heard[data-heard=""] .pay-heard-sign > svg { animation: pay-listens 2.4s ease-in-out infinite; }
+  .pay-done > svg { animation: pay-ticks 0.36s cubic-bezier(0.3, 1.6, 0.6, 1) both; }
 }
+@keyframes pay-ticks { from { transform: scale(0.2); } }
 @keyframes pay-listens { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
 /* The two that look like one, under each other. */
 .pay-twice > p { padding: 0 4px 14px; color: var(--ink-2); }

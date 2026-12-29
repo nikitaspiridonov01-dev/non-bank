@@ -23,6 +23,12 @@ export interface Platform {
   random: (bytes: Uint8Array<ArrayBuffer>) => Uint8Array;
   /** The bot's username without the @, for links to the app. */
   bot: string;
+  /**
+   * The short name the app has at that bot, for a link of its own: whoever
+   * owns the bot gives it one in BotFather (/newapp), and a picture with it.
+   * Without one there are only the bot's links.
+   */
+  app?: string | undefined;
   /** Where the web pages are, like "https://non-bank.app"; empty when there are none. */
   site: string;
   /**
@@ -91,6 +97,11 @@ export function countEvent(ms: number, event: string, n = 1): Statement {
 /** Opens the Mini App, at a place if one is given. */
 export function appLink(bot: string, start = "home"): string {
   return `https://t.me/${bot}?startapp=${encodeURIComponent(start)}`;
+}
+
+/** The app by a link that goes to a chat on its own: with the picture it was given there, or with the avatar of the bot, where it has no link of its own. */
+export function ownLink({ bot, app }: Pick<Platform, "bot" | "app">): string {
+  return app ? `https://t.me/${bot}/${app}` : appLink(bot);
 }
 
 /** One request: who is asking, when, and the way to the database. */

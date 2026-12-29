@@ -1512,6 +1512,65 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "an iPhone with the ready shortcut opens the app by itself and is connected to whoever says that it is theirs: from then on it tells of its payments, and to nobody else": async () => {
+    /** That iPhone: it keeps the link it was given last, and sends it along. Whoever adds the shortcut gets a copy that keeps nothing yet. */
+    const iphone = () => {
+      const phone = {
+        kept: "",
+        async tells(shop = "", sum = "") {
+          const answer = await fetch(`${site}/pay`, {
+            method: "POST", headers: { "content-type": "application/json", "accept-language": "en-GB" }, body: JSON.stringify({ me: phone.kept, shop, sum }),
+          });
+          const said = await answer.text();
+          if (said.includes("://")) phone.kept = said;
+          return [answer.status, said];
+        },
+        /** What the app is started with by that link. */
+        get start() { return new URL(phone.kept).searchParams.get("startapp"); },
+      };
+      return phone;
+    };
+    const phone = iphone();
+    same((await phone.tells())[0], 200, "run by hand");
+    same(phone.kept.replace(/\w{22}$/, "…"), "https://t.me/test_bot?startapp=a_…", "it is given a link to the app, to keep and to open");
+    same(await phone.tells("Lidl", "€5.00"), [404, "This iPhone isn’t connected to Non Bank. Press ▶ in the shortcut once."], "nobody has said yet that it is theirs");
+
+    // She has the shortcut from a friend, and hasn't gone for it from here: a link like that could be to anybody's iPhone, so she is asked.
+    const page = await enter(7601, "Vera", phone.start);
+    const heard = text(page.locator(".pay-heard b"));
+    const question = page.locator(".sheet", { hasText: "Connect this iPhone?" });
+    await question.waitFor();
+    same(await heard(), "Waiting for your iPhone", "it isn’t hers before she says so");
+    same([await page.locator(".pay-steps > li > b").allInnerTexts(), await page.locator(".pay-steps .button").count()],
+      [["Add the ready shortcut", "Switch its automation on", "Let it run while locked", "Press ▶ in it once"], 0], "the steps are those of the shortcut she has, wherever it is from");
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await question.waitFor({ state: "detached" });
+    same((await phone.tells("Lidl", "€6.00"))[0], 404, "she has said no");
+    // Once more, and yes.
+    same((await phone.tells())[0], 200, "run by hand again");
+    await page.addInitScript((param) => { window.Telegram.WebApp.initDataUnsafe.start_param = param; }, phone.start);
+    await page.reload();
+    await question.getByRole("button", { name: "Connect" }).click();
+    await becomes(heard, "Your iPhone got through!", "connected");
+    same(await phone.tells("Lidl", "€7.50"), [200, "Non Bank has this payment."], "a payment");
+    await becomes(text(page.locator(".pay-page > h2")), "It’s on", "that it works", 12_000);
+    await becomes(text(page.locator(".pay-page .row").first()), "🛒 Lidl €7.50", "the purchase, and none of those before");
+
+    // Somebody else opens the app on the same iPhone, by the same shortcut.
+    const kept = phone.kept;
+    same([(await phone.tells())[0], phone.kept === kept], [200, true], "it goes by the same as before");
+    const other = await enter(7602, "Zoe", phone.start);
+    await becomes(text(other.locator(".pay-heard b")), "This iPhone is with another account", "and is hers alone");
+    same(await other.locator(".sheet").count(), 0, "there is nothing to ask");
+    // It is hers, and she turns it off. After that it begins from the beginning.
+    await page.getByRole("button", { name: "Turn it off" }).click();
+    await page.locator(".sheet", { hasText: "Turn off Apple Pay?" }).getByRole("button", { name: "Turn off", exact: true }).click();
+    await page.locator(".pay-page").getByRole("button", { name: "Set it up" }).waitFor();
+    same((await phone.tells("Lidl", "€8.00"))[0], 404, "nobody hears of it any more");
+    same([(await phone.tells())[0], phone.kept === kept], [200, false], "a new link");
+    same([page.errors, other.errors], [[], []], "errors");
+  },
+
   "an address of the user's own tells an AI, a shortcut, a spreadsheet and a program what they have spent, and nothing once it is turned off": async () => {
     const page = await enter(7501, "Mina", undefined, undefined, someRates);
     const copied = await ownClipboard(page);

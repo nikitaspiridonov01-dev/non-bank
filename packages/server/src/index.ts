@@ -12,7 +12,7 @@ export { GUESS_SYSTEM, type Think, guessQuestion, guessedOf } from "./guess.ts";
 export { MAX_PHOTO_SIZE } from "./photos.ts";
 export type { Person } from "./people.ts";
 export type { MadeBy, Plan } from "./plans.ts";
-export { type PayLink, type Purchase, hearPhone } from "./purchases.ts";
+export { type Heard, type PayLink, type Purchase, hearPhone, hearShortcut } from "./purchases.ts";
 export type { Change, HistoryEntry, Split, SplitData, SplitDetails } from "./splits.ts";
 export type { SyncResult } from "./sync.ts";
 export { type AskIndex, NotOpen, type WalletMoves, movesTold, questionsAbout } from "./wallets.ts";

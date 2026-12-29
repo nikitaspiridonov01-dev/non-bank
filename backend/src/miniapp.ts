@@ -33,6 +33,8 @@ export interface MiniAppEnv {
   TELEGRAM_BOT_TOKEN?: string;
   /** Bot's username without the @. */
   TELEGRAM_BOT_USERNAME?: string;
+  /** The app's short name at that bot, if it was given one in BotFather: t.me/<bot>/<app>. */
+  TELEGRAM_APP_NAME?: string;
   /** Any 32+ random characters, given to Telegram in setWebhook. */
   TELEGRAM_WEBHOOK_SECRET?: string;
   /** Comma-separated Telegram ids that may use /stats. */
@@ -165,7 +167,7 @@ export function platformOf(env: MiniAppEnv, site = ""): Platform {
   const transfers = env.ALCHEMY_KEY ? indexOf(env.ALCHEMY_KEY, { at: env.ALCHEMY_URL || undefined }) : null;
   return {
     db: d1(env.DB, () => { asked += 1; }), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes),
-    bot: env.TELEGRAM_BOT_USERNAME ?? "", site,
+    bot: env.TELEGRAM_BOT_USERNAME ?? "", app: env.TELEGRAM_APP_NAME || undefined, site,
     room: () => DB_CALLS_PER_RUN - asked,
     health: async () => ["<b>Receipt readers</b>", ...await readersHealth(env.DB, Math.floor(Date.now() / 1000))],
     // The server takes a model that fails for one that has nothing to say; why it failed is for us to read.

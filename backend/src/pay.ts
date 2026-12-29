@@ -2,20 +2,26 @@
 //
 //   POST /pay/<token>    what an automation of Apple's Shortcuts sends after
 //                        each of them: the shop and the sum, as two texts
+//   POST /pay            the same from the shortcut that is given along
+//                        ready-made, with what it was answered here last
 //
 // The address is made in the app and put into the automation once, by hand;
 // what becomes of a payment is in packages/server/src/purchases.ts. Nobody
 // signs in here: whoever knows the address can add a payment to its owner's
 // list and do nothing else, so it is a secret, and is never written to a log.
+// Nor is what the ready shortcut goes by.
 //
 // People set this up by themselves, on phones we have never seen, so what
 // comes is read however it was sent: as JSON, as a form, as lines of text or
 // in the address itself. The answer is a line of text. Shortcuts shows it
 // under the action when it is run by hand, which is how people try whether
 // they have done it right.
+//
+// The ready shortcut reads it too: an answer with "://" in it is a link, which
+// it keeps and opens. So no other answer may have that in it.
 
 import { fieldsOf } from "../../packages/core/src/purchase.ts";
-import { hearPhone } from "../../packages/server/src/index.ts";
+import { type Heard, hearPhone, hearShortcut } from "../../packages/server/src/index.ts";
 import { logEvent } from "./log.ts";
 import { platformOf, send } from "./miniapp.ts";
 import { type WebSplitEnv, tooBusy, wordsFor } from "./websplit.ts";
@@ -24,25 +30,27 @@ type Field = readonly [name: string, value: string];
 
 /** A shop and a sum take a hundred bytes. */
 const MAX_BODY_BYTES = 4096;
-const STATUS = { paid: 200, trial: 200, bare: 400, unknown: 404, often: 429 } as const;
+const STATUS: Readonly<Record<Heard, number>> = { paid: 200, trial: 200, bare: 400, unknown: 404, often: 429 };
 /** Whoever looks at a link that was sent in a chat, to show what it leads to. */
 const PREVIEW = /bot\b|crawler|preview|facebookexternalhit|whatsapp/i;
 
 /** The answer, or null when the path belongs to someone else. */
 export async function handlePay(req: Request, env: WebSplitEnv, ctx: ExecutionContext): Promise<Response | null> {
   const url = new URL(req.url);
-  const token = /^\/pay\/([0-9A-Za-z]{22})\/?$/.exec(url.pathname)?.[1];
-  if (token === undefined || !env.TELEGRAM_BOT_TOKEN) return null;
+  const [ours, token] = /^\/pay(?:\/([0-9A-Za-z]{22}))?\/?$/.exec(url.pathname) ?? [];
+  if (ours === undefined || !env.TELEGRAM_BOT_TOKEN) return null;
   const TEXT = wordsFor(req).phone;
   // Looked at, and not told anything.
   if (req.method === "HEAD" || PREVIEW.test(req.headers.get("user-agent") ?? "")) return said("");
   if (await tooBusy(req, env)) return said(TEXT.often, 429);
   try {
     const platform = platformOf(env, url.origin);
-    const heard = await hearPhone(platform, token, [...url.searchParams, ...await fieldsIn(req)]);
+    const fields = [...url.searchParams, ...await fieldsIn(req)];
+    const heard = token === undefined ? await hearShortcut(platform, fields) : await hearPhone(platform, token, fields);
+    if (typeof heard === "object") return said(heard.open);
     // The bot's message about it: now, not with the next cron.
     if (heard === "paid") ctx.waitUntil(send(env, env.TELEGRAM_BOT_TOKEN, platform));
-    return said(TEXT[heard], STATUS[heard]);
+    return said(token === undefined && heard === "unknown" ? TEXT.unjoined : TEXT[heard], STATUS[heard]);
   } catch (error) {
     logEvent(env, "error", { route: "/pay", error: error instanceof Error ? error.message : String(error) });
     return said(TEXT.broken, 500);

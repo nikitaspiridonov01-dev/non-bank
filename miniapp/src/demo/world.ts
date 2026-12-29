@@ -2,7 +2,7 @@
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
-import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, readAccess, splitPicture } from "@nonbank/server";
+import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, hearShortcut, readAccess, splitPicture } from "@nonbank/server";
 import smallApp from "../../public/bot/app.png?inline";
 import smallGroup from "../../public/bot/group.png?inline";
 import night from "../../public/bot/night.png?inline";
@@ -141,6 +141,8 @@ export class World {
   index: AskIndex = demoIndex;
   /** How many payments the iPhone has told of. */
   #told = 0;
+  /** What the ready shortcut keeps on somebody's iPhone: the link it was given last. */
+  readonly #phones = new Map<Who, string>();
   readonly #storage = new Map<Who, { cloud: CloudStore; phone: Map<string, string> }>();
   /** The payment forms the bot has made, by their links. */
   readonly #invoices = new Map<string, { stars: number; payload: string }>();
@@ -302,6 +304,18 @@ export class World {
     const link = await this.api(CAST[who])("pay_link", { set: "on" });
     await hearPhone(this.#platform, link!.url.slice(link!.url.lastIndexOf("/") + 1), [["shop", shop], ["sum", sum]]);
     await this.#deliver();
+  }
+
+  /**
+   * The shortcut that is given along ready-made is run by hand on somebody's
+   * iPhone. Gives the link that this opens: to the app, with what the phone
+   * goes by. That phone keeps it, and is known by it the next time.
+   */
+  async runShortcut(who: Who): Promise<string> {
+    const answer = await hearShortcut(this.#platform, [["me", this.#phones.get(who) ?? ""], ["shop", ""], ["sum", ""]]);
+    if (typeof answer !== "object") throw new Error(`the shortcut was answered: ${answer}`);
+    this.#phones.set(who, answer.open);
+    return answer.open;
   }
 
   /** Someone sends the bot a photo of a receipt: it answers with a button that opens the app on it. */

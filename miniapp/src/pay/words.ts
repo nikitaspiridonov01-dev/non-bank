@@ -34,9 +34,11 @@ const en = {
     payment: ["Add two text fields", "Call them *shop* and *sum*, as below. For what is in them, choose *Transaction* over the keys, tap that word and pick *Merchant* or *Amount*."],
     locked: ["Let it run while locked", "*ⓘ*, *Privacy*, *Allow Running When Locked*."],
     run: ["Press *▶* once", "The iPhone asks whether it may: *Always Allow*. Then *Done*, or the tick at the top. Here you’ll see that it got through."],
-    /** The ready shortcut, with the automation in it: these two instead of all the others. */
-    ready: ["Add the ready shortcut", "Your address is copied as you tap. Paste it when Shortcuts asks for it."],
+    /** The ready shortcut, with the automation in it: these, and `locked`, instead of all the others. */
+    ready: ["Add the ready shortcut", "On the page that opens, tap *Get Shortcut*, and then *Add Shortcut*."],
     switch: ["Switch its automation on", "Open the shortcut you’ve added: *Automation* is in it already, but comes switched off."],
+    /** It opens the app by itself then, with this page, and the iPhone is connected. */
+    join: ["Press *▶* in it once", "The iPhone asks whether it may: *Always Allow*. Telegram opens, and your iPhone is connected."],
   },
   /** The button of the ready shortcut, and the way from it to the steps by hand and back. */
   add: "Add to Shortcuts",
@@ -53,8 +55,17 @@ const en = {
   waitingNote: "It shows here as soon as it gets through.",
   works: "Your iPhone got through!",
   worksNote: "Now pay for something with it in a shop.",
+  /** The same of the ready shortcut: what is left are the two steps nobody can see from here, `switch` and `locked`, by their numbers in the list (`WAYS` in Pay.tsx). */
+  joinedNote: "Check steps 2 and 3, then pay for something with it in a shop.",
   bare: "Something came, but no shop and no sum",
   bareNote: "Compare the action with the picture. If it’s the same, try a real payment in a shop.",
+
+  /** The ready shortcut was run by hand on an iPhone and has opened the app. Not by somebody who had just gone to add it, though: so it may be anybody's. */
+  joinAsk: "Connect this iPhone?",
+  joinNote: "What you pay for with it in shops will add itself to your list. Say yes only if you have just pressed ▶ in the Non Bank shortcut yourself.",
+  joinYes: "Connect",
+  other: "This iPhone is with another account",
+  otherNote: "Turn Apple Pay off there, then press ▶ once more.",
 
   /** It works: a purchase has come. */
   on: "It’s on",

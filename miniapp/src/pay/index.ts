@@ -7,7 +7,9 @@ import { PayScreen } from "./Pay.tsx";
 
 export { Arrivals } from "./Arrivals.tsx";
 
-/** How they come in; or the one of them, `bought`, that the bot wrote about. */
-export function Screen({ bought }: { bought?: string | undefined }) {
-  return bought === undefined ? createElement(PayScreen) : createElement(Bought, { id: bought });
+/** How they come in, with the `phone` that has just asked to be connected, if one has; or the one of them, `bought`, that the bot wrote about. */
+export function Screen({ bought, phone = "" }: { bought?: string | undefined; phone?: string | undefined }) {
+  if (bought !== undefined) return createElement(Bought, { id: bought });
+  // A link that has lost a part of itself on the way is a link to the page alone.
+  return createElement(PayScreen, { phone: /^[0-9A-Za-z]{22}$/.test(phone) ? phone : null });
 }

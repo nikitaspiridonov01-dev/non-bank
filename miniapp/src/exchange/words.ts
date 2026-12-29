@@ -19,14 +19,12 @@ const en = {
   aiNote: "Notes, photos, bank lists, chats",
   asks: {
     title: "With your AI",
-    give: "Give your AI this request",
+    give: "Give your AI this prompt",
     giveNote: "It tells how to make a table this app reads.",
-    copy: "Copy the request",
-    /** Next to a button that shares it. */
-    copyShort: "Copy",
-    share: "Share",
+    share: "Share the prompt",
+    copy: "Copy the prompt",
     /** After "Copied". */
-    copied: "the request",
+    copied: "the prompt",
     add: "Add what you have",
     addNote: "Notes, photos, bank lists, chats: anything.",
     bring: "Bring its answer here",
@@ -38,8 +36,8 @@ const en = {
     pasteHint: "The table, or the whole answer",
     check: "Read it",
     /** What was pasted is what was copied here. */
-    same: "That is the request itself. Paste what your AI has answered.",
-    none: "There is no table of this app in it. Ask your AI to begin it with the line from the request.",
+    same: "That is the prompt itself. Paste what your AI has answered.",
+    none: "There is no table of this app in it. Ask your AI to begin it with the line from the prompt.",
   },
   /**
    * What the user gives to their AI. In braces is what ask.ts puts there: the first line of the table, the user's categories, and three of
@@ -101,7 +99,7 @@ Here is what I have:
   spliitTable: "Spliit’s table leaves out who paid. Export the group as JSON there and bring that file.",
   nothing: "There is nothing to bring in this file",
   /** The table an AI has made, without its dates or its amounts. */
-  columns: "The table has no column with the dates, or none with the amounts. Ask your AI for all the columns of the request.",
+  columns: "The table has no column with the dates, or none with the amounts. Ask your AI for all the columns of the prompt.",
 
   // What the file holds, and who its people are.
   from: (service: string) => `From ${service}`,

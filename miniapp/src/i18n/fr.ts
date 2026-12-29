@@ -938,12 +938,11 @@ const exchange: PartWords["exchange"] = {
   aiNote: "Notes, photos, relevés, discussions",
   asks: {
     title: "Avec votre IA",
-    give: "Donnez cette demande à votre IA",
-    giveNote: "Elle décrit le tableau que l’appli sait lire.",
-    copy: "Copier la demande",
-    copyShort: "Copier",
-    share: "Partager",
-    copied: "la demande",
+    give: "Donnez ce prompt à votre IA",
+    giveNote: "Il décrit le tableau que l’appli sait lire.",
+    share: "Partager le prompt",
+    copy: "Copier le prompt",
+    copied: "le prompt",
     add: "Ajoutez ce que vous avez",
     addNote: "Notes, photos, relevés, discussions\u00a0: tout va.",
     bring: "Rapportez ici sa réponse",
@@ -953,8 +952,8 @@ const exchange: PartWords["exchange"] = {
     pasteTitle: "Collez la réponse",
     pasteHint: "Le tableau ou toute la réponse",
     check: "Lire",
-    same: "C’est la demande elle-même. Collez ce que votre IA a répondu.",
-    none: "Il n’y a pas de tableau pour cette appli. Demandez à votre IA de le commencer par la ligne de la demande.",
+    same: "C’est le prompt lui-même. Collez ce que votre IA a répondu.",
+    none: "Il n’y a pas de tableau pour cette appli. Demandez à votre IA de le commencer par la ligne du prompt.",
   },
   request: `Je transfère mes dépenses dans Non Bank, une appli pour suivre son argent et partager les frais entre amis. De tout ce que je te donne, fais un seul tableau pour elle : notes, feuilles de calcul, discussions, photos, relevés bancaires, exports d’autres applis.
 
@@ -1006,7 +1005,7 @@ Voici ce que j’ai :
   unknown: "L’appli ne sait pas lire ce fichier toute seule. Votre IA peut en faire un qu’elle sait lire.",
   spliitTable: "Le tableau de Spliit ne dit pas qui a payé. Exportez-y le groupe en JSON et choisissez ce fichier.",
   nothing: "Rien à importer dans ce fichier",
-  columns: "Il manque au tableau la colonne des dates ou celle des montants. Demandez à votre IA toutes les colonnes de la demande.",
+  columns: "Il manque au tableau la colonne des dates ou celle des montants. Demandez à votre IA toutes les colonnes du prompt.",
 
   from: (service) => `Depuis ${service}`,
   made: "Vérifiez avant d’ajouter",
@@ -1168,9 +1167,8 @@ const access: PartWords["access"] = {
 
   head: "Interrogez une IA sur vos dépenses",
   note: "Envoyez le prompt à ChatGPT, Claude ou une autre IA. Elle ouvrira votre lien privé et lira les dépenses. Elle ne pourra rien modifier.",
-  share: "Partager",
+  share: "Partager le prompt",
   copy: "Copier le prompt",
-  copyShort: "Copier",
   text: "le prompt",
 
   connect: "Connecter une seule fois (MCP)",
@@ -1179,18 +1177,17 @@ const access: PartWords["access"] = {
     note: "Ensuite dans chaque discussion, sans le prompt",
     title: "Connecter Claude",
     steps: [
-      ["Ouvrez Claude", "Le nom et le lien y sont déjà remplis."],
+      ["Ouvrez Claude", "Le nom et l’URL y sont déjà remplis."],
       ["Appuyez sur *Continue*, puis sur *Add*", "S’il est question de se connecter, choisissez *No sign-in*. Si *Connect* s’affiche à la fin, appuyez aussi dessus."],
-      ["Activez Non Bank dans une discussion", "*+* → *Connectors*. Ensuite, vous pouvez aussi poser vos questions depuis le téléphone."],
+      ["Activez Non Bank dans une discussion", "Dans le champ du message, touchez *+*, ouvrez *Connectors* ou *Plugins* et activez *Non Bank*. Vous pouvez alors poser vos questions."],
     ],
-    computer: "C’est plus simple sur un ordinateur\u00a0: ouvrez-y cette page.",
     open: "Ouvrir Claude",
-    copy: "Copier le lien",
+    copy: ["Copier l’URL", "pour ajouter le connecteur à la main"],
     waits: ["On attend Claude", "Dès qu’il est connecté, une coche apparaît ici."],
     came: ["Claude est connecté\u00a0!", "Activez Non Bank dans une discussion et posez vos questions."],
     lost: "Claude dit qu’il n’a pas d’outils pour cela\u00a0? Vérifiez l’étape 3 ou commencez une nouvelle discussion.",
   },
-  others: { name: "ChatGPT et d’autres", note: "Le lien pour les connecter" },
+  others: { name: "ChatGPT et d’autres", note: "L’URL pour les connecter" },
   linked: (when) => `Connexion\u00a0: ${when}`,
   chatgpt: "ChatGPT ne se connecte que sur son site, et pas avec toutes les offres\u00a0: *Plugins* → *+* → *Add custom MCP server*.",
 
@@ -1218,13 +1215,13 @@ Commence par quelques phrases sur ce mois-ci\u00a0: combien je dépense, pour qu
   api: {
     head: "Vos dépenses dans d’autres applis",
     note: "Collez un de ces liens dans une autre appli\u00a0: elle affichera les mêmes chiffres que Non Bank. Touchez pour copier.",
-    shortcuts: {
-      name: "Raccourcis sur iPhone",
+    any: {
+      name: "Pour n’importe quelle appli",
       today: "Total du jour",
       says: (sum) => `«\u00a0Dépensé aujourd’hui\u00a0: ${sum}\u00a0»`,
       month: ["Dépenses de ce mois-ci", "Totaux par catégorie et la liste"],
       debts: ["Qui doit à qui", "Une ligne par personne"],
-      how: "Collez le lien dans l’action *Obtenir le contenu de l’URL*. La réponse peut être affichée ou lue à voix haute.",
+      how: "Par exemple, dans *Raccourcis* sur iPhone, collez le lien dans l’action *Obtenir le contenu de l’URL*. La réponse peut être affichée ou lue à voix haute.",
     },
     sheets: {
       name: "Google Sheets",
@@ -1238,6 +1235,7 @@ Commence par quelques phrases sur ce mois-ci\u00a0: combien je dépense, pour qu
     },
   },
   link: "le lien",
+  url: "l’URL",
   formula: "la formule",
 
   access: "Votre lien privé",
@@ -1257,7 +1255,7 @@ Commence par quelques phrases sur ce mois-ci\u00a0: combien je dépense, pour qu
   anew: "Nouveau lien",
   anewNote: "Si l’ancien est en de mauvaises mains",
   anewTitle: "Créer un nouveau lien\u00a0?",
-  anewText: "L’ancien cesse aussitôt de marcher. Votre IA, Raccourcis et vos tableurs auront besoin du nouveau.",
+  anewText: "L’ancien cesse aussitôt de marcher. Votre IA et les autres applis auront besoin du nouveau.",
   anewYes: "En créer un",
   made: "Votre lien est maintenant nouveau",
   off: "Supprimer le lien",

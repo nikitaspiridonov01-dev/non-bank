@@ -943,12 +943,11 @@ const exchange: PartWords["exchange"] = {
   aiNote: "Notizen, Fotos, Auszüge, Chats",
   asks: {
     title: "Mit deiner KI",
-    give: "Gib deiner KI diese Anfrage",
+    give: "Gib deiner KI diesen Prompt",
     giveNote: "Darin steht, welche Tabelle die App lesen kann.",
-    copy: "Anfrage kopieren",
-    copyShort: "Kopieren",
-    share: "Teilen",
-    copied: "Anfrage",
+    share: "Prompt teilen",
+    copy: "Prompt kopieren",
+    copied: "Prompt",
     add: "Gib dazu, was du hast",
     addNote: "Notizen, Fotos, Auszüge, Chats: egal was.",
     bring: "Bring die Antwort hierher",
@@ -958,8 +957,8 @@ const exchange: PartWords["exchange"] = {
     pasteTitle: "Antwort einfügen",
     pasteHint: "Die Tabelle oder die ganze Antwort",
     check: "Lesen",
-    same: "Das ist die Anfrage selbst. Füge ein, was deine KI geantwortet hat.",
-    none: "Darin ist keine Tabelle für diese App. Bitte deine KI, sie mit der Zeile aus der Anfrage zu beginnen.",
+    same: "Das ist der Prompt selbst. Füge ein, was deine KI geantwortet hat.",
+    none: "Darin ist keine Tabelle für diese App. Bitte deine KI, sie mit der Zeile aus dem Prompt zu beginnen.",
   },
   request: `Ich ziehe mit meinen Ausgaben zu Non Bank um, einer App, mit der man sein Geld im Blick behält und Ausgaben mit Freunden teilt. Mach aus allem, was ich dir gebe, eine einzige Tabelle dafür: aus Notizen, Tabellen, Chats, Fotos, Kontoauszügen, Exporten anderer Apps.
 
@@ -1011,7 +1010,7 @@ Das habe ich:
   unknown: "Allein kann die App diese Datei nicht lesen. Deine KI macht eine daraus, die sie lesen kann.",
   spliitTable: "In der Tabelle von Spliit steht nicht, wer bezahlt hat. Exportiere die Gruppe dort als JSON und nimm diese Datei.",
   nothing: "In dieser Datei gibt es nichts zu importieren",
-  columns: "In der Tabelle fehlt die Spalte mit den Daten oder die mit den Beträgen. Bitte deine KI um alle Spalten aus der Anfrage.",
+  columns: "In der Tabelle fehlt die Spalte mit den Daten oder die mit den Beträgen. Bitte deine KI um alle Spalten aus dem Prompt.",
 
   from: (service) => `Aus ${service}`,
   made: "Vor dem Hinzufügen prüfen",
@@ -1173,9 +1172,8 @@ const access: PartWords["access"] = {
 
   head: "Frag eine KI nach deinen Ausgaben",
   note: "Schick den Prompt an ChatGPT, Claude oder eine andere KI. Sie öffnet deinen privaten Link und liest die Ausgaben. Ändern kann sie nichts.",
-  share: "Teilen",
+  share: "Prompt teilen",
   copy: "Prompt kopieren",
-  copyShort: "Kopieren",
   text: "Prompt",
 
   connect: "Einmal verbinden (MCP)",
@@ -1184,18 +1182,17 @@ const access: PartWords["access"] = {
     note: "Danach in jedem Chat, ohne Prompt",
     title: "Claude verbinden",
     steps: [
-      ["Öffne Claude", "Name und Link sind dort schon eingetragen."],
+      ["Öffne Claude", "Name und URL sind dort schon eingetragen."],
       ["Drück auf *Continue*, dann auf *Add*", "Fragt es nach der Anmeldung, wähl *No sign-in*. Steht am Ende *Connect* da, drück auch das."],
-      ["Schalte Non Bank in einem Chat ein", "*+* → *Connectors*. Danach kannst du auch am iPhone fragen."],
+      ["Schalte Non Bank in einem Chat ein", "Tipp im Nachrichtenfeld auf *+*, öffne *Connectors* oder *Plugins* und schalte *Non Bank* ein. Dann frag los."],
     ],
-    computer: "Am Computer geht es leichter: Öffne diese Seite dort.",
     open: "Claude öffnen",
-    copy: "Link kopieren",
+    copy: ["URL kopieren", "um den Connector von Hand anzulegen"],
     waits: ["Warten auf Claude", "Sobald es verbunden ist, erscheint hier ein Haken."],
     came: ["Claude ist verbunden!", "Schalte Non Bank in einem Chat ein und frag."],
     lost: "Claude schreibt, dass ihm die Werkzeuge dafür fehlen? Prüf Schritt 3 oder fang einen neuen Chat an.",
   },
-  others: { name: "ChatGPT und andere", note: "Der Link zum Verbinden" },
+  others: { name: "ChatGPT und andere", note: "Die URL zum Verbinden" },
   linked: (when) => `Verbunden: ${when}`,
   chatgpt: "ChatGPT lässt sich nur auf der Website verbinden und nicht in jedem Tarif: *Plugins* → *+* → *Add custom MCP server*.",
 
@@ -1223,13 +1220,13 @@ Beginn mit ein paar Sätzen zu diesem Monat: wie viel ich ausgebe, wofür, und w
   api: {
     head: "Deine Ausgaben in anderen Apps",
     note: "Füg einen dieser Links in eine andere App ein, und sie zeigt dieselben Zahlen wie Non Bank. Zum Kopieren antippen.",
-    shortcuts: {
-      name: "Kurzbefehle auf dem iPhone",
+    any: {
+      name: "Für jede App",
       today: "Summe von heute",
       says: (sum) => `„Heute ausgegeben: ${sum}“`,
       month: ["Ausgaben dieses Monats", "Summen nach Kategorie und die ganze Liste"],
       debts: ["Wer wem etwas schuldet", "Eine Zeile pro Person"],
-      how: "Füg den Link in die Aktion *Inhalte von URL abrufen* ein. Die Antwort lässt sich anzeigen oder vorlesen.",
+      how: "Zum Beispiel in *Kurzbefehle* auf dem iPhone: Füg den Link in die Aktion *Inhalte von URL abrufen* ein. Die Antwort lässt sich anzeigen oder vorlesen.",
     },
     sheets: {
       name: "Google Tabellen",
@@ -1243,6 +1240,7 @@ Beginn mit ein paar Sätzen zu diesem Monat: wie viel ich ausgebe, wofür, und w
     },
   },
   link: "Link",
+  url: "URL",
   formula: "Formel",
 
   access: "Dein privater Link",
@@ -1262,7 +1260,7 @@ Beginn mit ein paar Sätzen zu diesem Monat: wie viel ich ausgebe, wofür, und w
   anew: "Neuer Link",
   anewNote: "Falls der alte in falsche Hände geriet",
   anewTitle: "Neuen Link machen?",
-  anewText: "Der alte geht sofort nicht mehr. Deine KI, Kurzbefehle und Tabellen brauchen dann den neuen.",
+  anewText: "Der alte geht sofort nicht mehr. Deine KI und die anderen Apps brauchen dann den neuen.",
   anewYes: "Neuen machen",
   made: "Dein Link ist jetzt neu",
   off: "Link löschen",

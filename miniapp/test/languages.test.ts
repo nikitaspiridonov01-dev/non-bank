@@ -182,7 +182,7 @@ describe("the app in each of the others", () => {
     await setLanguage(code);
     const { card, share, access } = wordsFor(code);
     // In the app it stands in the quotes of the language.
-    expect(a.api.shortcuts.says("5").replace(/[“”„«»]\u00a0?|\u00a0(?=»)/g, "")).toBe(`${access.spentWhen(access.periods.today)}${access.colon}5`);
+    expect(a.api.any.says("5").replace(/[“”„«»]\u00a0?|\u00a0(?=»)/g, "")).toBe(`${access.spentWhen(access.periods.today)}${access.colon}5`);
     const { general, ...kinds } = t.categories;
     expect(card.kinds, `for "${general}" there is none`).toEqual(kinds);
     expect(share.split("Taxi")).toBe(t.split.sendText("Taxi"));

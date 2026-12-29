@@ -15,7 +15,7 @@ import { answerIn, request } from "./ask.ts";
 import { x } from "./words.ts";
 import "./exchange.css";
 
-/** Whether the phone can hand the request over to another app by itself. A page within a page may not, and says so only when it is asked. */
+/** Whether the phone can hand the prompt over to another app by itself. A page within a page may not, and says so only when it is asked. */
 const shares = typeof navigator.share === "function" && window.parent === window;
 
 /** What there may be, one after another on its way into the machine. */
@@ -34,7 +34,7 @@ function Machine({ me }: { me: string }) {
 }
 
 /**
- * Three steps, all in sight: the request, what the user adds to it, and the
+ * Three steps, all in sight: the prompt, what the user adds to it, and the
  * answer. `onText` reads what was pasted, and says whether there was a table
  * in it: where there wasn't, the sheet stays for another try.
  */
@@ -48,7 +48,7 @@ export function AskSheet({ open, onClose, onFile, onText }: { open: boolean; onC
 
 function Steps({ onFile, onText }: { onFile: () => void; onText: (text: string) => Promise<boolean> }) {
   const { me, categories, settings } = useApp((s) => s);
-  /** Once the request is on its way, what comes next is the answer. */
+  /** Once the prompt is on its way, what comes next is the answer. */
   const [given, setGiven] = useState(false);
   const [pasting, setPasting] = useState(false);
   const words = () => request(categories, settings.currency, Math.floor(Date.now() / 1000));
@@ -96,7 +96,7 @@ function Steps({ onFile, onText }: { onFile: () => void; onText: (text: string) 
           <p>{x.asks.giveNote}</p>
           <div className="ask-keys">
             {shares && <Button kind={give} icon="upload" onClick={() => void share()}>{x.asks.share}</Button>}
-            <Button kind={shares ? "quiet" : give} icon={given && !shares ? "check" : "copy"} onClick={() => void copy()}>{shares ? x.asks.copyShort : x.asks.copy}</Button>
+            <Button kind={shares ? "quiet" : give} icon={given && !shares ? "check" : "copy"} onClick={() => void copy()}>{x.asks.copy}</Button>
           </div>
         </li>
         <li>

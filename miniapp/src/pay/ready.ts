@@ -11,5 +11,5 @@
 // How it is made, and what has to be looked at before a link goes here:
 // docs/telegram-bots.md, «Готовая команда для Apple Pay».
 
-/** "https://www.icloud.com/shortcuts/…"; null as long as nobody has made one: the steps are done by hand then. */
-export const READY: string | null = null;
+/** Null as long as nobody has made one, or something is found to be wrong with it: the steps are done by hand then. */
+export const READY: string | null = "https://www.icloud.com/shortcuts/9482dedc926b45e28041bed3a29d4f5b";

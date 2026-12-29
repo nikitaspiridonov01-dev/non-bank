@@ -18,10 +18,8 @@ const en = {
   /** The first one. A text to send to an AI, with the links in it. */
   head: "Ask an AI about your expenses",
   note: "Send the prompt to ChatGPT, Claude or another AI. It opens your private link and reads the expenses. It can’t change anything.",
-  share: "Share",
+  share: "Share the prompt",
   copy: "Copy the prompt",
-  /** Next to a button that shares it. */
-  copyShort: "Copy",
   /** As in "Copied the prompt". */
   text: "the prompt",
 
@@ -32,19 +30,19 @@ const en = {
     note: "Then in every chat, without the prompt",
     title: "Connect Claude",
     steps: [
-      ["Open Claude", "The name and the link are filled in there."],
+      ["Open Claude", "The name and the URL are filled in there."],
       ["Press *Continue*, then *Add*", "If it asks about signing in, choose *No sign-in*. If there’s *Connect* at the end, press that too."],
-      ["Switch Non Bank on in a chat", "*+* → *Connectors*. After that you can ask on your phone too."],
+      // What it is called in that menu differs from one user to another (https://claude.com/docs/connectors/getting-started).
+      ["Switch Non Bank on in a chat", "Tap *+* in the message field, open *Connectors* or *Plugins*, and turn on *Non Bank*. Now ask about your expenses."],
     ],
-    /** Said to somebody who is on a phone. */
-    computer: "It’s easier on a computer: open this page there.",
     open: "Open Claude",
-    copy: "Copy the link",
+    /** For whoever does it without that window: what the button does, and what for, smaller. The link is called a URL over there, and so it is here. */
+    copy: ["Copy the URL", "to add the connector by hand"],
     waits: ["Waiting for Claude", "As soon as it connects, there’ll be a tick here."],
     came: ["Claude got through!", "Switch Non Bank on in a chat, and ask."],
     lost: "Claude says it has no tools for this? Check step 3, or begin a new chat.",
   },
-  others: { name: "ChatGPT and others", note: "The link to connect by" },
+  others: { name: "ChatGPT and others", note: "The URL to connect by" },
   linked: (when: string) => `Connected: ${when}`,
   chatgpt: "ChatGPT connects only on its website, and not on every plan: *Plugins* → *+* → *Add custom MCP server*.",
 
@@ -75,18 +73,22 @@ If a link doesn’t open, or you have nothing to open links with, say so and don
 
 Begin with a few sentences about this month: how much I’m spending, on what, and what stands out. Then wait for my questions.`,
 
-  /** The second half: links for other apps, under the names of those apps. A tap copies one. Each row says what comes by it. */
+  /**
+   * The second half: links for other apps. A tap copies one. Each row says
+   * what comes by it. The first of them go anywhere, and are told of so; what
+   * is made for one app only stands under its name.
+   */
   api: {
     head: "Your expenses in other apps",
-    note: "Paste one of these links into another app, and it shows the same numbers as Non Bank. Tap to copy.",
-    shortcuts: {
-      name: "Shortcuts on iPhone",
+    note: "Paste one of these links into another app, and it shows the same numbers as Non Bank. Tap\u00a0to\u00a0copy.",
+    any: {
+      name: "For any app",
       today: "Today’s total",
       /** What is answered there, word for word: packages/server/src/words.ts. */
       says: (sum: string) => `“Spent today: ${sum}”`,
       month: ["This month’s expenses", "Totals by category and the list"],
       debts: ["Who owes whom", "A line for each friend"],
-      how: "Paste the link into the action *Get Contents of URL*. The answer can be shown or read aloud.",
+      how: "For example, in *Shortcuts* on iPhone, paste the link into the action *Get Contents of URL*. The answer can be shown or read aloud.",
     },
     sheets: {
       name: "Google Sheets",
@@ -102,6 +104,8 @@ Begin with a few sentences about this month: how much I’m spending, on what, a
   },
   /** As in "Copied the link". */
   link: "the link",
+  /** What a connector is added by, called as it is over there. */
+  url: "the URL",
   formula: "the formula",
 
   /** What all of it goes by. There is one from the moment the user takes something along, and it is in whatever they take. */
@@ -125,7 +129,7 @@ Begin with a few sentences about this month: how much I’m spending, on what, a
   anew: "New link",
   anewNote: "If the old one got into wrong hands",
   anewTitle: "Make a new link?",
-  anewText: "The old one stops working at once. Your AI, Shortcuts and spreadsheets will need the new one.",
+  anewText: "The old one stops working at once. Your AI and the other apps will need the new one.",
   anewYes: "Make a new one",
   made: "Your link is a new one now",
   off: "Delete the link",

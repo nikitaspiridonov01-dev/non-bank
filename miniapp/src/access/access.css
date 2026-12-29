@@ -5,9 +5,10 @@
 .access-half > h2 { margin-top: 8px; }
 .access-half > .ask-keys { margin: 4px 0 0; }
 .access-page .row-title, .access-page .row-note { white-space: normal; }
-.access-page .pay-limits, .access-claude .pay-limits { margin-top: 2px; }
+.access-page .pay-limits, .access-claude .pay-limits { margin-top: 2px; text-wrap: pretty; }
 /* A name to look for over there, or the end of a link, stays in one piece. */
-.access-page .pay-limits strong { white-space: nowrap; }
+.access-page .pay-limits strong, .access-claude p strong { white-space: nowrap; }
+.access-claude .pay-steps p { text-wrap: pretty; }
 /* What the link is, under its name. */
 .access-about { padding: 0 4px; font-size: 15px; line-height: 21px; color: var(--ink-2); text-wrap: pretty; }
 .access-about + .list { margin-top: 12px; }
@@ -16,6 +17,10 @@
 .access-claude > .pay-steps { margin: 0 4px; }
 .access-claude .ask-keys { margin-top: 10px; }
 .access-claude .ask-keys .button { margin-top: 0; }
+/* What it does, and what for. */
+.access-claude .ask-keys .access-url { gap: 10px; padding-block: 8px; text-align: start; }
+.access-url svg { flex: none; }
+.access-url small { display: block; font: 500 13px/17px var(--text); opacity: 0.8; }
 .access-claude > .pay-heard { background: var(--fill); box-shadow: none; }
 /* The page as a machine sees it: every line as it is, and a wide one goes on under itself. */
 .access-note { padding-bottom: 12px; font-size: 14px; line-height: 19px; }

@@ -1490,11 +1490,16 @@ await run({
       await page.locator(".pay-page").evaluate((one) => Math.round(one.scrollHeight))];
     await page.getByRole("button", { name: "Settings" }).click();
     const first = await opened();
-    // The page is there whole, down to the line that waits for the phone: only the address is still on its way, and has its place.
+    // What is offered is the ready shortcut (src/pay/ready.ts), and nothing in it has to be waited for.
+    same([(await stands()).slice(0, 3), await page.locator(".pay-coming").count()], [["Purchases add themselves", 4, 1], 0], "a few steps to the ready one");
+    await page.getByRole("button", { name: "Add to Shortcuts" }).click();
+    const [, shared] = (await calls(page)).findLast(([name]) => name === "openLink");
+    same(shared.replace(/[0-9a-f]{32}$/, "…"), "https://www.icloud.com/shortcuts/…", "its page is opened, where iPhone takes it from");
+    // This is about doing it by hand, as everybody does whose iPhone is older. The page is there whole, down to the line that waits for the phone:
+    // only the address is still on its way, and has its place.
+    await page.locator(".pay-by-hand").click();
     const whole = await stands();
     same([whole.slice(0, 3), await page.locator(".pay-coming").count()], [["Purchases add themselves", 7, 1], 1], "nothing is missing but the address");
-    // No shortcut has been made to be given along yet (src/pay/ready.ts): it is done by hand on every iPhone.
-    same(await page.locator(".pay-by-hand").count(), 0, "nothing is offered that isn’t there");
     const copy = page.getByRole("button", { name: "Copy the address" });
     await copy.click();
     await becomes(() => copy.getAttribute("aria-busy"), "true", "tapped too soon, the button says that it is on its way");
@@ -1607,7 +1612,7 @@ await run({
     await question.waitFor();
     same(await heard(), "Waiting for your iPhone", "it isn’t hers before she says so");
     same([await page.locator(".pay-steps > li > b").allInnerTexts(), await page.locator(".pay-steps .button").count()],
-      [["Add the ready shortcut", "Switch its automation on", "Let it run while locked", "Press ▶ in it once"], 0], "the steps are those of the shortcut she has, wherever it is from");
+      [["Add the ready shortcut", "Switch its automation on", "Let it run while locked", "Press ▶ in it once"], 1], "the steps are those of the ready shortcut, with the way to it");
     await question.getByRole("button", { name: "Cancel" }).click();
     await question.waitFor({ state: "detached" });
     same((await phone.tells("Lidl", "€6.00"))[0], 404, "she has said no");
@@ -1662,7 +1667,7 @@ await run({
     };
     await opened();
     // This browser can hand a text over to another app, or can't: the prompt is the same. It is what opens the access.
-    await screen.getByRole("button", { name: /^Copy/ }).click();
+    await screen.getByRole("button", { name: "Copy the prompt" }).click();
     await toasted(page, "Copied the prompt");
     const state = text(screen.locator(".row", { hasText: "See what it shows" }).locator(".row-note"));
     await becomes(state, "Nobody has opened it yet", "her expenses are there");

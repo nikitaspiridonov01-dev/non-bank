@@ -4571,7 +4571,7 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "notes, photos, anything: an AI gets the request from the app, and what it answers is looked over row by row before it is added": async () => {
+  "notes, photos, anything: an AI gets the prompt from the app, and what it answers is looked over row by row before it is added": async () => {
     const { page, app } = await alex();
     const copied = await ownClipboard(page);
     const HEAD = "nonbank-1,date,title,category,amount,currency,paid_by,for,note";
@@ -4580,15 +4580,15 @@ await run({
     await app.getByRole("button", { name: "Settings" }).click();
     await setting(app, "Import").click();
 
-    // The request is copied, with the user's categories and currency in it and nobody's name.
+    // The prompt is copied, with the user's categories and currency in it and nobody's name.
     await app.locator(".import-ai").click();
-    await ask.getByRole("button", { name: "Copy the request" }).click();
-    await said("Copied the request");
+    await ask.getByRole("button", { name: "Copy the prompt" }).click();
+    await said("Copied the prompt");
     const request = await copied();
     same([request.split(HEAD).length - 1, request.includes("Groceries, Food, Transport,"), request.includes("it is EUR."), /Boris|Vera|Alex/.test(request)], [2, true, true, false], "what the AI is told");
-    // What is on the clipboard is the request still, which is no answer.
+    // What is on the clipboard is the prompt still, which is no answer.
     await ask.getByRole("button", { name: "Paste" }).click();
-    await said("That is the request itself. Paste what your AI has answered.");
+    await said("That is the prompt itself. Paste what your AI has answered.");
     // An answer without a table is none either, and the sheet stays for another try.
     await page.evaluate(() => { window.copied.push("Sure! Which currency do you use?"); });
     await ask.getByRole("button", { name: "Paste" }).click();
@@ -9104,11 +9104,12 @@ await run({
     same([await text(screen.locator("h2").first())(), await titles()], ["Ask an AI about your expenses", ["Claude", "ChatGPT and others"]], "all there is to do, at once");
     // To look around opens nothing.
     await half("API");
-    /** What there is for each of the other apps, under its name. */
+    /** What there is for any of the other apps, and for those that something is made for, under their names. */
     const apps = () => screen.locator(".access-half .section").evaluateAll((all) => all.map((one) => [one.querySelector("h2").innerText, ...[...one.querySelectorAll(".row-title")].map((title) => title.innerText)]));
     same([await text(screen.locator("h2").first())(), await apps()], ["Your expenses in other apps", [
-      ["Shortcuts on iPhone", "Today’s total", "This month’s expenses", "Who owes whom"], ["Google Sheets", "Formula for an empty sheet"], ["For developers", "All expenses", "This month’s expenses"],
-    ]], "and for each of the other apps");
+      ["For any app", "Today’s total", "This month’s expenses", "Who owes whom"], ["Google Sheets", "Formula for an empty sheet"], ["For developers", "All expenses", "This month’s expenses"],
+    ]], "and for the other apps");
+    same(/^For example, in Shortcuts on iPhone, paste the link/.test(await text(screen.locator(".pay-limits li").first())()), true, "one of which is told of as an example");
     same(await text(screen.locator(".access-closed"))(), "There’s none yet: it’s made when you copy something here. Whoever has it can read your expenses, nothing more.", "nobody can read anything");
     await half("AI");
 
@@ -9209,8 +9210,8 @@ await run({
     await window.getByRole("button", { name: "Подключить" }).click();
     await becomes(waits, "Claude got through!", "it is there");
     // The link by itself is for whoever fills the window in by hand.
-    await sheet.getByRole("button", { name: "Copy the link" }).click();
-    await toasted(app, "Copied the link");
+    await sheet.getByRole("button", { name: "Copy the URL to add the connector by hand" }).click();
+    await toasted(app, "Copied the URL");
     const link = await copied();
     same(/^https:\/\/non-bank\.app\/api\/[0-9A-Za-z]{22}\/mcp$/.test(link), true, "the one to connect by");
     const there = page.getByRole("dialog", { name: "Чат с ИИ" });
@@ -9221,7 +9222,7 @@ await run({
 
     // Others take the same link, in settings of theirs that we know no way into.
     await row("ChatGPT and others").click();
-    await toasted(app, "Copied the link");
+    await toasted(app, "Copied the URL");
     same(await copied(), link, "the same link");
     await there.getByRole("button", { name: "Подключить" }).click();
     await becomes(async () => /^Connected: \d/.test(await text(row("ChatGPT and others").locator(".row-note"))()), true, "it is there as well");
@@ -9229,6 +9230,32 @@ await run({
     await page.keyboard.press("Escape");
     await setting(app, "AI and API").click();
     same(/^Connected: \d/.test(await text(row("Claude").locator(".row-note"))()), true, "at once");
+    same(page.errors, [], "errors");
+  },
+
+  "on a phone that hands a text over to another app by itself, both buttons say what it is they give: the prompt": async () => {
+    const page = await open(url, { before: (page) => page.addInitScript(() => {
+      window.handed = [];
+      navigator.share = async ({ text }) => { window.handed.push(text); };
+    }) });
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "AI and API").click();
+    const handed = () => page.evaluate(() => window.handed);
+    const both = async (keys, starts, times) => {
+      await keys.first().waitFor();
+      same(await keys.allInnerTexts(), ["Share the prompt", "Copy the prompt"], "both by its name");
+      await keys.first().click();
+      await becomes(async () => (await handed()).length, times, "it is handed over");
+      same((await handed()).at(-1).startsWith(starts), true, "all of it, from its first word");
+    };
+    await both(app.locator(".access-half > .ask-keys .button"), "Help me make sense of my expenses.", 1);
+    // And where an AI makes a table of whatever there is.
+    await page.keyboard.press("Escape");
+    await setting(app, "Import").click();
+    await app.locator(".import-ai").click();
+    await both(app.getByRole("dialog", { name: "With your AI" }).locator("li").first().locator(".button"), "I’m moving", 2);
     same(page.errors, [], "errors");
   },
 });

@@ -16,7 +16,7 @@ import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { stamp } from "../lib/format.ts";
 import { Header } from "../nav.tsx";
-import { copyText, haptic, openPage, phone } from "../telegram.ts";
+import { copyText, haptic, openPage } from "../telegram.ts";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { Button, Confirm, Named, Row, Section, Segmented, Sheet } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
@@ -185,14 +185,14 @@ export function AccessScreen() {
               <p>{a.note}</p>
               <div className="ask-keys">
                 {shares && <Button icon="upload" onClick={() => void share(request(given()))}>{a.share}</Button>}
-                <Button kind={shares ? "quiet" : "main"} icon="copy" onClick={() => void take(request(given()), a.text)}>{shares ? a.copyShort : a.copy}</Button>
+                <Button kind={shares ? "quiet" : "main"} icon="copy" onClick={() => void take(request(given()), a.text)}>{a.copy}</Button>
               </div>
               <Section title={a.connect}>
                 <div className="list">
                   <Row left={<span className="tile"><Icon name="robot" /></span>} title={a.claude.name} note={claude ? a.linked(stamp(claude)) : a.claude.note}
                     right={<Icon name="next" size={18} />} onClick={() => setOpen("claude")} />
                   <Row left={<span className="tile"><Icon name="link" /></span>} title={a.others.name} note={others ? a.linked(stamp(others)) : a.others.note}
-                    right={<Icon name="copy" size={18} />} onClick={() => void take(`${given()}${CONNECTOR}`, a.link)} />
+                    right={<Icon name="copy" size={18} />} onClick={() => void take(`${given()}${CONNECTOR}`, a.url)} />
                 </div>
               </Section>
               <Hints lines={[a.chatgpt]} />
@@ -214,7 +214,7 @@ export function AccessScreen() {
         </div>
       </div>
       <Sheet open={open === "claude"} onClose={() => setOpen(null)} title={a.claude.title}>
-        <ToClaude linked={link.linked} onCopy={() => void take(`${given()}${CONNECTOR}`, a.link)}
+        <ToClaude linked={link.linked} onCopy={() => void take(`${given()}${CONNECTOR}`, a.url)}
           onOpen={async () => {
             const at = claudeWindow(given());
             if (!(await opened())) return;
@@ -231,9 +231,9 @@ export function AccessScreen() {
   );
 }
 
-/** The second half: under the name of each app, what is taken along to it, and what to do with it there. */
+/** The second half: what goes into any app, and what is made for one of them, each with what to do with it there. */
 function ForApps({ onLink, onFormula }: { onLink: (one: keyof typeof ENDS) => void; onFormula: () => void }) {
-  const { shortcuts, sheets, own } = a.api;
+  const { any, sheets, own } = a.api;
   const [, , [, today]] = useTalk();
   const row = (icon: IconName, [title, note]: readonly [string, string], onClick: () => void) =>
     <Row left={<span className="tile"><Icon name={icon} /></span>} title={title} note={note} right={<Icon name="copy" size={18} />} onClick={onClick} />;
@@ -241,14 +241,14 @@ function ForApps({ onLink, onFormula }: { onLink: (one: keyof typeof ENDS) => vo
     <div className="access-half">
       <h2>{a.api.head}</h2>
       <p>{a.api.note}</p>
-      <Section title={shortcuts.name}>
+      <Section title={any.name}>
         <div className="list">
-          {row("clock", [shortcuts.today, shortcuts.says(today)], () => onLink("today"))}
-          {row("calendar", shortcuts.month, () => onLink("month"))}
-          {row("people", shortcuts.debts, () => onLink("debts"))}
+          {row("clock", [any.today, any.says(today)], () => onLink("today"))}
+          {row("calendar", any.month, () => onLink("month"))}
+          {row("people", any.debts, () => onLink("debts"))}
         </div>
       </Section>
-      <Hints lines={[shortcuts.how]} />
+      <Hints lines={[any.how]} />
       <Section title={sheets.name}>
         <div className="list">{row("table", sheets.formula, onFormula)}</div>
       </Section>
@@ -290,11 +290,11 @@ function ToClaude({ linked, onOpen, onCopy }: { linked: AccessLink["linked"]; on
         {a.claude.steps.map(([step, about], at) => (
           <li key={step}>
             <b><Named>{step}</Named></b>
-            <p><Named>{at === 0 && phone !== null ? `${about} ${a.claude.computer}` : about}</Named></p>
+            <p><Named>{about}</Named></p>
             {at === 0 && (
               <div className="ask-keys">
                 <Button icon="robot" busy={busy} onClick={() => { setBusy(true); void onOpen().finally(() => setBusy(false)); }}>{a.claude.open}</Button>
-                <Button kind="quiet" icon="copy" onClick={onCopy}>{a.claude.copy}</Button>
+                <Button kind="quiet" icon="copy" className="access-url" onClick={onCopy}>{a.claude.copy[0]} <small>{a.claude.copy[1]}</small></Button>
               </div>
             )}
           </li>

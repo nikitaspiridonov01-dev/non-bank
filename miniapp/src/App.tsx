@@ -8,7 +8,8 @@ import { paidByPhone } from "./lib/feed.ts";
 import { payPart } from "./lib/pay.ts";
 import { peoplePart } from "./lib/people.ts";
 import { setSounds } from "./lib/sound.ts";
-import { type Later, bringTheRest, later, useLater, usePart } from "./lib/later.ts";
+import { type Later, bringTheRest, later, useAfterwards, useLater, usePart } from "./lib/later.ts";
+import { unfinishedPart } from "./lib/unfinished.ts";
 import { Header, Navigation, type Route, useNav } from "./nav.tsx";
 import { Compose } from "./screens/Compose.tsx";
 import { ExpenseScreen } from "./screens/ExpenseScreen.tsx";
@@ -153,12 +154,14 @@ function Main({ due }: { due: string | null }) {
   useEffect(() => onSettings(() => nav.open({ name: "settings" })), [nav]);
   // Asked for by whoever has paid for something with a phone that tells of it, now or before, and by nobody else.
   const paid = useLater(payPart, useApp((state) => state.bought.length > 0 || state.expenses.some(({ id }) => paidByPhone(id))));
+  const unfinished = useAfterwards(unfinishedPart);
   return (
     <>
       <Home />
       <Tap className="fab" aria-label={t.create.title} feel="thud" whileTap={{ scale: 0.92 }} onClick={() => nav.open({ name: "compose" })}>
         <Icon name="plus" size={28} />
       </Tap>
+      {unfinished && <unfinished.Waiting />}
       {due && <Due id={due} />}
       {paid && <paid.Arrivals />}
     </>
@@ -198,7 +201,7 @@ function screen(route: Route) {
     case "groupEdit": return <LaterScreen part={peoplePart}>{({ GroupEdit }) => <GroupEdit id={route.id} first={route.first} />}</LaterScreen>;
     case "expense": return <ExpenseScreen id={route.id} />;
     case "person": return <LaterScreen part={peoplePart}>{({ NewFriend }) => <NewFriend onAdded={route.onAdded} />}</LaterScreen>;
-    case "compose": return <Compose split={route.split} expense={route.expense} card={route.card} repeat={route.repeat} plan={route.plan} people={route.people} group={route.group} flow={route.flow} photo={route.photo} scan={route.scan} />;
+    case "compose": return <Compose split={route.split} expense={route.expense} card={route.card} repeat={route.repeat} plan={route.plan} people={route.people} group={route.group} flow={route.flow} photo={route.photo} scan={route.scan} resume={route.resume} />;
     case "invite": return <LaterScreen part={invitation}>{({ InviteScreen }) => <InviteScreen token={route.token} />}</LaterScreen>;
     case "settings": return <LaterScreen part={settings}>{({ Settings }) => <Settings />}</LaterScreen>;
     case "categories": return <LaterScreen part={categories}>{({ CategoriesScreen }) => <CategoriesScreen />}</LaterScreen>;

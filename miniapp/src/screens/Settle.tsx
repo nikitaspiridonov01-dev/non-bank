@@ -2,7 +2,7 @@ import { type Minor, convert, minorDigits, noteAbout, rate } from "@nonbank/core
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { t } from "../i18n/index.ts";
-import type { Group, Split } from "../data/store.ts";
+import { type Group, type Split, newId } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { useCoinBook } from "../lib/coins.ts";
 import { day, marketRate, money, plainAmount } from "../lib/format.ts";
@@ -10,6 +10,7 @@ import { GRAM, gramLink } from "../lib/gram.ts";
 import { standings } from "../lib/groups.ts";
 import { tag } from "../lib/seesaw.ts";
 import { type Key, press, retyped, typedAmount, typedParts, typing } from "../lib/typed.ts";
+import { type HalfPayback, type Resumed, useKeeping } from "../lib/unfinished.ts";
 import { copyText, haptic, openInTelegram } from "../telegram.ts";
 import { CoinTrack } from "../ui/Coin.tsx";
 import { Icon } from "../ui/Icon.tsx";
@@ -23,32 +24,36 @@ import "./settle.css";
 /**
  * Pay a friend back, or note that they paid: the coin goes from one cat to
  * the other. In a `group` it is what stands between the two there, and the
- * payment is one of that group.
+ * payment is one of that group. With `resume` it goes on where it was left
+ * when the app was closed, under a `title` that says so.
  */
-export function SettleSheet({ person, group, onClose }: { person: string | null; group?: Group; onClose: () => void }) {
+export function SettleSheet({ person, group, resume, title = t.settle.title, onClose }: {
+  person: string | null; group?: Group | undefined; resume?: Resumed<HalfPayback> | undefined; title?: string | undefined; onClose: () => void;
+}) {
   return (
-    <Sheet open={person !== null} onClose={onClose} title={group ? `${t.settle.title} · ${group.name}` : t.settle.title}>
-      {person !== null && <Settle person={person} group={group?.id} onDone={onClose} />}
+    <Sheet open={person !== null} onClose={onClose} title={group ? `${title} · ${group.name}` : title}>
+      {person !== null && <Settle person={person} group={group?.id} resume={resume} onDone={onClose} />}
     </Sheet>
   );
 }
 
-function Settle({ person, group, onDone }: { person: string; group: string | undefined; onDone: () => void }) {
+function Settle({ person, group, resume, onDone }: { person: string; group: string | undefined; resume: Resumed<HalfPayback> | undefined; onDone: () => void }) {
   const store = useStore();
   const state = useApp((s) => s);
   const { rates } = state;
+  const half = resume?.half;
   // The debts as they were when the sheet opened: they are gone as soon as the coin lands.
   const [debts] = useState(() => byValue((group === undefined ? state.debts : standings(state).get(group))?.get(person) ?? {}, state));
   /** What it is counted in: the currency of the debt that is paid back, or with no debt whatever it is paid in. */
-  const [currency, setCurrency] = useState(debts[0]?.[0] ?? state.settings.currency);
+  const [currency, setCurrency] = useState(half?.currency ?? debts[0]?.[0] ?? state.settings.currency);
   /** A debt may be paid in another currency: then that one is typed, and the debt takes what it is worth at the market rate. */
-  const [paidIn, setPaidIn] = useState<string | null>(null);
+  const [paidIn, setPaidIn] = useState(half?.paidIn ?? null);
   /** The sum that was turned into the other currency: it counts as what it was, not as what the rate makes of it on the way back. */
-  const [turned, setTurned] = useState<{ paid: Minor; counts: Minor } | null>(null);
+  const [turned, setTurned] = useState(half?.turned ?? null);
   const owed = debts.find(([code]) => code === currency)?.[1] ?? 0;
   /** All the debts at once, instead of one of them. */
-  const [all, setAll] = useState(false);
-  const [text, setText] = useState(() => typing(Math.abs(owed), currency));
+  const [all, setAll] = useState(half?.all ?? false);
+  const [text, setText] = useState(() => half?.text ?? typing(Math.abs(owed), currency));
   const [editing, setEditing] = useState(owed === 0);
   const [choosing, setChoosing] = useState(false);
   const [shaking, shake] = useShake();
@@ -56,7 +61,7 @@ function Settle({ person, group, onDone }: { person: string; group: string | und
   const name = nameOf(state, person);
   // With nothing owed either side may be paying ahead, and in any currency.
   const free = debts.length === 0;
-  const [ahead, setAhead] = useState<"me" | "them">("me");
+  const [ahead, setAhead] = useState(half?.ahead ?? "me");
   /** What the debts come to together in one currency, positive when the friend owes more; null where one of them has no rate to it. */
   const together = (into: string) => debts.reduce<Minor | null>((sum, [code, value]) => {
     const part = convert(value, code, into, rates);
@@ -96,11 +101,15 @@ function Settle({ person, group, onDone }: { person: string; group: string | und
     setText(next);
   };
   const pay = async () => {
+    // The coin has landed: it is over, unless the server says no. Then it isn't, and waits next to the plus.
+    keeping.saves(true);
+    const again = keeping.end();
     try {
       if (all) await store.settleAll(person, debts, { from, currency: pays, amount: typed }, group);
       else await store.payBack(from, to, amount, currency, group);
       toast(typed === 0 ? t.settle.all.done(name) : iPay ? t.settle.paid(name) : t.settle.got(name));
     } catch (error) {
+      again();
       haptic.error();
       toast(explain(error));
     }
@@ -122,7 +131,7 @@ function Settle({ person, group, onDone }: { person: string; group: string | und
   const gram = username === undefined ? null : pays === GRAM ? typed : all ? convert(typed, pays, GRAM, rates) : convert(amount, currency, GRAM, rates);
   const book = useCoinBook(gram !== null);
   /** The debt that is being paid elsewhere: Telegram's form was opened for it, or where to pay was taken along. What is left is to say here that the money went. */
-  const [sentFor, setSentFor] = useState<string | null>(null);
+  const [sentFor, setSentFor] = useState(half?.sentFor ?? null);
   const paying = all ? "all" : currency;
   const sent = iPay && sentFor === paying;
   const send = () => {
@@ -142,6 +151,9 @@ function Settle({ person, group, onDone }: { person: string; group: string | und
     );
   // What closing all of them does. Where some are the user's and some the friend's, the sum is what is left between them, and is less than either.
   const both = debts.some(([, value]) => value > 0) && debts.some(([, value]) => value < 0);
+  // The sheet closes when the coin has landed, or when the user has no use for it: only an app that was closed over it leaves it open.
+  const [run] = useState(() => resume?.run ?? newId(8));
+  const keeping = useKeeping(run, () => ({ kind: "payback", person, group, debts, sum: [typed, pays], currency, paidIn, turned, all, text, ahead, sentFor }), true);
   const closes = all && !sent ? <><b>{t.settle.all.closes(debts.length)}</b><span>{both ? t.settle.all.between(iPay) : t.settle.all.rate}</span></> : null;
 
   return (

@@ -42,7 +42,7 @@ const PAID: readonly How[] = ["even", "amounts"];
  * What several people paid is the same for each of them until someone says
  * otherwise: that is the usual case, and it needs no typing at all.
  */
-export function AmountsStep({ title, people, total, currency, date, first, weights, evenly, exceed = false, listening = true, onConfirm }: {
+export function AmountsStep({ title, people, total, currency, date, first, weights, evenly, exceed = false, listening = true, onTyped, onConfirm }: {
   title: string; people: readonly string[]; total: Minor; currency: string;
   /** The day of the expense, today when it has none yet: by time, the month it is in is how long the whole time is until someone says. */
   date?: number | null;
@@ -56,6 +56,8 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
   evenly?: boolean | undefined;
   /** More than the total may become the total: what people have paid is a fact. */
   exceed?: boolean;
+  /** What there is so far, told with every change of it: in the way that is on the screen, whether it adds up or not. */
+  onTyped?: ((typed: Record<string, string>, weights?: Weights) => void) | undefined;
   /** Without anything typed the answer is "the same for everyone". */
   onConfirm: (typed: Record<string, string>, total: Minor, weights?: Weights) => void;
 }) {
@@ -110,6 +112,11 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
   const part = (how === "parts" || how === "time") && given ? onePart(given, people, total) : null;
   /** The same for everyone: the total in equal parts, the odd cents with the first. */
   const same = how === "even" ? splitEvenly(total, people.length) : null;
+  const opened = useRef(true);
+  useEffect(() => {
+    if (opened.current) return void (opened.current = false);
+    onTyped?.(how === "even" ? {} : typed, given ?? undefined);
+  }, [how, typed, percents, parts, timeUnit, stays]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const key = (k: Key) => {
     const text = texts[active] ?? "";

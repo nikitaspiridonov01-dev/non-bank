@@ -1120,6 +1120,8 @@ export class Store {
     await this.#services.local.set(`${this.state.me.id}.welcomed`, "");
     await this.#services.local.set(`${this.state.me.id}.me`, "");
     await this.#services.local.set(`${this.state.me.id}.unsent`, "");
+    // And what was left unfinished, see unfinished/keeper.ts.
+    await this.#services.local.set(`${this.state.me.id}.unfinished`, "");
     this.#unsent = [];
     this.#splits = new Map();
     this.#people = [];

@@ -5,7 +5,7 @@ import { nameOf, overview, sentence, useApp, useStore } from "../data/view.ts";
 import { useWallets } from "../lib/chain.ts";
 import { money, plainAmount } from "../lib/format.ts";
 import { atHand } from "../lib/friends.ts";
-import { later, useLater } from "../lib/later.ts";
+import { later, useAfterwards } from "../lib/later.ts";
 import { peoplePart } from "../lib/people.ts";
 import { exampleAmount } from "../lib/where.ts";
 import { useNav } from "../nav.tsx";
@@ -24,8 +24,6 @@ import "./home.css";
 
 /** What the page does as it is scrolled: it can stand without it, and does until there is a moment to spare. */
 const walk = later(() => import("./Walk.tsx"), true);
-/** The app is on the screen and has come to rest: about when the parts it can start without are fetched, see App.tsx. */
-const RESTED_MS = 700;
 
 /**
  * The one screen under everything: who owes whom on the seesaw, the
@@ -46,12 +44,7 @@ export function Home() {
   const sheets = peoplePart.now();
   /** Friends added on this page since it was opened. */
   const [fresh, setFresh] = useState<string[]>([]);
-  const [rested, setRested] = useState(false);
-  const lively = useLater(walk, rested);
-  useEffect(() => {
-    const timer = setTimeout(() => setRested(true), RESTED_MS);
-    return () => clearTimeout(timer);
-  }, []);
+  const lively = useAfterwards(walk);
   /** Where the list of friends begins: the seesaw sends there when it has no seat for some of them. */
   const friends = useRef<HTMLElement>(null);
   /** The addresses the user watches have their rows on this page: nothing for someone who watches none. */

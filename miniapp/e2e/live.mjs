@@ -606,6 +606,48 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a split the app was closed over waits on this phone as it stood, and nobody else has heard of it": async () => {
+    const page = await enter(6501, "Nora");
+    const sent = [];
+    page.on("request", (request) => { if (request.url().includes("/v2/")) sent.push(request.postData() ?? ""); });
+    /** What this phone keeps of it. */
+    const kept = () => page.evaluate(() => Object.entries(window.telegramStorage("device")).filter(([key]) => key.endsWith(".unfinished")).map(([, value]) => value));
+    const waits = () => page.locator(".unfinished-key").evaluateAll((keys) => keys.map((key) => key.getAttribute("aria-label").replace(/\s+/g, " ")));
+    await page.locator(".starts .row", { hasText: "Split a bill" }).click();
+    await page.keyboard.type("48.50");
+    await way(page, "Split unevenly");
+    await step(page).locator(".add-friend, .row:has(.add-friend-tile)").first().click();
+    await befriend(page, "Zoe");
+    await step(page).locator(".roster .row.on", { hasText: "Zoe" }).waitFor();
+    await step(page).locator(".step-foot .button").click();
+    await becomes(text(step(page).locator(".step-title")), "How much is each share?", "in the middle of it");
+    await page.keyboard.type("20");
+    // It is written down as it is typed, not only when the app says goodbye: a phone may end it without a word.
+    await becomes(async () => (await kept()).map((text) => /"48\.50?"/.test(text) && /"20"/.test(text)), [true], "on the phone a moment later");
+    same(sent.some((body) => /48\.5|4850|2000/.test(body)), false, "and nowhere else");
+    await page.reload();
+    await becomes(waits, ["Not finished: $48.50"], "it waits after a restart");
+    await page.locator(".unfinished-key").click();
+    await page.getByRole("button", { name: "Continue" }).last().click();
+    await page.locator(".sheet").waitFor({ state: "detached" });
+    same([await text(step(page).locator(".step-title"))(), (await step(page).locator(".share .share-sum").allInnerTexts()).map((sum) => sum.replace(/\s+/g, " "))], ["How much is each share?", ["$20", "$0"]], "on the same step, with the friend and what was typed");
+    await step(page).locator(".share", { hasText: "Zoe" }).locator(".share-row").click();
+    await step(page).locator(".share-status.left").click();
+    await page.keyboard.press("Enter");
+    await step(page).locator(".roster .row", { hasText: "You" }).click();
+    await page.locator(".flow").waitFor({ state: "detached" });
+    await page.locator(".compose .keypad-done").click();
+    await page.locator(".compose").waitFor({ state: "detached" });
+    await becomes(debtsOf(page), ["Zoe You $28.50"], "saved");
+    await becomes(kept, [""], "and nothing of it is kept any more");
+    await page.reload();
+    await page.locator(".home-page .row", { hasText: "Zoe" }).first().waitFor();
+    await page.locator("#splash").waitFor({ state: "detached" });
+    await page.waitForTimeout(1500);
+    same(await waits(), [], "nor after another restart");
+    same(page.errors, [], "errors");
+  },
+
   "everything goes to the chat as a file, and comes back from it in another account": async () => {
     const her = who(6101);
     const vera = await enter(6101, "Vera");

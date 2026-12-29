@@ -6,6 +6,7 @@ import type { ExchangeWords } from "../exchange/words.ts";
 import type { PayWords } from "../pay/words.ts";
 import type { PeopleWords } from "../people/words.ts";
 import type { MoreWords } from "../screens/settings-words.ts";
+import type { UnfinishedWords } from "../unfinished/words.ts";
 import type { WalletWords } from "../wallets/words.ts";
 
 export interface PartWords {
@@ -14,6 +15,7 @@ export interface PartWords {
   people: PeopleWords;
   exchange: ExchangeWords;
   pay: PayWords;
+  unfinished: UnfinishedWords;
 }
 
 /**

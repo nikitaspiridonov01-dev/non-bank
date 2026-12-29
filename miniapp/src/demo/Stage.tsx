@@ -40,7 +40,8 @@ const sheet = framed && new URLSearchParams(location.search).get("framed") === "
  */
 const tries = (): string[] => [
   "Листайте главную: ваш котик идёт следом по карточкам, а если листнуть сильно — падает или летит на шарике. Его можно погладить.",
-  "Кнопка «Заставка» ниже: что видно в Telegram, пока приложение открывается.",
+  "Кнопка «Закрыть и открыть» ниже: заставка, которую видно в Telegram, пока приложение открывается.",
+  "Начните трату: введите сумму или выберите, кто что брал по чеку. И нажмите «Закрыть и открыть», будто приложение закрылось само. Незаконченная трата ждёт рядом с плюсом и откроется на том же месте.",
   "«Много данных» вверху: двадцать друзей, долги в двенадцати валютах, ужин на пятнадцать человек, длинные имена и названия, год трат. Для проверки крайних случаев.",
   "«С чистого листа» вверху: первый экран новичка. Пример с монеткой в валюте вашей страны и три способа начать.",
   "Потяните друга влево и прокатите монету к его котику: долг закрыт, котик спрыгивает с качелей.",
@@ -112,6 +113,16 @@ export function Stage() {
     phone.current!.append(again);
     boards(`u${CAST[view.who].id}`);
     setTimeout(() => { setLooking(false); setView((now) => ({ ...now, visit: now.visit + 1 })); }, LOOK_MS);
+  };
+
+  /** The app is closed as it stands, without a question, and opened anew: with what its phone has kept, and nothing it only remembered. */
+  const reopen = async () => {
+    // Out of sight it writes down what it has, and in the next moment it is gone.
+    window.dispatchEvent(new Event("pagehide"));
+    await new Promise((resolve) => { setTimeout(resolve); });
+    world?.closed(view.who);
+    stores.current.delete(view.who);
+    lookAtPicture();
   };
 
   /** Other data on the stage. A great deal of it takes a moment to make up: the picture is over the phone meanwhile. */
@@ -246,7 +257,7 @@ export function Stage() {
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); void world?.sendPhoto(view.who); }}>Фото чека боту</button>
       <button type="button" className="stage-reset" onClick={() => void payByPhone()}>Оплатить телефоном</button>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); setTyping(true); }}>Бот в чате</button>
-      <button type="button" className="stage-reset" onClick={lookAtPicture}>Заставка</button>
+      <button type="button" className="stage-reset" onClick={() => void reopen()}>Закрыть и открыть</button>
     </>
   );
   return (

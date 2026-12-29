@@ -139,7 +139,7 @@ export class World {
   #sent = 0;
   /** How many payments the iPhone has told of. */
   #told = 0;
-  readonly #storage = new Map<Who, { cloud: CloudStore; local: LocalStore }>();
+  readonly #storage = new Map<Who, { cloud: CloudStore; phone: Map<string, string> }>();
   /** The payment forms the bot has made, by their links. */
   readonly #invoices = new Map<string, { stars: number; payload: string }>();
   /** What the bot said when it was asked once more before the Stars were taken. */
@@ -268,8 +268,15 @@ export class World {
 
   storage(who: Who): { cloud: CloudStore; local: LocalStore } {
     let storage = this.#storage.get(who);
-    if (!storage) this.#storage.set(who, (storage = { cloud: memoryCloud(), local: memoryLocal() }));
-    return storage;
+    if (!storage) this.#storage.set(who, (storage = { cloud: memoryCloud(), phone: new Map() }));
+    const { cloud, phone } = storage;
+    return { cloud, local: { get: async (key) => phone.get(key) ?? null, set: async (key, value) => void phone.set(key, value) } };
+  }
+
+  /** Their app was closed. The next one finds on the phone what is there now: whatever the closed one still does, it does for nobody. */
+  closed(who: Who): void {
+    const storage = this.#storage.get(who);
+    if (storage) storage.phone = new Map(storage.phone);
   }
 
   /** Someone pressed a button under the bot's message. */
@@ -340,9 +347,4 @@ function memoryCloud(): CloudStore {
     set: async (key, value) => void items.set(key, value),
     remove: async (keys) => keys.forEach((key) => items.delete(key)),
   };
-}
-
-function memoryLocal(): LocalStore {
-  const items = new Map<string, string>();
-  return { get: async (key) => items.get(key) ?? null, set: async (key, value) => void items.set(key, value) };
 }

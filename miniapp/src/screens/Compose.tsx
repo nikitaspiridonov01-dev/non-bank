@@ -20,6 +20,7 @@ import { sceneUnit } from "../lib/scenes.ts";
 import { isAhead, onDay, planFor, planNext } from "../lib/plan.ts";
 import { DOWN_FAR, gives } from "../lib/swipe.ts";
 import { type Key, press, typedParts, typedPercent, typing } from "../lib/typed.ts";
+import { type HalfExpense, type Keeping, type Resumed, type Steps, unfinishedPart, useKeeping } from "../lib/unfinished.ts";
 import { shareWay } from "../lib/weights.ts";
 import { type Book, SLIDES, type Slide, isSet, opened, told, turn, wayOf } from "../lib/ways.ts";
 import { endedTitle, MAX_NOTE, erasedIntoTitle, typedTitle } from "../lib/words.ts";
@@ -29,6 +30,7 @@ import { restKeys } from "../ui/frame.ts";
 import { Icon, Pad, Scanning, Slip, Tick } from "../ui/Icon.tsx";
 import { Button, Confirm, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
 import { comeFrom, run, standsAt } from "../ui/moves.ts";
+import { SLIDE } from "../ui/slide.ts";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
@@ -47,7 +49,7 @@ const guessing = later(() => import("../lib/guess.ts"), true);
 /** The field a kind is picked from, or looked up in. */
 const fieldPart = later(() => import("./Field.tsx"), true);
 
-type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | null;
+type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | "unfinished" | null;
 
 /**
  * How long the bubble of the kind is seen making up its mind when the
@@ -76,6 +78,8 @@ export interface Composing {
   photo?: string;
   /** Starts at the photo of a receipt, to be taken or picked: the user came to split one. */
   scan?: boolean;
+  /** The app was closed in the middle of it: it goes on where it was left. */
+  resume?: Resumed<HalfExpense>;
 }
 
 /**
@@ -83,7 +87,7 @@ export interface Composing {
  * else is in it: the same screen for both. The ways to share it stand side
  * by side at its top, and a finger turns from one to the next.
  */
-export function Compose({ split, expense, card = false, repeat, plan, people, group, flow = false, photo, scan = false }: Composing) {
+export function Compose({ split, expense, card = false, repeat, plan, people, group, flow = false, photo, scan = false, resume }: Composing) {
   const store = useStore();
   const me = useApp((s) => s.me.id);
   const currency = useApp((s) => s.settings.currency);
@@ -93,16 +97,16 @@ export function Compose({ split, expense, card = false, repeat, plan, people, gr
     if (split) store.details(split).then(setDetails, (error) => toast(explain(error)));
   }, [store, split]);
   if (split && !details) return <div className="layer"><Header /></div>;
-  if (details) return <Composer key={details.version} draft={fromSplit(details, details.lines)} saved={details} />;
+  if (details) return <Composer key={details.version} draft={fromSplit(details, details.lines)} saved={details} resume={resume} />;
   // Like an expense that repeats, it is shown on the day it comes next.
-  if (plan) return <Composer draft={fromSplit({ ...plan.split, date: planNext(plan, Math.floor(Date.now() / 1000)) }, plan.lines)} plan={plan} />;
+  if (plan) return <Composer draft={fromSplit({ ...plan.split, date: planNext(plan, Math.floor(Date.now() / 1000)) }, plan.lines)} plan={plan} resume={resume} />;
   // An expense that repeats is shown on the day it comes next: its rule is about that day.
   const date = repeat ? Math.floor(nextOccurrence(repeat.rule, new Date()).getTime() / 1000) : expense?.date;
   const from = repeat?.template ?? expense;
   // Should it become a split, its picture is the one of its category: turning from one way to the next doesn't change what it is.
   const emoji = categoryOf(categories, from?.category ?? GENERAL)?.emoji ?? "🧾";
   // What repeats has no receipt: it is the same amount every time.
-  return <Composer draft={{ ...own(me, currency, from, date, repeat ? undefined : expense), emoji, ...(group === undefined ? {} : { group }) }} expense={expense} card={card} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} />;
+  return <Composer draft={{ ...own(me, currency, from, date, repeat ? undefined : expense), emoji, ...(group === undefined ? {} : { group }) }} expense={expense} card={card} repeat={repeat} friends={people} asking={flow} photo={photo} scanning={scan} resume={resume} />;
 }
 
 /** An expense of the user's own as a draft: nobody else in it, paid by them. With the receipt it was read from, if it has one. */
@@ -148,16 +152,19 @@ function Words({ children }: { children: string }) {
 /** What money that comes in is filed under until the user says otherwise. */
 const SALARY = "salary";
 
-function Composer({ draft: first, saved, expense, card = false, repeat, plan, friends, asking = false, photo, scanning = false }: {
+function Composer({ draft: first, saved, expense, card = false, repeat, plan, friends, asking = false, photo, scanning = false, resume }: {
   draft: Draft; saved?: SplitDetails; expense?: Expense; card?: boolean; repeat?: Repeat; plan?: Plan; friends?: readonly string[]; asking?: boolean; photo?: string | undefined;
-  scanning?: boolean;
+  scanning?: boolean; resume: Resumed<HalfExpense> | undefined;
 }) {
   const store = useStore();
   const nav = useNav();
   const state = useApp((s) => s);
   const me = state.me.id;
   const before = repeat?.template ?? expense;
-  const [book, setBook] = useState<Book>(() => {
+  /** What was left of it when the app was closed: all of it goes on from there. */
+  const half = resume?.half;
+  /** The expense as it is opened, before anything is said about it here. */
+  const [from] = useState<Book>(() => {
     const { way, ...open } = opened(first, me);
     if (before?.income) return { ...open, slide: "in", is: "in" };
     if (way !== "own") return { ...open, slide: way, is: way };
@@ -170,22 +177,26 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     const to = photo || scanning || (asking && first.lines.length > 0) ? "items" : asking ? "equal" : "own";
     return { ...turn(open, "own", to, me), slide: to, is: before || saved || plan ? "own" : null };
   });
-  const [rule, setRule] = useState<RepeatRule | null>(repeat?.rule ?? plan?.rule ?? null);
+  const [book, setBook] = useState(half?.book ?? from);
+  const [rule, setRule] = useState<RepeatRule | null>(half ? half.rule : repeat?.rule ?? plan?.rule ?? null);
   /** It came by itself when it was paid for (pay/), and nobody has said yet what it is. */
   const unfiled = expense !== undefined && paidByPhone(expense.id) && expense.category === GENERAL;
   /** The category is the user's choice: the title no longer guesses it. */
-  const [picked, setPicked] = useState(!unfiled && (saved !== undefined || before !== undefined || plan !== undefined));
-  const [printed, setPrinted] = useState<number | null>(null);
+  const [picked, setPicked] = useState(half?.picked ?? (!unfiled && (saved !== undefined || before !== undefined || plan !== undefined)));
+  const [printed, setPrinted] = useState<number | null>(half?.printed ?? null);
   /**
    * The steps that are open. `as` is the way they ask for when it is not the
    * one in the middle: opened from the free place next to the user's cat,
    * they ask who to share with, and the expense stays the user's own until
    * someone is in it. So it does when a receipt was read for it, and is to
-   * be shared by its items.
+   * be shared by its items. `kept` is where they stood when the app was
+   * closed.
    */
-  const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean; as?: Way | undefined } | null>(() =>
-    // With a photo from the chat or without one, a receipt to split opens on the step that reads it.
-    (photo || scanning) && stepsPart.now() ? { start: "photo", run: 0, still: true } : null);
+  const [flow, setFlow] = useState<{ start: Start; run: number; still: boolean; as?: Way | undefined; kept?: Steps } | null>(() =>
+    !stepsPart.now() ? null
+      : half?.steps ? { start: "focus", run: 0, still: true, as: half.steps.as, kept: half.steps }
+      // With a photo from the chat or without one, a receipt to split opens on the step that reads it.
+      : photo || scanning ? { start: "photo", run: 0, still: true } : null);
   /** The step in front is a sheet over the expense (it asks for a receipt): the expense under it is whole, with all that stands in its sky. */
   const [sheet, setSheet] = useState(false);
   /** What the steps would make of the expense with what is ticked in them right now: the plank shows it while they are open. */
@@ -216,16 +227,30 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const [shaking, shake] = useShake();
   /** Every key that changed the amount: the cat that pays hops to it. */
   const [beat, setBeat] = useState(0);
-  const touched = useRef(false);
+  const touched = useRef(half?.touched ?? false);
   const runs = useRef(0);
   const saving = useRef(false);
   /**
    * The same for every try at saving: a second try must not make a second split or a second plan. A split of what was paid for with the
    * phone keeps the end of its id: what the bot wrote about it leads to it still.
    */
-  const fresh = useRef({ split: expense && paidByPhone(expense.id) ? expense.id.slice(4) : newId(), plan: newId(12), at: 0 });
+  const fresh = useRef(half ? { ...half.ids } : { own: newId(8), split: expense && paidByPhone(expense.id) ? expense.id.slice(4) : newId(), plan: newId(12), at: 0 });
   /** What the expense was filed under before it was turned into money that came in. */
-  const spent = useRef<{ category: string; emoji: string } | null>(null);
+  const spent = useRef(half?.spent ?? null);
+
+  /** Its steps go on where they stood once their file is here. It is, by the time anything is opened again, but for the odd slow connection. */
+  const waits = useRef(half?.steps && flow === null ? half.steps : null);
+  const [id] = useState(() => resume?.run ?? newId(8));
+  // Should the app be closed now, all of this is there the next time. Not before something was said: what is only looked at is no loss.
+  const keeping: Keeping = useKeeping(id, (): HalfExpense | null => {
+    const stand = flow && keeping.steps?.();
+    const steps = flow === null ? waits.current : stand ? { ...stand, as: flow.as } : null;
+    if (!touched.current && !steps?.changed) return null;
+    return {
+      kind: "expense", of: { split: saved?.id, expense: expense?.id, repeat: repeat?.id, plan: plan?.id, version: (saved ?? plan)?.version, card },
+      book, rule, touched: touched.current, picked, read: printedKind.current, spent: spent.current, printed, ids: fresh.current, saving: keeping.saving, steps,
+    };
+  });
 
   const { draft, slide } = book;
   const change = (changes: Partial<Draft>) => {
@@ -315,7 +340,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   // The kind by what the expense is called
 
   /** The kind the expense has now is the one its receipt was read to be of. */
-  const printedKind = useRef(false);
+  const printedKind = useRef(half?.read ?? false);
   useEffect(() => () => { thought.current = -1; }, []);
   /**
    * The bubble of the kind makes up its mind until `answer` is there. The
@@ -366,8 +391,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
    * since, and turned back, it says what it goes back to: there are two
    * then that could be meant.
    */
-  const opening = useRef(book.is);
-  const saves = !(before || saved || plan) ? null : slide === opening.current && slide === book.is ? t.save : t.compose.saveAs[slide];
+  const opening = from.is;
+  const saves = !(before || saved || plan) ? null : slide === opening && slide === book.is ? t.save : t.compose.saveAs[slide];
   // A category that is gone, or a friend's own one, reads as "General".
   const kind = categoryOf(state.categories, draft.category);
   const now = () => Math.floor(Date.now() / 1000);
@@ -401,11 +426,25 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     // Each run is a new one, also while the last one is still sliding away.
     setFlow({ start, run: ++runs.current, still: false, as });
   });
-  // A link from the chat with the bot leads right here, sooner than the steps: they open as soon as they have come.
+  // A link from the chat with the bot leads right here, sooner than the steps: they open as soon as they have come. So they do for what is
+  // opened again.
   useEffect(() => {
+    if (waits.current) {
+      return withPart(stepsPart, () => {
+        const { as, ...kept } = waits.current!;
+        waits.current = null;
+        setFlow({ start: "focus", run: ++runs.current, still: true, as, kept });
+      });
+    }
     if ((photo || scanning) && flow === null) begin("photo");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the expense opens
   }, []);
+  // What is opened again says so, once the screen stands.
+  useEffect(() => {
+    if (!resume) return;
+    const comes = setTimeout(() => setOpen("unfinished"), SLIDE.duration);
+    return () => clearTimeout(comes);
+  }, [resume]);
   /** While there is no amount, a receipt can say it. By items the receipt is where the split begins: who had what comes right after it. */
   const scannable = total === 0 && !locked && !income;
   const scan = () => begin(way === "items" ? "focus" : "scan");
@@ -469,6 +508,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     const template = { income, amount: total, currency, category: draft.category, title: draft.title.trim(), note: draft.note.trim() };
     // Planned for a day ahead, it comes in the morning of that day, like what repeats: the bot writes then, not at the hour it was typed in.
     const date = draft.date !== null && isAhead(draft.date, now()) ? onDay(draft.date) : draft.date ?? now();
+    keeping.saves(true);
     haptic.success();
     nav.close();
     // The split it was is gone: its screen under this one has nothing to show.
@@ -479,12 +519,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       if (saved) await store.deleteSplit(saved.id);
       // What it was going to make for others, it no longer does.
       if (plan) await store.deletePlan(plan.id);
+      // From here on it is among the user's own, also when their cloud can't be reached: it goes there later.
+      keeping.end();
       if (rule) {
         // From the chosen day on, that day included.
         const when = new Date(date * 1000);
         const start = Math.floor(new Date(when.getFullYear(), when.getMonth(), when.getDate()).getTime() / 1000) - 60;
         const same = repeat !== undefined && JSON.stringify(rule) === JSON.stringify(repeat.rule);
-        await store.saveRepeat({ id: repeat?.id ?? newId(8), rule, template, done: same ? repeat.done : start });
+        await store.saveRepeat({ id: repeat?.id ?? fresh.current.own, rule, template, done: same ? repeat.done : start });
         if (expense) await store.deleteExpense(expense.id);
       } else {
         // The receipt stays with it: what was bought can be looked up later, and it can still be split by items.
@@ -492,18 +534,21 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           name, amount, kind, ...(quantity === undefined ? {} : { quantity }), ...(percent === undefined ? {} : { percent }),
         }));
         await store.saveExpense({
-          ...template, id: expense?.id ?? newId(8), date, ...(lines.length > 0 ? { lines, ...(draft.bought ? { bought: draft.bought } : {}) } : {}),
+          ...template, id: expense?.id ?? fresh.current.own, date, ...(lines.length > 0 ? { lines, ...(draft.bought ? { bought: draft.bought } : {}) } : {}),
         });
         if (repeat) await store.deleteRepeat(repeat.id);
       }
       if ((rule !== null || date > now()) && state.settings.remind && !state.me.canWrite) await store.setCanWrite(await requestWriteAccess());
     } catch (error) {
+      // What it was couldn't be taken back, and so it isn't what it was to become either: its screen is gone, and it waits next to the plus.
+      keeping.left();
       toast(explain(error));
     }
   };
   const saveSplit = async () => {
     setBusy(true);
     fresh.current.at ||= now();
+    keeping.saves(true);
     const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind) }, fresh.current.at);
     // Now, or by itself on its day, or both: this one now and the next ones by themselves.
     const { first, at } = saved ? { first: true, at: [] } : planFor(draft.date, rule, fresh.current.at);
@@ -522,6 +567,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       // What was the user's own expense is the split now.
       if (expense) await store.deleteExpense(expense.id);
       if (repeat) await store.deleteRepeat(repeat.id);
+      keeping.end();
       haptic.success();
       if (first) {
         if (saved) nav.close();
@@ -542,6 +588,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       haptic.error();
       toast(explain(error));
       setBusy(false);
+      keeping.saves(false);
     }
   };
   const save = () => {
@@ -564,6 +611,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   };
   const remove = () => {
     haptic.warning("drop");
+    keeping.end();
     nav.close();
     if (card) nav.close();
     if (repeat) void store.deleteRepeat(repeat.id);
@@ -798,6 +846,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   };
   const slides = SLIDES.map((of) => ({ key: of, label: t.compose.slides[of].name, is: of === book.is, node: (room: Room) => scene(of, room) }));
   const Flow = stepsPart.now()?.Flow;
+  const Unfinished = resume && unfinishedPart.now()?.Asks;
   const field = fieldPart.now();
   /** A kind that isn't there is made on a screen of its own, on the spot: named after what was looked for, if anything was. */
   const newKind = (title = "") => nav.open({ name: "category", title, onSaved: (made) => chosenKind.current(made) });
@@ -939,6 +988,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       <AnimatePresence>
         {flow && Flow && (
           <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} own={mine && !income} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
+            kept={flow.kept} keeping={keeping} covered={open !== null}
             onPreview={onPreview} onSheet={setSheet} byItems={(read) => turn({ ...book, draft: read }, way, "items", me).draft}
             onReceipt={(changes, read, on) => {
               if (changes.category !== undefined) printedKind.current = true;
@@ -975,10 +1025,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       <Sheet open={open === "leave"} onClose={() => setOpen(null)} title={t.compose.leave}>
         <p className="leave-note">{t.compose.leaveNote}</p>
         <div className="leave-buttons">
-          <Button kind="danger" onClick={() => { setOpen(null); nav.close(); }}>{t.compose.leaveYes}</Button>
+          <Button kind="danger" onClick={() => { keeping.end(); setOpen(null); nav.close(); }}>{t.compose.leaveYes}</Button>
           <Button onClick={() => setOpen(null)}>{t.compose.leaveNo}</Button>
         </div>
       </Sheet>
+      {Unfinished && <Unfinished of={resume} open={open === "unfinished"} onClose={() => setOpen(null)} />}
       {/* What goes is said as what it is: one expense, a rule that keeps adding them, or a split that makes itself. */}
       <Confirm open={open === "delete"} onClose={() => setOpen(null)} onYes={remove} yes={t.delete}
         title={plan ? t.plan.deleteAsk : repeat ? t.expenses.deleteRepeatAsk : income ? t.expenses.deleteIncomeAsk : t.expenses.deleteAsk}

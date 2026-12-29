@@ -8,6 +8,7 @@ import { percentParts, pointOf, typedParts, typedPercent } from "../src/lib/type
 import { p } from "../src/pay/words.ts";
 import { f } from "../src/people/words.ts";
 import { more } from "../src/screens/settings-words.ts";
+import { u } from "../src/unfinished/words.ts";
 import { w } from "../src/wallets/words.ts";
 
 /** What stands in for whatever a text is made of: names and sums, numbers that take every plural form, a list, a kind of wallet. */
@@ -44,7 +45,7 @@ function said(words: object, path = ""): Map<string, unknown[]> {
 }
 
 /** The English of the whole app: what comes with its first script, and the words of the parts that come later. */
-const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, more, people: f, exchange: x, pay: p } });
+const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, more, people: f, exchange: x, pay: p, unfinished: u } });
 
 /** What is no text to read: how numbers and days are written. */
 const SETTINGS = new Set(["words.locale", "words.weekdays"]);

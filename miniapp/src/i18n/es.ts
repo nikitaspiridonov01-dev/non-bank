@@ -1126,4 +1126,21 @@ const pay: PartWords["pay"] = {
   goneNote: "Se borró después del mensaje del bot.",
 };
 
-export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay }, kinds: KINDS };
+const unfinished: PartWords["unfinished"] = {
+  title: "Sin terminar",
+  label: (what) => `Sin terminar: ${what}`,
+  heads: {
+    own: "No terminaste este gasto",
+    income: "No terminaste este ingreso",
+    split: "No terminaste este reparto",
+    change: "No terminaste este cambio",
+    payback: "No terminaste este pago",
+  },
+  note: "La app se cerró antes de guardar. Todo lo que pusiste sigue aquí.",
+  go: "Continuar",
+  drop: "Eliminar el borrador",
+  dropped: "Borrador eliminado",
+  moved: "Este reparto ha cambiado mientras tanto. Así está ahora.",
+};
+
+export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay, unfinished }, kinds: KINDS };

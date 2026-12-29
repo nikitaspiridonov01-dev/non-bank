@@ -12,6 +12,8 @@ import { type Guess, filedAs, guess, pastWith } from "../../lib/guess.ts";
 import { READY_MS } from "../../lib/later.ts";
 import { STEP_ASIDE, pale, thrownMs } from "../../lib/swipe.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
+import type { Keeping, Steps } from "../../lib/unfinished.ts";
+import type { Weights } from "../../lib/weights.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
@@ -89,8 +91,12 @@ const SHEET_GOES_MS = 450;
  * (`isSheet`): the run stands out of sight under the screen meanwhile, and
  * rises from there with what was read. `onSheet` hears which of the two it
  * is, so the expense under a sheet stays as it is.
+ *
+ * Should the app be closed in the middle of it, the run goes on where it
+ * was the next time: `keeping` hears where it stands, and `kept` is where
+ * it stood.
  */
-export function Flow({ draft, way, own = false, start, photo, printed: firstPrinted, still = false, chosen = false, byItems, onPreview, onSheet, onReceipt, onDone, onClose }: {
+export function Flow({ draft, way, own = false, start, photo, printed: firstPrinted, still = false, chosen = false, kept, keeping, covered = false, byItems, onPreview, onSheet, onReceipt, onDone, onClose }: {
   draft: Draft;
   /** The way in the middle of the expense. While nobody is in it, the draft alone doesn't tell which one it is. */
   way: Way;
@@ -104,6 +110,10 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   still?: boolean;
   /** What the expense is filed under is the user's own choice: a receipt doesn't file it anew. */
   chosen?: boolean;
+  kept?: Steps | undefined;
+  keeping: Keeping;
+  /** A sheet of the expense lies over it: the keys of a computer are not for the step then. */
+  covered?: boolean;
   /**
    * What the expense would be with what is picked right now, while a step leaves its cats in sight; null when there is nothing to
    * show beyond the expense itself. `asking` while that step asks who is in it: whoever is ticked next lands among the cats.
@@ -121,24 +131,28 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
 }) {
   const state = useApp((s) => s);
   const me = state.me.id;
-  const [work, setWork] = useState(draft);
-  const [path, setPath] = useState(() => laid(firstSteps(draft, way, draftTotal(draft), start), 0));
+  const [work, setWork] = useState(kept?.work ?? draft);
+  const [path, setPath] = useState(() => laid(kept?.path ?? firstSteps(draft, way, draftTotal(draft), start), 0));
   /**
    * What else is on the page besides the step in front: those on their way, and then the one before it, which waits there under it.
    * A finger that turns back finds it drawn, and as it was left.
    */
   const [others, setOthers] = useState<readonly Turned[]>([]);
-  const [scanned, setScanned] = useState<Scanned | null>(null);
-  const [printed, setPrinted] = useState(firstPrinted);
+  const [scanned, setScanned] = useState<Scanned | null>(kept?.scanned ?? null);
+  const [printed, setPrinted] = useState(kept ? kept.printed : firstPrinted);
   /** What the receipt was before a new photo or typed lines, in case the user turns back from them. */
-  const beforeScan = useRef<Pick<Draft, "lines" | "currency" | "bought"> | null>(null);
+  const beforeScan = useRef<Pick<Draft, "lines" | "currency" | "bought"> | null>(kept?.before ?? null);
   const [here, gone] = usePresence();
   /** Where the whole run stands. On its first step a finger pulls all of it: there is no step before that one to show, the expense under the run is. */
   const [stand] = useState(() => new Strip());
   /** Pulled all the way aside, the run leaves to that side: how far that is, and in how many milliseconds it is there. */
   const away = useRef<[x: number, thrown: number] | null>(null);
-  /** Who is ticked on the step in front right now, before its button says so. */
+  /** Who is ticked on the step in front right now, before its button says so, and in which group. */
   const [ticked, setTicked] = useState<readonly string[] | null>(null);
+  const tickedIn = useRef<string | null | undefined>(undefined);
+  const [onTicked] = useState(() => (people: readonly string[], group: string | null | undefined) => { tickedIn.current = group; setTicked(people); });
+  /** What was typed on the step in front, in the same way. */
+  const typed = useRef<{ key: number; texts: Record<string, string>; weights: Weights | undefined } | null>(null);
   /** A sheet that is typed into takes the whole screen, and keeps it: its list needs the room above the keyboard. */
   const [raised, setRaised] = useState(false);
   const pulls = useRef(0);
@@ -319,10 +333,45 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   const asking = low && place.name === "people";
   useEffect(() => { onPreview(seen, asking); }, [seen, asking, onPreview]);
 
+  /** The expense with what is ticked and typed on the step in front: what its button would make of it. */
+  const saidSoFar = (): Draft => {
+    if (place.name === "people" && ticked) {
+      const same = alike(ticked, work.people.length > 0 ? work.people : [me]) && tickedIn.current === work.group;
+      return same ? work : { ...withPeople(work, ticked), group: tickedIn.current };
+    }
+    if (place.name === "payers" && ticked && ticked.length > 0) return { ...work, paid: paidBy(work, ticked) };
+    const { key, texts, weights } = typed.current ?? { key: 0, texts: {}, weights: undefined };
+    if (key !== front.key) return work;
+    return place.name === "shares" ? { ...work, owed: texts, weights } : { ...work, paid: Object.fromEntries(draftPayers(work).map((id) => [id, texts[id] ?? ""])) };
+  };
+  /**
+   * Where the run is to go on, should the app be closed now. A line that is
+   * being shared is left for the step it was asked from. And while all there
+   * is to it is the question for a receipt, there is nothing to go on with.
+   */
+  const soFar = (): Steps | null => {
+    if (sheeted) return null;
+    const now = saidSoFar();
+    return {
+      path: (place.name === "line" ? path.slice(0, -1) : path).map(({ step }) => step), work: now,
+      scanned: scanned && { ...scanned, lines: [] }, printed, before: beforeScan.current, changed: JSON.stringify(now) !== JSON.stringify(draft),
+    };
+  };
+  useEffect(() => {
+    if (!here) return;
+    keeping.steps = soFar;
+    keeping.tell();
+  });
+
   /** What a step shows of the expense as it is by then. Only the one in front is `live`: the others don't listen to the keys, or tell who is ticked on them. */
   const screen = (place: Asked, live: boolean, work: Draft) => {
     const { currency } = work;
     const total = draftTotal(work);
+    const listens = here && live && !covered;
+    const onTyped = live ? (texts: Record<string, string>, weights?: Weights) => {
+      typed.current = { key: front.key, texts, weights };
+      keeping.tell();
+    } : undefined;
     switch (place.name) {
       // On a sheet of its own, see below.
       case "scan":
@@ -337,7 +386,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
         return (
           <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent group={work.group}
             // Nobody is in it yet: the user is, unless they say otherwise.
-            first={work.people.length > 0 ? work.people : [me]} onTicked={live ? setTicked : undefined}
+            first={work.people.length > 0 ? work.people : [me]} onTicked={live ? onTicked : undefined}
             onNext={(people, group) => {
               const next = { ...withPeople(work, people), group };
               setWork(next);
@@ -347,7 +396,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       case "shares":
         return (
           <AmountsStep title={t.flow.shares.title} people={work.people} total={total} currency={currency} date={work.date} first={work.owed} weights={work.weights ?? null}
-            listening={here && live}
+            listening={listens} onTyped={onTyped}
             onConfirm={(typed, _, weights) => {
               // Everyone gets a number, zero included: a share left open would be filled in for them.
               // With percent or parts the amounts come from those, and what was typed as amounts only waits.
@@ -366,7 +415,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
         const line = work.lines.find((one) => one.id === place.id);
         // How it is shared is said, and the step it was asked from is in front again.
         return line && (
-          <LineStep line={line} lines={work.lines} people={work.people} currency={currency} listening={here && live}
+          <LineStep line={line} lines={work.lines} people={work.people} currency={currency} listening={listens}
             onDone={(next) => {
               setWork({ ...work, lines: work.lines.map((old) => (old.id === next.id ? next : old)) });
               back();
@@ -391,20 +440,18 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       }
       case "payers":
         return (
-          <People title={t.flow.payers.title} note={t.flow.payers.note} first={draftPayers(work)} listed onTicked={live ? setTicked : undefined}
+          <People title={t.flow.payers.title} note={t.flow.payers.note} first={draftPayers(work)} listed onTicked={live ? onTicked : undefined}
             onNext={(ids) => {
-              if (ids.length === 1) return done({ ...work, paid: ids[0]! });
-              const before = typeof work.paid === "string" ? {} : work.paid;
-              const next = { ...work, paid: Object.fromEntries(ids.map((id) => [id, before[id] ?? ""])) };
+              const next = { ...work, paid: paidBy(work, ids) };
               // Without a total there is nothing to divide yet: the expense asks for it later.
-              if (total === 0) return done(next);
+              if (ids.length === 1 || total === 0) return done(next);
               setWork(next);
               go({ name: "paid" });
             }} />
         );
       case "paid":
         return (
-          <AmountsStep title={t.flow.paid.title} people={draftPayers(work)} total={total} currency={currency} listening={here && live}
+          <AmountsStep title={t.flow.paid.title} people={draftPayers(work)} total={total} currency={currency} listening={listens} onTyped={onTyped}
             first={typeof work.paid === "string" ? {} : work.paid} evenly={typeof work.paid === "string" || paidEvenly(work)} exceed={work.lines.length === 0}
             onConfirm={(typed, sum) => {
               const paid = Object.fromEntries(Object.entries(typed).filter(([, text]) => typedAmount(text, currency) > 0));
@@ -514,6 +561,10 @@ function Laid({ one, is, low, pulling, work, draw }: {
   );
 }
 
+/** Paid by these people: by one alone, all of it; and of several, each keeps the amount they had. */
+const paidBy = ({ paid }: Draft, ids: readonly string[]): Draft["paid"] =>
+  ids.length === 1 ? ids[0]! : Object.fromEntries(ids.map((id) => [id, (typeof paid === "string" ? undefined : paid[id]) ?? ""]));
+
 /** The same people, in whatever order. */
 const alike = (some: readonly string[], others: readonly string[]) => some.length === others.length && some.every((id) => others.includes(id));
 
@@ -531,8 +582,8 @@ function People({ title, note, hint, first, recent = false, listed = false, grou
   group?: string | null | undefined;
   /** They stand as the list has them, whoever was ticked first: those who paid take no turns, and are asked what they paid in the order they are always seen in. */
   listed?: boolean;
-  /** Who is ticked, told with every tick: the expense shows them at once. */
-  onTicked?: ((people: readonly string[]) => void) | undefined;
+  /** Who is ticked, told with every tick: the expense shows them at once. And of which group they are, as for `onNext`. */
+  onTicked?: ((people: readonly string[], group: string | null | undefined) => void) | undefined;
   /** `group`: null once it was taken out of one, and undefined where there has never been any. */
   onNext: (people: string[], group: string | null | undefined) => void;
 }) {
@@ -550,7 +601,7 @@ function People({ title, note, hint, first, recent = false, listed = false, grou
   // Whoever was in it already stands where they stood, and whoever is ticked now follows them: see `standing`.
   const chosen = listed ? ranked.filter((id) => picked.includes(id)) : standing(first, picked, ranked);
   const key = chosen.join();
-  useEffect(() => { onTicked?.(chosen); }, [key, onTicked]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onTicked?.(chosen, group); }, [key, group, onTicked]); // eslint-disable-line react-hooks/exhaustive-deps
   // The companies the user has split with lately, whatever the way was: the way is the one in the middle of the expense now.
   const companies = useMemo(() => {
     if (!recent) return [];

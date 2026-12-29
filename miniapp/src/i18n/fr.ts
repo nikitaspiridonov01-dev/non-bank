@@ -1130,4 +1130,21 @@ const pay: PartWords["pay"] = {
   goneNote: "Il a été supprimé après le message du bot.",
 };
 
-export const language: Language = { words: fr, parts: { wallets, more, people, exchange, pay }, kinds: KINDS };
+const unfinished: PartWords["unfinished"] = {
+  title: "Pas terminé",
+  label: (what) => `Pas terminé\u00a0: ${what}`,
+  heads: {
+    own: "Vous n’avez pas terminé cette dépense",
+    income: "Vous n’avez pas terminé ce revenu",
+    split: "Vous n’avez pas terminé ce partage",
+    change: "Vous n’avez pas terminé cette modification",
+    payback: "Vous n’avez pas terminé ce remboursement",
+  },
+  note: "L’appli s’est fermée avant l’enregistrement. Tout ce que vous avez saisi est encore là.",
+  go: "Continuer",
+  drop: "Supprimer le brouillon",
+  dropped: "Brouillon supprimé",
+  moved: "Ce partage a changé entre-temps. Voici où il en est.",
+};
+
+export const language: Language = { words: fr, parts: { wallets, more, people, exchange, pay, unfinished }, kinds: KINDS };

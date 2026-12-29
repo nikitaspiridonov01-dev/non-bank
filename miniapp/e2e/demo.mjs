@@ -328,6 +328,24 @@ const paid = async (page, app, upTo) => {
 };
 /** The bot's messages lie over the top of the screen for a while: they aren't shown where they are not what is looked at. */
 const unnoticed = (page) => page.addStyleTag({ content: ".note-card { display: none !important; }" });
+/** The app is closed as it stands, as if the phone had ended it, and opened anew: the picture is on the stage meanwhile, and no app. */
+const reopen = async (page) => {
+  await page.locator(".stage-bar > button").click();
+  await page.locator(".stage-help").getByRole("button", { name: "Закрыть и открыть" }).click();
+  await page.locator(".app").waitFor({ state: "detached" });
+  await page.locator(".app .home-page").waitFor();
+  await page.locator("#splash").waitFor({ state: "detached" });
+};
+/** What waits next to the plus to be finished. */
+const waits = (app) => () => app.locator(".unfinished-key").evaluateAll((keys) => keys.map((key) => key.getAttribute("aria-label").replace(/\s+/g, " ")));
+/** It is opened, and says what it is: `so`. Then it goes on, with nothing over it. */
+const resume = async (app, so) => {
+  await app.locator(".unfinished-key").click();
+  const asks = app.locator(".sheet", { hasText: "Everything you entered is still here." });
+  await becomes(text(asks.locator("h2")), so, "what it is that wasn't finished");
+  await asks.getByRole("button", { name: "Continue" }).click();
+  await app.locator(".sheet").waitFor({ state: "detached" });
+};
 /** The app of another one of the cast. */
 const as = async (page, app, who) => {
   await page.locator(".stage-people button:visible", { hasText: who }).click();
@@ -1240,6 +1258,238 @@ await run({
     await page.keyboard.press("Escape");
     await app.getByRole("button", { name: "Leave", exact: true }).click();
     await becomes(() => app.locator(".compose").count(), 0, "left");
+    same(page.errors, [], "errors");
+  },
+
+  "what was being typed when the app was closed waits next to the plus, goes on as it was, and is gone once it is saved, left or deleted": async () => {
+    const { page, app } = await alex();
+    await add(app);
+    // Only looked at: there is nothing to go on with.
+    await reopen(page);
+    await page.waitForTimeout(900);
+    same(await waits(app)(), [], "nothing was typed");
+
+    await add(app);
+    await page.keyboard.type("12.5");
+    await title(app, "Cab home");
+    const kind = await text(app.locator(".compose-kind"))();
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: €12.50 · Cab home"], "it waits, and says what it is");
+    // It stands beside the plus, as tall as that, and nothing of it is behind it.
+    await rest(page, ".unfinished");
+    const [key, plus] = [await app.locator(".unfinished-key").boundingBox(), await app.locator(".fab").boundingBox()];
+    same([Math.round(key.y) - Math.round(plus.y), Math.round(key.height), Math.round(plus.x - key.x - key.width)], [0, 60, 10], "next to the plus");
+    // It says so in words for a while, and folds up to its picture: the list under it is what the page is for.
+    await becomes(async () => Math.round((await app.locator(".unfinished-key").boundingBox()).width), 60, "as large as the plus", 9000);
+    await resume(app, "You didn’t finish this expense");
+    same([await text(app.locator(".compose-title"))(), await typedIn(page, ".compose")(), await middle(app)(), await text(app.locator(".compose-kind"))()], ["Cab home", "€12.50", "Your own expense", kind], "all of it is there");
+    await page.keyboard.type("5");
+    await becomes(typedIn(page, ".compose"), "€12.55", "and it is typed on");
+    // Closed once more in the middle of it, there is one of it, as it was left last.
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: €12.55 · Cab home"], "the same one");
+    await resume(app, "You didn’t finish this expense");
+    await save(app);
+    await becomes(() => app.locator(".feed .row", { hasText: "Cab home" }).count(), 1, "saved");
+    await page.waitForTimeout(600);
+    same(await waits(app)(), [], "and nothing waits");
+    await reopen(page);
+    await page.waitForTimeout(900);
+    same([await waits(app)(), await app.locator(".feed .row", { hasText: "Cab home" }).count()], [[], 1], "nor after the app was closed again, and it is in the list once");
+
+    // Left with a yes, it is over. So it is when that is said on the sheet that opens over it, and that can be taken back.
+    await add(app);
+    await turn(app, "Income");
+    await page.keyboard.type("300");
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: +€300"], "money that came in");
+    await resume(app, "You didn’t finish this income");
+    same([await middle(app)(), await typedIn(page, ".compose")()], ["Income", "+€300"], "as it was");
+    await page.keyboard.press("Escape");
+    await app.getByRole("button", { name: "Leave", exact: true }).click();
+    await app.locator(".compose").waitFor({ state: "detached" });
+    await page.waitForTimeout(600);
+    same(await waits(app)(), [], "left, and that is that");
+    await add(app);
+    await page.keyboard.type("7");
+    await reopen(page);
+    await app.locator(".unfinished-key").click();
+    await app.getByRole("button", { name: "Delete the draft" }).click();
+    await app.locator(".compose").waitFor({ state: "detached" });
+    same(await waits(app)(), [], "deleted");
+    await app.getByRole("button", { name: "Undo" }).click();
+    await becomes(waits(app), ["Not finished: €7"], "and there again");
+    same(page.errors, [], "errors");
+  },
+
+  "the steps of a split go on where they stood when the app was closed: who was ticked, shares half typed, and who had what of a receipt": async () => {
+    const { page, app } = await alex();
+    const at = () => text(step(app).locator(".step-title"))();
+    await add(app);
+    await page.keyboard.type("90");
+    await way(app, "Split unevenly");
+    await person(app, "Mila");
+    await person(app, "Dan");
+    // Not said yet by the button of the step, and there all the same.
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: €90"], "it waits");
+    await resume(app, "You didn’t finish this split");
+    same([await at(), await step(app).locator(".roster .row.on .row-title").allInnerTexts()], ["Who to split with", ["You", "Mila", "Dan"]], "the step it was on, with who was ticked");
+    await next(app);
+    await becomes(at, "How much is each share?", "on to the shares");
+    await page.keyboard.type("40");
+    await share(app, "Mila");
+    await page.keyboard.type("15");
+    await becomes(text(step(app).locator(".share-status")), "€35 left", "two of three");
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: €90"], "it waits again");
+    await resume(app, "You didn’t finish this split");
+    same([await at(), await step(app).locator(".share .share-sum").allInnerTexts().then((all) => all.map((one) => one.replace(/\s+/g, " ")))], ["How much is each share?", ["€40", "€15", "€0"]], "the shares as far as they were typed");
+    await share(app, "Dan");
+    await step(app).locator(".share-status.left").click();
+    await page.keyboard.press("Enter");
+    await payer(app, "You");
+    // The steps before it are there to turn back to.
+    await page.keyboard.press("Escape");
+    await becomes(at, "How much is each share?", "a step back");
+    await page.keyboard.press("Enter");
+    await payer(app, "You");
+    await person(app, "Mila");
+    await becomes(text(app.locator(".way-line")), "Mila paid, split by amount between 3 people", "all of it is said");
+    // Everything is said, and it isn't saved: it opens on the expense itself.
+    await reopen(page);
+    await resume(app, "You didn’t finish this split");
+    same([await app.locator(".flow").count(), await text(app.locator(".way-line"))(), await typedIn(page, ".compose")()], [0, "Mila paid, split by amount between 3 people", "€90"], "no step is left to answer");
+    await save(app);
+    await becomes(() => app.locator(".podium-place").count(), 3, "saved");
+    for (; await app.locator(".home-page").evaluate((page) => page.closest(".layer").inert);) await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    same(await waits(app)(), [], "nothing waits");
+
+    // A receipt that is being handed out: with its goods, who had them so far, and whose turn it is.
+    await add(app);
+    await way(app, "Split by items in receipt");
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    await next(app);
+    await person(app, "Boris");
+    await next(app);
+    await becomes(at, "Which items did you have?", "the user first");
+    await step(app).locator(".pick-main", { hasText: "Margherita" }).click();
+    await next(app);
+    await becomes(at, "Which items did Boris have?", "then Boris");
+    await step(app).locator(".pick-main", { hasText: "Diavola" }).click();
+    const ticks = () => step(app).locator(".pick").evaluateAll((picks) => picks.map((pick) => pick.innerText.replace(/\s+/g, " ").trim() + (pick.querySelector('[aria-pressed="true"], [aria-checked="true"]') ? " ✓" : "")));
+    const before = await ticks();
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: €84.15 · Trattoria Gatto"], "named by its receipt");
+    await resume(app, "You didn’t finish this split");
+    same([await at(), await text(step(app).locator(".step-head p"))(), await ticks()], ["Which items did Boris have?", "Step 2 of 2", before], "his turn, with what was ticked");
+    await page.keyboard.press("Escape");
+    await becomes(at, "Which items did you have?", "and the user's own step under it");
+    await next(app);
+    await step(app).locator(".step-tools .link").click();
+    await next(app);
+    await next(app);
+    await person(app, "You");
+    await becomes(text(app.locator(".way-line")), "You paid, split by items between 2 people", "to the end");
+    await save(app);
+    await becomes(() => app.locator(".podium-place").count(), 2, "saved");
+    same(page.errors, [], "errors");
+  },
+
+  "a change of a split waits as well, and opens over its card; once somebody else has changed the split, it is shown as it is now": async () => {
+    const { page, app } = await alex();
+    const card = text(app.locator(".split-head h1").last());
+    const change = async (name) => {
+      await (await far(app.locator(".feed"), "Trattoria Gatto")).click();
+      await edit(app);
+      await title(app, name);
+    };
+    await change("Pizza with friends");
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: €84.15 · Pizza with friends"], "the change waits");
+    await resume(app, "You didn’t finish this change");
+    same(await text(app.locator(".compose-title"))(), "Pizza with friends", "with the name it was given");
+    await save(app);
+    await app.locator(".compose").waitFor({ state: "detached" });
+    same(await card(), "Pizza with friends", "saved, and its card is under it");
+    await page.keyboard.press("Escape");
+    await app.locator(".split-head").waitFor({ state: "detached" });
+    await page.waitForTimeout(600);
+    same(await waits(app)(), [], "nothing waits");
+
+    await (await far(app.locator(".feed"), "Pizza with friends")).click();
+    await edit(app);
+    await title(app, "Pizza, once more");
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: €84.15 · Pizza, once more"], "another change");
+    await as(page, app, "Boris");
+    await (await far(app.locator(".feed"), "Pizza with friends")).click();
+    await edit(app);
+    await title(app, "The place by the river");
+    await save(app);
+    await app.locator(".compose").waitFor({ state: "detached" });
+    same(await card(), "The place by the river", "somebody else was sooner");
+    await as(page, app, "Alex");
+    await becomes(waits(app), ["Not finished: €84.15 · Pizza, once more"], "it waits still");
+    await app.locator(".unfinished-key").click();
+    await toasted(app, "This split has changed in the meantime. This is how it is now.");
+    await becomes(text(app.locator(".compose-title")), "The place by the river", "as it is now");
+    await page.keyboard.press("Escape");
+    await app.locator(".compose").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    same(await waits(app)(), [], "and what was to be changed is no more");
+    same(page.errors, [], "errors");
+  },
+
+  "a payback the app was closed over waits with its friend, and its coin closes the debt": async () => {
+    const { page, app } = await alex();
+    await app.locator(".home-page .row", { hasText: "Mila" }).first().click();
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await app.locator(".settle-edit").click();
+    await app.locator(".settle .keypad").waitFor();
+    for (let i = 0; i < 5; i += 1) await page.keyboard.press("Backspace");
+    await page.keyboard.type("50");
+    await becomes(typedIn(page, ".settle"), "€50", "a part of it");
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: €50 · Mila"], "it waits");
+    await app.locator(".unfinished-key").click();
+    const sheet = app.locator(".sheet");
+    await becomes(text(sheet.locator("h2")), "You didn’t finish this payback", "what it is");
+    same([await typedIn(page, ".settle")(), await app.locator(".home-page").evaluate((page) => page.closest(".layer").inert)], ["€50", false], "with the sum, over the first page");
+    await app.locator(".coin").focus();
+    await page.keyboard.press("Enter");
+    await sheet.waitFor({ state: "detached" });
+    await becomes(debt(app, "Mila"), "Mila owes you €25.77", "it was paid");
+    await page.waitForTimeout(600);
+    same(await waits(app)(), [], "nothing waits");
+
+    // Closed by the user, the sheet is done with; and what is paid back by someone else in the meantime needs no payback any more.
+    const settle = async () => {
+      await app.locator(".home-page .row", { hasText: "Mila" }).first().click();
+      await app.getByRole("button", { name: "Settle up" }).click();
+      await app.locator(".coin").waitFor();
+    };
+    await settle();
+    await page.waitForTimeout(600);
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(600);
+    same(await waits(app)(), [], "closed is closed");
+    await settle();
+    await page.waitForTimeout(600);
+    await reopen(page);
+    await becomes(waits(app), ["Not finished: €25.77 · Mila"], "what is left of it");
+    await drag(page, app.locator(".home-page .row", { hasText: "Mila" }).first(), -190);
+    await app.locator(".coin").waitFor();
+    await app.locator(".coin").focus();
+    await page.keyboard.press("Enter");
+    await sheet.waitFor({ state: "detached" });
+    await becomes(debt(app, "Mila"), "Mila settled up", "settled another way");
+    await becomes(waits(app), [], "and there is nothing left to finish");
     same(page.errors, [], "errors");
   },
 
@@ -4387,7 +4637,7 @@ await run({
     await as(page, app, "Boris");
     const boris = await looks(me.locator("svg"));
     await page.locator(".stage-bar button", { hasText: "?" }).click();
-    await page.locator(".stage-reset:visible", { hasText: "Заставка" }).click();
+    await page.locator(".stage-reset:visible", { hasText: "Закрыть и открыть" }).click();
     await splash.locator(".splash-cat > svg").waitFor();
     same([await looks(splash.locator(".splash-cat > svg")), await app.count(), await splash.evaluate((node) => node.parentElement.tagName)], [boris, 0, "MAIN"], "his cat, on the phone of the stage, with no app yet");
     // What is there can be used at once, with the balloon still over it.

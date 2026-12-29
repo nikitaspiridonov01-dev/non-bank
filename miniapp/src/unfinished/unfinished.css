@@ -1,0 +1,19 @@
+/* What wasn't finished waits to the left of the plus, as tall as that is. It comes out from behind it, and goes back there. */
+.unfinished { position: absolute; right: 86px; bottom: calc(var(--bottom) + 14px); z-index: 3; }
+.unfinished-key {
+  display: flex; align-items: center; height: 60px; border-radius: 21px; overflow: hidden; background: var(--accent-soft); color: var(--ink); text-align: left;
+  box-shadow: 0 2px 4px rgb(41 27 60 / 0.18), 0 10px 24px rgb(41 27 60 / 0.26);
+}
+:root[data-shade="dark"] .unfinished-key { box-shadow: 0 2px 4px rgb(0 0 0 / 0.4), 0 10px 24px rgb(0 0 0 / 0.5); }
+.unfinished-face { position: relative; flex: none; display: grid; place-items: center; width: 60px; height: 60px; padding-bottom: 10px; }
+.unfinished-dots { position: absolute; inset: auto 0 9px; display: flex; justify-content: center; gap: 3px; }
+.unfinished-dots i { width: 4px; height: 4px; background: var(--accent); }
+/* The words come out of the picture, each of them whole from the start: what grows is the window they are seen in. */
+.unfinished-says { display: block; overflow: hidden; transition: width 0.34s cubic-bezier(0.25, 0.25, 0.15, 1); }
+.unfinished-says > span { display: grid; gap: 3px; padding-right: 18px; }
+.unfinished-says :is(small, b) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.unfinished-says small { font: 500 12px/1.2 var(--text); color: var(--ink-2); }
+.unfinished-says b { font: 600 16px/1.2 var(--display); }
+
+/* Under the button that goes on: not what most come for. */
+.unfinished-drop { display: flex; margin: 10px auto 0; min-height: 44px; }

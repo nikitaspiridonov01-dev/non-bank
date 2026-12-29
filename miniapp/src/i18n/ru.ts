@@ -1141,4 +1141,21 @@ const pay: PartWords["pay"] = {
   goneNote: "Её удалили уже после сообщения бота.",
 };
 
-export const language: Language = { words: ru, parts: { wallets, more, people, exchange, pay }, kinds: KINDS };
+const unfinished: PartWords["unfinished"] = {
+  title: "Не закончено",
+  label: (what) => `Не закончено: ${what}`,
+  heads: {
+    own: "Вы не закончили эту трату",
+    income: "Вы не закончили этот доход",
+    split: "Вы не закончили этот сплит",
+    change: "Вы не закончили эту правку",
+    payback: "Вы не закончили этот возврат",
+  },
+  note: "Приложение закрылось раньше, чем вы сохранили. Всё, что вы указали, на месте.",
+  go: "Продолжить",
+  drop: "Удалить черновик",
+  dropped: "Черновик удалён",
+  moved: "За это время сплит изменили. Вот какой он сейчас.",
+};
+
+export const language: Language = { words: ru, parts: { wallets, more, people, exchange, pay, unfinished }, kinds: KINDS };

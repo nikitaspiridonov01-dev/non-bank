@@ -1135,4 +1135,21 @@ const pay: PartWords["pay"] = {
   goneNote: "Er wurde nach der Nachricht des Bots gelöscht.",
 };
 
-export const language: Language = { words: de, parts: { wallets, more, people, exchange, pay }, kinds: KINDS };
+const unfinished: PartWords["unfinished"] = {
+  title: "Nicht fertig",
+  label: (what) => `Nicht fertig: ${what}`,
+  heads: {
+    own: "Diese Ausgabe ist noch nicht fertig",
+    income: "Diese Einnahme ist noch nicht fertig",
+    split: "Dieser Split ist noch nicht fertig",
+    change: "Diese Änderung ist noch nicht fertig",
+    payback: "Diese Rückzahlung ist noch nicht fertig",
+  },
+  note: "Die App wurde vor dem Speichern geschlossen. Alles, was du eingegeben hast, ist noch da.",
+  go: "Weiter",
+  drop: "Entwurf löschen",
+  dropped: "Entwurf gelöscht",
+  moved: "Dieser Split wurde inzwischen geändert. So sieht er jetzt aus.",
+};
+
+export const language: Language = { words: de, parts: { wallets, more, people, exchange, pay, unfinished }, kinds: KINDS };

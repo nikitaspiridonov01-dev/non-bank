@@ -220,10 +220,9 @@ export function toCsv(rows: readonly TableRow[]): string {
     const d = new Date(unix * 1000);
     return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
   };
-  const lines = rows.map((row) => [
-    when(row.date), row.type, words(row.title), words(row.category), row.emoji, plainMajor(row.amount, row.currency), row.currency, words(row.note),
-  ].map(cell).join(","));
-  return `\uFEFF${[HEADER.join(","), ...lines].join("\r\n")}\r\n`;
+  return `\uFEFF${csv([HEADER, ...rows.map((row) => [
+    when(row.date), row.type, cellText(row.title), cellText(row.category), row.emoji, plainMajor(row.amount, row.currency), row.currency, cellText(row.note),
+  ])])}`;
 }
 
 /**
@@ -231,10 +230,12 @@ export function toCsv(rows: readonly TableRow[]): string {
  * title of a split is typed by somebody else, so such a cell gets a leading
  * apostrophe: the spreadsheet then shows it as the text it is.
  */
-function words(value: string): string {
+export function cellText(value: string): string {
   return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }
 
-function cell(value: string): string {
-  return /[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
+/** Rows of cells as the text of a file: commas, quotes doubled, every line ended. */
+export function csv(rows: readonly (readonly string[])[]): string {
+  const cell = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
+  return rows.map((row) => `${row.map(cell).join(",")}\r\n`).join("");
 }

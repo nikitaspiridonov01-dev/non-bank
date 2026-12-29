@@ -2,6 +2,7 @@
 // English ones in a file of its own, so that they are not fetched with the
 // first script, and every other language has them all in its one file.
 
+import type { AccessWords } from "../access/words.ts";
 import type { ExchangeWords } from "../exchange/words.ts";
 import type { PayWords } from "../pay/words.ts";
 import type { PeopleWords } from "../people/words.ts";
@@ -16,6 +17,7 @@ export interface PartWords {
   exchange: ExchangeWords;
   pay: PayWords;
   unfinished: UnfinishedWords;
+  access: AccessWords;
 }
 
 /**

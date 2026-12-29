@@ -47,11 +47,12 @@ const tries = (): string[] => [
   "Потяните друга влево и прокатите монету к его котику: долг закрыт, котик спрыгивает с качелей.",
   `Плюс → значок сканера в углу → «${t.scan.sample}»: под чек зайдут котики друзей. Нажмите на них и отметьте, кто что ел.`,
   `Плюс: введите сумму, пролистайте сцену до «${t.compose.slides.equal.name}» и нажмите на котиков — добавьте друзей.`,
-  `«${t.compose.slides.amounts.name}»: доли можно задать суммами, процентами, частями или временем — днями, неделями, месяцами.`,
+  `«${t.compose.slides.amounts.name}»: кто сколько должен, можно задать суммами, процентами, долями или временем — днями, неделями, месяцами.`,
   "Верните деньги Boris и переключитесь на него: бот прислал сообщение, и платёж можно отменить.",
   "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
   "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой, и приложение открывается уже на чтении чека.",
   `Кнопка «Оплатить телефоном» ниже: так приходит покупка, когда iPhone прикладывают к терминалу. Трата уже в списке, бот о ней написал, остаётся выбрать, с кем поделить. Настройка на iPhone: «${t.settings.title}» → «${more.pay}».`,
+  `«${t.settings.title}» → «${more.access}»: адрес, по которому ChatGPT, Claude или другой ИИ прочитает ваши траты и ответит на вопросы о них. Скопируйте текст для него и загляните, что по этому адресу видно.`,
   `Новая трата → листок календаря → «${t.repeat.short.month}»: она повторяется сама. Или дата завтра: ждёт в «${t.expenses.planned}».`,
   `Отправьте сплит («${t.split.sendIn}»): видно, каким он придёт в чат, с картинкой. И откройте ссылку как Dan: он ещё не в приложении.`,
   `«${t.settings.title}» → «${more.share}»: приглашение в приложение, с картинкой и кнопкой.`,
@@ -91,6 +92,8 @@ export function Stage() {
   const [help, setHelp] = useState(false);
   /** The app has sent the user to Apple's Shortcuts, to add the ready shortcut there. */
   const [adding, setAdding] = useState(false);
+  /** What the user has just taken along for an AI, or for a program of theirs: an address of their expenses, or a text with some. */
+  const [taken, setTaken] = useState<string | null>(null);
   const [data, setData] = useState<Data>(asked);
   const [form, setForm] = useState<PayForm | null>(null);
   const stores = useRef(new Map<Who, Store>());
@@ -175,6 +178,7 @@ export function Stage() {
     setSharing(null);
     setTyping(false);
     setAdding(false);
+    setTaken(null);
     setHelp(false);
     setView((now) => ({ who, start, visit: now.visit + 1 }));
   };
@@ -189,6 +193,7 @@ export function Stage() {
         // Telegram's form asks for a yes before anything is paid: here a card of the draft does.
         pay: (link) => new Promise((answer) => setForm({ who, link, stars: world.invoice(link) ?? 0, answer })),
         shortcut: () => setAdding(true),
+        taken: setTaken,
         ...(readForReal ? { scan: readForReal } : {}),
       });
       stores.current.set(who, store);
@@ -209,6 +214,14 @@ export function Stage() {
     setHelp(false);
     await world?.payByPhone(view.who);
     await stores.current.get(view.who)?.refresh();
+  };
+
+  /** The address is opened by whoever it was given to, and the user comes back to the app. */
+  const readBySomebody = async () => {
+    const [address = ""] = /https:\S+/.exec(taken ?? "") ?? [];
+    setTaken(null);
+    await world?.read(address.replace(/\/mcp$/, ""));
+    document.dispatchEvent(new Event("visibilitychange"));
   };
 
   const store = storeOf(view.who);
@@ -325,6 +338,17 @@ export function Stage() {
               <div>
                 <button type="button" onClick={() => setAdding(false)}>Закрыть</button>
                 <button type="button" onClick={() => { setAdding(false); void world?.payByPhone(view.who, ["", ""]); }}>Всё сделано</button>
+              </div>
+            </div>
+          </div>
+        )}
+        {taken !== null && (
+          <div className="stage-pay">
+            <div className="note-card" role="dialog" aria-label="Чат с ИИ">
+              <small>{taken.includes("\n") ? "Этот текст вы отправите ИИ, и он сам откроет адреса из него." : "Этот адрес пригодится «Командам», таблице, программе или ИИ."} В черновике адрес ненастоящий, открыть его может только эта страница. В боте он будет рабочим.</small>
+              <div>
+                <button type="button" onClick={() => setTaken(null)}>Закрыть</button>
+                <button type="button" onClick={() => void readBySomebody()}>Открыть за ИИ</button>
               </div>
             </div>
           </div>

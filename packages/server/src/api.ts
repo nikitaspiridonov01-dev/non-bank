@@ -1,6 +1,7 @@
 import { Context, type Platform, type TelegramUser } from "./context.ts";
 import { ApiError } from "./errors.ts";
 import { type Input, object } from "./input.ts";
+import { accessCopy, accessLink, accessRead } from "./access/index.ts";
 import { deleteMe, saveDetails, saveMe } from "./account.ts";
 import type { Bot } from "./bot.ts";
 import { sendFile } from "./files.ts";
@@ -63,6 +64,9 @@ const METHODS = {
   pay_link: payLink,
   pay_taken: takePurchases,
   wallet_moves: walletMoves,
+  access_link: accessLink,
+  access_copy: accessCopy,
+  access_read: accessRead,
 } as const;
 
 export type Method = keyof typeof METHODS;

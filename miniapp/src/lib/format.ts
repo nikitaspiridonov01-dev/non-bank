@@ -136,6 +136,11 @@ export function dayAndTime(unix: number): string {
   return `${day(unix)}, ${date(unix, { hour: "2-digit", minute: "2-digit" })}`;
 }
 
+/** The same behind a word and a colon, as short as it is clear: "14:05" today, and with its date on another day. */
+export function stamp(unix: number): string {
+  return date(unix, { ...(daysFromToday(unix) === 0 ? {} : { day: "numeric", month: "short" }), hour: "2-digit", minute: "2-digit" });
+}
+
 /** When something was bought, as its receipt says (core's bought.ts): what the clock of the shop showed, whatever the time is here. The year where it is not this one. */
 export function onReceipt(bought: string): string {
   const time = bought.length > 10;

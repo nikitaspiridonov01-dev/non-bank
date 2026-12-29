@@ -41,6 +41,7 @@ import {
 import { apnsConfigFromEnv, sendPush, sendBackgroundPush, sendPairingPush } from "./apns.ts";
 import { handleTestProviders } from "./test_providers.ts";
 import { isAdminRequest } from "./admin.ts";
+import { handleAccess } from "./access.ts";
 import { handleMiniApp, send as sendBotMessages, type MiniAppEnv } from "./miniapp.ts";
 import { handlePay } from "./pay.ts";
 import { handleWebDebts } from "./webdebts.ts";
@@ -160,6 +161,9 @@ export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const cors = corsHeaders();
+    // The user's expenses for their own AI and the like. It says itself what other sites may ask of it.
+    const access = await handleAccess(req, env);
+    if (access) return access;
     if (req.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: cors });
     }

@@ -118,6 +118,8 @@ export async function deleteMe(ctx: Context, input: Input): Promise<Record<strin
     { sql: "DELETE FROM photos WHERE user_id = :user", params: user },
     { sql: "DELETE FROM phones WHERE user_id = :user", params: user },
     { sql: "DELETE FROM purchases WHERE user_id = :user", params: user },
+    { sql: "DELETE FROM accesses WHERE user_id = :user", params: user },
+    { sql: "DELETE FROM access_parts WHERE user_id = :user", params: user },
     // Telegram keeps its own record of every payment; ours is for counting them and for a question about one.
     { sql: "DELETE FROM tips WHERE user_id = :user", params: user },
     { sql: "DELETE FROM outbox WHERE user_id = :user OR actor = :user", params: user },

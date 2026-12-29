@@ -1999,13 +1999,17 @@ await run({
         return animate.call(this, frames, how);
       };
     });
-    const slid = () => page.evaluate(() => { const { size } = window.slid; window.slid.clear(); return size; });
+    /** The browser is given both steps to slide. On a slow machine that is a moment after the key. */
+    const slid = async (what) => {
+      await becomes(() => page.evaluate(() => window.slid.size), 2, what);
+      await page.evaluate(() => window.slid.clear());
+    };
     const written = await rewritten(page, ".flow", () => next(app));
-    same(await slid(), 2, "the step that leaves and the one that comes are both slid by the browser");
+    await slid("the step that leaves and the one that comes are both slid by the browser");
     await becomes(text(step(app).locator(".step-title")), "Who paid", "on to who paid");
     same(await written() < 12, true, "and no script moved them meanwhile");
     await page.keyboard.press("Escape");
-    same(await slid(), 2, "the same on the way back");
+    await slid("the same on the way back");
     await becomes(text(step(app).locator(".step-title")), "Who to split with", "one step back");
     same(await step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila"], "as it was left");
     await next(app);
@@ -8884,6 +8888,94 @@ await run({
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await becomes(async () => (await app.locator(".feed .row .tile-mark").evaluateAll((marks) => marks.filter((mark) => mark.getAttribute("aria-label") === "Paid with Apple Pay"))).length, 2, "what came before stays");
+    same(page.errors, [], "errors");
+  },
+
+  "an AI can be asked about the user's expenses: it is given a text with an address, and what it reads there is what the app shows, until the address is turned off": async () => {
+    const { page, app } = await alex();
+    const copied = await ownClipboard(page);
+    const screen = app.locator(".pay-page");
+    const there = page.getByRole("dialog", { name: "Чат с ИИ" });
+    const opened = async () => {
+      await app.getByRole("button", { name: "Settings" }).click();
+      await setting(app, "AI and API").click();
+      await screen.waitFor();
+    };
+    /** The page as it stands behind the address. */
+    const seen = async () => {
+      await screen.locator(".row", { hasText: "What is seen at the address" }).click();
+      const sheet = app.locator(".sheet", { hasText: "What is seen at the address" });
+      await sheet.locator("pre").waitFor();
+      return { sheet, said: await sheet.locator("pre").innerText() };
+    };
+    await opened();
+    same([await text(screen.locator("h2"))(), await text(screen.locator(".pay-only b"))(), await screen.locator(".row").count()], ["Ask an AI about your expenses", "Whoever has the address sees your expenses", 0], "what it is, and what to mind, before anything is turned on");
+    await screen.getByRole("button", { name: "Turn it on" }).click();
+    const state = text(screen.locator(".row", { hasText: "What is seen at the address" }).locator(".row-note"));
+    await becomes(async () => (await state()).replace(/\d+:\d+( [AP]M)?/, "…"), "Updated: …", "the expenses are there");
+
+    // The text for the AI: every address in it is a whole one, and short enough for those that take no long ones.
+    await screen.getByRole("button", { name: "Copy the text" }).click();
+    await toasted(app, "Copied the text for the AI");
+    const request = await copied();
+    const addresses = request.match(/https:\S+/g);
+    const [, secret] = /^https:\/\/non-bank\.app\/api\/([0-9A-Za-z]{22})\?v=\w+$/.exec(addresses[0]);
+    same(addresses.map((one) => one.replace(/\?v=\w+$/, "").split(secret)[1]), ["", "/expenses/month", "/expenses/last-month", "/expenses/year", "/debts"], "where to look for what");
+    same(addresses.every((one) => one.length < 250), true, "all of them short");
+    // It is read over there, and the app says so as soon as the user is back.
+    await there.getByRole("button", { name: "Открыть за ИИ" }).click();
+    await toasted(app, "Your expenses have just been read");
+    await becomes(async () => /^Updated: .+ · Last read: .+$/.test(await state()), true, "and when that was");
+
+    // What it reads: the same as the app shows.
+    const before = await seen();
+    const parts = ["# My expenses in Non Bank", "| Maxi |", "- Mila: 75.77 EUR", "Weekend crew"];
+    same(parts.filter((part) => !before.said.includes(part)), [], "the expenses, the debts and who they are with");
+    await before.sheet.getByRole("button", { name: "Copy all of it" }).click();
+    same(await copied(), before.said, "for an AI that opens no links");
+    await there.getByRole("button", { name: "Закрыть" }).click();
+    await page.keyboard.press("Escape");
+    await before.sheet.waitFor({ state: "detached" });
+
+    // Whatever is added in the app is there by itself.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await becomes(() => app.locator(".home-page").evaluate((home) => home.closest(".layer").inert), false, "back at the list");
+    await add(app);
+    await title(app, "Burek");
+    await page.keyboard.type("3.5");
+    await save(app);
+    await app.locator(".compose").waitFor({ state: "detached" });
+    await opened();
+    const after = await seen();
+    same(/\d{4}-\d\d-\d\d \d\d:\d\d \| -3\.50 EUR \| Burek \|/.test(after.said), true, "what has just been added");
+    await page.keyboard.press("Escape");
+    await after.sheet.waitFor({ state: "detached" });
+
+    // Each address by itself, for whoever builds something.
+    const one = async (name) => {
+      await screen.locator(".row", { has: page.getByText(name, { exact: true }) }).click();
+      await toasted(app, "Copied the address");
+      const address = await copied();
+      await there.getByRole("button", { name: "Закрыть" }).click();
+      return address;
+    };
+    same(await one("Spent today"), `https://non-bank.app/api/${secret}/spent/today`, "a sum for a shortcut");
+    same(await one("All expenses as a table"), `https://non-bank.app/api/${secret}/expenses/all.csv`, "a table");
+    same(await one("Connector for an AI"), `https://non-bank.app/api/${secret}/mcp`, "a connector");
+
+    // The address got around: a new one, and the old one is dead.
+    await screen.getByRole("button", { name: "New address" }).click();
+    await app.locator(".sheet", { hasText: "Make a new address?" }).getByRole("button", { name: "Make a new one" }).click();
+    await toasted(app, "Your address is a new one now");
+    const anew = await one("Who owes whom");
+    same([/^https:\/\/non-bank\.app\/api\/[0-9A-Za-z]{22}\/debts$/.test(anew), anew.includes(secret)], [true, false], "another address");
+    await becomes(async () => (await state()).startsWith("Updated: "), true, "with all of it at the new one");
+
+    await screen.getByRole("button", { name: "Turn it off" }).click();
+    await app.locator(".sheet", { hasText: "Turn off the address?" }).getByRole("button", { name: "Turn off", exact: true }).click();
+    await screen.getByRole("button", { name: "Turn it on" }).waitFor();
+    same(await screen.locator(".row").count(), 0, "as it was in the beginning");
     same(page.errors, [], "errors");
   },
 });

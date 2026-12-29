@@ -1,3 +1,4 @@
+export { type AccessLink, type Asked, type Message, type Page, type Reply, readAccess, setAsPage, talk } from "./access/index.ts";
 export { type Method, type Result, call } from "./api.ts";
 export { debtsPicture, groupPicture, sharedSplitPicture, splitPicture } from "./cards.ts";
 export { type Platform, type TelegramUser, appLink, debtsLink, pictureLink, webLink } from "./context.ts";

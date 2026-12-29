@@ -1512,6 +1512,99 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "an address of the user's own tells an AI, a shortcut, a spreadsheet and a program what they have spent, and nothing once it is turned off": async () => {
+    const page = await enter(7501, "Mina", undefined, undefined, someRates);
+    const copied = await ownClipboard(page);
+    /** What the app sends with it, and never the secret or what it is about. */
+    const sent = [];
+    page.on("request", (request) => { if (/\/v2\/access_/.test(request.url())) sent.push(request.postData() ?? ""); });
+    const spent = async (title, sum) => {
+      await page.locator(".compose").waitFor({ state: "detached" });
+      await page.locator(".fab").click();
+      await page.keyboard.type(sum);
+      await page.locator(".compose-title").click();
+      await page.locator("#expense-title").fill(title);
+      await page.getByRole("button", { name: "Done" }).click();
+      await page.locator(".sheet").waitFor({ state: "detached" });
+      await page.locator(".compose .keypad-done").click();
+      await becomes(async () => (await page.locator(".feed .row").allInnerTexts()).some((row) => row.includes(title)), true, `${title} is in the list`);
+    };
+    await spent("Burek", "3.50");
+    const screen = page.locator(".pay-page");
+    const opened = async () => {
+      await page.getByRole("button", { name: "Settings" }).click();
+      await setting(page, "AI and API").click();
+      await screen.waitFor();
+    };
+    await opened();
+    await screen.getByRole("button", { name: "Turn it on" }).click();
+    const state = text(screen.locator(".row", { hasText: "What is seen at the address" }).locator(".row-note"));
+    await becomes(async () => (await state()).startsWith("Updated: "), true, "her expenses are there");
+    // This browser can hand a text over to another app, or can't: the text is the same.
+    await screen.getByRole("button", { name: /^Copy/ }).click();
+    await toasted(page, "Copied the text for the AI");
+    const addresses = (await copied()).match(/https?:\S+/g);
+    const [, address, secret] = /^((?:.+)\/api\/([0-9A-Za-z]{22}))\?v=\w+$/.exec(addresses[0]);
+    same(address, `${site}/api/${secret}`, "an address on this server");
+    const read = async (at, headers = {}) => { const answer = await fetch(at, { headers }); return { status: answer.status, type: answer.headers.get("content-type"), said: await answer.text() }; };
+
+    // An AI opens them one after another, as they stand in the text.
+    const pages = await Promise.all(addresses.map((one) => read(one)));
+    same(pages.map(({ status, type }) => `${status} ${type}`), Array(5).fill("200 text/plain; charset=utf-8"), "each of them is there");
+    same([pages[0].said.split("\n")[0], /\| -3\.50 USD \| Burek \| /.test(pages[1].said), pages[2].said.includes("Burek")], ["# My expenses in Non Bank", true, false], "this month and the last one");
+    // A shortcut says it aloud, a spreadsheet takes a table, a program data.
+    same((await read(`${address}/spent/today`)).said, "Spent today: $3.50\n", "in one sentence");
+    const table = await read(`${address}/expenses/all.csv`);
+    same([table.type, table.said.split("\r\n").length > 1, table.said.includes("Burek")], ["text/csv; charset=utf-8", true, true], "a table");
+    const data = JSON.parse((await read(`${address}/expenses/month.json`)).said);
+    same([data.count, data.expenses[0].type, data.expenses[0].title, data.expenses[0].amount, data.expenses[0].currency], [1, "expense", "Burek", 3.5, "USD"], "data");
+    // An AI service that connects to it instead.
+    const ask = async (method, params) => (await (await fetch(`${address}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }) })).json()).result;
+    same((await ask("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "a check", version: "1" } })).serverInfo.name, "non-bank", "it connects");
+    same((await ask("tools/call", { name: "spent", arguments: { period: "today" } })).content, [{ type: "text", text: "Spent today: $3.50" }], "and is told the same");
+    // Somebody opens it in a browser: a page to read, with links that lead on.
+    const tab = await page.context().newPage();
+    await tab.goto(address);
+    same([await tab.locator("h1, h2").first().innerText(), (await tab.locator("body").innerText()).includes("Burek")], ["My expenses in Non Bank", true], "in a browser");
+    await tab.close();
+
+    // Back in the app she sees that it has been read, and what is seen there.
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(async () => (await state()).includes("Last read: "), true, "that it was read");
+    await screen.locator(".row", { hasText: "What is seen at the address" }).click();
+    const sheet = page.locator(".sheet", { has: page.locator(".access-seen") });
+    await becomes(async () => (await sheet.locator("pre").innerText()).includes("Burek"), true, "what is seen there");
+    await page.evaluate(() => window.telegramBack());
+    await sheet.waitFor({ state: "detached" });
+    // What went over the network was locked, and the key to it wasn't along; only the look at the page asks with the secret itself.
+    same([sent.some((body) => body.includes("Burek")), sent.filter((body) => body.includes(secret)).length], [false, 1], "nobody at the server can read it by themselves");
+
+    // What she adds from now on gets there by itself.
+    await page.evaluate(() => window.telegramBack());
+    await page.evaluate(() => window.telegramBack());
+    await becomes(() => page.locator(".home-page").evaluate((home) => home.closest(".layer").inert), false, "back at the list");
+    await spent("Strudel", "4");
+    await becomes(async () => (await read(`${address}/spent/today`)).said, "Spent today: $7.50\n", "a moment later it is there", 12_000);
+
+    // A new address that couldn't be had is no new one: the old one stays, and nothing else is said.
+    await opened();
+    await page.route("**/v2/access_link", (route) => route.abort());
+    await screen.getByRole("button", { name: "New address" }).click();
+    await page.locator(".sheet", { hasText: "Make a new address?" }).getByRole("button", { name: "Make a new one" }).click();
+    await toasted(page, "No connection");
+    await page.unroute("**/v2/access_link");
+    await page.waitForTimeout(600);
+    same(await page.evaluate(() => window.toasts), [], "and nothing about a new one");
+    same((await read(`${address}/spent/today`)).status, 200, "it works as before");
+
+    await screen.getByRole("button", { name: "Turn it off" }).click();
+    await page.locator(".sheet", { hasText: "Turn off the address?" }).getByRole("button", { name: "Turn off", exact: true }).click();
+    await screen.getByRole("button", { name: "Turn it on" }).waitFor();
+    const gone = await read(address);
+    same([gone.status, gone.said.includes("Burek")], [404, false], "nothing is there any more");
+    same(page.errors, [], "errors");
+  },
+
   "the Worker serves the app next to the site": async () => {
     const page = await fetch(url);
     same([page.status, page.headers.get("cache-control")], [200, "no-cache"], "the page is always checked for a new version");

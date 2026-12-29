@@ -99,6 +99,8 @@ export interface Services {
   quiet?: () => Promise<void>;
   /** Going to Apple's Shortcuts app to add the shortcut that tells of payments, in the demo: there is no such app there. */
   shortcut?: () => void;
+  /** The user has taken along an address their expenses are read at, or a text with one in it, in the demo: outside of it that leads nowhere. */
+  taken?: (text: string) => void;
 }
 
 /** What the parts that come after the start work with: the user's log, what this device remembers, the network, and the server. */
@@ -111,6 +113,7 @@ export interface Desk {
   samples: readonly string[];
   files: NonNullable<Services["files"]>;
   shortcut: (() => void) | null;
+  taken: (text: string) => void;
   /** The currency of the country the user is in, and the languages of their device, as far as it tells. */
   home: string | null;
   languages: readonly string[];
@@ -261,8 +264,10 @@ export class Store {
   #sentReminders = "";
   /** The currency of the country this device is in, if it tells. */
   #likely: string | null = null;
-  /** The Telegram cloud answered in this session: what is on the screen is all there is. */
-  #cloudRead = false;
+  /** When the Telegram cloud last answered, and the server, in milliseconds. Not zero: what is on the screen is all there is. */
+  #readAt = 0;
+  #newsAt = 0;
+  #reading: Promise<void> | null = null;
   #copying = false;
   #handing: Promise<void> | undefined;
 
@@ -408,6 +413,7 @@ export class Store {
         news ||= page.splits.length > 0 || page.gone.length > 0;
         this.#cursor = page.cursor;
       } while (page.more);
+      this.#newsAt = Date.now();
       // Null: as they were.
       if (page.people) this.#people = page.people;
       if (page.plans) this.#plans = page.plans;
@@ -951,7 +957,7 @@ export class Store {
   }
 
   async #handGroups(): Promise<void> {
-    if (!this.#cloudRead || !this.state.synced || this.state.trouble !== null || this.state.gone) return;
+    if (!this.#readAt || !this.state.synced || this.state.trouble !== null || this.state.gone) return;
     const lines = [...this.#book.log.list(GROUP_KEY)];
     // A friend the server hasn't heard of yet can't be in one there.
     if (lines.length === 0 || this.#unsent.some((each) => each.kind === "person")) return;
@@ -1155,11 +1161,27 @@ export class Store {
 
   // Personal
 
-  async #refreshPersonal(): Promise<void> {
+  /** Calls at the same time share one reading. */
+  #refreshPersonal(): Promise<void> {
+    return this.#reading ??= this.#readPersonal().finally(() => { this.#reading = null; });
+  }
+
+  /**
+   * Makes sure that everything is here that was there `ms` ago: what the
+   * user did on another device, and what others did. Resolves to whether it
+   * is: without a connection it can't be known.
+   */
+  async fresh(ms: number): Promise<boolean> {
+    const since = Date.now() - ms;
+    await Promise.all([this.#readAt < since ? this.#refreshPersonal() : null, this.#newsAt < since ? this.#look(true) : null]);
+    return this.#readAt >= since && this.#newsAt >= since;
+  }
+
+  async #readPersonal(): Promise<void> {
     this.#showPersonal();
     try {
       await this.#book.log.refresh();
-      this.#cloudRead = true;
+      this.#readAt = Date.now();
       await this.#book.catchUp(seconds());
       await this.#services.quiet?.();
     } catch {
@@ -1180,9 +1202,9 @@ export class Store {
 
   /** For the parts that come in files of their own (wallets/, exchange/, pay/). There once the app has started. */
   get desk(): Desk {
-    const { local, fetch, quiet = async () => {}, wallets = [], files = [], shortcut = null, device } = this.#services;
+    const { local, fetch, quiet = async () => {}, wallets = [], files = [], shortcut = null, taken = () => {}, device } = this.#services;
     return {
-      api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, quiet, samples: wallets, files, shortcut,
+      api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, quiet, samples: wallets, files, shortcut, taken,
       home: this.#likely, languages: device?.languages ?? [],
     };
   }
@@ -1331,7 +1353,7 @@ export class Store {
   async #copy(): Promise<void> {
     const { settings, me, expenses, repeats, synced, trouble } = this.state;
     // Only with everything read anew: an old picture of this device is not a copy worth keeping.
-    if (this.#copying || !this.#cloudRead || !synced || trouble !== null || this.state.gone) return;
+    if (this.#copying || !this.#readAt || !synced || trouble !== null || this.state.gone) return;
     if (expenses.length + repeats.length === 0) return;
     const now = seconds();
     this.#copying = true;
@@ -1353,7 +1375,7 @@ export class Store {
    * as it writes the log anew.
    */
   async #tidy(): Promise<void> {
-    if (!this.#cloudRead || this.state.gone || !this.#book.log.worthCompacting) return;
+    if (!this.#readAt || this.state.gone || !this.#book.log.worthCompacting) return;
     await this.#services.quiet?.();
     // Not this time is no trouble: nothing is missing, and the next opening tries again.
     await this.#book.log.compact().catch(() => {});

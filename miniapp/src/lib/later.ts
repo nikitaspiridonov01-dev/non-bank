@@ -66,11 +66,11 @@ export const useLater = <T,>(part: Later<T>, wanted = true): T | null => usePart
 const RESTED_MS = 700;
 
 /** The same for what the first page can stand without: it isn't asked for before there is a moment to spare. */
-export function useAfterwards<T>(part: Later<T>): T | null {
+export function useAfterwards<T>(part: Later<T>, wanted = true): T | null {
   const [rested, setRested] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setRested(true), RESTED_MS);
     return () => clearTimeout(timer);
   }, []);
-  return useLater(part, rested);
+  return useLater(part, rested && wanted);
 }

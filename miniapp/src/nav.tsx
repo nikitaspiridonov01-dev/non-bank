@@ -32,6 +32,8 @@ export type Route =
   | { name: "categories" }
   /** A category to name and give a picture: a new one, called so if it has a name already, or the one with this id. Whoever asked for it hears what it is. */
   | { name: "category"; id?: string; title?: string; onSaved?: (category: Category) => void }
+  /** The address an AI and others can read the user's expenses at. */
+  | { name: "access" }
   /** How payments with the phone come in by themselves; or the one of them the bot wrote about, to be split. */
   | { name: "pay"; bought?: string }
   /** The addresses the user watches: all of them, one, or one transfer. */

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { wordsFor } from "../../packages/server/src/words.ts";
+import { a } from "../src/access/words.ts";
 import { x } from "../src/exchange/words.ts";
 import { en } from "../src/i18n/en.ts";
 import { LANGUAGES, type Language, languageFor, remember, remembered, setLanguage, spoken, t } from "../src/i18n/index.ts";
@@ -11,10 +12,10 @@ import { more } from "../src/screens/settings-words.ts";
 import { u } from "../src/unfinished/words.ts";
 import { w } from "../src/wallets/words.ts";
 
-/** What stands in for whatever a text is made of: names and sums, numbers that take every plural form, a list, a kind of wallet. */
+/** What stands in for whatever a text is made of: names and sums, numbers that take every plural form, a list, a kind of wallet, addresses. */
 const GIVEN: unknown[][] = [
   ["Anna", "€5", "Boris", "Dinner"], [1, 2, 3, 4], [2, 3, 4, 5], [5, 6, 7, 8], [21, 22, 25, 31], [0, 0, 0, 0], [["Anna", "Boris"], "€5", "Boris", "Dinner"],
-  ["ton", "Anna", "€5", "Boris"], ["Anna", true, "€5", 3], ["Anna", false, "€5", 3],
+  ["ton", "Anna", "€5", "Boris"], ["Anna", true, "€5", 3], ["Anna", false, "€5", 3], [{ all: "/all", month: "/month", last: "/last", year: "/year", debts: "/debts" }],
 ];
 
 /**
@@ -45,7 +46,7 @@ function said(words: object, path = ""): Map<string, unknown[]> {
 }
 
 /** The English of the whole app: what comes with its first script, and the words of the parts that come later. */
-const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, more, people: f, exchange: x, pay: p, unfinished: u } });
+const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, more, people: f, exchange: x, pay: p, unfinished: u, access: a } });
 
 /** What is no text to read: how numbers and days are written. */
 const SETTINGS = new Set(["words.locale", "words.weekdays"]);
@@ -56,7 +57,7 @@ const FOR_AN_AI = "parts.exchange.request";
 const OF_THE_TABLE = /\{\w+\}|^- [\w-]+|\b(?:expense|income|payback|paid_by|for|me|csv|UTF-8)\b/gm;
 
 /** Names that are the same in every language, and what the texts above were given. */
-const SAME = /Non Bank|Apple(?: Pay)?|\*(?:Wallet|shop|sum)\*|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|Google|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
+const SAME = /Non Bank|Apple(?: Pay)?|\*(?:Wallet|shop|sum)\*|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|ChatGPT|Claude|Gemini|Add custom connector|Connectors|Google|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
 
 /** Words that are the same in English and in a language of the same letters: the only ones that may be left as they are. */
 const TWINS: Readonly<Record<string, string>> = {

@@ -88,9 +88,11 @@ export interface Settings {
   receiptDate: boolean;
   /** The language the app speaks, by its code, "ru"; empty while it follows Telegram's. */
   language: string;
+  /** The secret in the address the user's expenses can be read at (access/); empty while they can't. Whoever has it has them all: it is in no copy and in no file. */
+  access: string;
 }
 
-export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true, receiptDate: false, language: "" };
+export const DEFAULT_SETTINGS: Settings = { currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true, receiptDate: false, language: "", access: "" };
 
 /** Everything personal, on top of the synced log. */
 export class Book {

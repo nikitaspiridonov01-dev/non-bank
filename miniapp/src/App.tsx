@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import type { Store } from "./data/store.ts";
 import { StoreContext, useApp } from "./data/view.ts";
 import { languageFor, remember, setLanguage, spoken, t } from "./i18n/index.ts";
+import { accessPart } from "./lib/access.ts";
 import { walletsPart } from "./lib/chain.ts";
 import { paidByPhone } from "./lib/feed.ts";
 import { payPart } from "./lib/pay.ts";
@@ -155,6 +156,7 @@ function Main({ due }: { due: string | null }) {
   // Asked for by whoever has paid for something with a phone that tells of it, now or before, and by nobody else.
   const paid = useLater(payPart, useApp((state) => state.bought.length > 0 || state.expenses.some(({ id }) => paidByPhone(id))));
   const unfinished = useAfterwards(unfinishedPart);
+  const access = useAfterwards(accessPart, useApp((state) => state.settings.access !== ""));
   return (
     <>
       <Home />
@@ -162,6 +164,7 @@ function Main({ due }: { due: string | null }) {
         <Icon name="plus" size={28} />
       </Tap>
       {unfinished && <unfinished.Waiting />}
+      {access && <access.Keeping />}
       {due && <Due id={due} />}
       {paid && <paid.Arrivals />}
     </>
@@ -206,6 +209,7 @@ function screen(route: Route) {
     case "settings": return <LaterScreen part={settings}>{({ Settings }) => <Settings />}</LaterScreen>;
     case "categories": return <LaterScreen part={categories}>{({ CategoriesScreen }) => <CategoriesScreen />}</LaterScreen>;
     case "category": return <LaterScreen part={categories}>{({ CategoryScreen }) => <CategoryScreen id={route.id} called={route.title} onSaved={route.onSaved} />}</LaterScreen>;
+    case "access": return <LaterScreen part={accessPart}>{({ Screen }) => <Screen />}</LaterScreen>;
     case "pay": return <LaterScreen part={payPart}>{({ Screen }) => <Screen bought={route.bought} />}</LaterScreen>;
     case "wallets": return <LaterScreen part={walletsPart}>{({ Screen }) => <Screen wallet={route.wallet} move={route.move} />}</LaterScreen>;
   }

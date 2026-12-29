@@ -95,6 +95,8 @@ export function appLink(bot: string, start = "home"): string {
 
 /** One request: who is asking, when, and the way to the database. */
 export class Context {
+  /** What it runs on: for something that is asked by nobody in particular as well (access/). */
+  readonly platform: Platform;
   readonly db: Db;
   readonly user: TelegramUser;
   /** This user's id among a split's members. */
@@ -130,6 +132,7 @@ export class Context {
   readonly #random: Platform["random"];
 
   constructor(platform: Platform, user: TelegramUser, telegram: Bot | null = null) {
+    this.platform = platform;
     this.db = platform.db;
     this.user = user;
     this.telegram = telegram;

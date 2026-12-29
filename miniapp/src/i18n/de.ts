@@ -860,6 +860,8 @@ const more: PartWords["more"] = {
   payNote: "Käufe im Laden tragen sich selbst ein",
   receiptDate: "Datum vom Beleg nehmen",
   receiptDateNote: "Steht auf dem Beleg ein Datum, gilt es als Datum der Ausgabe",
+  access: "KI und API",
+  accessNote: "ChatGPT nach deinen Ausgaben fragen",
   share: "Non Bank teilen",
   shareNote: "Einladung mit Bild",
 };
@@ -1157,4 +1159,83 @@ const unfinished: PartWords["unfinished"] = {
   moved: "Dieser Split wurde inzwischen geändert. So sieht er jetzt aus.",
 };
 
-export const language: Language = { words: de, parts: { wallets, more, people, exchange, pay, unfinished }, kinds: KINDS };
+const access: PartWords["access"] = {
+  title: "KI und API",
+  head: "Frag eine KI nach deinen Ausgaben",
+  note: "ChatGPT, Claude und andere können sie unter deiner eigenen Adresse lesen. Ändern können sie nichts.",
+
+  only: ["Wer die Adresse hat, sieht deine Ausgaben", "Gib sie nur denen, denen du vertraust. Die Firma hinter der KI sieht alles, was die KI liest."],
+  start: "Einschalten",
+  before: [
+    "Auf unserem Server liegt dann eine verschlossene Kopie deiner Ausgaben. Den einzigen Schlüssel dazu enthält deine Adresse.",
+    "Die Adresse geht auch für Kurzbefehle auf dem iPhone, für Tabellen und für eigene Programme.",
+    "Du kannst es jederzeit ausschalten: Dann wird die Kopie gelöscht.",
+  ],
+
+  give: "Schick das deiner KI",
+  giveNote: "Ein fertiger Text mit deiner Adresse, für einen Chat mit ChatGPT, Claude, Gemini oder einer anderen KI.",
+  share: "Teilen",
+  copy: "Text kopieren",
+  copyShort: "Kopieren",
+  text: "Text für die KI",
+  ask: "Frag, was du willst",
+  examples: ["Wofür gebe ich am meisten aus?", "Wie viel ging im November für Essen weg?", "Wer schuldet mir Geld?"],
+
+  scene: {
+    kind: (category, month) => `${category} im ${month}?`,
+    today: "Heute ausgegeben?",
+    owe: "Wer schuldet mir was?",
+    nobody: "Niemand",
+  },
+
+  request: (at) => `Hilf mir, meine Ausgaben zu verstehen. Ich führe sie in einer App namens Non Bank, und unter den Adressen unten kann man sie lesen. Nur lesen: Ändern lässt sich dort nichts.
+
+Alles in Kürze: ${at.all}
+Ausgaben diesen Monat: ${at.month}
+Ausgaben letzten Monat: ${at.last}
+Ausgaben dieses Jahr: ${at.year}
+Wer wem etwas schuldet: ${at.debts}
+
+Öffne jetzt die erste Adresse und die anderen, wenn du sie brauchst. Öffne sie genau so, wie sie hier stehen, ohne einen Buchstaben zu ändern. Wenn sich eine nicht öffnen lässt, sag es mir und denk dir nichts aus. Minus heißt ausgegeben, Plus heißt eingenommen.
+
+Beginn mit ein paar Sätzen zu diesem Monat: wie viel ich ausgebe, wofür, und was auffällt. Dann warte auf meine Fragen.`,
+
+  addresses: "Kurzbefehle, Tabellen, Programme",
+  each: {
+    today: ["Heute ausgegeben", "In einem Satz"],
+    month: ["Ausgaben dieses Monats", "Als Text"],
+    debts: ["Wer wem etwas schuldet", "Als Text"],
+    table: ["Alle Ausgaben als Tabelle", "CSV, für Google Tabellen und Excel"],
+    data: ["Dieser Monat für ein Programm", "JSON"],
+    connector: ["Verbindung für eine KI", "MCP, für Claude und andere"],
+  },
+  address: "Adresse",
+  hints: [
+    "In der App „Kurzbefehle“ genügt eine Aktion, „Inhalte von URL abrufen“, mit so einer Adresse. Die Antwort lässt sich anzeigen oder vorlesen.",
+    "In Claude heißt es „Add custom connector“ unter „Connectors“, dort kommt die Adresse der Verbindung hinein.",
+    "Andere Zeiträume und einzelne Kategorien gehen auch: Wie das geht, steht ganz am Ende von „Was die Adresse zeigt“.",
+  ],
+
+  seen: "Was die Adresse zeigt",
+  seenNote: "Das liest deine KI. Wenn sie keine Links öffnet, kopier den Text und füg ihn in den Chat ein.",
+  whole: "Alles kopieren",
+  all: "Ganzer Text",
+  sending: "Deine Ausgaben sind unterwegs dorthin …",
+  unsent: "Das Neueste ist noch nicht dort",
+  updated: (when) => `Stand: ${when}`,
+  opened: (when) => `Zuletzt gelesen: ${when}`,
+  heard: "Deine Ausgaben wurden gerade gelesen",
+
+  anew: "Neue Adresse",
+  anewNote: "Falls die alte in falsche Hände geriet",
+  anewTitle: "Neue Adresse machen?",
+  anewText: "Die alte geht sofort nicht mehr. Deine KI, Kurzbefehle und Tabellen brauchen dann die neue.",
+  anewYes: "Neue machen",
+  made: "Deine Adresse ist jetzt neu",
+  off: "Ausschalten",
+  offTitle: "Adresse ausschalten?",
+  offText: "Dort ist dann nichts mehr zu lesen, und die Kopie deiner Ausgaben wird von unserem Server gelöscht. Deine Ausgaben bleiben dir.",
+  offYes: "Ausschalten",
+};
+
+export const language: Language = { words: de, parts: { wallets, more, people, exchange, pay, unfinished, access }, kinds: KINDS };

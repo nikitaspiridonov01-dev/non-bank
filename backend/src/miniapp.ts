@@ -8,8 +8,9 @@
 //                       user sent to the bot's chat, for the app to read
 //   POST /tg/webhook    updates for the bot
 //
-// and, for people without Telegram, the page of a split (websplit.ts), and
-// for the user's phone, what it tells of a payment (pay.ts).
+// and, for people without Telegram, the page of a split (websplit.ts), for
+// the user's phone, what it tells of a payment (pay.ts), and for the AI and
+// the automations they let read their expenses, those (access.ts).
 //
 // The logic is in packages/server. Everything here is off (404) until
 // TELEGRAM_BOT_TOKEN is set.

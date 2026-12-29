@@ -855,6 +855,8 @@ const more: PartWords["more"] = {
   payNote: "Les achats en magasin s’ajoutent tout seuls",
   receiptDate: "Utiliser la date du ticket",
   receiptDateNote: "Si une date est lue sur le ticket, elle devient celle de la dépense",
+  access: "IA et API",
+  accessNote: "Interroger ChatGPT sur vos dépenses",
   share: "Partager Non Bank",
   shareNote: "Une invitation avec une image",
 };
@@ -1152,4 +1154,83 @@ const unfinished: PartWords["unfinished"] = {
   moved: "Ce partage a changé entre-temps. Voici où il en est.",
 };
 
-export const language: Language = { words: fr, parts: { wallets, more, people, exchange, pay, unfinished }, kinds: KINDS };
+const access: PartWords["access"] = {
+  title: "IA et API",
+  head: "Interrogez une IA sur vos dépenses",
+  note: "ChatGPT, Claude et d’autres pourront les lire à une adresse rien qu’à vous. Elles ne pourront rien modifier.",
+
+  only: ["Quiconque a l’adresse voit vos dépenses", "Ne la donnez qu’aux personnes de confiance. L’entreprise derrière l’IA voit tout ce que l’IA lit."],
+  start: "Activer",
+  before: [
+    "Une copie de vos dépenses sera gardée sous clé sur notre serveur. La seule clé se trouve dans votre adresse.",
+    "L’adresse sert aussi dans Raccourcis sur iPhone, dans les tableurs et dans vos propres programmes.",
+    "Vous pouvez désactiver quand vous voulez\u00a0: la copie est effacée.",
+  ],
+
+  give: "Envoyez ceci à votre IA",
+  giveNote: "Un texte tout prêt avec votre adresse, pour une discussion avec ChatGPT, Claude, Gemini ou une autre IA.",
+  share: "Partager",
+  copy: "Copier le texte",
+  copyShort: "Copier",
+  text: "le texte pour l’IA",
+  ask: "Demandez ce que vous voulez",
+  examples: ["Qu’est-ce qui me coûte le plus\u00a0?", "Combien pour la nourriture en novembre\u00a0?", "Qui me doit de l’argent\u00a0?"],
+
+  scene: {
+    kind: (category, month) => `${category} en ${month}\u00a0?`,
+    today: "Combien aujourd’hui\u00a0?",
+    owe: "Qui me doit\u00a0?",
+    nobody: "Personne",
+  },
+
+  request: (at) => `Aide-moi à comprendre mes dépenses. Je les note dans une appli qui s’appelle Non Bank, et on peut les lire aux adresses ci-dessous. Seulement les lire\u00a0: rien ne peut y être modifié.
+
+Tout en bref\u00a0: ${at.all}
+Dépenses de ce mois-ci\u00a0: ${at.month}
+Dépenses du mois dernier\u00a0: ${at.last}
+Dépenses de cette année\u00a0: ${at.year}
+Qui doit à qui\u00a0: ${at.debts}
+
+Ouvre maintenant la première adresse, et les autres quand tu en as besoin. Ouvre-les exactement comme elles sont écrites ici, sans changer une lettre. Si l’une ne s’ouvre pas, dis-le-moi et n’invente rien. Moins veut dire dépensé, plus veut dire reçu.
+
+Commence par quelques phrases sur ce mois-ci\u00a0: combien je dépense, pour quoi, et ce qui saute aux yeux. Puis attends mes questions.`,
+
+  addresses: "Raccourcis, tableurs, programmes",
+  each: {
+    today: ["Dépensé aujourd’hui", "En une phrase"],
+    month: ["Dépenses de ce mois-ci", "En texte"],
+    debts: ["Qui doit à qui", "En texte"],
+    table: ["Toutes les dépenses en tableau", "CSV, pour Google Sheets et Excel"],
+    data: ["Ce mois-ci pour un programme", "JSON"],
+    connector: ["Connexion pour une IA", "MCP, pour Claude et d’autres"],
+  },
+  address: "l’adresse",
+  hints: [
+    "Dans Raccourcis, une seule action suffit, «\u00a0Obtenir le contenu de l’URL\u00a0», avec une de ces adresses. La réponse peut être affichée ou lue à voix haute.",
+    "Dans Claude, c’est «\u00a0Add custom connector\u00a0» sous Connectors\u00a0: l’adresse de la connexion va là.",
+    "Une autre période ou une seule catégorie, c’est possible aussi\u00a0: comment faire, c’est écrit tout à la fin de «\u00a0Ce qu’on voit à l’adresse\u00a0».",
+  ],
+
+  seen: "Ce qu’on voit à l’adresse",
+  seenNote: "C’est ce que lit votre IA. Si elle n’ouvre pas les liens, copiez le texte et collez-le dans la discussion.",
+  whole: "Tout copier",
+  all: "tout le texte",
+  sending: "Vos dépenses sont en route…",
+  unsent: "Les dernières n’y sont pas encore",
+  updated: (when) => `Mis à jour\u00a0: ${when}`,
+  opened: (when) => `Dernière lecture\u00a0: ${when}`,
+  heard: "Vos dépenses viennent d’être lues",
+
+  anew: "Nouvelle adresse",
+  anewNote: "Si l’ancienne est en de mauvaises mains",
+  anewTitle: "Créer une nouvelle adresse\u00a0?",
+  anewText: "L’ancienne cesse aussitôt de marcher. Votre IA, Raccourcis et vos tableurs auront besoin de la nouvelle.",
+  anewYes: "En créer une",
+  made: "Votre adresse est maintenant nouvelle",
+  off: "Désactiver",
+  offTitle: "Désactiver l’adresse\u00a0?",
+  offText: "On n’y pourra plus rien lire, et la copie de vos dépenses est effacée de notre serveur. Vos dépenses restent chez vous.",
+  offYes: "Désactiver",
+};
+
+export const language: Language = { words: fr, parts: { wallets, more, people, exchange, pay, unfinished, access }, kinds: KINDS };

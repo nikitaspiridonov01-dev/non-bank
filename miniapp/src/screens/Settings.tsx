@@ -9,6 +9,7 @@ import { ApiFailure } from "../data/api.ts";
 import type { Store } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { x } from "../exchange/words.ts";
+import { accessPart } from "../lib/access.ts";
 import { walletsPart } from "../lib/chain.ts";
 import { feed, table } from "../lib/feed.ts";
 import { fullDate, percent } from "../lib/format.ts";
@@ -82,8 +83,8 @@ export function Settings() {
   const [thanking, setThanking] = useState(false);
   const [paying, setPaying] = useState(false);
   const [speaking, setSpeaking] = useState(false);
-  // Both have a row here, and a file of their own: by the time a row is tapped its page is here, and opens whole.
-  useEffect(() => { for (const part of phone === "android" ? [walletsPart] : [walletsPart, payPart]) void part.load().catch(() => {}); }, []);
+  // Each has a row here, and a file of its own: by the time a row is tapped its page is here, and opens whole.
+  useEffect(() => { for (const part of [walletsPart, accessPart, ...(phone === "android" ? [] : [payPart])]) void part.load().catch(() => {}); }, []);
   /** Runs a change of a switch; what went wrong is said, not thrown. */
   const change = (work: () => Promise<unknown>) => void work().catch((error) => toast(explain(error)));
   // Two things have to agree before the bot writes: Telegram, and the user's own switch here.
@@ -141,6 +142,8 @@ export function Settings() {
               right={<Switch on={settings.copies && me.canWrite} label={t.settings.copies}
                 onChange={(on) => change(() => Promise.all([store.saveSettings({ copies: on }), on && !me.canWrite ? allowWriting(store) : null]))} />} />
             <ImportRow />
+            <Row left={<span className="tile"><Icon name="robot" /></span>} title={more.access} note={more.accessNote}
+              right={<Icon name="next" size={18} />} onClick={() => nav.open({ name: "access" })} />
             <Row left={<span className="tile"><Icon name="cloud" /></span>} title={t.settings.storage} note={t.settings.storageNote(percent(cloudUsed))}
               right={<span className="meter"><i style={{ width: `${Math.max(cloudUsed * 100, 3)}%` }} /></span>} />
           </div>

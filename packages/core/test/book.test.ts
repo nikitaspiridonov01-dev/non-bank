@@ -237,13 +237,13 @@ describe("Book", () => {
 
   it("has settings with defaults", async () => {
     const book = await open(memory());
-    expect(book.settings()).toEqual({ currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true, receiptDate: false, language: "" });
+    expect(book.settings()).toEqual({ currency: "USD", backupAt: 0, copies: true, remind: true, payTip: true, sounds: true, receiptDate: false, language: "", access: "" });
     await book.saveSettings({ currency: "RSD" });
     await book.saveSettings({ backupAt: 5 });
-    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, copies: true, remind: true, payTip: true, sounds: true, receiptDate: false, language: "" });
+    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, copies: true, remind: true, payTip: true, sounds: true, receiptDate: false, language: "", access: "" });
     // What was put away stays put away: only what was ever chosen is kept, next to the defaults.
     await book.saveSettings({ payTip: false });
-    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, copies: true, remind: true, payTip: false, sounds: true, receiptDate: false, language: "" });
+    expect(book.settings()).toEqual({ currency: "RSD", backupAt: 5, copies: true, remind: true, payTip: false, sounds: true, receiptDate: false, language: "", access: "" });
   });
 });
 

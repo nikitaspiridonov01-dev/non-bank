@@ -1,6 +1,6 @@
 // What the settings say of what the app has learned since: the wallets,
-// payments with Apple Pay, the date of a receipt, and an invitation to the
-// app. The rest of their words comes with the first script of the app
+// payments with Apple Pay, the date of a receipt, an address an AI can read
+// the expenses at, and an invitation to the app. The rest of their words comes with the first script of the app
 // (i18n/en.ts), where there is no room to spare: these come with the settings
 // themselves.
 
@@ -16,6 +16,9 @@ const en = {
   /** A switch: an expense read from a receipt is dated by it, not by the day it is added. */
   receiptDate: "Use the receipt’s date",
   receiptDateNote: "If a date is found on the receipt, it becomes the date of the expense",
+  /** Leads to the address the user's expenses are read at (access/), which is called the same there and on its pages. */
+  access: "AI and API",
+  accessNote: "Ask ChatGPT about your expenses",
   /** Sends an invitation to the app itself, to a chat the user picks. */
   share: "Share Non Bank",
   shareNote: "An invitation with a picture",

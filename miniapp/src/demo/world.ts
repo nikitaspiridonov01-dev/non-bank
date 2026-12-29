@@ -2,7 +2,7 @@
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
-import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, splitPicture } from "@nonbank/server";
+import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, readAccess, splitPicture } from "@nonbank/server";
 import smallApp from "../../public/bot/app.png?inline";
 import smallGroup from "../../public/bot/group.png?inline";
 import night from "../../public/bot/night.png?inline";
@@ -214,9 +214,17 @@ export class World {
   }
 
   /** The app of one person. `scan` replaces the scanner that always reads the sample, `pay` the payment form that is paid as soon as it is shown. */
-  store(who: Who, { scan = sampleScan, onShare, device, pay = (link) => this.pay(who, link), quiet, shortcut }: Pick<Services, "onShare" | "device" | "pay" | "quiet" | "shortcut"> & Partial<Pick<Services, "scan">> = {}): Store {
+  store(who: Who, { scan = sampleScan, onShare, device, pay = (link) => this.pay(who, link), quiet, shortcut, taken }: Pick<Services, "onShare" | "device" | "pay" | "quiet" | "shortcut" | "taken"> & Partial<Pick<Services, "scan">> = {}): Store {
     const { cloud, local } = this.storage(who);
-    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, files: SAMPLE_FILES, scan, sample, onShare, device, pay, quiet, shortcut });
+    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, files: SAMPLE_FILES, scan, sample, onShare, device, pay, quiet, shortcut, taken });
+  }
+
+  /** What somebody reads who was given an address of a user's expenses: the user's AI, say. */
+  async read(url: string): Promise<string> {
+    if (this.latency > 0) await wait(this.latency);
+    const { pathname, searchParams } = new URL(url);
+    const [, secret = "", path = ""] = /^\/api\/([^/.]*)(.*)$/.exec(pathname) ?? [];
+    return (await readAccess(this.#platform, { secret, path, query: Object.fromEntries(searchParams), lang: spoken() })).body;
   }
 
   /** How many Stars a payment form of the bot's asks for. Null for a link that isn't one of its forms. */

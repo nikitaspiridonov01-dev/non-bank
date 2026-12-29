@@ -851,6 +851,8 @@ const more: PartWords["more"] = {
   payNote: "Las compras en tiendas se añaden solas",
   receiptDate: "Usar la fecha del recibo",
   receiptDateNote: "Si el recibo tiene fecha, será la fecha del gasto",
+  access: "IA y API",
+  accessNote: "Preguntar a ChatGPT por tus gastos",
   share: "Compartir Non Bank",
   shareNote: "Una invitación con imagen",
 };
@@ -1148,4 +1150,83 @@ const unfinished: PartWords["unfinished"] = {
   moved: "Este reparto ha cambiado mientras tanto. Así está ahora.",
 };
 
-export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay, unfinished }, kinds: KINDS };
+const access: PartWords["access"] = {
+  title: "IA y API",
+  head: "Pregúntale a una IA por tus gastos",
+  note: "ChatGPT, Claude y otras podrán leerlos en una dirección solo tuya. No podrán cambiar nada.",
+
+  only: ["Quien tenga la dirección verá tus gastos", "Dásela solo a quien te dé confianza. La empresa de la IA ve todo lo que la IA lee."],
+  start: "Activar",
+  before: [
+    "En nuestro servidor habrá una copia de tus gastos bajo llave. La única llave está en tu dirección.",
+    "La dirección también sirve para Atajos en el iPhone, para hojas de cálculo y para tus propios programas.",
+    "Puedes desactivarlo cuando quieras: la copia se borra.",
+  ],
+
+  give: "Envía esto a tu IA",
+  giveNote: "Un texto ya hecho con tu dirección, para un chat con ChatGPT, Claude, Gemini u otra IA.",
+  share: "Compartir",
+  copy: "Copiar el texto",
+  copyShort: "Copiar",
+  text: "el texto para la IA",
+  ask: "Pregunta lo que quieras",
+  examples: ["¿En qué gasto más?", "¿Cuánto se fue en comida en noviembre?", "¿Quién me debe dinero?"],
+
+  scene: {
+    kind: (category, month) => `¿${category} en ${month}?`,
+    today: "¿Cuánto hoy?",
+    owe: "¿Quién me debe?",
+    nobody: "Nadie",
+  },
+
+  request: (at) => `Ayúdame a entender mis gastos. Los llevo en una app que se llama Non Bank y se pueden leer en las direcciones de abajo. Solo leer: allí no se puede cambiar nada.
+
+Todo en breve: ${at.all}
+Gastos de este mes: ${at.month}
+Gastos del mes pasado: ${at.last}
+Gastos de este año: ${at.year}
+Quién debe a quién: ${at.debts}
+
+Abre ahora la primera dirección, y las demás cuando las necesites. Ábrelas exactamente como están escritas aquí, sin cambiar ni una letra. Si alguna no se abre, dímelo y no te inventes nada. Menos es dinero gastado, más es dinero recibido.
+
+Empieza con unas frases sobre este mes: cuánto estoy gastando, en qué y qué llama la atención. Luego espera mis preguntas.`,
+
+  addresses: "Atajos, hojas de cálculo, programas",
+  each: {
+    today: ["Gastado hoy", "En una frase"],
+    month: ["Gastos de este mes", "Como texto"],
+    debts: ["Quién debe a quién", "Como texto"],
+    table: ["Todos los gastos en una tabla", "CSV, para Google Sheets y Excel"],
+    data: ["Este mes para un programa", "JSON"],
+    connector: ["Conexión para una IA", "MCP, para Claude y otras"],
+  },
+  address: "la dirección",
+  hints: [
+    "En Atajos basta una acción, «Obtener contenido de URL», con una de estas direcciones. La respuesta se puede mostrar o leer en voz alta.",
+    "En Claude es «Add custom connector», en Connectors: ahí va la dirección de la conexión.",
+    "También sirve otro periodo o una sola categoría: cómo se pide está escrito al final de «Qué se ve en la dirección».",
+  ],
+
+  seen: "Qué se ve en la dirección",
+  seenNote: "Esto es lo que lee tu IA. Si no abre enlaces, copia el texto y pégalo en el chat.",
+  whole: "Copiar todo",
+  all: "todo el texto",
+  sending: "Tus gastos van de camino…",
+  unsent: "Lo último aún no está ahí",
+  updated: (when) => `Actualizado: ${when}`,
+  opened: (when) => `Última lectura: ${when}`,
+  heard: "Acaban de leer tus gastos",
+
+  anew: "Dirección nueva",
+  anewNote: "Si la anterior cayó en malas manos",
+  anewTitle: "¿Crear una dirección nueva?",
+  anewText: "La anterior deja de funcionar enseguida. Tu IA, Atajos y las hojas de cálculo necesitarán la nueva.",
+  anewYes: "Crear una nueva",
+  made: "Ya tienes una dirección nueva",
+  off: "Desactivar",
+  offTitle: "¿Desactivar la dirección?",
+  offText: "Ahí ya no se podrá leer nada, y la copia de tus gastos se borra de nuestro servidor. Tus gastos se quedan contigo.",
+  offYes: "Desactivar",
+};
+
+export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay, unfinished, access }, kinds: KINDS };

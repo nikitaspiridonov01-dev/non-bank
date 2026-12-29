@@ -2008,6 +2008,8 @@ await run({
     await slid("the step that leaves and the one that comes are both slid by the browser");
     await becomes(text(step(app).locator(".step-title")), "Who paid", "on to who paid");
     same(await written() < 12, true, "and no script moved them meanwhile");
+    // Turned back from before it has moved at all, a step has nowhere to slide from.
+    await arrived(app, ".flow > .layer:not([inert])");
     await page.keyboard.press("Escape");
     await slid("the same on the way back");
     await becomes(text(step(app).locator(".step-title")), "Who to split with", "one step back");

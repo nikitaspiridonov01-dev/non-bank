@@ -782,7 +782,7 @@ const wallets: PartWords["wallets"] = {
     ltc: "Nur diese Adresse. Wallet-Apps nehmen oft für jede Zahlung eine neue.",
     tron: "TRX und USDT.",
     evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} und ${EVM.length - 2} weitere: ihre Coins, USDT, USDC und ein paar andere.`,
-    sol: "Vorerst nur das Guthaben in SOL: keine Token, keine Transfers.",
+    sol: "SOL und die Token, die wir kennen: USDC, USDT, JUP, BONK und andere.",
   },
   unnamed: (family) => `${FAMILY[family]}-Wallet`,
 
@@ -796,7 +796,6 @@ const wallets: PartWords["wallets"] = {
   latestOnly: "Das sind die neuesten Transfers. Ältere werden noch nicht geladen.",
   silent: (names) => `${names}: Die neuesten Transfers konnten gerade nicht geladen werden.`,
   silentOne: "Die neuesten Transfers konnten gerade nicht geladen werden.",
-  solNote: "Bei Solana lesen wir vorerst nur das Guthaben in SOL.",
   holdsOnly: (names) => `${names}: Vorerst lesen wir nur das Guthaben, keine Transfers.`,
   refreshed: (ago) => `Aktualisiert ${ago}`,
   justNow: "gerade eben",

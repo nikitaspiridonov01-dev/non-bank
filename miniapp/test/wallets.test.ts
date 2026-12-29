@@ -15,7 +15,7 @@ import { CAST, World } from "../src/demo/world.ts";
 import { OLD_MS, Watcher } from "../src/wallets/watch.ts";
 import { titleOf, whoOf } from "../src/wallets/words.ts";
 
-const [TON, BTC, EVM] = SAMPLE_WALLETS.map((text) => recognise(text)!) as [Recognised, Recognised, Recognised];
+const [TON, BTC, EVM, SOL] = SAMPLE_WALLETS.map((text) => recognise(text)!) as [Recognised, Recognised, Recognised, Recognised];
 /** Where the change of the demo's payment in Bitcoin went: an address of the same wallet that isn't watched. */
 const CHANGE = "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l";
 const SHOP = "bc1qa5wkgaew2dkv56kfvj49j0av5nml45x9ek9hz6";
@@ -35,12 +35,15 @@ afterEach(() => world.close());
  * and `refuse` says which are told so whenever they are asked. `server` is
  * about which networks our server was asked, each time it was, and `sent`
  * how many transactions more than in the demo the address sent on Base.
+ * `places` is what of an address the server was asked about by itself, and
+ * `dollars` how many the wallet of Solana holds, if not as in the demo.
  * `open` is the app opened once more on the same phone: what the log and the
  * device hold is still there.
  */
 function phone() {
   const network = {
     on: true, busy: 0, refuse: (_url: string): boolean => false, asked: [] as string[], waits: [] as number[], quiet: async () => {}, server: [] as Network[][], deaf: false, sent: 0,
+    places: [] as (string | undefined)[], dollars: "",
   };
   const { cloud, local } = world.storage("alex");
   const open = async () => {
@@ -48,6 +51,7 @@ function phone() {
       api: (async (method, input) => {
         if (method === "wallet_moves") {
           network.server.push(input!.networks as Network[]);
+          network.places.push(input!.account as string | undefined);
           if (network.deaf) throw new ApiFailure("offline");
         }
         return world.api(CAST.alex)(method, input);
@@ -65,6 +69,9 @@ function phone() {
           return { ok: false, status: 429, json: async () => ({}) };
         }
         const answer = await demoFetch(url, body);
+        if (network.dollars && host === "solana-rpc.publicnode.com") {
+          return { ...answer, json: async () => JSON.parse(JSON.stringify(await answer.json()).replace('"amount":"248000000"', `"amount":"${network.dollars}"`)) };
+        }
         if (network.sent === 0 || host !== "base-rpc.publicnode.com") return answer;
         const said = await answer.json() as { id: number; result: string }[];
         const count = (JSON.parse(body!) as { id: number; method: string }[]).find(({ method }) => method === "eth_getTransactionCount")!.id;
@@ -423,6 +430,72 @@ describe("an index that is busy", () => {
     await later(MINUTE, () => watcher.refresh());
     expect(watcher.picture().wallets[0]).toMatchObject({ failed: false, silent: [] });
     expect(watcher.picture().moves.length).toBe(6);
+  });
+});
+
+describe("an address of Solana", () => {
+  const added = async () => {
+    const { network, open } = phone();
+    const { watcher } = await open();
+    await watcher.add(SOL.family, SOL.address, "");
+    await watcher.settled();
+    return { network, watcher };
+  };
+
+  it("shows what it holds of the coin and of the tokens, and what happened to both", async () => {
+    const { network, watcher } = await added();
+    const [seen] = watcher.picture().wallets;
+    expect(seen).toMatchObject({ failed: false, silent: [], unread: [], holdings: [{ network: "sol", currency: "SOL", amount: 4500 }, { network: "sol", currency: "USDC", amount: 24800 }] });
+    const told = watcher.picture().moves.map((shown) => [titleOf(shown), shown.net, shown.move.currency, shown.why ?? shown.kind]);
+    // The two halves of the trade are of one moment.
+    expect([...told.slice(0, 3), ...told.slice(3, 5).sort((a, b) => Number(a[1]) - Number(b[1])), ...told.slice(5)]).toEqual([
+      ["To 477V7V…DHYm", -640, "USDC", "expense"], ["concert ticket", -2500, "SOL", "expense"], ["cinema", 1200, "USDC", "income"],
+      ["Exchange", -5000, "SOL", "swap"], ["Exchange", 3040, "USDC", "swap"], ["From cCRwE5…gn1f", 21200, "USDC", "income"], ["From cCRwE5…gn1f", 12000, "SOL", "income"],
+    ]);
+    // What came along with the first dollars, the place to keep them in, was paid for by who sent them: it is no income, and no cost of the user's.
+    expect(watcher.picture().moves.every(({ fee }) => fee === null)).toBe(true);
+    // The node is asked twice, about ten accounts each time, and the server about the wallet and about the one place there it keeps a token in.
+    expect(network.asked).toEqual(["solana-rpc.publicnode.com", "solana-rpc.publicnode.com"]);
+    expect([network.server, network.places]).toEqual([[["sol"], ["sol"]], [undefined, expect.stringMatching(/^\w{43,44}$/)]]);
+  });
+
+  it("is asked about again only where something has changed: the wallet, or one of the places it keeps a token in", async () => {
+    const { network, watcher } = await added();
+    const purse = network.places[1];
+    const again = async () => {
+      network.places = [];
+      await watcher.refresh();
+      return network.places;
+    };
+    // An index can be a little behind the node: once more about each, and then nobody is asked while nothing changes.
+    expect(await again()).toEqual([undefined, purse]);
+    expect(await again()).toEqual([]);
+    // Dollars came, to where they are kept: nothing of that is on the list of the wallet itself.
+    network.dollars = "250000000";
+    expect(await again()).toEqual([purse]);
+    expect(watcher.picture().wallets[0]!.holdings[1]).toEqual({ network: "sol", currency: "USDC", amount: 25000 });
+    expect(await again()).toEqual([purse]);
+    expect(await again()).toEqual([]);
+    expect(watcher.picture().moves).toHaveLength(7);
+  });
+
+  it("keeps what is known of it when the server says nothing this time, and says that it didn't", async () => {
+    const { network, watcher } = await added();
+    network.deaf = true;
+    network.dollars = "250000000";
+    await watcher.refresh();
+    expect(watcher.picture().wallets[0]).toMatchObject({ failed: false, silent: ["sol"], unread: [] });
+    expect(watcher.picture().moves).toHaveLength(7);
+    network.deaf = false;
+    await watcher.refresh();
+    expect(watcher.picture().wallets[0]!.silent).toEqual([]);
+  });
+
+  it("shows only what is held where the server has no key for it", async () => {
+    world.index = async () => { throw new NotOpen("not enabled"); };
+    const { watcher } = await added();
+    expect(watcher.picture().wallets[0]).toMatchObject({ failed: false, silent: [], unread: ["sol"] });
+    expect([watcher.picture().wallets[0]!.holdings.length, watcher.picture().moves.length]).toEqual([2, 0]);
   });
 });
 

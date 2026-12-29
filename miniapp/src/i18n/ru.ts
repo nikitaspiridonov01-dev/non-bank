@@ -777,7 +777,7 @@ const wallets: PartWords["wallets"] = {
     ltc: "Только этот адрес. Приложение-кошелёк может брать новый для каждого платежа.",
     tron: "TRX и USDT.",
     evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} и ещё ${EVM.length - 2}: монеты этих сетей, USDT, USDC и некоторые другие.`,
-    sol: "Пока только баланс SOL: без токенов и переводов.",
+    sol: "SOL и знакомые нам токены: USDC, USDT, JUP, BONK и другие.",
   },
   unnamed: (family) => `Кошелёк ${FAMILY[family]}`,
 
@@ -791,7 +791,6 @@ const wallets: PartWords["wallets"] = {
   latestOnly: "Здесь последние переводы. Более ранние пока не загружаются.",
   silent: (names) => `${names}: последние переводы сейчас загрузить не удалось.`,
   silentOne: "Последние переводы сейчас загрузить не удалось.",
-  solNote: "В Solana пока читается только баланс SOL.",
   holdsOnly: (names) => `${names}: пока читается только баланс, без переводов.`,
   refreshed: (ago) => `Обновлено ${ago}`,
   justNow: "только что",

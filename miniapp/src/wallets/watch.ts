@@ -59,11 +59,12 @@ interface Kept {
   moves: Move[];
   silent: Network[];
   unread: Network[];
-  /** What our server told last of each network that is for it to ask about. */
+  /** What our server told last of each network that is for it to ask about, and of each place there that is told of apart. */
   told: Heard;
 }
 
-type Heard = Partial<Record<Network, {
+/** Under a network's name, and under "network/account" (see `Used` in the core). */
+type Heard = Partial<Record<string, {
   /** What the address held there, and how much it had sent, when that was told (see `Used` in the core). */
   state: string;
   /** In milliseconds. */
@@ -81,6 +82,8 @@ export const OLD_MS = 10 * 60_000;
 export const SEEN_MS = 60_000;
 /** What came and left again doesn't show in what is held: once in this long our server is asked what happened even where nothing seems to have. */
 const UNSEEN_MS = 24 * 3_600_000;
+/** As many questions to our server at once. It has one key for everybody, which may ask only so much in a second. */
+const ABREAST = 4;
 /** The indexes are free to ask, and ask in return not to be asked too often: this long is left between two questions to one of them. */
 const GAPS: Readonly<Record<string, number>> = { "tonapi.io": 1100, "api.routescan.io": 600, "api.trongrid.io": 1200 };
 const GAP_MS = 120;
@@ -253,17 +256,32 @@ export class Watcher {
    */
   async #askServer(address: string, used: readonly Used[], told: Heard): ReturnType<AskServer> {
     const now = Date.now();
-    const due = used.filter(({ network, state }) => {
-      const last = told[network];
-      return !last?.sure || last.state !== state || now - last.at >= UNSEEN_MS;
+    const key = ({ network, account }: Used) => (account === undefined ? network : `${network}/${account}`);
+    const due = used.filter((one) => {
+      const last = told[key(one)];
+      return !last?.sure || last.state !== one.state || now - last.at >= UNSEEN_MS;
     });
-    const networks = due.map(({ network }) => network);
-    const { moves, silent, unread } = networks.length === 0 ? { moves: [], silent: [], unread: [] }
-      : await this.#desk.api("wallet_moves", { address, networks }).catch(() => ({ moves: [], silent: networks, unread: [] }));
-    for (const { network, state } of due) {
-      if (!silent.includes(network)) told[network] = { state, at: now, sure: told[network]?.state === state, unread: unread.includes(network) };
+    // Networks are asked about together, and a place that is told of apart by itself.
+    const together = due.filter(({ account }) => account === undefined);
+    const questions = [...(together.length > 0 ? [together] : []), ...due.filter(({ account }) => account !== undefined).map((one) => [one])];
+    const moves: Move[] = [];
+    const silent = new Set<Network>();
+    for (let i = 0; i < questions.length; i += ABREAST) {
+      await Promise.all(questions.slice(i, i + ABREAST).map(async (asked) => {
+        const networks = asked.map(({ network }) => network);
+        const account = asked[0]!.account;
+        const answer = await this.#desk.api("wallet_moves", { address, networks, ...(account !== undefined && { account }) })
+          .catch((): Awaited<ReturnType<AskServer>> => ({ moves: [], silent: networks, unread: [] }));
+        moves.push(...answer.moves);
+        for (const network of answer.silent) silent.add(network);
+        for (const one of asked) {
+          if (answer.silent.includes(one.network)) continue;
+          told[key(one)] = { state: one.state, at: now, sure: told[key(one)]?.state === one.state, unread: answer.unread.includes(one.network) };
+        }
+      }));
     }
-    return { moves, silent, unread: used.flatMap(({ network }) => (told[network]?.unread && !silent.includes(network) ? [network] : [])) };
+    const unread = new Set(used.filter((one) => told[key(one)]?.unread && !silent.has(one.network)).map(({ network }) => network));
+    return { moves, silent: [...silent], unread: [...unread] };
   }
 
   picture = (): Picture => {

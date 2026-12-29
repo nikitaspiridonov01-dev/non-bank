@@ -20,13 +20,12 @@ export interface NetworkInfo {
   /**
    * Set where what happened at an address is told only to those with a key.
    * The keyless index asked for Ethereum and its kin (see sources.ts) says
-   * "chain not supported" of these. Our own server has a key for another
-   * one, and asks it for the phone (packages/server/src/wallets.ts); what
-   * the address holds the phone reads for itself, as everywhere.
+   * "chain not supported" of these, and Solana's public nodes keep what
+   * happened for a few days. Our own server has a key for another one, and
+   * asks it for the phone (packages/server/src/wallets.ts); what the address
+   * holds the phone reads for itself, as everywhere.
    */
   byServer?: true;
-  /** Set where only what an address holds is read: Solana's public nodes keep what happened for a few days. */
-  holdsOnly?: true;
 }
 
 /** In the order they are shown in. A family's first network is the one its addresses are named after. */
@@ -35,7 +34,7 @@ export const NETWORKS: readonly NetworkInfo[] = [
   { id: "btc", family: "btc", name: "Bitcoin", coin: "BTC", decimals: 8 },
   { id: "eth", family: "evm", name: "Ethereum", coin: "ETH", decimals: 18, chain: 1, node: "ethereum-rpc" },
   { id: "tron", family: "tron", name: "TRON", coin: "TRX", decimals: 6 },
-  { id: "sol", family: "sol", name: "Solana", coin: "SOL", decimals: 9, holdsOnly: true },
+  { id: "sol", family: "sol", name: "Solana", coin: "SOL", decimals: 9, byServer: true },
   { id: "ltc", family: "ltc", name: "Litecoin", coin: "LTC", decimals: 8 },
   { id: "bnb", family: "evm", name: "BNB Chain", coin: "BNB", decimals: 18, chain: 56, node: "bsc-rpc", byServer: true },
   { id: "base", family: "evm", name: "Base", coin: "ETH", decimals: 18, chain: 8453, node: "base-rpc", byServer: true },
@@ -59,6 +58,9 @@ const DOLLARS: Token = ["USDT", 6];
 const CIRCLE: Token = ["USDC", 6];
 const DAI: Token = ["DAI", 18];
 
+/** Solana's own coin as one of its tokens, which is how programs there handle it. It is worth what the coin is, and is counted with it. */
+export const WRAPPED_SOL = "So11111111111111111111111111111111111111112";
+
 /**
  * A token is told by the address of its contract, written the way the
  * network's index writes it, and never by its name: anyone can make a
@@ -74,8 +76,28 @@ export const TOKENS: Readonly<Record<Network, Readonly<Record<string, Token>>>> 
   btc: {},
   ltc: {},
   tron: { TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t: DOLLARS },
-  // Only the coin itself is asked about there, see sources.ts.
-  sol: {},
+  // Its public node tells of ten accounts at a time, and each of these is one: they are asked about in two questions.
+  sol: {
+    EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: CIRCLE,
+    Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: DOLLARS,
+    HzwqbKZw8HxMN6bF2yFZNrht3c2iXXzpKcFu7uBEDKtr: ["EURC", 6],
+    "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo": ["PYUSD", 6],
+    "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH": ["USDG", 6],
+    USD1ttGY1N17NEEHLmELoaybftRBUSErhqYiQzvEmuB: ["USD1", 6],
+    USDSwr9ApdHk5bvJKMjzff41FfuX8bSxdKcR81vTwcA: ["USDS", 6],
+    DEkqHyPN7GMRJ5cArtQFAWefqbZb33Hyf6s5iCwjEonT: ["USDe", 9],
+    [WRAPPED_SOL]: ["SOL", 9],
+    JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN: ["JUP", 6],
+    DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263: ["BONK", 5],
+    "6p6xgHyF7AeE6TZkSmFsko444wqoP15icUSqi2jfGiPN": ["TRUMP", 6],
+    EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm: ["WIF", 6],
+    "2zMMhcVQEXDtdE6vsFS7S7D5oUodfJHE8vd1gnBouauv": ["PENGU", 6],
+    pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn: ["PUMP", 6],
+    HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3: ["PYTH", 6],
+    "4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R": ["RAY", 6],
+    jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL: ["JTO", 9],
+    rndrizKT3MK1iimdxRdWabcF7Zg7AR5T4nud4EkHBof: ["RENDER", 8],
+  },
   eth: {
     "0xdac17f958d2ee523a2206206994597c13d831ec7": DOLLARS,
     "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48": CIRCLE,

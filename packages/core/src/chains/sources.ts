@@ -12,13 +12,14 @@
 //              api.routescan.io for what happened, on the two of them it serves
 //              without a key, Ethereum and Avalanche; our own server for the
 //              rest (see `byServer` in networks.ts)
-//   Solana     a public node, which tells only how much of the coin itself there is
+//   Solana     a public node for what is held; our own server for what happened
 
 import { stableId } from "../id.ts";
 import type { Minor } from "../money.ts";
 import { type Family, tronAddress } from "./address.ts";
 import { type Move, type Side, moveId, toApp } from "./moves.ts";
-import { type Network, type NetworkInfo, TOKENS, networkOf, networksOf } from "./networks.ts";
+import { type Network, type NetworkInfo, TOKENS, WRAPPED_SOL, networkOf, networksOf } from "./networks.ts";
+import { LATER_TOKEN_PROGRAM, TOKEN_PROGRAM, tokenAccount } from "./solana.ts";
 
 /**
  * Asks an index: a plain GET, or a POST of `body` as JSON. Resolves with
@@ -57,6 +58,8 @@ export interface Look {
 /** A network the address was used on, and what can be told of it from outside: `state` is another whenever what the address holds there is, or how many transactions it has sent. */
 export interface Used {
   network: Network;
+  /** Where the address keeps one of its tokens, when that is what is meant: on Solana each has a place of its own, and what happened there is told apart. */
+  account?: string;
   state: string;
 }
 
@@ -104,7 +107,7 @@ export function look(ask: Ask, family: Family, address: string, now: number, ask
     case "ltc": return lookCoins(ask, "ltc", address, now, ["https://litecoinspace.org/api"]);
     case "tron": return lookTron(ask, address);
     case "evm": return lookEvm(ask, address, askServer);
-    case "sol": return lookSol(ask, address);
+    case "sol": return lookSol(ask, address, askServer);
   }
 }
 
@@ -390,10 +393,59 @@ async function movesEvm(ask: Ask, info: NetworkInfo, address: string): Promise<M
 
 // Solana
 
-async function lookSol(ask: Ask, address: string): Promise<Look> {
+/** As many accounts the public node tells of at once. */
+const AT_ONCE = 10;
+/** Kept by the later of the two programs. */
+const LATER: ReadonlySet<string> = new Set([
+  "2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo", "2u1tszSeqZ3qBWF3uNGPFc8TzMk2tdiwknnRMWGWjGWH", "pumpCmXqMfrsAkQ5r49WcJnRayYRqmXz6ae8H7H9Dfn",
+]);
+
+const kept = new Map<string, readonly string[]>();
+
+/** Where an address keeps each of the tokens the app knows, in their order. It is a matter of some milliseconds, and never changes: worked out once. */
+export function solanaAccounts(address: string): readonly string[] {
+  const known = kept.get(address);
+  if (known) return known;
+  const accounts = Object.keys(TOKENS.sol).map((mint) => tokenAccount(address, mint, LATER.has(mint) ? LATER_TOKEN_PROGRAM : TOKEN_PROGRAM));
+  kept.set(address, accounts);
+  return accounts;
+}
+
+async function lookSol(ask: Ask, address: string, askServer?: AskServer): Promise<Look> {
   const info = networkOf("sol");
-  const answer = object(await ask("https://solana-rpc.publicnode.com", { jsonrpc: "2.0", id: 1, method: "getBalance", params: [address] }));
-  if (answer.error !== undefined) throw new AskError(502);
-  // The public nodes keep a few days of what happened, and tell nothing of tokens: only the coin is read, and the app says that this is all.
-  return { holdings: holdings(info, toApp(Math.round(number(object(answer.result).value)), info.decimals, info.coin), []), moves: [], silent: [] };
+  const tokens = Object.entries(TOKENS.sol);
+  const accounts = solanaAccounts(address);
+  const all = [address, ...accounts];
+  const parts = await Promise.all(Array.from({ length: Math.ceil(all.length / AT_ONCE) }, async (_, i) => {
+    const asked = all.slice(i * AT_ONCE, (i + 1) * AT_ONCE);
+    const { result } = object(await ask("https://solana-rpc.publicnode.com", {
+      jsonrpc: "2.0", id: 1, method: "getMultipleAccounts", params: [asked, { encoding: "jsonParsed", commitment: "confirmed" }],
+    }));
+    const { value } = object(result);
+    // A refusal comes as words where the accounts would be.
+    if (!Array.isArray(value) || value.length !== asked.length) throw new AskError(502);
+    return value as unknown[];
+  }));
+  const [own, ...places] = parts.flat();
+  const lamports = Math.round(number(object(own).lamports));
+  /** How much of each token there is, in its smallest units. Null where the address has no place for it: it was never held. */
+  const units = places.map((account) => (account === null ? null : string(object(object(object(object(object(account).data).parsed).info).tokenAmount).amount) || "0"));
+  let coin = BigInt(lamports);
+  const held = tokens.flatMap(([mint, [currency, decimals]], i): Holding[] => {
+    const some = units[i];
+    if (!some) return [];
+    if (mint !== WRAPPED_SOL) return [{ network: "sol", currency, amount: toApp(some, decimals, currency) }];
+    coin += BigInt(some);
+    return [];
+  });
+  const seen: Look = { holdings: holdings(info, toApp(coin, info.decimals, info.coin), held), moves: [], silent: [] };
+  // One that has nothing and no place for anything was never used, or was left for good.
+  if (lamports === 0 && units.every((some) => some === null)) return seen;
+  if (!askServer) return { ...seen, unread: ["sol"] };
+  // Whatever the wallet signs costs it something: its own list has something new when its coin is another. What came to where it keeps a token is only on the list of that.
+  const told = await askServer(address, [
+    { network: "sol", state: stableId("s", String(lamports)) },
+    ...accounts.flatMap((account, i): Used[] => (units[i] === null ? [] : [{ network: "sol", account, state: stableId("s", units[i]!) }])),
+  ]).catch((): Awaited<ReturnType<AskServer>> => ({ moves: [], silent: ["sol"], unread: [] }));
+  return { ...seen, moves: newestFirst([...new Map(told.moves.map((move) => [move.id, move])).values()]), silent: told.silent, ...(told.unread.length > 0 && { unread: told.unread }) };
 }

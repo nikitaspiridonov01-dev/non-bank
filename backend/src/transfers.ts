@@ -1,13 +1,13 @@
-// What happened at an address on Base, Polygon, BNB Chain and others, asked
-// of Alchemy's index with the project's own key. What is asked, and what it
+// What happened at an address on Base, Polygon, Solana and others, asked of
+// Alchemy's index with the project's own key. What is asked, and what it
 // means, is in packages/server/src/wallets.ts; here is only the way there.
 //
 // What it costs (alchemy.com/docs/reference/compute-unit-costs, as of
 // December 2026): a list of transfers takes 120 units, so a look at one
 // network, which is two lists, takes 240 of the 30 million a month that are
-// free. The server stops at four thousand looks a day. No more than 300
-// units a second may be spent, counted over ten: whoever is told so asks
-// once more a moment later.
+// free, and one at a list of Solana's transactions 100. The server stops at
+// four thousand looks a day. No more than 300 units a second may be spent,
+// counted over ten: whoever is told so asks once more a moment later.
 //
 // The key goes in a header, never in the address: addresses end up in logs.
 
@@ -16,6 +16,7 @@ import { type AskIndex, NotOpen } from "../../packages/server/src/index.ts";
 /** What each network is called in the addresses of its nodes there. */
 const NODES: Readonly<Partial<Record<Parameters<AskIndex>[0], string>>> = {
   bnb: "bnb", base: "base", arbitrum: "arb", optimism: "opt", polygon: "polygon", gnosis: "gnosis", unichain: "unichain", robinhood: "robinhood",
+  sol: "solana",
 };
 /** The wallet's page waits for this along with everything else it asks: past that it is better off with the balance alone. */
 const TIMEOUT_MS = 6000;

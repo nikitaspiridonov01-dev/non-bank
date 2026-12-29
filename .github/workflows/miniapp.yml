@@ -11,8 +11,8 @@ name: miniapp
 #                               (or TELEGRAM_BOT_TOKEN_STAGING, which wins)
 #   TELEGRAM_OWNER_IDS          optional: Telegram ids that may use /stats
 #   ALCHEMY_KEY                 optional: opens what happened at an address on
-#                               Base, Polygon, BNB Chain and others; without
-#                               it their balances are read and nothing else
+#                               Base, Polygon, BNB Chain, Solana and others;
+#                               without it only their balances are read
 #   CLOUDFLARE_API_TOKEN        as in backend-deploy, and "D1: Edit"
 #   CLOUDFLARE_ACCOUNT_ID
 
@@ -71,6 +71,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: node backend/scripts/transfers.mjs
         env:
           ALCHEMY_KEY: ${{ secrets.ALCHEMY_KEY }}
@@ -155,9 +158,9 @@ jobs:
         env:
           ALCHEMY_KEY: ${{ secrets.ALCHEMY_KEY }}
         run: |
-          # What happened at a wallet on Base, Polygon and others is asked with it (src/transfers.ts).
+          # What happened at a wallet on Base, Polygon, Solana and others is asked with it (src/transfers.ts).
           if [ -n "$ALCHEMY_KEY" ]; then printf %s "$ALCHEMY_KEY" | npx wrangler secret put ALCHEMY_KEY --env staging > /dev/null && echo "ALCHEMY_KEY is set"
-          else echo "::warning::No secret ALCHEMY_KEY: on Base, Polygon and others only the balances are read"; fi
+          else echo "::warning::No secret ALCHEMY_KEY: on Base, Polygon, Solana and others only the balances are read"; fi
       - name: Is it alive
         if: inputs.deploy == 'staging'
         run: |

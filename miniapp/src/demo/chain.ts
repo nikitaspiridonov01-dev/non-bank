@@ -1,12 +1,13 @@
-// What the public indexes of the networks would answer about three wallets,
+// What the public indexes of the networks would answer about four wallets,
 // made up for the demo: one on TON, one of Bitcoin, one of Ethereum and its
-// kin, which was used on Base too, where the server asks what happened. Each
-// answer has the shape its index gives it, so the app and the server read
-// them the way they read the real ones (packages/core/src/chains/sources.ts,
-// packages/server/src/wallets.ts).
+// kin, which was used on Base too, and one of Solana. On the last two the
+// server asks what happened. Each answer has the shape its index gives it,
+// so the app and the server read them the way they read the real ones
+// (packages/core/src/chains/sources.ts, packages/server/src/wallets.ts and
+// solana.ts).
 // About any other address the indexes are silent here: the demo asks nobody.
 
-import { shown } from "@nonbank/core/chains";
+import { TOKEN_PROGRAM, WRAPPED_SOL, shown, toBase58, tokenAccount } from "@nonbank/core/chains";
 import type { AskIndex } from "@nonbank/server";
 import type { Services } from "../data/store.ts";
 import { savedCc } from "./cc.ts";
@@ -113,9 +114,91 @@ function routescan(chain: string, action: string, now: number): unknown {
   return { status: rows.length > 0 ? "1" : "0", message: rows.length > 0 ? "OK" : "No transactions found", result: rows };
 }
 
-/** The index our server asks about the networks that one doesn't serve. On Base the address was used three times: it was paid, exchanged a little for the network's own coin, and paid at the same cafe as on Ethereum. */
+// Solana. Each of these is of the demo's own making, and nobody has a key to it.
+
+const SOL = "5mg1LQUQjrqp5GN7dT5L98ZbdWhbR5GJtzKz1fMjSTjZ";
+const SOL_CAFE = "477V7V9Qi8rKV1vEg33ZudRYxsrhVfFsG5fjyDdGDHYm";
+const SOL_FRIEND = "5QjyJx5jB1pRYLxTNHqzAKcpxkbgho21T6f3fiy5eb56";
+const SOL_FROM = "cCRwE57DMH6Aa6BXnp6LzTJQnKnUFtdbWpxM4Begn1f";
+const SOL_DEX = "FZRvEiLiDt3iNqXXfMpGqmMpAbSxj5pBDy3KaPsNZwyc";
+const SOL_USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const MEMO = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+/** What an account of a token has to hold of the coin to be there. */
+const PLACE = 2_039_280;
+/** Where somebody keeps their dollars there. */
+const purse = (owner: string) => tokenAccount(owner, SOL_USDC, TOKEN_PROGRAM);
+
+/** What the node tells of the accounts it is asked about: what lies in the wallet itself, and where it keeps its dollars. The other places aren't there. */
+function solanaNode(body: string): unknown {
+  const { id, params: [asked] } = JSON.parse(body) as { id: number; params: [string[]] };
+  const own = purse(SOL);
+  return {
+    jsonrpc: "2.0", id,
+    result: { context: { slot: 487_548_047 }, value: asked.map((account) => (account === SOL ? { lamports: 449_985_000, owner: "11111111111111111111111111111111", data: ["", "base64"], executable: false, space: 0 }
+      : account !== own ? null : {
+        lamports: PLACE, owner: TOKEN_PROGRAM, executable: false, space: 165,
+        data: { program: "spl-token", parsed: { type: "account", info: { mint: SOL_USDC, owner: SOL, state: "initialized", tokenAmount: { amount: "248000000", decimals: 6, uiAmount: 248, uiAmountString: "248" } } } },
+      })) },
+  };
+}
+
+/** What somebody had of a token before a transaction and after it, in its smallest units. Null: they had no place for it yet. */
+type Dollars = [owner: string, before: number | null, after: number, mint?: string];
+
+/** Everything that happened at the wallet or at its purse, newest first, with all the accounts each transaction had in it. */
+function solanaHistory(now: number): unknown[] {
+  /** `coins`: how much of the coin each account had before and after, with what it cost whoever signed, who is the first of them. */
+  const transaction = (n: number, days: number, coins: [string, number, number][], dollars: Dollars[] = [], memo = "") => {
+    const kept = dollars.map(([owner, before, after, mint = SOL_USDC]) => ({ owner, mint, before, after, at: mint === SOL_USDC ? purse(owner) : tokenAccount(owner, mint, TOKEN_PROGRAM) }));
+    const lies = (mint: string, amount: number | null) => (amount === null ? 0 : PLACE + (mint === WRAPPED_SOL ? amount : 0));
+    const balances = (of: "before" | "after") => kept.flatMap(({ owner, mint, [of]: amount }, i) => (amount === null ? [] : [
+      { accountIndex: coins.length + i, mint, owner, programId: TOKEN_PROGRAM, uiTokenAmount: { amount: String(amount), decimals: mint === SOL_USDC ? 6 : 9 } },
+    ]));
+    return {
+      blockTime: now - Math.round(days * DAY), slot: 487_000_000 - n, transactionIndex: n, version: 0,
+      transaction: {
+        signatures: [hex(`${n}Fz7Qk`, 88)],
+        message: {
+          accountKeys: [...coins.map(([address]) => address), ...kept.map(({ at }) => at), MEMO],
+          instructions: memo ? [{ programIdIndex: coins.length + kept.length, accounts: [], data: toBase58(new TextEncoder().encode(memo)) }] : [],
+        },
+      },
+      meta: {
+        err: null, fee: 5000, loadedAddresses: { writable: [], readonly: [] },
+        preBalances: [...coins.map(([, before]) => before), ...kept.map(({ mint, before }) => lies(mint, before)), 1],
+        postBalances: [...coins.map(([, , after]) => after), ...kept.map(({ mint, after }) => lies(mint, after)), 1],
+        preTokenBalances: balances("before"), postTokenBalances: balances("after"),
+      },
+    };
+  };
+  const BILLION = 1_000_000_000;
+  return [
+    transaction(1, 1.6, [[SOL, 449_990_000, 449_985_000]], [[SOL, 254_400_000, 248_000_000], [SOL_CAFE, 910_000_000, 916_400_000]]),
+    transaction(2, 3.4, [[SOL, 699_995_000, 449_990_000], [SOL_FRIEND, 3 * BILLION, 3.25 * BILLION]], [], "concert ticket"),
+    // Dollars sent to where the wallet keeps its own: the wallet isn't named anywhere in it.
+    transaction(3, 4.6, [[SOL_FRIEND, 3 * BILLION + 5000, 3 * BILLION]], [[SOL_FRIEND, 60_000_000, 48_000_000], [SOL, 242_400_000, 254_400_000]], "cinema"),
+    transaction(4, 5.7, [[SOL, 1.2 * BILLION, 699_995_000]], [[SOL, 212_000_000, 242_400_000], [SOL_DEX, 9_000_000_000, 8_969_600_000], [SOL_DEX, 70 * BILLION, 70.5 * BILLION, WRAPPED_SOL]]),
+    // The first of them came along with the place to keep them in, which the sender paid for.
+    transaction(5, 8.8, [[SOL_FROM, 900 * BILLION, 900 * BILLION - 5000 - PLACE], [SOL, 1.2 * BILLION, 1.2 * BILLION]], [[SOL_FROM, 5_000_000_000, 4_788_000_000], [SOL, null, 212_000_000]]),
+    transaction(6, 16.2, [[SOL_FROM, 901.2 * BILLION + 5000, 900 * BILLION], [SOL, 0, 1.2 * BILLION]]),
+  ];
+}
+
+/**
+ * The index our server asks about the networks that one doesn't serve, and
+ * about Solana. On Base the address was used three times: it was paid,
+ * exchanged a little for the network's own coin, and paid at the same cafe
+ * as on Ethereum.
+ */
 export const demoIndex: AskIndex = async (network, questions) => {
   const now = Math.floor(Date.now() / 1000);
+  if (network === "sol") {
+    return (questions as { params: [string] }[]).map(({ params: [account] }) => {
+      const data = solanaHistory(now).filter((one) => (one as { transaction: { message: { accountKeys: string[] } } }).transaction.message.accountKeys.includes(account));
+      if (data.length === 0) throw new Error("nothing is known here of any other");
+      return { data, paginationToken: null };
+    });
+  }
   const transfer = (n: number, days: number, part: string, from: string, to: string, value: bigint, contract: string | null = null) => {
     const hash = `0x${hex(`ba5e${n}`, 64)}`;
     return {
@@ -134,7 +217,7 @@ export const demoIndex: AskIndex = async (network, questions) => {
 };
 
 /** The addresses to try, as their owners would paste them. */
-export const SAMPLE_WALLETS: readonly string[] = [shown({ family: "ton", address: TON }), BTC, EVM];
+export const SAMPLE_WALLETS: readonly string[] = [shown({ family: "ton", address: TON }), BTC, EVM, SOL];
 
 function answer(url: string, body: string | undefined): unknown {
   const { host, pathname, searchParams } = new URL(url);
@@ -148,6 +231,8 @@ function answer(url: string, body: string | undefined): unknown {
     const path = after(`/api/address/${BTC}`);
     return path === null ? null : bitcoin(path, now);
   }
+  // Of the places where a wallet of Solana keeps its tokens the second ten are asked about without it.
+  if (host === "solana-rpc.publicnode.com") return solanaNode(body ?? "");
   if (host.endsWith(".publicnode.com")) return body?.includes(EVM) ? node(host.split(".")[0]!, body) : null;
   if (host === "api.routescan.io") {
     const chain = /\/evm\/(\d+)\//.exec(pathname)?.[1] ?? "";
@@ -157,7 +242,7 @@ function answer(url: string, body: string | undefined): unknown {
   return /blockstream\.info|litecoinspace\.org|trongrid\.io/.test(host) ? null : undefined;
 }
 
-/** Answers what the app asks the outside world: the rates, as CC had them, and the indexes of the networks, about the three wallets above. */
+/** Answers what the app asks the outside world: the rates, as CC had them, and the indexes of the networks, about the four wallets above. */
 export const demoFetch: Services["fetch"] = async (url, body) => {
   const said = answer(url, body);
   if (said === undefined) return savedCc(url);

@@ -6,3 +6,5 @@ export * from "./address.ts";
 export * from "./networks.ts";
 export * from "./moves.ts";
 export * from "./sources.ts";
+export { TOKEN_PROGRAM, tokenAccount } from "./solana.ts";
+export { fromBase58, toBase58 } from "./bytes.ts";

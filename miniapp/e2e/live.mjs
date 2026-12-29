@@ -65,6 +65,8 @@ const documents = (chat) => botCalls.filter(({ method, params }) => method === "
 // The index of transfers the server asks: about one address, on three networks, each with an answer of its own kind.
 
 const WATCHED = "0x3333333333333333333333333333333333333333";
+/** And one of Solana, with where it keeps its dollars: made up, nobody has a key to it. */
+const [SOLANA, PURSE, DOLLARS] = ["5mg1LQUQjrqp5GN7dT5L98ZbdWhbR5GJtzKz1fMjSTjZ", "AaZjPmYu6r8XwzHXcMhnpPM4on5pK8mMY5NWxM7My2j1", "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"];
 /** @type {{ url: string, key: string, body: string }[]} */
 const indexCalls = [];
 const index = createServer(async (req, res) => {
@@ -78,6 +80,20 @@ const index = createServer(async (req, res) => {
   };
   // One the key doesn't open, and one that has a bad day.
   if (req.url === "/polygon") return say(403, { jsonrpc: "2.0", id: 1, error: { code: -32600, message: "MATIC_MAINNET is not enabled for this app." } });
+  if (req.url === "/solana") {
+    // A list of whole transactions, the wallet's own or that of the place where its dollars are: in one it paid somebody, in the other dollars came.
+    const [{ id, params: [account] }] = JSON.parse(body);
+    const purses = (theirs, own) => [["J5friend", theirs], [SOLANA, own]].map(([owner, amount], i) => ({ accountIndex: i + 1, owner, mint: DOLLARS, uiTokenAmount: { amount: String(amount), decimals: 6 } }));
+    const [paid, came] = [
+      { keys: [SOLANA, "7Cafe"], fee: 5000, before: [900_000_000, 0], after: [649_995_000, 250_000_000] },
+      { keys: ["J5friend", "J5purse", PURSE], fee: 5000, before: [9e9, 2_039_280, 2_039_280], after: [9e9 - 5000, 2_039_280, 2_039_280], tokens: [purses(80_000_000, 0), purses(0, 80_000_000)] },
+    ].map(({ keys, fee, before, after, tokens = [[], []] }, i) => ({
+      blockTime: Math.floor(Date.now() / 1000) - (i + 1) * 86_400, slot: 9 - i, version: 0,
+      transaction: { signatures: [String(i + 1).repeat(88)], message: { accountKeys: keys, instructions: [] } },
+      meta: { err: null, fee, preBalances: before, postBalances: after, preTokenBalances: tokens[0], postTokenBalances: tokens[1], loadedAddresses: { writable: [], readonly: [] } },
+    }));
+    return say(200, [{ jsonrpc: "2.0", id, result: { data: account === SOLANA ? [paid] : account === PURSE ? [came] : [], paginationToken: null } }]);
+  }
   if (req.url !== "/base") return say(500, { error: "out of order" });
   const dollars = (n, days, from, to, amount) => ({
     hash: `0x${String(n).repeat(64)}`, uniqueId: `0x${String(n).repeat(64)}:log:${n}`, category: "erc20", from, to, value: amount,
@@ -1112,6 +1128,35 @@ await run({
       same(asked.at(-1).networks, networks, "only about what may have something new");
     }
     same(await wallet.locator(".move-row").count(), 2, "what is known of Base stays");
+    same(page.errors, [], "errors");
+  },
+
+  "what happened at an address of Solana is asked by the server, about the wallet and about the place where it keeps its dollars": async () => {
+    const page = await enter(7303, "Wanda", undefined, undefined, (route) => route.fulfill({
+      contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ base: "USD", updated_at: new Date().toISOString(), rates: { USD: 1, EUR: 0.9, USDC: 1, SOL: 0.02 } }),
+    }));
+    const [asked, nodes, earlier] = [[], [], indexCalls.length];
+    page.on("request", (request) => { if (request.url().endsWith("/v2/wallet_moves")) asked.push(JSON.parse(request.postData())); });
+    await page.route("https://solana-rpc.publicnode.com/**", (route) => {
+      const { id, method, params: [accounts] } = JSON.parse(route.request().postData());
+      nodes.push([method, accounts.length]);
+      const value = accounts.map((account) => (account === SOLANA ? { lamports: 649_995_000, data: ["", "base64"] }
+        : account === PURSE ? { lamports: 2_039_280, data: { parsed: { type: "account", info: { owner: SOLANA, tokenAmount: { amount: "80000000", decimals: 6 } } } } } : null));
+      return route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ jsonrpc: "2.0", id, result: { context: { slot: 1 }, value } }) });
+    });
+    await page.getByRole("button", { name: "Settings" }).click();
+    await setting(page, "Crypto wallets").click();
+    await page.getByRole("button", { name: "Add an address" }).click();
+    await page.locator("#wallet-address").fill(SOLANA);
+    await page.locator(".sheet .wallet-form").getByRole("button", { name: "Add", exact: true }).click();
+    const wallet = page.locator(".layer.wallet");
+    await becomes(() => wallet.locator(".move-row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())), ["🙂 To 7Cafe −SOL 0.25 $12.50", "🙂 From J5friend +USDC 80 $80"], "what it paid, and what came to it");
+    await becomes(text(wallet.locator(".card-amount")), "$112.50", "what it holds, the dollars with it");
+    same(nodes, [["getMultipleAccounts", 10], ["getMultipleAccounts", 10]], "the phone asked a public node what is held");
+    same(asked, [{ address: SOLANA, networks: ["sol"] }, { address: SOLANA, networks: ["sol"], account: PURSE }], "and our server what happened, of each place by itself");
+    const calls = indexCalls.slice(earlier);
+    same([calls.map(({ url, body }) => [url, JSON.parse(body)[0].params[0]]).sort((a, b) => (a[1] < b[1] ? -1 : 1)), calls.every(({ key }) => key === `Bearer ${INDEX_KEY}`)], [[["/solana", SOLANA], ["/solana", PURSE]], true], "which asked the index with its key");
     same(page.errors, [], "errors");
   },
 

@@ -9,12 +9,15 @@
 // about which.
 //
 // The index is Alchemy's, asked by its `alchemy_getAssetTransfers`
-// (alchemy.com/docs/data/transfers-api). What it does and what it doesn't
-// was asked of itself, by backend/scripts/transfers.mjs.
+// (alchemy.com/docs/data/transfers-api), and on Solana, which has no such
+// list, by `getTransactionsForAddress`: what comes of that is read in
+// solana.ts. What it does and what it doesn't was asked of itself, by
+// backend/scripts/transfers.mjs.
 
 import { type Move, NETWORKS, type Network, TOKENS, moveId, networkOf, toApp } from "../../core/src/chains/index.ts";
 import { type Context, dayOf } from "./context.ts";
 import { type Input, bad, list, matching } from "./input.ts";
+import { movesSolana } from "./solana.ts";
 
 /** Asks the index of a network some questions at once, as JSON-RPC has it. Resolves with what each came to, in their order, and throws when any of them came to nothing. */
 export type AskIndex = (network: Network, questions: readonly object[]) => Promise<readonly unknown[]>;
@@ -25,8 +28,10 @@ export class NotOpen extends Error {}
 /**
  * A look at one network is two questions of 120 units each, and the key has
  * 30 million of them a month: four thousand looks a day come to 29 million.
- * That is everyone's. One user may look sixty times in a row, which is ten
- * addresses used on six networks each, and once more every five minutes.
+ * On Solana it is one question of 100, about the address or about the place
+ * it keeps one of its tokens in. That is everyone's. One user may look sixty
+ * times in a row, which is ten addresses used on six networks each, and once
+ * more every five minutes.
  */
 const A_DAY = 4000;
 const EVERY = 5 * 60;
@@ -47,14 +52,25 @@ export interface WalletMoves {
   unread: Network[];
 }
 
-/** What happened at an address of Ethereum's kin on the networks that are named: the latest of each. */
+const EVM = /^0x[0-9a-f]{40}$/;
+const SOLANA = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+/**
+ * What happened at an address on the networks that are named, all of its
+ * own kind: the latest of each. On Solana that is of one `account` of the
+ * address at a time, where it is named: a list is half a megabyte there,
+ * and reading several at once takes longer than the host allows.
+ */
 export async function walletMoves(ctx: Context, input: Input): Promise<WalletMoves> {
-  const address = matching(input, "address", /^0x[0-9a-f]{40}$/);
+  const family = EVM.test(String(input.address)) ? "evm" as const : "sol" as const;
+  const address = matching(input, "address", family === "evm" ? EVM : SOLANA);
   const networks = [...new Set(list(input, "networks", NETWORKS.length).map((name): Network => {
-    const info = NETWORKS.find(({ id, byServer }) => id === name && byServer);
+    const info = NETWORKS.find((one) => one.id === name && one.byServer && one.family === family);
     if (!info) throw bad("networks");
     return info.id;
   }))];
+  if (family === "evm" && input.account !== undefined) throw bad("account");
+  const account = input.account === undefined ? address : matching(input, "account", SOLANA);
   const { transfers } = ctx;
   if (!transfers) return { moves: [], silent: [], unread: networks };
   const answer: WalletMoves = { moves: [], silent: [], unread: [] };
@@ -70,7 +86,8 @@ export async function walletMoves(ctx: Context, input: Input): Promise<WalletMov
   if (asked.length === 0) return answer;
   await Promise.all(asked.map(async (network) => {
     try {
-      answer.moves.push(...movesTold(network, await transfers(network, questionsAbout(network, address))));
+      const told = await transfers(network, questionsAbout(network, account));
+      answer.moves.push(...(network === "sol" ? movesSolana(address, account, object(told[0]).data) : movesTold(network, told)));
     } catch (error) {
       (error instanceof NotOpen ? answer.unread : answer.silent).push(network);
     }
@@ -82,6 +99,11 @@ export async function walletMoves(ctx: Context, input: Input): Promise<WalletMov
 
 /** The questions about an address: what came to it and what left it, newest first, and where that is needed what time it is by the network's own clock. */
 export function questionsAbout(network: Network, address: string): object[] {
+  if (network === "sol") {
+    // Transactions come in versions, and one of a later version than named here is refused, and the list along with it.
+    const how = { transactionDetails: "full", encoding: "json", maxSupportedTransactionVersion: 9, sortOrder: "desc", limit: LATEST, commitment: "confirmed", filters: { status: "succeeded" } };
+    return [{ jsonrpc: "2.0", id: 1, method: "getTransactionsForAddress", params: [address, how] }];
+  }
   const about = {
     fromBlock: "0x0", toBlock: "latest", category: ["external", "erc20", ...(OUTSIDE_ONLY.has(network) ? [] : ["internal"])],
     // Of the tokens only those the app tells apart. The network's own coin comes in any case.

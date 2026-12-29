@@ -46,7 +46,7 @@ const en = {
     ltc: "Only this address. A wallet app may use a new one for every payment.",
     tron: "TRX and USDT.",
     evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} and ${EVM.length - 2} more: their coins, USDT, USDC and a few others.`,
-    sol: "Only the SOL balance for now: no tokens and no transfers.",
+    sol: "SOL and the tokens we know: USDC, USDT, JUP, BONK and others.",
   } satisfies Record<Family, string>,
   unnamed: (family: Family) => `${FAMILY[family]} wallet`,
 
@@ -61,7 +61,6 @@ const en = {
   latestOnly: "The latest transfers are here. Earlier ones aren’t fetched yet.",
   silent: (names: string) => `${names}: the latest transfers couldn’t be fetched just now.`,
   silentOne: "The latest transfers couldn’t be fetched just now.",
-  solNote: "On Solana only the balance of SOL is read for now.",
   /** Networks of an address where nobody tells what happened: said once, in place of a list that would never come. */
   holdsOnly: (names: string) => `${names}: only the balance is read for now, transfers aren’t.`,
   refreshed: (ago: string) => `Updated ${ago}`,

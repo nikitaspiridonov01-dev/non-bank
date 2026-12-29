@@ -6,7 +6,12 @@
 //   ALCHEMY_KEY=… node scripts/transfers.mjs
 //
 // or in GitHub: Actions → miniapp → Run workflow → "transfers". It prints
-// how many transfers came and what is said of each, never the key.
+// how many transfers came and what is said of each, never the key. It runs
+// the server's own code as it is, so Node has to be 22.18 or later.
+
+import { TOKEN_PROGRAM, tokenAccount } from "../../packages/core/src/chains/index.ts";
+import { movesSolana } from "../../packages/server/src/solana.ts";
+import { questionsAbout } from "../../packages/server/src/wallets.ts";
 
 const key = (process.env.ALCHEMY_KEY ?? "").trim();
 if (!key) throw new Error("ALCHEMY_KEY is not set");
@@ -131,63 +136,39 @@ const beat = await ask("https://unichain-mainnet.g.alchemy.com/v2", [
 const [now, one] = [1, 2].map((id) => (Array.isArray(beat.said) ? beat.said : []).find((part) => part.id === id)?.result);
 console.log(`  ${beat.status} | the first block at ${Number(now?.timestamp) - Number(now?.number)}, the last one ${Math.round(Date.now() / 1000) - Number(now?.timestamp)} s ago; the latest transfer in block ${Number(one?.transfers?.[0]?.blockNum)}`);
 
-// Solana's node speaks otherwise. What happened at an account comes whole, with all that anybody said and held in each transaction, so
-// how much of it there is matters: whoever asks for it has to read it all. The address is a founder's of the network.
+// Solana's node speaks otherwise: what happened at an account comes whole, with all that anybody held in each transaction. It is asked
+// for here with the server's own question, and read by the server's own code: how many transfers it finds, of what, and how long that takes.
 console.log("\nSolana");
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const FOUNDER = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY";
-const DOLLARS = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const NODE = "https://solana-mainnet.g.alchemy.com/v2";
-const solana = async (method, ...params) => {
+const solana = async (body) => {
   // The key has only so many units a second, and what was asked above has used them up for a while.
   for (let time = 0; ; time += 1) {
-    const answer = await ask(NODE, { jsonrpc: "2.0", id: 1, method, params }, bearer);
-    if (time === 3 || (answer.status !== 429 && answer.said?.error?.code !== 429)) return answer;
+    const answer = await ask(NODE, body, bearer);
+    const error = answer.said?.[0]?.error ?? answer.said?.error;
+    if (time === 3 || (answer.status !== 429 && error?.code !== 429)) return answer;
     await pause(4000);
   }
 };
-const whole = { transactionDetails: "full", encoding: "json", sortOrder: "desc", limit: 50, commitment: "confirmed", filters: { status: "succeeded" } };
-const refused = (answer) => clean(JSON.stringify(answer.said?.error ?? answer.said));
-/** The first name of each transaction: its signature. */
-const names = (answer) => (answer.said?.result?.data ?? []).map(({ transaction, signature }) => signature ?? transaction?.signatures?.[0]);
+const refused = ({ said }) => clean(JSON.stringify(said?.[0]?.error ?? said?.error ?? said));
+/** A founder's of the network, and where it keeps its dollars: worked out as the app does it. */
+const FOUNDER = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY";
+const DOLLARS = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const purse = tokenAccount(FOUNDER, DOLLARS, TOKEN_PROGRAM);
+const count = (moves, by) => moves.reduce((sums, move) => ({ ...sums, [by(move)]: (sums[by(move)] ?? 0) + 1 }), {});
 await pause(10_000);
-for (const version of [undefined, 0, 1, 9]) {
-  const answer = await solana("getTransactionsForAddress", FOUNDER, { ...whole, ...(version !== undefined && { maxSupportedTransactionVersion: version }) });
-  const list = answer.said?.result?.data;
-  if (!list) { console.log(`  up to version ${version}: ${answer.status}, ${refused(answer)}`); continue; }
+const kept = await solana({ jsonrpc: "2.0", id: 1, method: "getTokenAccountsByOwner", params: [FOUNDER, { mint: DOLLARS }, { encoding: "jsonParsed" }] });
+console.log(`  its dollars: ${kept.said?.result ? (kept.said.result.value ?? []).some(({ pubkey }) => pubkey === purse) ? "are where they were worked out to be" : "aren't there" : refused(kept)}`);
+for (const [what, at] of [["the wallet itself", FOUNDER], ["where its dollars are", purse], ["a wallet nobody used", "8hqQd2eXvUd2sLTYyGLTjGJzXfYGqSmjGwvWnaWZ1111"]]) {
+  const answer = await solana(questionsAbout("sol", at));
+  const list = answer.said?.[0]?.result?.data;
+  if (!list) { console.log(`  ${what}: ${answer.status}, ${refused(answer)}`); continue; }
   const text = JSON.stringify(answer.said);
   const began = performance.now();
-  JSON.parse(text);
+  const moves = movesSolana(at === purse ? FOUNDER : at, at, JSON.parse(text)[0].result.data);
   const took = performance.now() - began;
-  const versions = {};
-  for (const { version: one } of list) versions[one] = (versions[one] ?? 0) + 1;
-  const sizes = list.map((one) => JSON.stringify(one).length).sort((a, b) => a - b);
-  console.log(`  up to version ${version}: ${answer.status}, ${list.length} transactions, ${answer.bytes} bytes, ${answer.ms} ms, read in ${took.toFixed(1)} ms; of versions ${JSON.stringify(versions)}; the least ${sizes[0]}, the middle ${sizes[sizes.length >> 1]}, the most ${sizes.at(-1)} bytes`);
-  if (version === 9) {
-    console.log(`  one: ${Object.keys(list[0]).join(", ")}; its meta: ${Object.keys(list[0].meta ?? {}).join(", ")}; its transaction: ${Object.keys(list[0].transaction ?? {}).join(", ")}; its message: ${Object.keys(list[0].transaction?.message ?? {}).join(", ")}; more: ${typeof answer.said.result.paginationToken}`);
-    const held = list.flatMap(({ meta }) => meta?.postTokenBalances ?? []);
-    console.log(`  what an account of a token holds: ${shape(held[0])}; without an owner ${held.filter(({ owner }) => !owner).length} of ${held.length}; failed ones among them ${list.filter(({ meta }) => meta?.err).length}`);
-  }
+  const sums = [["ways", (move) => (move.swap ? "traded" : move.from.some(({ address }) => address === FOUNDER) ? "left" : "came")], ["coins", (move) => move.currency]].map(([name, by]) => `${name} ${JSON.stringify(count(moves, by))}`);
+  console.log(`  ${what}: ${answer.status}, ${list.length} transactions, ${answer.bytes} bytes, ${answer.ms} ms; ${moves.length} transfers in ${took.toFixed(1)} ms, ${sums.join(", ")}, with a comment ${moves.filter(({ comment }) => comment).length}, with a cost ${moves.filter(({ fee }) => fee).length}`);
 }
-const light = await solana("getTransactionsForAddress", FOUNDER, { transactionDetails: "signatures", limit: 1000, commitment: "confirmed", filters: { status: "succeeded" } });
-console.log(`  only their names: ${light.status}, ${light.said?.result?.data ? `${light.said.result.data.length}, ${light.bytes} bytes, ${light.ms} ms` : refused(light)}`);
-const held = await solana("getTokenAccountsByOwner", FOUNDER, { mint: DOLLARS }, { encoding: "jsonParsed" });
-const account = held.said?.result?.value?.[0]?.pubkey;
-console.log(`  an account of its dollars: ${held.status}, ${account ? "there is one" : refused(held)}`);
-if (account) {
-  const own = await solana("getTransactionsForAddress", account, { transactionDetails: "signatures", limit: 1000, commitment: "confirmed", filters: { status: "succeeded" } });
-  const seen = new Set(names(light));
-  const last = light.said?.result?.data?.at(-1)?.blockTime ?? 0;
-  const since = (own.said?.result?.data ?? []).filter(({ blockTime }) => blockTime >= last);
-  console.log(`  asked of that account: ${own.said?.result?.data ? `${names(own).length}, of them since the oldest of the others ${since.length}, and not told of the address itself ${since.filter(({ signature }) => !seen.has(signature)).length}` : refused(own)}`);
-}
-// As the server asks: a list of one question. And several of them within one moment, as a phone with several accounts to ask about has it.
-await pause(3000);
-const one50 = (id, at) => ({ jsonrpc: "2.0", id, method: "getTransactionsForAddress", params: [at, { ...whole, maxSupportedTransactionVersion: 9 }] });
-const several = await Promise.all([FOUNDER, account ?? FOUNDER, FOUNDER, account ?? FOUNDER, FOUNDER].map((at) => ask(NODE, [one50(1, at)], bearer)));
-console.log(`  five lists at once, each asked for in a list of one: ${several.map(({ status, said, bytes, ms }) => `${status} ${Array.isArray(said) ? said[0]?.result?.data?.length ?? clean(JSON.stringify(said[0]?.error)) : clean(JSON.stringify(said))} (${bytes} bytes, ${ms} ms)`).join(" | ")}`);
-// One that was never used, and what isn't an address.
-for (const at of ["8hqQd2eXvUd2sLTYyGLTjGJzXfYGqSmjGwvWnaWZ1111", "not an address"]) {
-  const nobody = await solana("getTransactionsForAddress", at, { ...whole, maxSupportedTransactionVersion: 9 });
-  console.log(`  asked about ${at === "not an address" ? "what is no address" : "one nobody used"}: ${nobody.status}, ${nobody.said?.result ? `${nobody.said.result.data?.length} transactions` : refused(nobody)}`);
-}
+const several = await Promise.all([FOUNDER, purse, FOUNDER, purse].map((at) => ask(NODE, questionsAbout("sol", at), bearer)));
+console.log(`  four at once, as a phone asks: ${several.map((answer) => `${answer.status} ${answer.said?.[0]?.result?.data?.length ?? refused(answer)} (${answer.ms} ms)`).join(" | ")}`);

@@ -43,7 +43,7 @@ export interface MiniAppEnv {
   TELEGRAM_API_URL?: string;
   /** Cloudflare's models, on the Worker's own binding: what an expense is by its title (think.ts). */
   AI?: Ai;
-  /** Opens what happened at an address on Base and others (transfers.ts). Without it the app reads only their balances. `wrangler secret put ALCHEMY_KEY`. */
+  /** Opens what happened at an address on Base, Solana and others (transfers.ts). Without it the app reads only their balances. `wrangler secret put ALCHEMY_KEY`. */
   ALCHEMY_KEY?: string;
   /** Where that index is, if not at Alchemy: for a test. */
   ALCHEMY_URL?: string;

@@ -48,8 +48,8 @@ migrations_dir = "migrations"
 # (BotFather, /newapp): its short name, "app" in t.me/<bot>/app.
 # TELEGRAM_API_URL is only for a Bot API that isn't Telegram's own (a local
 # Bot API server, or the stand-in of miniapp/e2e/live.mjs): leave it unset.
-# What happened at a wallet on Base, Polygon, BNB Chain and others is told
-# only to those with a key (src/transfers.ts); without it the app shows the
+# What happened at a wallet on Base, Polygon, Solana and others is told only
+# to those with a key (src/transfers.ts); without it the app shows the
 # balances there and says that transfers aren't read:
 #   wrangler secret put ALCHEMY_KEY             # alchemy.com, the free plan
 # ALCHEMY_URL is only for a stand-in of that index: leave it unset.

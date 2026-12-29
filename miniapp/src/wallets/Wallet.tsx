@@ -83,8 +83,7 @@ export function WalletScreen({ id }: { id: string }) {
   for (const holding of some) places.set(holding.network, [...(places.get(holding.network) ?? []), holding]);
   const names = (networks: readonly Network[]) => networks.map((network) => networkOf(network).name).join(", ");
   // The networks whose index didn't answer this time, and those the address was used on where there is nobody to ask what happened.
-  const quiet = silent.filter((network) => !networkOf(network).holdsOnly);
-  const plain = [...new Set(holdings.map(({ network }) => network))].filter((network) => networkOf(network).holdsOnly || unread.includes(network));
+  const plain = [...new Set(holdings.map(({ network }) => network))].filter((network) => unread.includes(network));
 
   const copy = async () => {
     await copyText(written(wallet));
@@ -165,8 +164,8 @@ export function WalletScreen({ id }: { id: string }) {
                   </div>
                 </div>
               ))}
-              {quiet.length > 0 && <p className="wallet-says">{several ? w.silent(names(quiet)) : w.silentOne}</p>}
-              {plain.length > 0 && <p className="wallet-says">{wallet.family === "sol" ? w.solNote : w.holdsOnly(names(plain))}</p>}
+              {silent.length > 0 && <p className="wallet-says">{several ? w.silent(names(silent)) : w.silentOne}</p>}
+              {plain.length > 0 && <p className="wallet-says">{w.holdsOnly(names(plain))}</p>}
               <p className="wallet-says wallet-fresh">
                 <span>{failed && !busy ? w.stale : w.refreshed(ago(at, now))}</span>
                 <Tap className="link" disabled={busy} aria-busy={busy} onClick={() => void watcher.refresh(0, id)}>{busy ? w.looking : w.refresh}</Tap>
@@ -178,7 +177,7 @@ export function WalletScreen({ id }: { id: string }) {
           )}
 
           {/* With none to list where a network told nothing of what happened, or is never asked, "none" would be a guess: what is said above is all there is to say. */}
-          {at > 0 && (moves > 0 || (quiet.length === 0 && plain.length === 0)) && (
+          {at > 0 && (moves > 0 || (silent.length === 0 && plain.length === 0)) && (
             <Section title={w.transfers}>
               {moves === 0 ? <p className="home-none">{w.noTransfers}</p> : (
                 <Long groups={days} head={({ date }) => day(date)}>

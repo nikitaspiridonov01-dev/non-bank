@@ -777,7 +777,7 @@ const wallets: PartWords["wallets"] = {
     ltc: "Cette adresse seulement. Une appli de portefeuille peut en changer à chaque paiement.",
     tron: "TRX et USDT.",
     evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} et ${EVM.length - 2} autres\u00a0: leurs monnaies, USDT, USDC et quelques autres.`,
-    sol: "Seulement le solde en SOL pour l’instant\u00a0: ni jetons ni transferts.",
+    sol: "SOL et les jetons que nous connaissons\u00a0: USDC, USDT, JUP, BONK et d’autres.",
   },
   unnamed: (family) => `Portefeuille ${FAMILY[family]}`,
 
@@ -791,7 +791,6 @@ const wallets: PartWords["wallets"] = {
   latestOnly: "Voici les derniers transferts. Les plus anciens ne sont pas encore récupérés.",
   silent: (names) => `${names}\u00a0: les derniers transferts n’ont pas pu être récupérés.`,
   silentOne: "Les derniers transferts n’ont pas pu être récupérés.",
-  solNote: "Sur Solana, seul le solde en SOL est lu pour l’instant.",
   holdsOnly: (names) => `${names}\u00a0: seul le solde est lu pour l’instant, pas les transferts.`,
   refreshed: (ago) => `Mis à jour ${ago}`,
   justNow: "à l’instant",

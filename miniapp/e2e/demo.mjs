@@ -4210,8 +4210,8 @@ await run({
     await becomes(() => sheet.evaluate((node) => node.getAnimations().length), 0, "the sheet has come up");
     const at = async () => Math.round((await add.boundingBox()).y);
     const stood = await at();
-    // Before there is an address the coins of all six networks stand there: whose addresses can be watched. Here, where nobody has one at hand, three of them are one to try.
-    same([await add.isDisabled(), await form.locator(".wallet-kinds .coin-tile").count(), await text(form.locator(".wallet-kinds small"))()], [true, 6, "Try one: TON, Bitcoin, Ethereum"], "nothing to add yet, and three addresses to try it on");
+    // Before there is an address the coins of all six networks stand there: whose addresses can be watched. Here, where nobody has one at hand, four of them are one to try.
+    same([await add.isDisabled(), await form.locator(".wallet-kinds .coin-tile").count(), await text(form.locator(".wallet-kinds small"))()], [true, 6, "Try one: TON, Bitcoin, Ethereum, Solana"], "nothing to add yet, and four addresses to try it on");
     // They stand in the middle of the room that is kept under the field for what an address will say: as much air over them as under, and no more than between any two things on a sheet.
     const air = await form.evaluate((node) => {
       const box = (css) => node.querySelector(css).getBoundingClientRect();
@@ -4224,7 +4224,8 @@ await run({
     same([await add.isDisabled(), await at()], [true, stood], "and can't be added");
     await form.locator("#wallet-address").fill("");
     // What is said about an address is two lines at most, the longest of them too: the room holds it, and the button stays.
-    for (const [chip, says] of [["Bitcoin", "Bitcoin Only this address. A wallet app may use a new one for every payment."], ["Ethereum", "Ethereum Ethereum, BNB Chain and 8 more: their coins, USDT, USDC and a few others."]]) {
+    for (const [chip, says] of [["Bitcoin", "Bitcoin Only this address. A wallet app may use a new one for every payment."], ["Ethereum", "Ethereum Ethereum, BNB Chain and 8 more: their coins, USDT, USDC and a few others."],
+      ["Solana", "Solana SOL and the tokens we know: USDC, USDT, JUP, BONK and others."]]) {
       await form.locator(".wallet-kinds").getByRole("button", { name: chip, exact: true }).click();
       await becomes(text(form.locator(".wallet-found")), says, `an address of ${chip} is known for one`);
       same(await at(), stood, `and nothing has moved for ${chip}`);
@@ -4466,6 +4467,49 @@ await run({
     await becomes(text(move.locator(".card-amount")), "−USDC 15", "a payment again");
     await becomes(text(move.locator(".move-who")), "Who is this? 0xcafe…cafe", "to somebody unknown");
     await becomes(async () => (await rows()).slice(0, 2).map(([off]) => off), ["", ""], "both count again");
+    same(page.errors, [], "errors");
+  },
+
+  "an address of Solana tells of its coin and of the tokens it keeps beside it: what came, what was paid, and a trade that counts as nothing": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Crypto wallets").click();
+    await app.getByRole("button", { name: "Add an address" }).click();
+    const sheet = app.locator(".sheet");
+    await sheet.locator(".wallet-kinds").getByRole("button", { name: "Solana", exact: true }).click();
+    await sheet.getByRole("button", { name: "Add", exact: true }).click();
+    const wallet = app.locator(".layer.wallet").last();
+    const lines = (rows) => rows.evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
+    await becomes(text(wallet.locator(".card-amount")), "€257.59", "all it holds, in the user's own money");
+    same(await lines(wallet.locator(".holding")), ["Solana SOL SOL 0.45 €25.77", "USD Coin USDC USDC 248 €231.82"], "the coin, and the dollars that are kept in a place of their own");
+    same(await wallet.locator(".wallet-says").evaluateAll((all) => all.map((line) => line.className)), ["wallet-says wallet-fresh"], "nothing is said to be missing");
+    const rows = () => wallet.locator(".move-row").evaluateAll((all) => all.map((row) => [row.classList.contains("off") ? "off" : "", row.innerText.replace(/\s+/g, " ").trim()]));
+    // As much of the list is there as has been scrolled to.
+    await becomes(async () => {
+      await wallet.locator(".scroll").last().evaluate((all) => { all.scrollTop = all.scrollHeight; });
+      return (await rows()).length;
+    }, 7, "all that happened, down to the first of it");
+    const seen = await rows();
+    // The two halves of the trade are of one moment.
+    same([...seen.slice(0, 3), ...seen.slice(3, 5).sort((a, b) => (a[1] < b[1] ? 1 : -1)), ...seen.slice(5)], [
+      ["", "🙂 To 477V7V…DHYm −USDC 6.40 €5.98"], ["", "🙂 concert ticket −SOL 0.25 €14.32"], ["", "🙂 cinema +USDC 12 €11.22"],
+      ["off", "Exchange −SOL 0.50 €28.63"], ["off", "Exchange +USDC 30.40 €28.42"], ["", "🙂 From cCRwE5…gn1f +USDC 212 €198.17"], ["", "🙂 From cCRwE5…gn1f +SOL 1.20 €68.72"],
+    ], "what happened there, newest first: a note says what it was for, and otherwise who it was with");
+
+    // Dollars that a friend sent never touch the wallet itself: the network tells of them only where they are kept.
+    await wallet.locator(".move-row", { hasText: "cinema" }).click();
+    const move = app.locator(".layer.move");
+    await becomes(text(move.locator(".card-amount")), "+USDC 12", "what came");
+    same(await move.locator(".handover").getAttribute("aria-label"), "5QjyJx…eb56 → You", "from whom");
+    same((await lines(move.locator(".move-details .row"))).map((line) => line.replace(/\S+…\S+/, "…")), ["Network Solana", "Comment cinema", "Transaction …"], "the network took nothing from the user for it");
+    await move.locator(".move-who").click();
+    await sheet.locator(".who-list .row", { hasText: "Mila" }).click();
+    await becomes(text(move.locator(".move-who")), "Mila 5QjyJx…eb56", "it was Mila");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await move.waitFor({ state: "detached" });
+    // The ticket was paid to the same address, in the coin: that is Mila as well.
+    await wallet.locator(".move-row", { hasText: "concert ticket" }).click();
+    await becomes(async () => move.locator(".handover").getAttribute("aria-label"), "You → Mila", "known from the other transfer");
     same(page.errors, [], "errors");
   },
 

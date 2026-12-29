@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Ask, AskError, type AskServer, type Move, TOKENS, look, networkOf, networksOf, tronAddress } from "../../src/chains/index.ts";
+import { type Ask, AskError, type AskServer, type Move, TOKENS, look, networksOf, solanaAccounts, tronAddress } from "../../src/chains/index.ts";
 
 /** An index that answers what it is given for an address beginning, and keeps what it was asked. */
 function index(answers: Record<string, unknown>): { ask: Ask; asked: string[] } {
@@ -293,8 +293,8 @@ describe("an address of Ethereum and its kin", () => {
     // Asked on 26 December 2026, the index said "chain not supported" of Base, BNB Chain, Polygon and Arbitrum, and its own list of networks has no Optimism either.
     expect(networksOf("evm").filter(({ byServer }) => !byServer).map(({ chain }) => chain)).toEqual([1, 43114]);
     expect(networksOf("evm").filter(({ byServer }) => byServer).map(({ chain }) => chain)).toEqual([56, 8453, 42161, 10, 137, 100, 130, 4663]);
-    // Whatever is held on any of them can be told, and what happened to it.
-    expect(networksOf("evm").every(({ holdsOnly }) => !holdsOnly)).toBe(true);
+    // Solana's own nodes keep what happened for a few days.
+    expect(networksOf("sol").map(({ byServer }) => byServer)).toEqual([true]);
   });
 
   it("asks the server once, about all the networks the address was used on, and tells whether anything there has changed since", async () => {
@@ -375,14 +375,88 @@ describe("an address of Ethereum and its kin", () => {
 });
 
 describe("an address of Solana", () => {
-  it("tells how much of the coin it holds, and is a network of which that is all there is to read", async () => {
-    const { ask } = index({ "https://solana-rpc.publicnode.com": { jsonrpc: "2.0", id: 1, result: { context: { slot: 1 }, value: 40_699_364 } } });
-    expect(await look(ask, "sol", "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg", 9000)).toEqual({ holdings: [{ network: "sol", currency: "SOL", amount: 407 }], moves: [], silent: [] });
-    expect(networkOf("sol").holdsOnly).toBe(true);
+  const ME = "5mg1LQUQjrqp5GN7dT5L98ZbdWhbR5GJtzKz1fMjSTjZ";
+  const NODE = "https://solana-rpc.publicnode.com";
+  const TOKEN = Object.fromEntries(Object.entries(TOKENS.sol).map(([, [currency]], i) => [currency, solanaAccounts(ME)[i]!]));
+  /** A node that knows these accounts: the wallet by its lamports, each of its tokens by how much is there. */
+  const node = (lamports: number | null, tokens: Record<string, string> = {}) => {
+    const asked: { method: string; params: [string[], object] }[] = [];
+    const ask: Ask = async (url, body) => {
+      if (url !== NODE) throw new AskError(404);
+      const question = body as { method: string; params: [string[], object] };
+      asked.push(question);
+      return {
+        jsonrpc: "2.0", id: 1,
+        result: { context: { slot: 1 }, value: question.params[0].map((account) => {
+          if (account === ME) return lamports === null ? null : { lamports, data: ["", "base64"], owner: "11111111111111111111111111111111" };
+          const held = Object.entries(tokens).find(([currency]) => TOKEN[currency] === account)?.[1];
+          return held === undefined ? null : { lamports: 2_039_280, data: { program: "spl-token", parsed: { type: "account", info: { owner: ME, tokenAmount: { amount: held, decimals: 6 } } } } };
+        }) },
+      };
+    };
+    return { ask, asked };
+  };
+
+  it("holds its coin and the tokens the app tells apart, each in an account of its own: ten of them are asked about at a time", async () => {
+    const { ask, asked } = node(2_500_000_000, { USDC: "12340000", SOL: "500000000", BONK: "0", JTO: "1500000000" });
+    const seen = await look(ask, "sol", ME, 9000);
+    // What of the coin is kept as a token is the coin all the same.
+    expect(seen.holdings).toEqual([{ network: "sol", currency: "SOL", amount: 30_000 }, { network: "sol", currency: "USDC", amount: 1234 }, { network: "sol", currency: "JTO", amount: 150 }]);
+    expect(asked.map(({ method, params }) => [method, params[0].length, params[1]])).toEqual([
+      ["getMultipleAccounts", 10, { encoding: "jsonParsed", commitment: "confirmed" }], ["getMultipleAccounts", 10, { encoding: "jsonParsed", commitment: "confirmed" }],
+    ]);
+    expect(asked.flatMap(({ params }) => params[0])).toEqual([ME, ...solanaAccounts(ME)]);
+    // With no server to ask, there is no more to tell than what is held.
+    expect([seen.moves, seen.silent, seen.unread]).toEqual([[], [], ["sol"]]);
   });
 
-  it("fails when the node refuses", async () => {
-    const { ask } = index({ "https://solana-rpc.publicnode.com": { jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Request blocked" } } });
-    await expect(look(ask, "sol", "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg", 9000)).rejects.toBeInstanceOf(AskError);
+  it("has the server asked what happened: at the wallet, and at every account of a token it has, each by itself", async () => {
+    const move: Move = { id: "m1", network: "sol", hash: "h", time: 500, currency: "USDC", from: [{ address: "a", amount: 500 }], to: [{ address: ME, amount: 500 }] };
+    const told: Parameters<AskServer>[] = [];
+    // Told of twice, once by each list it is on, it is one move.
+    const server: AskServer = async (...about) => { told.push(about); return { moves: [{ ...move, id: "m0", time: 400 }, move, move], silent: [], unread: [] }; };
+    const held = { USDC: "12340000", BONK: "0" };
+    const seen = await look(node(2_500_000_000, held).ask, "sol", ME, 9000, server);
+    expect(seen.moves.map(({ id }) => id)).toEqual(["m1", "m0"]);
+    expect([seen.silent, seen.unread]).toEqual([[], undefined]);
+    expect(told[0]![0]).toBe(ME);
+    // One that is empty now had something once.
+    expect(told[0]![1].map(({ network, account }) => [network, account])).toEqual([["sol", undefined], ["sol", TOKEN.USDC], ["sol", TOKEN.BONK]]);
+
+    // What each says changes when what is there does, and only then: the others needn't be asked about.
+    const states = async (lamports: number, tokens: Record<string, string>) => {
+      await look(node(lamports, tokens).ask, "sol", ME, 9000, server);
+      return told.at(-1)![1].map(({ state }) => state);
+    };
+    const [wallet, dollars, bonk] = told[0]![1].map(({ state }) => state);
+    expect(await states(2_500_000_000, held)).toEqual([wallet, dollars, bonk]);
+    const [still, more, same] = await states(2_500_000_000, { ...held, USDC: "13000000" });
+    expect([still, more === dollars, same]).toEqual([wallet, false, bonk]);
+    const [cheaper, ...rest] = await states(2_499_995_000, held);
+    expect([cheaper === wallet, rest]).toEqual([false, [dollars, bonk]]);
+  });
+
+  it("says that nothing was told this time when the server can't be reached, and what is held all the same", async () => {
+    const seen = await look(node(1_000_000_000).ask, "sol", ME, 9000, () => Promise.reject(new Error("offline")));
+    expect(seen).toEqual({ holdings: [{ network: "sol", currency: "SOL", amount: 10_000 }], moves: [], silent: ["sol"] });
+    const unread = await look(node(1_000_000_000).ask, "sol", ME, 9000, async () => ({ moves: [], silent: [], unread: ["sol"] }));
+    expect([unread.silent, unread.unread]).toEqual([[], ["sol"]]);
+  });
+
+  it("is nothing to ask about where it was never used", async () => {
+    let times = 0;
+    const seen = await look(node(null).ask, "sol", ME, 9000, async () => { times += 1; return { moves: [], silent: [], unread: [] }; });
+    expect(seen).toEqual({ holdings: [{ network: "sol", currency: "SOL", amount: 0 }], moves: [], silent: [] });
+    expect(times).toBe(0);
+    // Tokens may lie there with no coin at all to send them with.
+    await look(node(null, { USDT: "5000000" }).ask, "sol", ME, 9000, async (_, used) => { times += used.length; return { moves: [], silent: [], unread: [] }; });
+    expect(times).toBe(2);
+  });
+
+  it("fails when the node refuses, or tells of fewer accounts than it was asked about", async () => {
+    const refusing = index({ [NODE]: { jsonrpc: "2.0", id: 1, error: { code: -32602, message: "Request blocked" } } });
+    await expect(look(refusing.ask, "sol", ME, 9000)).rejects.toBeInstanceOf(AskError);
+    const short = index({ [NODE]: { jsonrpc: "2.0", id: 1, result: { value: [null] } } });
+    await expect(look(short.ask, "sol", ME, 9000)).rejects.toBeInstanceOf(AskError);
   });
 });

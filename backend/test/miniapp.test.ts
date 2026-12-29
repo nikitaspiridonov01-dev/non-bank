@@ -1262,9 +1262,15 @@ describe("POST /v2/wallet_moves", () => {
 
   it("knows a node for every network the app leaves to it", async () => {
     const app = setup({ ALCHEMY_KEY: KEY });
-    const networks = NETWORKS.filter(({ byServer }) => byServer).map(({ id }) => id);
-    expect((await app.call(anna, "wallet_moves", { address: ME, networks })).body.result.unread).toEqual([]);
-    expect(asked).toHaveLength(networks.length);
+    for (const [address, family] of [[ME, "evm"], ["5mg1LQUQjrqp5GN7dT5L98ZbdWhbR5GJtzKz1fMjSTjZ", "sol"]]) {
+      const networks = NETWORKS.filter((one) => one.byServer && one.family === family).map(({ id }) => id);
+      asked = [];
+      expect((await app.call(anna, "wallet_moves", { address, networks })).body.result.unread).toEqual([]);
+      expect(asked).toHaveLength(networks.length);
+    }
+    expect(asked.map(({ url, body }) => [url, body.map(({ method }) => method)])).toEqual([["https://solana-mainnet.g.alchemy.com/v2", ["getTransactionsForAddress"]]]);
+    // None is left without one: whoever asks the server for any of them, asks for an address of its kind.
+    expect(NETWORKS.filter(({ byServer, family }) => byServer && family !== "evm").map(({ id }) => id)).toEqual(["sol"]);
   });
 });
 

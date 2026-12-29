@@ -7,6 +7,8 @@ const ME = "0x1111111111111111111111111111111111111111";
 const SHOP = "0x2222222222222222222222222222222222222222";
 const DEX = "0x3333333333333333333333333333333333333333";
 const USDC = "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913";
+/** An address of Solana, and where it keeps its dollars. */
+const [WALLET, PURSE] = ["5mg1LQUQjrqp5GN7dT5L98ZbdWhbR5GJtzKz1fMjSTjZ", "AaZjPmYu6r8XwzHXcMhnpPM4on5pK8mMY5NWxM7My2j1"];
 
 /** A transfer in the index's own words. */
 const transfer = (hash: string, category: string, from: string, to: string | null, value: bigint, more: { at?: string; block?: number; contract?: string; part?: string } = {}) => ({
@@ -15,6 +17,7 @@ const transfer = (hash: string, category: string, from: string, to: string | nul
 });
 const token = (hash: string, from: string, to: string, value: bigint, more: { at?: string; contract?: string; part?: string } = {}) => transfer(hash, "erc20", from, to, value, { contract: USDC, part: "log:7", ...more });
 const WEI = 10n ** 18n;
+const DOLLARS = Object.keys(TOKENS.sol)[0]!;
 const at = (iso: string) => Date.parse(iso) / 1000;
 const brief = ({ currency, time, from, to }: Move) => `${currency} ${from[0]!.address.slice(0, 4)}→${to[0]!.address.slice(0, 4)} ${to[0]!.amount} @${time}`;
 
@@ -88,6 +91,14 @@ describe("the questions", () => {
     expect(asked("unichain")).toEqual(["external erc20", "external erc20", "eth_getBlockByNumber"]);
     expect(asked("robinhood")).toEqual(["external erc20 internal", "external erc20 internal"]);
   });
+
+  it("are one on Solana: its latest transactions as they are, for there is no list of transfers", () => {
+    expect(questionsAbout("sol", WALLET)).toEqual([{
+      jsonrpc: "2.0", id: 1, method: "getTransactionsForAddress",
+      // Of a version later than is named here none is told, nor any other on the list: the network has had two so far, and makes more of the second.
+      params: [WALLET, { transactionDetails: "full", encoding: "json", maxSupportedTransactionVersion: 9, sortOrder: "desc", limit: 50, commitment: "confirmed", filters: { status: "succeeded" } }],
+    }]);
+  });
 });
 
 describe("a phone that asks what happened", () => {
@@ -132,6 +143,40 @@ describe("a phone that asks what happened", () => {
     // These the phone asks about by itself.
     for (const network of ["eth", "avalanche", "sol", "ton", "plasma", 7]) expect(await ask({ networks: [network] })).toBe("bad_request: networks");
     expect(asked).toEqual([]);
+  });
+
+  it("asks about an address of Solana, and about each place where it keeps a token by itself", async () => {
+    const questions: unknown[] = [];
+    const lists: Record<string, object[]> = {
+      [WALLET]: [{ blockTime: 5000, transaction: { signatures: ["h1"], message: { accountKeys: [WALLET, "shop"], instructions: [] } }, meta: { err: null, fee: 5000, preBalances: [2e9, 0], postBalances: [1.5e9 - 5000, 5e8] } }],
+      [PURSE]: [{
+        blockTime: 4000, transaction: { signatures: ["h2"], message: { accountKeys: ["friend", "theirs", PURSE], instructions: [] } },
+        meta: {
+          err: null, fee: 5000, preBalances: [1e9, 2039280, 2039280], postBalances: [1e9 - 5000, 2039280, 2039280],
+          preTokenBalances: [[1, "friend", "9000000"], [2, WALLET, "0"]].map(([accountIndex, owner, amount]) => ({ accountIndex, owner, mint: DOLLARS, uiTokenAmount: { amount, decimals: 6 } })),
+          postTokenBalances: [[1, "friend", "0"], [2, WALLET, "9000000"]].map(([accountIndex, owner, amount]) => ({ accountIndex, owner, mint: DOLLARS, uiTokenAmount: { amount, decimals: 6 } })),
+        },
+      }],
+    };
+    world.index = async (network, asked) => {
+      questions.push([network, ...asked.map((one) => (one as { params: [string] }).params[0])]);
+      return asked.map((one) => ({ data: lists[(one as { params: [string] }).params[0]], paginationToken: null }));
+    };
+    const seen = async (input: object) => (await anna.call("wallet_moves", { address: WALLET, networks: ["sol"], ...input })).moves.map(({ network, currency, from, to, time }) => [network, currency, from[0], to[0], time]);
+    expect(await seen({})).toEqual([["sol", "SOL", { address: WALLET, amount: 5000 }, { address: "shop", amount: 5000 }, 5000]]);
+    expect(await seen({ account: PURSE })).toEqual([["sol", "USDC", { address: "friend", amount: 900 }, { address: WALLET, amount: 900 }, 4000]]);
+    expect(questions).toEqual([["sol", WALLET], ["sol", PURSE]]);
+    expect(counted()).toEqual({ wallet_looks: 2 });
+    // An answer that is no list is none.
+    world.index = async () => [{ error: "busy" }];
+    expect(await anna.call("wallet_moves", { address: WALLET, networks: ["sol"] })).toEqual({ moves: [], silent: ["sol"], unread: [] });
+
+    const ask = (input: Record<string, unknown>) => code(anna.call("wallet_moves", { address: WALLET, networks: ["sol"], ...input }));
+    // Each kind of address has networks of its own, and only on this one there is more than one place to ask about.
+    expect(await ask({ networks: ["sol", "base"] })).toBe("bad_request: networks");
+    expect(await ask({ address: ME, networks: ["base"], account: PURSE })).toBe("bad_request: account");
+    for (const account of ["", 7, null, `${PURSE}x`, PURSE.replace("A", "0")]) expect(await ask({ account })).toBe("bad_request: account");
+    for (const address of ["", WALLET.slice(0, 31), WALLET.replace("5", "l")]) expect(await ask({ address })).toBe("bad_request: address");
   });
 
   it("may ask sixty times in a row, and then once every five minutes; the others aren't held up by it", async () => {

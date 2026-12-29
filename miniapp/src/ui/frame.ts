@@ -21,14 +21,14 @@ const heard = (all: Set<() => void>) => (changed: () => void) => {
 const listen = heard(listeners);
 
 /**
- * Whether what is typed into is a sheet, or was until a moment ago, with its
- * keyboard still on its way out. Telegram paints with one colour all that the
- * window doesn't reach then: the place of the keyboard, seen at its round
- * corners and as it goes. That is to be of what stands right above it.
+ * The sheet that is typed into, or was until a moment ago, with its keyboard
+ * still on its way out. Telegram paints with one colour all that the window
+ * doesn't reach then: the place of the keyboard, seen at its round corners
+ * and as it goes. That is to be of what stands right above it.
  */
-let sheeted = false;
+let sheeted: Element | null = null;
 const watching = new Set<() => void>();
-function above(next: boolean): void {
+function above(next: Element | null): void {
   if (next === sheeted) return;
   sheeted = next;
   for (const changed of watching) changed();
@@ -262,7 +262,7 @@ document.addEventListener("focusin", (event) => {
   if (host && host !== to) leave(host);
   host = to;
   if (host) sizes.observe(host);
-  above(to?.classList.contains("sheet") ?? false);
+  above(to?.classList.contains("sheet") ? to : null);
   whole(false);
   if (!frame.typing) {
     clearTimeout(waiting);
@@ -306,6 +306,8 @@ document.addEventListener("click", (event) => {
 export function letGo(within: HTMLElement | null, outside = false): void {
   const field = document.activeElement;
   if (within && isField(field) && within.contains(field) !== outside) field.blur();
+  // A sheet is on its way out, and is gone well before the window has grown again: where its keyboard was the page is seen, unless it stood on another sheet.
+  if (!outside && within?.contains(sheeted) && !document.querySelector(".sheet-frame:not([inert])")) above(null);
 }
 
 // A field taken off the page while it is typed into may leave without a word: whatever was tapped or pressed, a look
@@ -341,7 +343,7 @@ function gone(): void {
     home();
     if (frame.typing) return;
     whole(false);
-    above(false);
+    above(null);
   }, SETTLES_MS + 30);
 }
 
@@ -520,7 +522,7 @@ document.addEventListener("keydown", (event) => {
 });
 
 /** Whether it is a sheet that stands on the keyboard. */
-export const onSheet = { now: () => sheeted, listen: heard(watching) };
+export const onSheet = { now: () => sheeted !== null, listen: heard(watching) };
 /** How much of the bottom of the app the keyboard covers, and a way to hear when that changes. */
 export const keyboard = { now: () => frame.keys, listen };
 /** Whether the app is laid out for a short phone. */

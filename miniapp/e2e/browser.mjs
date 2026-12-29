@@ -73,10 +73,12 @@ export async function run(checks) {
       return true;
     } catch (error) {
       console.log(`FAIL  ${name}${again}\n${String(error.stack ?? error).split("\n").slice(0, process.env.ONLY ? 60 : 8).join("\n")}`);
-      // A check sees only what it looks for. What the app has said besides, and what broke on its pages, may say why.
+      // A check sees only what it looks for. What the app has said besides, what broke on its pages, and what stands on them now may say why.
       for (const page of pages.flatMap((context) => context.pages())) {
         const toasts = await page.evaluate(() => window.toasts).catch(() => undefined) ?? [];
         if (toasts.length || page.errors?.length) console.log(`      The app said ${JSON.stringify(toasts)}, and on its page went wrong ${JSON.stringify(page.errors ?? [])}.`);
+        const stands = await page.evaluate(() => [...document.querySelectorAll(".layer, .sheet")].filter((one) => !one.closest("[inert]")).at(-1)?.innerText.replace(/\s+/g, " ").slice(0, 300)).catch(() => undefined);
+        if (stands) console.log(`      In front stands: ${stands}`);
       }
       return false;
     } finally {

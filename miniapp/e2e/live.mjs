@@ -1555,8 +1555,8 @@ await run({
     same(await past(), covered, "nothing is drawn under the keyboard: there would be something to scroll the page by");
     await page.locator("#my-name").press("Escape");
     await page.locator(".sheet").waitFor({ state: "detached" });
-    // The window is still low: the keyboard is on its way out, and what it uncovers is the app.
-    same(await past(), standing, "the app is drawn past the end of the window");
+    // The window is still low: the keyboard is on its way out, and what it uncovers is the app. The sheet is gone, and nothing of its colour stays there.
+    same([await painted(), await past()], [paper, standing], "the app is drawn past the end of the window, and the rest is of its colour");
     await gone();
     await becomes(async () => [await painted(), await past()], [paper, covered], "a moment later all is as before the keyboard");
 

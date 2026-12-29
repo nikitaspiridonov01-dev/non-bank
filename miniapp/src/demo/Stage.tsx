@@ -89,6 +89,8 @@ export function Stage() {
   /** The field of a chat is on the stage, with the name of the bot in it. */
   const [typing, setTyping] = useState(false);
   const [help, setHelp] = useState(false);
+  /** The app has sent the user to Apple's Shortcuts, to add the ready shortcut there. */
+  const [adding, setAdding] = useState(false);
   const [data, setData] = useState<Data>(asked);
   const [form, setForm] = useState<PayForm | null>(null);
   const stores = useRef(new Map<Who, Store>());
@@ -172,6 +174,7 @@ export function Stage() {
     setNotes([]);
     setSharing(null);
     setTyping(false);
+    setAdding(false);
     setHelp(false);
     setView((now) => ({ who, start, visit: now.visit + 1 }));
   };
@@ -185,6 +188,7 @@ export function Stage() {
         device: thisDevice(),
         // Telegram's form asks for a yes before anything is paid: here a card of the draft does.
         pay: (link) => new Promise((answer) => setForm({ who, link, stars: world.invoice(link) ?? 0, answer })),
+        shortcut: () => setAdding(true),
         ...(readForReal ? { scan: readForReal } : {}),
       });
       stores.current.set(who, store);
@@ -310,6 +314,17 @@ export function Stage() {
               <div>
                 {PEOPLE.filter((who) => who !== view.who).map((who) => <button key={who} type="button" onClick={() => look(who, startOf(sharing.url))}>{CAST[who].first_name}</button>)}
                 <button type="button" onClick={() => setSharing(null)}>Закрыть</button>
+              </div>
+            </div>
+          </div>
+        )}
+        {adding && (
+          <div className="stage-pay">
+            <div className="note-card" role="dialog" aria-label="Приложение «Команды»">
+              <small>Здесь iPhone откроет «Команды» с готовой командой Non Bank. Там останется вставить адрес, нажать «Добавить», включить автоматизацию и один раз нажать ▶.</small>
+              <div>
+                <button type="button" onClick={() => setAdding(false)}>Закрыть</button>
+                <button type="button" onClick={() => { setAdding(false); void world?.payByPhone(view.who, ["", ""]); }}>Всё сделано</button>
               </div>
             </div>
           </div>

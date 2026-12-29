@@ -212,9 +212,9 @@ export class World {
   }
 
   /** The app of one person. `scan` replaces the scanner that always reads the sample, `pay` the payment form that is paid as soon as it is shown. */
-  store(who: Who, { scan = sampleScan, onShare, device, pay = (link) => this.pay(who, link), quiet }: Pick<Services, "onShare" | "device" | "pay" | "quiet"> & Partial<Pick<Services, "scan">> = {}): Store {
+  store(who: Who, { scan = sampleScan, onShare, device, pay = (link) => this.pay(who, link), quiet, shortcut }: Pick<Services, "onShare" | "device" | "pay" | "quiet" | "shortcut"> & Partial<Pick<Services, "scan">> = {}): Store {
     const { cloud, local } = this.storage(who);
-    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, files: SAMPLE_FILES, scan, sample, onShare, device, pay, quiet });
+    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, files: SAMPLE_FILES, scan, sample, onShare, device, pay, quiet, shortcut });
   }
 
   /** How many Stars a payment form of the bot's asks for. Null for a link that isn't one of its forms. */
@@ -286,7 +286,7 @@ export class World {
     await this.#deliver();
   }
 
-  /** Their iPhone tells of a payment, the next one of a few, as if they had set that up themselves in Apple's Shortcuts. */
+  /** Their iPhone tells of a payment, the next one of a few, as if they had set that up themselves in Apple's Shortcuts. With two empty words it is a run by hand. */
   async payByPhone(who: Who, [shop, sum] = TOLD[this.#told++ % TOLD.length]!): Promise<void> {
     await this.#speak();
     const link = await this.api(CAST[who])("pay_link", { set: "on" });

@@ -4,11 +4,14 @@
 // The iPhone tells of a payment because its owner has told it to, in an app
 // of Apple's that we can't reach into. So this is a list of what to tap over
 // there, with the one thing to take along, the address; and in the meantime
-// it listens. As soon as the phone has got through, that is said here.
+// it listens. As soon as the phone has got through, that is said here. Where
+// a ready shortcut can be given along (ready.ts), hardly anything is left of
+// that list.
 
 import type { Expense } from "@nonbank/core";
 import type { PayLink } from "@nonbank/server";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { paidByPhone } from "../lib/feed.ts";
@@ -16,12 +19,13 @@ import { dayAndTime } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { Failed } from "../screens/Failed.tsx";
 import { ExpenseRow } from "../screens/rows.tsx";
-import { copyText, haptic, requestWriteAccess } from "../telegram.ts";
+import { copyText, haptic, openPage, requestWriteAccess } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Confirm, Row, Section, Segmented, Switch } from "../ui/kit.tsx";
+import { Button, Confirm, Row, Section, Segmented, Switch, Tap } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
+import { READY } from "./ready.ts";
 import { Till } from "./Till.tsx";
 import { type PayWords, p } from "./words.ts";
 import "../exchange/exchange.css";
@@ -29,11 +33,18 @@ import "./pay.css";
 
 type Step = keyof PayWords["steps"];
 type Version = keyof PayWords["versions"];
-/** What there is to do, in this order. Up to iOS 26 an automation is made by itself and runs a shortcut; since iOS 27 it is a part of the shortcut. */
-const WAYS: Record<Version, readonly Step[]> = {
+/**
+ * What there is to do, in this order. Up to iOS 26 an automation is made by
+ * itself and runs a shortcut; since iOS 27 it is a part of the shortcut, and
+ * comes with it when the shortcut is given along ready-made.
+ */
+const WAYS: Record<Version | "ready", readonly Step[]> = {
   earlier: ["copy", "automation", "cards", "fetch", "open", "fields", "run"],
-  latest: ["copy", "shortcut", "fetch", "open", "fields", "locked", "run"],
+  latest: ["copy", "shortcut", "fetch", "open", "payment", "locked", "run"],
+  ready: ["ready", "switch", "run"],
 };
+/** The version this iPhone has. It no longer says so itself, but there is something its pages can do only since iOS 27. */
+const thisOne = (): Version => (CSS.supports("width", "stretch") ? "latest" : "earlier");
 /** While the steps are on the screen, the server is asked this often whether the phone has got through; and less often once it has been a while. */
 const ASK_MS = 3000;
 const ASK_LATER_MS = 15_000;
@@ -81,7 +92,17 @@ export function PayScreen() {
   const [failed, setFailed] = useState<{ error: unknown } | null>(null);
   /** The steps once more, though it works: for another phone. What has come before that is no answer to them. */
   const [again, setAgain] = useState<{ since: number } | null>(null);
-  const [version, setVersion] = useState<Version>("earlier");
+  const [version, setVersion] = useState(thisOne);
+  /** Whoever would rather see everything there is in it makes the shortcut themselves. */
+  const [byHand, setByHand] = useState(false);
+  const { shortcut } = store.desk;
+  const given = version === "latest" && (READY !== null || shortcut !== null);
+  /** The other list instead. It is asked for from under the end of this one: where that is far down, the new one is shown from its beginning. */
+  const swap = () => {
+    flushSync(() => setByHand(!byHand));
+    const list = page.current!.querySelector(".pay-steps")!;
+    if (list.getBoundingClientRect().top < page.current!.getBoundingClientRect().top) list.scrollIntoView();
+  };
   const [stopping, setStopping] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   const before = useRef<PayLink | null | undefined>(undefined);
@@ -142,6 +163,14 @@ export function PayScreen() {
     haptic.success("tick");
     toast(t.copied(p.address));
   };
+  /** To the shortcut that is ready, with the address along for where it is asked for. */
+  const add = async () => {
+    if (!link) return setWanted(true);
+    await copyText(link.url);
+    haptic.success("tick");
+    if (shortcut) shortcut();
+    else openPage(READY!);
+  };
   // Two things have to agree before the bot writes at all, as in the settings.
   const writes = me.canWrite && !me.muted;
   const tell = async (on: boolean) => {
@@ -177,7 +206,8 @@ export function PayScreen() {
                   <p>{p.once}</p>
                   <Segmented value={version} onChange={setVersion} label={p.which}
                     options={(["earlier", "latest"] as const).map((value) => ({ value, label: p.versions[value] }))} />
-                  <Steps version={version} url={shown.url} waits={wanted && !shown.url} onCopy={() => void copy()} />
+                  <Steps way={given && !byHand ? "ready" : version} url={shown.url} waits={wanted && !shown.url} onCopy={() => void copy()} onAdd={() => void add()} />
+                  {given && <Tap className="link pay-by-hand" onClick={swap}>{byHand ? p.given : p.byHand}</Tap>}
                 </>
               )}
             <ul className="pay-limits">{p.limits.map((line) => <li key={line}><Named>{line}</Named></li>)}</ul>
@@ -192,15 +222,16 @@ export function PayScreen() {
 }
 
 /** `url` is empty until it is known; `waits`: somebody has tapped to copy it, and it is on its way. */
-function Steps({ version, url, waits, onCopy }: { version: Version; url: string; waits: boolean; onCopy: () => void }) {
+function Steps({ way, url, waits, onCopy, onAdd }: { way: keyof typeof WAYS; url: string; waits: boolean; onCopy: () => void; onAdd: () => void }) {
   return (
     <ol className="ask-steps pay-steps">
-      {WAYS[version].map((step) => (
+      {WAYS[way].map((step) => (
         <li key={step}>
           <b><Named>{p.steps[step][0]}</Named></b>
           <p><Named>{p.steps[step][1]}</Named></p>
           {step === "copy" && <Button icon="copy" busy={waits} onClick={onCopy}>{p.copy}</Button>}
-          {step === "fields" && <Action url={url} />}
+          {step === "ready" && <Button icon="plus" busy={waits} onClick={onAdd}>{p.add}</Button>}
+          {(step === "fields" || step === "payment") && <Action url={url} />}
         </li>
       ))}
     </ol>

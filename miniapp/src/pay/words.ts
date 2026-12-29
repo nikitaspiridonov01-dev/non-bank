@@ -30,9 +30,18 @@ const en = {
     fetch: ["Add *Get Contents of URL*", "Find it by its name, and paste the address where it says *URL*."],
     open: ["Open it with the arrow", "*Show More*, at the end of its line. The method is *POST*, the request body is *JSON*."],
     fields: ["Add two text fields", "Call them *shop* and *sum*, as below. For what is in them, choose *Shortcut Input* over the keys, tap those words and pick *Merchant* or *Amount*."],
+    /** The same on iOS 27, where what the automation knows of the payment has another name. */
+    payment: ["Add two text fields", "Call them *shop* and *sum*, as below. For what is in them, choose *Transaction* over the keys, tap that word and pick *Merchant* or *Amount*."],
     locked: ["Let it run while locked", "*ⓘ*, *Privacy*, *Allow Running When Locked*."],
     run: ["Press *▶* once", "The iPhone asks whether it may: *Always Allow*. Then *Done*, or the tick at the top. Here you’ll see that it got through."],
+    /** The ready shortcut, with the automation in it: these two instead of all the others. */
+    ready: ["Add the ready shortcut", "Your address is copied as you tap. Paste it when Shortcuts asks for it."],
+    switch: ["Switch its automation on", "Open the shortcut you’ve added: *Automation* is in it already, but comes switched off."],
   },
+  /** The button of the ready shortcut, and the way from it to the steps by hand and back. */
+  add: "Add to Shortcuts",
+  byHand: "Set it up by hand",
+  given: "Take the ready shortcut",
   copy: "Copy the address",
   /** As in "Copied the address". */
   address: "the address",

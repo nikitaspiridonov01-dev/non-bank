@@ -97,6 +97,8 @@ export interface Services {
   pay?: (link: string) => Promise<Paid>;
   /** Waits for a moment when nothing is being scrolled or swiped: news don't come in under a finger. Left out, they are shown as they come. */
   quiet?: () => Promise<void>;
+  /** Going to Apple's Shortcuts app to add the shortcut that tells of payments, in the demo: there is no such app there. */
+  shortcut?: () => void;
 }
 
 /** What the parts that come after the start work with: the user's log, what this device remembers, the network, and the server. */
@@ -108,6 +110,7 @@ export interface Desk {
   quiet: NonNullable<Services["quiet"]>;
   samples: readonly string[];
   files: NonNullable<Services["files"]>;
+  shortcut: (() => void) | null;
   /** The currency of the country the user is in, and the languages of their device, as far as it tells. */
   home: string | null;
   languages: readonly string[];
@@ -1177,9 +1180,9 @@ export class Store {
 
   /** For the parts that come in files of their own (wallets/, exchange/, pay/). There once the app has started. */
   get desk(): Desk {
-    const { local, fetch, quiet = async () => {}, wallets = [], files = [], device } = this.#services;
+    const { local, fetch, quiet = async () => {}, wallets = [], files = [], shortcut = null, device } = this.#services;
     return {
-      api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, quiet, samples: wallets, files,
+      api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, quiet, samples: wallets, files, shortcut,
       home: this.#likely, languages: device?.languages ?? [],
     };
   }

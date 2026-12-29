@@ -1350,6 +1350,8 @@ await run({
     // The page is there whole, down to the line that waits for the phone: only the address is still on its way, and has its place.
     const whole = await stands();
     same([whole.slice(0, 3), await page.locator(".pay-coming").count()], [["Purchases add themselves", 7, 1], 1], "nothing is missing but the address");
+    // No shortcut has been made to be given along yet (src/pay/ready.ts): it is done by hand on every iPhone.
+    same(await page.locator(".pay-by-hand").count(), 0, "nothing is offered that isn’t there");
     const copy = page.getByRole("button", { name: "Copy the address" });
     await copy.click();
     await becomes(() => copy.getAttribute("aria-busy"), "true", "tapped too soon, the button says that it is on its way");

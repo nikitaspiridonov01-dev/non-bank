@@ -14,11 +14,12 @@
 .pay-page > .section { margin-top: 12px; padding: 0; }
 .pay-page .row.danger .row-title, .pay-page .row.danger .tile { color: var(--danger); }
 /* The steps look as they do where an AI is asked (exchange/). Names of what stands in the other app are looked for over there: they stand out. */
-.pay-steps { margin: 14px 4px 0; }
+.pay-steps { margin: 14px 4px 0; scroll-margin-top: calc(var(--top) + 86px); }
 .pay-steps strong { font-weight: 600; color: var(--ink); }
 .pay-steps b strong { font-weight: inherit; color: var(--accent); }
 :root[data-shade="dark"] .pay-steps b strong { color: var(--on-field-2); }
 .pay-steps .button { margin-top: 10px; min-height: 46px; font-size: 16px; }
+.pay-page > .pay-by-hand { justify-self: start; min-height: 44px; margin: 2px 4px 0; }
 /* The action over there, with everything in its place. */
 .pay-action { display: grid; margin-top: 10px; border-radius: 18px; background: var(--card); box-shadow: var(--lift); font-size: 15px; line-height: 20px; }
 .pay-action > p { padding: 12px 14px; font-size: 15px; line-height: 21px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

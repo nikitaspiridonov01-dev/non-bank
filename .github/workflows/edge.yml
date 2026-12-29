@@ -16,26 +16,34 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
-      - run: pip install --quiet --break-system-packages h2==4.3.0 || pip install --quiet h2==4.3.0
+      - run: python3 -m venv venv && ./venv/bin/pip install --quiet h2==4.3.0 aioquic==1.2.0
       - run: |
           cat > ask.py <<'PY'
-          import re, socket, ssl
+          # What our own test server's edge answers to requests that are broken in one way each, by HTTP/3, 2 and 1.1.
+          import asyncio, re, socket, ssl, sys
           from h2.config import H2Configuration
           from h2.connection import H2Connection
           from h2.events import ConnectionTerminated, DataReceived, ResponseReceived, StreamEnded, StreamReset
-          HOST, BODY = "staging.non-bank.app", b'{"me":"","shop":"","sum":""}'
+          from aioquic.quic.connection import QuicConnection
+          from aioquic.asyncio.protocol import QuicConnectionProtocol
+          from aioquic.h3.connection import H3_ALPN, H3Connection
+          from aioquic.h3.events import DataReceived as Data3, HeadersReceived as Head3
+          from aioquic.quic.configuration import QuicConfiguration
+          from aioquic.quic.events import ConnectionTerminated as Closed3, StopSendingReceived, StreamReset as Reset3
+          HOST, PORT = (sys.argv[1:] + ["staging.non-bank.app", "443"])[:2] if len(sys.argv) > 2 else ("staging.non-bank.app", "443")
+          LOCAL = HOST == "localhost"
+          BODY = b'{"me":"","shop":"","sum":""}'
+          def heads(path, length, extra):
+              return [(b":method", b"POST"), (b":scheme", b"https"), (b":authority", HOST.encode()), (b":path", path), (b"accept", b"*/*"), (b"content-type", b"application/json"),
+                  (b"accept-language", b"ru"), (b"user-agent", b"edge-check"), *([] if length is None else [(b"content-length", length)]), *extra]
           def tls(*protocols):
               ctx = ssl.create_default_context(); ctx.set_alpn_protocols(list(protocols))
-              return ctx.wrap_socket(socket.create_connection((HOST, 443), 10), server_hostname=HOST)
-          def two(extra=(), path=b"/pay", body=BODY, length=None):
+              return ctx.wrap_socket(socket.create_connection((HOST, int(PORT)), 8), server_hostname=HOST)
+          def two(extra, path, body, length):
               with tls("h2") as s:
-                  s.settimeout(10)
+                  s.settimeout(8)
                   c = H2Connection(H2Configuration(client_side=True, validate_outbound_headers=False, normalize_outbound_headers=False, header_encoding=None))
-                  c.initiate_connection()
-                  c.send_headers(1, [(b":method", b"POST"), (b":scheme", b"https"), (b":authority", HOST.encode()), (b":path", path), (b"accept", b"*/*"), (b"content-type", b"application/json"),
-                      (b"accept-language", b"ru"), (b"user-agent", b"edge-check"), (b"content-length", str(len(body) if length is None else length).encode()), *extra])
-                  c.send_data(1, body, end_stream=True)
-                  s.sendall(c.data_to_send())
+                  c.initiate_connection(); c.send_headers(1, heads(path, length, extra)); c.send_data(1, body, end_stream=True); s.sendall(c.data_to_send())
                   head, text = {}, b""
                   while True:
                       data = s.recv(65536)
@@ -43,42 +51,87 @@ jobs:
                       for event in c.receive_data(data):
                           if isinstance(event, ResponseReceived): head = {bytes(k).decode(): bytes(v).decode() for k, v in event.headers}
                           elif isinstance(event, DataReceived): text += event.data
-                          elif isinstance(event, StreamReset): return head, text, f"reset {event.error_code}"
-                          elif isinstance(event, ConnectionTerminated): return head, text, f"goaway {event.error_code}"
+                          elif isinstance(event, StreamReset): return head, text, f"reset {int(event.error_code)}"
+                          elif isinstance(event, ConnectionTerminated): return head, text, f"goaway {int(event.error_code)}"
                           elif isinstance(event, StreamEnded): return head, text, ""
                       s.sendall(c.data_to_send())
-          def one(extra=()):
+          def one(extra, path, body, length):
               with tls("http/1.1") as s:
-                  s.settimeout(10)
-                  s.sendall(b"\r\n".join([b"POST /pay HTTP/1.1", b"Host: " + HOST.encode(), b"Accept-Language: ru", b"User-Agent: edge-check", b"Connection: close", b"Content-Type: application/json",
-                      b"Content-Length: " + str(len(BODY)).encode(), *extra]) + b"\r\n\r\n" + BODY)
+                  s.settimeout(8)
+                  rows = [b"POST " + path + b" HTTP/1.1", b"Host: " + HOST.encode(), b"Connection: close"] + [k + b": " + v for k, v in heads(path, length, extra) if not k.startswith(b":") or k == b":"]
+                  s.sendall(b"\r\n".join(rows) + b"\r\n\r\n" + body)
                   got = b""
-                  while data := s.recv(65536): got += data
+                  try:
+                      while data := s.recv(65536): got += data
+                  except TimeoutError: got = got or b"HTTP/1.1 -\r\n\r\n"
               top, _, text = got.partition(b"\r\n\r\n")
               rows = top.decode("latin1").split("\r\n")
-              return {":status": rows[0].split(" ", 1)[1], **{k.lower(): v.strip() for k, _, v in (row.partition(":") for row in rows[1:])}}, text, ""
-          for name, ask in {
-              "2  as it should be": lambda: two(),
-              "2  empty name, empty value": lambda: two([(b"", b"")]),
-              "2  empty name, a value": lambda: two([(b"", b"x")]),
-              "2  a name, empty value": lambda: two([(b"x-shop", b"")]),
-              "2  a name with a space": lambda: two([(b"x shop", b"1")]),
-              "2  a name in Cyrillic": lambda: two([("ключ".encode(), b"1")]),
-              "2  a value in Cyrillic": lambda: two([(b"x-shop", "Магазин".encode())]),
-              "2  content type twice": lambda: two([(b"content-type", b"application/json")]),
-              "2  host as well": lambda: two([(b"host", HOST.encode())]),
-              "2  a space after the address": lambda: two(path=b"/pay "),
-              "2  %20 after the address": lambda: two(path=b"/pay%20"),
-              "2  no body": lambda: two(body=b""),
-              "2  a shorter body than told": lambda: two(length=len(BODY) + 5),
-              "1  as it should be": lambda: one(),
-              "1  empty name, empty value": lambda: one([b": "]),
-              "1  empty name, a value": lambda: one([b": x"]),
-          }.items():
+              return {":status": rows[0].split(" ")[1] if " " in rows[0] else "-", **{k.lower(): v.strip() for k, _, v in (row.partition(":") for row in rows[1:])}}, text, ""
+          class Client(QuicConnectionProtocol):
+              def __init__(self, *a, **k):
+                  super().__init__(*a, **k)
+                  self.http, self.head, self.text = H3Connection(self._quic), {}, b""
+                  self.over = asyncio.get_running_loop().create_future()
+              def end(self, how):
+                  if not self.over.done(): self.over.set_result((self.head, self.text, how))
+              def quic_event_received(self, event):
+                  if isinstance(event, Closed3): return self.end(f"closed {event.error_code:#x} {event.reason_phrase}")
+                  if isinstance(event, Reset3) and event.stream_id == 0: return self.end(f"reset {event.error_code:#x}")
+                  for got in self.http.handle_event(event):
+                      if isinstance(got, Head3): self.head = {k.decode(): v.decode() for k, v in got.headers}
+                      elif isinstance(got, Data3): self.text += got.data
+                      if isinstance(got, (Head3, Data3)) and got.stream_ended: self.end("")
+          async def three_(extra, path, body, length):
+              config = QuicConfiguration(is_client=True, alpn_protocols=H3_ALPN, server_name=HOST)
+              if LOCAL: config.verify_mode = ssl.CERT_NONE
+              loop = asyncio.get_running_loop()
+              where = (await loop.getaddrinfo(HOST, int(PORT), family=socket.AF_INET, type=socket.SOCK_DGRAM))[0][4]
+              transport, c = await loop.create_datagram_endpoint(lambda: Client(QuicConnection(configuration=config)), local_addr=("0.0.0.0", 0))
               try:
-                  head, text, end = ask()
-                  said = re.sub(r"a_[0-9A-Za-z]{22}", "a_<22>", text.decode("utf-8", "replace"))
-                  print(f"{name:32}", head.get(":status"), head.get("server"), head.get("content-type"), end, repr(said[:220]), flush=True)
-              except Exception as e: print(f"{name:32}", type(e).__name__, str(e)[:160], flush=True)
+                  c.connect(where); await asyncio.wait_for(c.wait_connected(), 6)
+                  stream = c._quic.get_next_available_stream_id()
+                  # The encoder refuses a header without a name: such a row is written by hand, after the others.
+                  encode = c.http._encode_headers
+                  c.http._encode_headers = lambda at, rows: encode(at, [row for row in rows if row[0]]) + b"".join(b"\x20" + bytes([len(v)]) + v for k, v in rows if not k)
+                  c.http.send_headers(stream, heads(path, length, extra)); c.http.send_data(stream, body, end_stream=True); c.transmit()
+                  return await asyncio.wait_for(asyncio.shield(c.over), 8)
+              finally: c.close(); transport.close()
+          def three(*what): return asyncio.run(asyncio.wait_for(three_(*what), 14))
+          N = str(len(BODY)).encode()
+          CASES = {
+              "as it should be": {},
+              "empty name, empty value": {"extra": [(b"", b"")]},
+              "empty name, a value": {"extra": [(b"", b"x")]},
+              "a name, empty value": {"extra": [(b"x-shop", b"")]},
+              "a name with a space": {"extra": [(b"x shop", b"1")]},
+              "a name of a space": {"extra": [(b" ", b"1")]},
+              "a name with a colon": {"extra": [(b"x-shop:", b"1")]},
+              "a name in Cyrillic": {"extra": [("ключ".encode(), b"1")]},
+              "a name in capitals": {"extra": [(b"X-Shop", b"1")]},
+              "a value in Cyrillic": {"extra": [(b"x-shop", "Магазин".encode())]},
+              "a value with a line break": {"extra": [(b"x-shop", b"a\nb")]},
+              "content type twice": {"extra": [(b"content-type", b"application/json")]},
+              "host as well": {"extra": [(b"host", HOST.encode())]},
+              "connection: keep-alive": {"extra": [(b"connection", b"keep-alive")]},
+              "transfer-encoding: chunked": {"extra": [(b"transfer-encoding", b"chunked")]},
+              "content length twice": {"extra": [(b"content-length", N)]},
+              "content length twice, differs": {"extra": [(b"content-length", b"5")]},
+              "no content length": {"length": None},
+              "no body": {"body": b"", "length": b"0"},
+              "a shorter body than told": {"length": b"40"},
+              "a longer body than told": {"length": b"5"},
+              "no body, though told of": {"body": b""},
+              "a space after the address": {"path": b"/pay "},
+              "a line break after the address": {"path": b"/pay\n"},
+              "Cyrillic in the address": {"path": "/рау".encode()},
+          }
+          for name, case in CASES.items():
+              for tag, ask in (("3", three), ("2", two), ("1", one)):
+                  if LOCAL and tag != "3": continue
+                  try:
+                      head, text, end = ask(case.get("extra", []), case.get("path", b"/pay"), case.get("body", BODY), case.get("length", N))
+                      said = re.sub(r"\s+", " ", re.sub(r"a_[0-9A-Za-z]{22}", "a_<22>", text.decode("utf-8", "replace")))
+                      print(f"{name:31}{tag} ", head.get(":status"), head.get("server"), (head.get("content-type") or "-").split(";")[0], end, repr(said[:130]), flush=True)
+                  except Exception as e: print(f"{name:31}{tag} ", type(e).__name__, str(e)[:120], flush=True)
           PY
-          python3 ask.py
+          ./venv/bin/python ask.py

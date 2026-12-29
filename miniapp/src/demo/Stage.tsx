@@ -51,7 +51,7 @@ const tries = (): string[] => [
   "Верните деньги Boris и переключитесь на него: бот прислал сообщение, и платёж можно отменить.",
   "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
   "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой, и приложение открывается уже на чтении чека.",
-  `Кнопка «Оплатить телефоном» ниже: так приходит покупка, когда iPhone прикладывают к терминалу. Трата уже в списке, бот о ней написал, остаётся выбрать, с кем поделить. Настройка на iPhone: «${t.settings.title}» → «${more.pay}», там готовая команда, которая подключается сама.`,
+  `Кнопка «Оплатить телефоном» ниже: так приходит покупка, когда iPhone прикладывают к терминалу. Трата уже в списке, бот о ней написал, остаётся выбрать, с кем поделить. Настройка на iPhone: «${t.settings.title}» → «${more.pay}», там готовая команда, которая подключается сама. Здесь она для примера: в боте она появится, когда у неё будет ссылка, а до тех пор там шаги, как собрать команду самому.`,
   `«${t.settings.title}» → «${more.access}»: ChatGPT, Claude или другой ИИ прочитает ваши траты и ответит на вопросы о них. Скопируйте для него промпт и загляните, что видно по ссылке. На соседней вкладке ссылки для «Команд», таблиц и программ. Здесь все они ненастоящие, рабочие даёт бот.`,
   `Новая трата → листок календаря → «${t.repeat.short.month}»: она повторяется сама. Или дата завтра: ждёт в «${t.expenses.planned}».`,
   `Отправьте сплит («${t.split.sendIn}»): видно, каким он придёт в чат, с картинкой. И откройте ссылку как Dan: он ещё не в приложении.`,
@@ -105,7 +105,10 @@ export function Stage() {
     const opening = document.getElementById("splash");
     if (!opening) return;
     picture.current = opening.cloneNode(true);
+    // It stands there already, as far as anyone can see (stage.css). What moves in it goes on from where it is: put elsewhere on the page, it would begin anew.
+    const at = opening.getAnimations({ subtree: true }).map(({ currentTime }) => currentTime);
     phone.current!.append(opening);
+    opening.getAnimations({ subtree: true }).forEach((one, i) => { if (at[i] != null) one.currentTime = at[i]; });
     boards(`u${CAST.alex.id}`);
   }, []);
   const lookAtPicture = () => {
@@ -115,6 +118,7 @@ export function Stage() {
     const again = picture.current.cloneNode(true) as HTMLElement;
     // It is looked at for as long as this takes, and not once more after it.
     again.dataset.least = "0";
+    again.style.setProperty("--h", `${phone.current!.clientHeight}px`);
     phone.current!.append(again);
     boards(`u${CAST[view.who].id}`);
     setTimeout(() => { setLooking(false); setView((now) => ({ ...now, visit: now.visit + 1 })); }, LOOK_MS);
@@ -338,7 +342,7 @@ export function Stage() {
         {adding && (
           <div className="stage-pay">
             <div className="note-card" role="dialog" aria-label="Приложение «Команды»">
-              <small>Здесь iPhone откроет страницу готовой команды Non Bank. Человек добавит её, включит автоматизацию и один раз нажмёт ▶. Команда сама вернёт его в Telegram, на этот экран.</small>
+              <small>Здесь iPhone откроет страницу готовой команды Non Bank. Человек добавит её, включит автоматизацию и один раз нажмёт ▶. Команда сама вернёт его в Telegram, на этот экран. В боте так станет, когда у команды будет ссылка.</small>
               <div>
                 <button type="button" onClick={() => setAdding(false)}>Закрыть</button>
                 <button type="button" onClick={() => { setAdding(false); void world?.runShortcut(view.who).then((link) => look(view.who, startOf(link))); }}>Нажать ▶</button>

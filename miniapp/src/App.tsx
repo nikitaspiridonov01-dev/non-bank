@@ -9,7 +9,7 @@ import { paidByPhone } from "./lib/feed.ts";
 import { payPart } from "./lib/pay.ts";
 import { peoplePart } from "./lib/people.ts";
 import { setSounds } from "./lib/sound.ts";
-import { type Later, bringTheRest, later, useAfterwards, useLater, usePart } from "./lib/later.ts";
+import { type Later, bringTheRest, later, useLater, usePart } from "./lib/later.ts";
 import { unfinishedPart } from "./lib/unfinished.ts";
 import { Header, Navigation, type Route, useNav } from "./nav.tsx";
 import { Compose } from "./screens/Compose.tsx";
@@ -24,7 +24,7 @@ import { stands } from "./ui/frame.ts";
 import { useCopyOnHold } from "./ui/hold.ts";
 import { Icon } from "./ui/Icon.tsx";
 import { Empty, Tap } from "./ui/kit.tsx";
-import { boards, lands } from "./ui/splash.tsx";
+import { boards, lands, useAfterwards } from "./ui/splash.tsx";
 import { Toasts, toast } from "./ui/toast.tsx";
 
 /** While the app is on the screen, news from others come in this often. */

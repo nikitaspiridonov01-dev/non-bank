@@ -8,30 +8,39 @@
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
       /* What is seen until the app has something to show: the balloon of the icon in the sky of the first page, and on it the cat of whoever
-         opens the app. All of it is in this page and waits for nothing. How it ends is in src/ui/splash.tsx. */
-      #splash { --sky: #cfbdf5, #bda7ee 46%, #d6c8f8; --cloud: #e1d5fb; --on: #2f1b56; --string: #57417f; position: absolute; inset: 0; z-index: 100; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
-      [data-shade="dark"] #splash { --sky: #35265b, #45336f 46%, #2a1e48; --cloud: #4b3a78; --on: #f0e8ff; --string: #c3b2e6; }
-      .splash-sky { position: absolute; inset: 0; background: linear-gradient(var(--sky)); }
+         opens the app. All of it is in this page and waits for nothing. How it ends is in src/ui/splash.tsx.
+         It must not flicker, whatever comes to pass under it and around it:
+         - it is a picture of its own to the browser from its first frame to its last, and so is each of its parts that moves (`will-change`).
+           Otherwise Safari makes one of it only as the app's first page comes to be under it, and for some frames the page is seen through it;
+         - under its sky is the plain colour of the sky;
+         - it is as tall as the window was when it began (`--h`): Telegram may still be making that taller, and nothing of it jumps with it. */
+      #splash { --sky: #cfbdf5, #bda7ee 46%, #d6c8f8; --cloud: #e1d5fb; --on: #2f1b56; --string: #57417f; position: absolute; inset: 0; z-index: 100; overflow: hidden; background: #bda7ee; touch-action: none; user-select: none; -webkit-user-select: none; }
+      [data-shade="dark"] #splash { --sky: #35265b, #45336f 46%, #2a1e48; --cloud: #4b3a78; --on: #f0e8ff; --string: #c3b2e6; background: #45336f; }
+      #splash, .splash-sky svg, .splash-fly, .splash-swing, .splash-cat, .splash-balloon { will-change: transform; }
+      .splash-sky, .splash-sky .splash-name { will-change: opacity; }
+      .splash-sky { position: absolute; inset: 0 0 auto; height: max(100%, var(--h)); background: linear-gradient(var(--sky)); }
       .splash-sky svg { position: absolute; top: 0; fill: var(--cloud); opacity: 0.8; animation: splash-by var(--in) linear calc(var(--in) * var(--from) * -1) infinite; }
-      @keyframes splash-by { from { transform: translateY(-10vh); } to { transform: translateY(110vh); } }
-      .splash-sky i { display: none; position: absolute; width: 3px; height: 3px; color: var(--on); opacity: 0.7; box-shadow: 9vw 7vh, 31vw 15vh, 88vw 12vh, 74vw 24vh, 16vw 33vh, 91vw 41vh, 8vw 56vh, 13vw 67vh, 85vw 71vh, 22vw 80vh, 58vw 90vh; }
+      @keyframes splash-by { from { transform: translateY(calc(var(--h) * -0.1)); } to { transform: translateY(calc(var(--h) * 1.1)); } }
+      .splash-sky i { display: none; position: absolute; width: 3px; height: 3px; color: var(--on); opacity: 0.7; box-shadow: 9vw calc(var(--h) * 0.07), 31vw calc(var(--h) * 0.15), 88vw calc(var(--h) * 0.12), 74vw calc(var(--h) * 0.24), 16vw calc(var(--h) * 0.33), 91vw calc(var(--h) * 0.41), 8vw calc(var(--h) * 0.56), 13vw calc(var(--h) * 0.67), 85vw calc(var(--h) * 0.71), 22vw calc(var(--h) * 0.8), 58vw calc(var(--h) * 0.9); }
       [data-shade="dark"] .splash-sky i { display: block; }
-      .splash-sky .splash-name { top: auto; bottom: 15%; left: 50%; margin-left: -72px; stroke: var(--on); opacity: 1; animation: none; }
-      .splash-fly { position: absolute; left: 50%; top: var(--feet, 48%); width: 0; height: 0; animation: splash-up 1.7s ease-in-out infinite alternate; }
+      .splash-sky .splash-name { top: calc(var(--h) * 0.85 - 20px); left: 50%; margin-left: -72px; stroke: var(--on); opacity: 1; animation: none; }
+      .splash-fly { position: absolute; left: 50%; top: var(--feet, calc(var(--h) * 0.48)); width: 0; height: 0; animation: splash-up 1.7s ease-in-out infinite alternate; }
       @keyframes splash-up { from { transform: translateY(5px); } to { transform: translateY(-6px); } }
       .splash-fly svg { position: absolute; }
-      .splash-balloon { left: -56px; top: -202px; transform-origin: 50% 100%; animation: splash-sway 2.6s ease-in-out infinite alternate; }
+      /* What turns has room around it: an iPhone draws the edge of a picture in steps when it is turned, and they would crawl along the balloon. */
+      .splash-balloon { left: -70px; top: -216px; transform-origin: 50% 90%; animation: splash-sway 2.6s ease-in-out infinite alternate; }
       @keyframes splash-sway { from { transform: rotate(-2deg); } to { transform: rotate(2deg); } }
       .splash-swing { position: absolute; transform-origin: 0 -90px; animation: splash-swing 2.6s ease-in-out -0.5s infinite alternate; }
       @keyframes splash-swing { from { transform: rotate(5deg); } to { transform: rotate(-5deg); } }
       .splash-string { left: -4px; top: -90px; fill: var(--string); }
-      .splash-cat { position: absolute; left: -30px; top: -54px; width: 60px; height: 54px; }
-      .splash-cat svg { animation: splash-in 0.3s ease-out; }
+      .splash-cat { position: absolute; box-sizing: border-box; left: -34px; top: -58px; width: 68px; height: 62px; padding: 4px; }
+      /* A cat the picture begins with is simply there. */
+      .splash-cat[data-new] { animation: splash-in 0.3s ease-out; }
       @keyframes splash-in { from { transform: translateY(16px); opacity: 0; } }
       .splash-note:empty { display: none; }
       .splash-note:not(:empty) { position: absolute; inset: auto 24px 24%; display: grid; justify-items: center; gap: 12px; margin: 0; color: var(--on); font: 16px/1.4 system-ui, -apple-system, sans-serif; text-align: center; }
       .splash-note button { padding: 0 20px; border: 0; border-radius: 15px; background: var(--on); color: var(--cloud); font: 600 16px/46px system-ui, -apple-system, sans-serif; }
-      #splash[data-over] { pointer-events: none; }
+      #splash[data-over] { background: none; pointer-events: none; }
       #splash[data-over] :is(.splash-fly, .splash-balloon, .splash-swing) { animation: none; }
       #splash[data-over] .splash-sky { opacity: 0; transition: opacity 0.28s; }
       #splash[data-over] .splash-name { opacity: 0; transition: opacity 0.1s; }
@@ -53,28 +62,34 @@
       </div>
       <div class="splash-fly" aria-hidden="true">
         <div class="splash-swing">
-          <svg class="splash-string" width="12" height="40" viewBox="0 0 3 10" shape-rendering="crispEdges"><path d="M1 0h1v3h-1zM2 3h1v3h-1zM1 6h1v3h-1z" /></svg>
+          <svg class="splash-string" width="16" height="40" viewBox="0 0 4 10" shape-rendering="crispEdges"><path d="M1 0h1v3h-1zM2 3h1v3h-1zM1 6h1v3h-1z" /></svg>
           <div class="splash-cat"></div>
         </div>
-        <svg class="splash-balloon" width="112" height="112" viewBox="0 0 8 8" shape-rendering="crispEdges"><path fill="#f69d5f" d="M2 0h4v1h-4zM1 1h6v1h-6zM0 2h8v3h-8zM1 5h6v1h-6zM2 6h4v1h-4zM3 7h2v1h-2z" /><path fill="#ffc2a1" d="M2 1h1v1h-1zM1 2h1v1h-1z" /></svg>
+        <svg class="splash-balloon" width="140" height="140" viewBox="-1 -1 10 10" shape-rendering="crispEdges"><path fill="#f69d5f" d="M2 0h4v1h-4zM1 1h6v1h-6zM0 2h8v3h-8zM1 5h6v1h-6zM2 6h4v1h-4zM3 7h2v1h-2z" /><path fill="#ffc2a1" d="M2 1h1v1h-1zM1 2h1v1h-1z" /></svg>
       </div>
       <div class="splash-note" role="alert"></div>
     </div>
     <script>
-      // Which sky it is, whose cat, and where it stands on this phone: the last two are from the time before (src/ui/splash.tsx).
+      // Which sky it is, whose cat, how tall the window will be and where the cat stands in it: all but the first are from the time before (src/ui/splash.tsx).
       (() => {
         const splash = document.getElementById("splash"), app = window.Telegram?.WebApp, inside = Boolean(app?.initData);
         const page = document.documentElement.dataset;
         const dark = (inside ? app.colorScheme : page.theme ?? (matchMedia("(prefers-color-scheme: dark)").matches && "dark")) === "dark";
         page.shade = dark ? "dark" : "light";
-        splash.dataset.tall = innerHeight;
+        const tall = splash.clientHeight;
+        let full = tall;
+        splash.dataset.tall = tall;
         try {
           const kept = JSON.parse(localStorage.getItem("nb-splash"));
           if (kept.id === `u${app.initDataUnsafe.user.id}`) {
             splash.querySelector(".splash-cat").innerHTML = kept.cat;
-            if (kept.tall === innerHeight) splash.style.setProperty("--feet", `${kept.feet}px`);
+            if (kept.tall === tall) {
+              full = kept.full ?? tall;
+              splash.style.setProperty("--feet", `${kept.feet}px`);
+            }
           }
         } catch { /* the first time, or a browser that keeps nothing */ }
+        splash.style.setProperty("--h", `${full}px`);
         if (inside) {
           const [top, bottom] = dark ? ["#35265b", "#2a1e48"] : ["#cfbdf5", "#d6c8f8"];
           if (app.isVersionAtLeast("6.9")) { app.setHeaderColor(top); app.setBackgroundColor(bottom); }
@@ -85,12 +100,13 @@
           splash.dataset.since = performance.now();
           if (inside) { app.ready(); app.expand(); }
         }));
-        // The app can't be fetched, or can't begin. An error that it gets over is not worth a word: it has a moment for that.
+        // The app can't be fetched, or can't begin. An error that it gets over is not worth a word: it has a moment for that. And what a browser
+        // says when the sizes of something are to be looked at again on the next frame isn't one.
         const says = {
           en: ["No connection", "Try again"], de: ["Keine Verbindung", "Erneut versuchen"], es: ["Sin conexión", "Reintentar"],
           fr: ["Pas de connexion", "Réessayer"], ru: ["Нет связи", "Повторить"],
         };
-        const failed = () => setTimeout(() => {
+        const failed = ({ message }) => /^ResizeObserver/.test(message) || setTimeout(() => {
           const note = splash.querySelector(".splash-note");
           if (!splash.isConnected || splash.dataset.over === "" || note.firstChild) return;
           const [what, again] = says[(app?.initDataUnsafe?.user?.language_code ?? navigator.language).slice(0, 2)] ?? says.en;

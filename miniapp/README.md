@@ -33,6 +33,19 @@ npm run build -w miniapp && npm run e2e:live -w miniapp    # сборка + ло
 npm run demo -w miniapp && npm run e2e:walk -w miniapp     # или: npm run e2e:walk -w miniapp -- <секунд> <номер>, номер повторяет тот же путь
 ```
 
+Chrome показывает не всё: заставка, например, мерцала только в Safari. Его движок есть и для Linux, это WebKitGTK. Так можно снять экран покадрово, без iPhone:
+
+```sh
+apt-get install -y --no-install-recommends libwebkit2gtk-4.1-0 xvfb matchbox-window-manager ffmpeg
+python3 -m http.server 8080 -d dist-demo &
+Xvfb :77 -screen 0 393x852x24 & export DISPLAY=:77 LIBGL_ALWAYS_SOFTWARE=1; sleep 1
+matchbox-window-manager -use_titlebar no & sleep 1
+/usr/lib/x86_64-linux-gnu/webkit2gtk-4.1/MiniBrowser --full-screen http://127.0.0.1:8080/ &
+ffmpeg -t 6 -f x11grab -framerate 60 -video_size 393x852 -i :77 -c:v libx264rgb -crf 0 film.mkv
+```
+
+Одного открытия мало: что зависит от случая, видно на десятке подряд, и лучше рядом с прежней сборкой. Рисует кадры Linux иначе, чем iPhone, поэтому последнее слово за телефоном.
+
 ## Где что
 
 | | |

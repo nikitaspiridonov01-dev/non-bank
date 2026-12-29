@@ -61,16 +61,3 @@ export function usePart<T>(part: Later<T>, wanted = true): { here: T | null; fai
 
 /** The part once it is here, null until then, for what the screen can do without. */
 export const useLater = <T,>(part: Later<T>, wanted = true): T | null => usePart(part, wanted).here;
-
-/** The app is on the screen and has come to rest: about when the parts it can start without are fetched, see App.tsx. */
-const RESTED_MS = 700;
-
-/** The same for what the first page can stand without: it isn't asked for before there is a moment to spare. */
-export function useAfterwards<T>(part: Later<T>, wanted = true): T | null {
-  const [rested, setRested] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setRested(true), RESTED_MS);
-    return () => clearTimeout(timer);
-  }, []);
-  return useLater(part, rested && wanted);
-}

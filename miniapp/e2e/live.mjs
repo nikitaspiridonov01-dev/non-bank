@@ -1231,6 +1231,67 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "the picture the app opens with holds still while Telegram makes the window taller, and nothing else comes to the page as it leaves": async () => {
+    let [answer, opened] = [];
+    const hold = () => { opened = new Promise((resolve) => { answer = resolve; }); };
+    hold();
+    // Telegram opens an app over the lower half of the screen, and pulls it up to the top once it is told to.
+    const [low, tall] = [{ width: 390, height: 520 }, { width: 390, height: 780 }];
+    const page = await open(url, {
+      where: { locale: "en-US", timezoneId: "UTC", viewport: low },
+      before: async (page) => {
+        await page.route("**/v2/**", async (route) => { await opened; await route.continue(); });
+        await page.route("https://telegram.org/**", (route) => route.fulfill({ contentType: "text/javascript", body: "" }));
+        await page.route(/^https:\/\/currency-backend\./, (route) => route.abort());
+        await page.addInitScript(standIn, signedIn(TOKEN, { id: who(7013), first_name: "Ines", language_code: "en" }));
+        // What the first page can stand without comes to it later (`useAfterwards`), and must not come in the middle of the landing.
+        await page.addInitScript(() => {
+          window.meanwhile = [];
+          new MutationObserver((changes) => {
+            if (!document.querySelector("#splash[data-over]")) return;
+            for (const { addedNodes } of changes) for (const node of addedNodes) if (node instanceof Element && node.matches(".air, .walk-cat")) window.meanwhile.push(node.className);
+          }).observe(document, { subtree: true, childList: true });
+        });
+      },
+    });
+    /** Where the balloon and the name of the app stand before they move, how tall the picture takes the window to be, and how much of the window its sky covers. */
+    const picture = () => page.evaluate(() => {
+      const top = (name) => Math.round(parseFloat(getComputedStyle(document.querySelector(`#splash ${name}`)).top));
+      return [top(".splash-fly"), top(".splash-name"), document.getElementById("splash").style.getPropertyValue("--h"), document.querySelector(".splash-sky").getBoundingClientRect().height >= innerHeight];
+    });
+    const kept = () => page.evaluate(() => JSON.parse(localStorage.getItem("nb-splash")));
+    await page.locator("#splash .splash-cat > svg").waitFor();
+    same(await picture(), [250, 422, "520px", true], "in a window that is not yet as tall as it will be");
+    await page.setViewportSize(tall);
+    same(await picture(), [250, 422, "520px", true], "nothing of it has moved, and its sky covers the rest as well");
+    // Safari's way to say that it will look at the size of something on the next frame. It takes it for an error, and nobody else should.
+    await page.evaluate(() => dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." })));
+    await page.waitForTimeout(1700);
+    same(await text(page.locator(".splash-note"))(), "", "that is not a missing connection");
+    answer();
+    await page.locator("#splash").waitFor({ state: "detached" });
+    await page.locator(".walk-cat").waitFor({ state: "attached" });
+    same(await page.evaluate(() => window.meanwhile), [], "what comes later has waited for the landing to be over");
+    const [me, first] = [await page.locator(".seesaw-me").boundingBox(), await kept()];
+    same([first.tall, first.full, Math.abs(first.feet - me.y - me.height) < 1], [520, 780, true], "how tall the window begins, how tall it gets, and where the cat stands in it then");
+    same(/\b(blinks|asleep|flicks)\b/.test(first.cat), false, "the cat is kept awake: this one never opens its eyes again");
+
+    // The next time it is made for the tall window from its first frame, with the cat over its place.
+    hold();
+    await page.setViewportSize(low);
+    void page.reload({ waitUntil: "commit" });
+    await page.waitForFunction(() => document.querySelector("#splash .splash-cat > svg"));
+    const soon = await picture();
+    same(soon, [first.feet, 643, "780px", true], "as tall as it was in the end the last time");
+    await page.setViewportSize(tall);
+    same(await picture(), soon, "and nothing moves this time either");
+    answer();
+    await page.locator("#splash").waitFor({ state: "detached" });
+    await page.locator(".walk-cat").waitFor({ state: "attached" });
+    same([await page.evaluate(() => window.meanwhile), (await kept()).feet], [[], first.feet], "it lands where it hung");
+    same(page.errors, [], "errors");
+  },
+
   "a link opens under the picture, which waits until there is something to see": async () => {
     let open;
     const opened = new Promise((resolve) => { open = resolve; });

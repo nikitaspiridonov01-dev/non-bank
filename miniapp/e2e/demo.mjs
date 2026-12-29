@@ -4674,9 +4674,22 @@ await run({
   "the picture the app opens with is there long enough to be seen, even though everything is there at once": async () => {
     const page = await open(`${url}whole`, {
       before: (page) => page.addInitScript(() => {
+        window.places = new Set();
+        // Where the balloon was on its way as the picture was put on the stage, and where it is right after that.
+        const way = (splash) => splash.querySelector(".splash-balloon").getAnimations()[0]?.currentTime;
+        const append = Element.prototype.append;
+        Element.prototype.append = function (...what) {
+          if (what[0]?.id === "splash") window.ways ??= [way(what[0])];
+          return append.apply(this, what);
+        };
         // When the picture was on the screen, when the first page was there under it, and when the picture began to leave.
         new MutationObserver(() => {
           const splash = document.getElementById("splash");
+          if (splash?.style.getPropertyValue("--h")) {
+            const { x, y, width, height } = splash.getBoundingClientRect();
+            window.places.add([x, y, width, height, splash.style.getPropertyValue("--h")].join(" "));
+            if (splash.closest("main") && window.ways.length === 1) window.ways.push(way(splash));
+          }
           if (splash?.dataset.since) window.shown ??= performance.now();
           if (document.querySelector(".home-page .row")) window.ready ??= performance.now();
           if (splash?.dataset.over === "") window.left ??= performance.now();
@@ -4687,6 +4700,14 @@ await run({
     const [ready, left] = await page.evaluate(() => [window.ready - window.shown, window.left - window.shown]);
     same([left >= 1690, left < 3500, ready < left], [true, true, true], `it left ${Math.round(left)} ms after it had come, and the page was there after ${Math.round(ready)}`);
     same([await page.locator(".app .seesaw-me").evaluate((cat) => getComputedStyle(cat).visibility), page.errors], ["visible", []], "with the cat at its place");
+    // The page is there before its stage is. The picture has the place of the phone on it from the beginning, and isn't seen to move there.
+    const places = () => page.evaluate(() => [...window.places]);
+    same([await places(), await page.evaluate(() => window.ways.length === 2 && Math.abs(window.ways[1] - window.ways[0]) < 1)], [["0 54 390 726 726px"], true], "it stands where the phone does, and its balloon goes on from where it was");
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.reload();
+    await page.locator("#splash").waitFor({ state: "detached" });
+    const phone = await page.locator(".stage > main").boundingBox();
+    same(await places(), [`${phone.x} ${phone.y} ${phone.width} ${phone.height} ${phone.height}px`], "and so it does on a computer");
   },
 
   "the user's cat comes along as the page is scrolled: down over the cards, up again on the way back; petted, it hops, and the page stays": async () => {
@@ -9031,6 +9052,31 @@ await run({
     await page.keyboard.press("Escape");
     await becomes(async () => (await app.locator(".feed .row .tile-mark").evaluateAll((marks) => marks.filter((mark) => mark.getAttribute("aria-label") === "Paid with Apple Pay"))).length, 2, "what came before stays");
     same(page.errors, [], "errors");
+  },
+
+  "the steps for Apple Pay are those of the iOS that this iPhone has, and of the newest one where nobody can tell": async () => {
+    /** The page as it opens, on a phone or a computer that calls itself so, with a browser that can or can't do what iPhones can since iOS 27. */
+    const chosen = async (userAgent, can) => {
+      const page = await open(`${url}`, {
+        where: { locale: "en-US", timezoneId: "UTC", userAgent },
+        before: (page) => page.addInitScript((can) => {
+          const supports = CSS.supports.bind(CSS);
+          CSS.supports = (...asked) => (asked.join() === "width,stretch" ? can : supports(...asked));
+        }, can),
+      });
+      const app = page.locator(".app");
+      await app.locator(".home-page .row").first().waitFor();
+      await app.getByRole("button", { name: "Settings" }).click();
+      await setting(app, "Apple Pay").click();
+      await app.locator(".pay-steps").waitFor();
+      same(page.errors, [], "errors");
+      return [await text(app.locator(".pay-page").getByRole("radio", { checked: true }))(), await app.locator(".pay-steps > li").count()];
+    };
+    const [iphone, mac] = ["(iPhone; CPU iPhone OS 18_7 like Mac OS X)", "(Macintosh; Intel Mac OS X 10_15_7)"].map((where) => `Mozilla/5.0 ${where} AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148`);
+    same(await chosen(iphone, true), ["iOS 27", 4], "an iPhone with iOS 27: hardly anything to do");
+    same(await chosen(iphone, false), ["iOS 17–26", 7], "one with an earlier iOS: all of it by hand");
+    // Telegram on a computer says nothing about the iPhone in the pocket, and its own age doesn't matter.
+    same(await chosen(mac, false), ["iOS 27", 4], "an old Mac");
   },
 
   "an AI can be asked about the user's expenses: it is given a prompt with links, and what it reads there is what the app shows, until the link is deleted": async () => {

@@ -16,6 +16,9 @@
 .stage-bar { display: none; }
 /* Under what Telegram draws. */
 .stage #splash { z-index: 30; }
+/* The page is there before its stage is: the picture it opens with stands where the phone will be. */
+body:has(> #splash) { position: relative; background: var(--field-3); }
+body > #splash { inset: auto; left: min(50% + 18px, 100% - 400px); top: calc(50% - min(100% - 48px, 844px) / 2); width: 400px; height: min(100% - 48px, 844px); border-radius: 44px; box-shadow: 0 0 0 10px #1b1622; }
 
 .notes { position: absolute; top: 10px; left: 10px; right: 10px; z-index: 50; display: grid; gap: 8px; pointer-events: none; }
 .note-card { padding: 12px 14px; border-radius: 22px; background: color-mix(in srgb, var(--card) 96%, transparent); color: var(--ink); box-shadow: 0 10px 34px rgb(40 20 60 / 0.28); font-size: 15px; pointer-events: auto; touch-action: none; }
@@ -75,6 +78,7 @@
   .stage { flex-direction: column; gap: 0; }
   .stage > aside { display: none; }
   .stage > main { width: 100%; height: auto; flex: 1; margin: 0; border-radius: 0; box-shadow: none; }
+  body > #splash { inset: 54px 0 0; width: auto; height: auto; border-radius: 0; box-shadow: none; }
   .stage-bar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
   .stage-bar .stage-people { flex: 1; flex-wrap: nowrap; }
   .stage-bar .stage-people button { flex: 1; justify-content: center; min-height: 38px; padding: 0 8px; line-height: 38px; font-size: 14px; }

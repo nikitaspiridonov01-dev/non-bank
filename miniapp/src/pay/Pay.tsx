@@ -22,7 +22,7 @@ import { dayAndTime } from "../lib/format.ts";
 import { Header, useNav } from "../nav.tsx";
 import { Failed } from "../screens/Failed.tsx";
 import { ExpenseRow } from "../screens/rows.tsx";
-import { copyText, haptic, openPage, requestWriteAccess } from "../telegram.ts";
+import { copyText, phone as device, haptic, openPage, requestWriteAccess } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Confirm, Named, Row, Section, Segmented, Switch, Tap } from "../ui/kit.tsx";
@@ -49,8 +49,12 @@ const WAYS: Record<Version | "ready", readonly Step[]> = {
 };
 /** Those of the ready shortcut that are done for certain once it has got through. Whether its automation is on, nobody can tell from here. */
 const DONE: readonly Step[] = ["ready", "join"];
-/** The version this iPhone has. It no longer says so itself, but there is something its pages can do only since iOS 27. */
-const thisOne = (): Version => (CSS.supports("width", "stretch") ? "latest" : "earlier");
+/**
+ * The version this iPhone has. It no longer says so itself, but there is
+ * something its pages can do only since iOS 27. On a computer nobody can tell
+ * which iPhone it is about: the newest, then.
+ */
+const thisOne = (): Version => (device !== "ios" || CSS.supports("width", "stretch") ? "latest" : "earlier");
 /** While the steps are on the screen, the server is asked this often whether the phone has got through; and less often once it has been a while. */
 const ASK_MS = 3000;
 const ASK_LATER_MS = 15_000;

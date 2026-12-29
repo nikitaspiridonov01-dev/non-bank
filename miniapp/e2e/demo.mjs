@@ -8961,9 +8961,10 @@ await run({
     const done = () => app.locator(".pay-steps > li[data-done] > b").allInnerTexts();
     same(await done(), ["Add the ready shortcut", "Press ▶ in it once"], "what is done for certain");
     // Whoever would rather do it by hand is shown how, from the beginning of it.
-    await app.getByRole("button", { name: "Set it up by hand" }).click();
+    await app.getByRole("button", { name: "Set it up manually" }).click();
     await becomes(steps, ["Copy your address", "Start a shortcut", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Let it run while locked", "Press ▶ once"], "the same by hand");
-    same(await app.locator(".pay-steps").evaluate((list) => list.getBoundingClientRect().top > 0), true, "seen from its first step");
+    same(await app.locator(".pay-steps, .pay-given").evaluateAll((both) => both.map((one) => [one.className.split(" ").at(-1), one.getBoundingClientRect().top > 60])),
+      [["pay-given", true], ["pay-steps", true]], "seen from its first step, under the way back");
     same(await done(), [], "nobody knows how far they are with that");
     await app.getByRole("button", { name: "Copy the address" }).click();
     await toasted(app, "Copied the address");
@@ -9012,7 +9013,7 @@ await run({
     await becomes(heard, "Waiting for your iPhone", "from the beginning");
     await run();
     await becomes(heard, "Your iPhone got through!", "connected anew", 9000);
-    await app.getByRole("button", { name: "Set it up by hand" }).click();
+    await app.getByRole("button", { name: "Set it up manually" }).click();
     await app.getByRole("button", { name: "Copy the address" }).click();
     same(await copied() === address, false, "another address");
     await page.keyboard.press("Escape");

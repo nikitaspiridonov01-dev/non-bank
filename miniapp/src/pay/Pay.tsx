@@ -124,11 +124,10 @@ export function PayScreen({ phone }: { phone: string | null }) {
   const offered = READY !== null || shortcut !== null;
   /** The steps are those of the ready one. Whoever was brought here by it has it already, wherever they got it. */
   const given = version === "latest" && (offered || phone !== null);
-  /** The other list instead. It is asked for from under the end of this one: where that is far down, the new one is shown from its beginning. */
+  /** The other list instead. The one for the few is asked for at the very end of the page: it is shown from its beginning, with the way back over it. */
   const swap = () => {
     flushSync(() => setByHand(!byHand));
-    const list = page.current!.querySelector(".pay-steps")!;
-    if (list.getBoundingClientRect().top < page.current!.getBoundingClientRect().top) list.scrollIntoView();
+    page.current!.querySelector(".pay-given")?.scrollIntoView({ block: "nearest" });
   };
   const [stopping, setStopping] = useState(false);
   const page = useRef<HTMLDivElement>(null);
@@ -247,11 +246,12 @@ export function PayScreen({ phone }: { phone: string | null }) {
                   <p>{p.once}</p>
                   <Segmented value={version} onChange={setVersion} label={p.which}
                     options={(["earlier", "latest"] as const).map((value) => ({ value, label: p.versions[value] }))} />
+                  {given && byHand && <Tap className="link pay-given" onClick={swap}>{p.given}</Tap>}
                   <Steps way={way} url={shown.url} waits={wanted && !shown.url} through={heard === "trial"} onCopy={() => void copy()} onAdd={offered ? add : null} />
-                  {given && <Tap className="link pay-by-hand" onClick={swap}>{byHand ? p.given : p.byHand}</Tap>}
                 </>
               )}
             <ul className="pay-limits">{p.limits.map((line) => <li key={line}><Named>{line}</Named></li>)}</ul>
+            {shown !== null && !works && way === "ready" && <Tap className="pay-by-hand" onClick={swap}>{p.byHand}</Tap>}
           </div>
         )}
       </div>

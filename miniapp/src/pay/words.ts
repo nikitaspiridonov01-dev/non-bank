@@ -42,7 +42,7 @@ const en = {
   },
   /** The button of the ready shortcut, and the way from it to the steps by hand and back. */
   add: "Add to Shortcuts",
-  byHand: "Set it up by hand",
+  byHand: "Set it up manually",
   given: "Take the ready shortcut",
   copy: "Copy the address",
   /** As in "Copied the address". */

@@ -1096,7 +1096,7 @@ const pay: PartWords["pay"] = {
     join: ["Appuyez-y une fois sur *▶*", "L’iPhone demande l’autorisation\u00a0: *Toujours autoriser*. Telegram s’ouvre, et votre iPhone est connecté."],
   },
   add: "Ajouter à Raccourcis",
-  byHand: "Configurer à la main",
+  byHand: "Configurer manuellement",
   given: "Prendre le raccourci tout prêt",
   copy: "Copier l’adresse",
   address: "l’adresse",

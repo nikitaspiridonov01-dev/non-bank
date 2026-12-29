@@ -1092,7 +1092,7 @@ const pay: PartWords["pay"] = {
     join: ["Pulsa *▶* en él una vez", "El iPhone pedirá permiso: *Permitir siempre*. Se abrirá Telegram y tu iPhone quedará conectado."],
   },
   add: "Añadir a Atajos",
-  byHand: "Configurarlo a mano",
+  byHand: "Configurar manualmente",
   given: "Usar el atajo ya hecho",
   copy: "Copiar la dirección",
   address: "la dirección",

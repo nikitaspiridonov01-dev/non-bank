@@ -1101,7 +1101,7 @@ const pay: PartWords["pay"] = {
     join: ["Drück darin einmal auf *▶*", "Das iPhone fragt, ob es darf: *Immer erlauben*. Telegram öffnet sich, und dein iPhone ist verbunden."],
   },
   add: "Kurzbefehl hinzufügen",
-  byHand: "Von Hand einrichten",
+  byHand: "Manuell einrichten",
   given: "Fertigen Kurzbefehl nehmen",
   copy: "Adresse kopieren",
   address: "Adresse",

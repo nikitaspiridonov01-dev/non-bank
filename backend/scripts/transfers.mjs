@@ -130,3 +130,47 @@ const beat = await ask("https://unichain-mainnet.g.alchemy.com/v2", [
 ], bearer);
 const [now, one] = [1, 2].map((id) => (Array.isArray(beat.said) ? beat.said : []).find((part) => part.id === id)?.result);
 console.log(`  ${beat.status} | the first block at ${Number(now?.timestamp) - Number(now?.number)}, the last one ${Math.round(Date.now() / 1000) - Number(now?.timestamp)} s ago; the latest transfer in block ${Number(one?.transfers?.[0]?.blockNum)}`);
+
+// Solana's node speaks otherwise. What happened at an account comes whole, with all that anybody said and held in each transaction,
+// so how much of it there is matters: whoever asks for it has to read it all. The address is a founder's of the network.
+console.log("\nSolana");
+const FOUNDER = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY";
+const DOLLARS = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const solana = (method, ...params) => ask("https://solana-mainnet.g.alchemy.com/v2", { jsonrpc: "2.0", id: 1, method, params }, bearer);
+const whole = { transactionDetails: "full", encoding: "json", sortOrder: "desc", limit: 50, commitment: "confirmed", filters: { status: "succeeded" } };
+const refused = (answer) => clean(JSON.stringify(answer.said?.error ?? answer.said));
+/** The first name of each transaction: its signature. */
+const names = (answer) => (answer.said?.result?.data ?? []).map(({ transaction, signature }) => signature ?? transaction?.signatures?.[0]);
+for (const version of [0, 1, 9, 255]) {
+  const answer = await solana("getTransactionsForAddress", FOUNDER, { ...whole, maxSupportedTransactionVersion: version });
+  const list = answer.said?.result?.data;
+  if (!list) { console.log(`  up to version ${version}: ${answer.status}, ${refused(answer)}`); continue; }
+  const text = JSON.stringify(answer.said);
+  const began = performance.now();
+  JSON.parse(text);
+  const took = performance.now() - began;
+  const versions = {};
+  for (const { version: one } of list) versions[one] = (versions[one] ?? 0) + 1;
+  const sizes = list.map((one) => JSON.stringify(one).length).sort((a, b) => a - b);
+  console.log(`  up to version ${version}: ${answer.status}, ${list.length} transactions, ${answer.bytes} bytes, ${answer.ms} ms, read in ${took.toFixed(1)} ms; of versions ${JSON.stringify(versions)}; the least ${sizes[0]}, the middle ${sizes[sizes.length >> 1]}, the most ${sizes.at(-1)} bytes`);
+  if (version === 9) {
+    console.log(`  one: ${shape({ ...list[0], meta: undefined, transaction: undefined })}`);
+    console.log(`  its meta: ${Object.keys(list[0].meta ?? {}).join(", ")}; its transaction: ${Object.keys(list[0].transaction ?? {}).join(", ")}; more: ${typeof answer.said.result.paginationToken}`);
+  }
+}
+const light = await solana("getTransactionsForAddress", FOUNDER, { transactionDetails: "signatures", limit: 1000, commitment: "confirmed", filters: { status: "succeeded" } });
+console.log(`  only their names: ${light.status}, ${light.said?.result?.data ? `${light.said.result.data.length}, ${light.bytes} bytes, ${light.ms} ms` : refused(light)}`);
+const held = await solana("getTokenAccountsByOwner", FOUNDER, { mint: DOLLARS }, { encoding: "jsonParsed" });
+const account = held.said?.result?.value?.[0]?.pubkey;
+console.log(`  an account of its dollars: ${held.status}, ${account ? "there is one" : refused(held)}`);
+if (account) {
+  const own = await solana("getTransactionsForAddress", account, { transactionDetails: "signatures", limit: 1000, commitment: "confirmed", filters: { status: "succeeded" } });
+  const seen = new Set(names(light));
+  const last = light.said?.result?.data?.at(-1)?.blockTime ?? 0;
+  const since = (own.said?.result?.data ?? []).filter(({ blockTime }) => blockTime >= last);
+  console.log(`  asked of that account: ${own.said?.result?.data ? `${names(own).length}, of them since the oldest of the others ${since.length}, and not told of the address itself ${since.filter(({ signature }) => !seen.has(signature)).length}` : refused(own)}`);
+}
+const batch = await ask("https://solana-mainnet.g.alchemy.com/v2", [
+  { jsonrpc: "2.0", id: 1, method: "getTransactionsForAddress", params: [FOUNDER, { ...whole, limit: 5, maxSupportedTransactionVersion: 9 }] }, { jsonrpc: "2.0", id: 2, method: "getBalance", params: [FOUNDER] },
+], bearer);
+console.log(`  two questions at once: ${batch.status}, ${Array.isArray(batch.said) ? batch.said.map(({ id, result, error }) => `${id}: ${result === undefined ? clean(JSON.stringify(error)) : shape(result).slice(0, 60)}`).join(" | ") : refused(batch)}`);

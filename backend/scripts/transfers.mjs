@@ -102,9 +102,9 @@ for (const { network } of five.said?.transfers ?? []) networks[network] = (netwo
 console.log(`  ${five.status}, ${five.bytes} bytes, ${five.ms} ms | ${JSON.stringify(networks)} ${five.said?.error ? clean(JSON.stringify(five.said.error)) : ""}${typeof five.said === "string" ? clean(five.said) : ""}`);
 
 // A transaction can fail and still stand in a block with the coin it was to bring: is that a transfer to the index? Asked about one
-// that a public node says has failed, in the very block it is in.
+// that the node's own receipts say has failed, in the very block it is in.
 console.log("\na transaction that failed, on Base");
-const open = (body) => ask("https://base-rpc.publicnode.com", body);
+const open = (body) => ask("https://base-mainnet.g.alchemy.com/v2", body, bearer);
 const last = Number((await open({ jsonrpc: "2.0", id: 1, method: "eth_blockNumber", params: [] })).said?.result ?? 0);
 let lost = null;
 for (let back = 60; last > 0 && back < 90 && !lost; back += 1) {
@@ -121,7 +121,7 @@ if (lost) {
   const { said, status } = await ask("https://base-mainnet.g.alchemy.com/v2", transfers({ fromAddress: lost.from, category: ["external"], fromBlock: lost.block, toBlock: lost.block }), bearer);
   const there = said?.result?.transfers;
   console.log(`  ${status} | ${there ? `${there.length} transfers of its sender in that block; it is ${there.some(({ hash }) => hash === lost.hash) ? "" : "not "}among them` : clean(JSON.stringify(said?.error ?? said))}`);
-} else console.log("  none found in thirty blocks");
+} else console.log(`  none found in thirty blocks before ${last}`);
 
 // Where a transfer comes without its time, blocks tell it: one of Unichain comes every second.
 console.log("\nthe clock of Unichain");

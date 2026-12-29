@@ -137,18 +137,17 @@ describe("what is paid for with the phone", () => {
     expect(await waiting()).toEqual([]);
   });
 
-  it("goes when the user tells the bot not to keep it, or never comes", async () => {
+  it("goes when the user tells the bot not to keep it, as its messages of before still let them, or never comes", async () => {
     const { store } = await device();
-    const messages: string[] = [];
-    world.messages.on(({ buttons }) => messages.push(buttons.find((button) => button.callback_data)!.callback_data!));
+    const drop = (id: string) => world.press("alex", `drop ${id}`);
     await world.payByPhone("alex", ["Maxi", "€12.00"]);
     await look(store);
     expect(came(store)).toHaveLength(1);
-    await world.press("alex", messages[0]!);
+    await drop(came(store)[0]!.id);
     await look(store);
     expect(came(store)).toEqual([]);
     await world.payByPhone("alex", ["Flower Corner", "€18.90"]);
-    await world.press("alex", messages[1]!);
+    await drop((await waiting())[0]!.id);
     const said = vi.fn();
     await look(store, said);
     expect(came(store)).toEqual([]);

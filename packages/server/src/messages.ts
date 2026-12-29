@@ -158,7 +158,7 @@ export function render(row: Pending): Message | null {
     const known = /[1-9\u0661-\u0669\u06f1-\u06f9]/.test(sum);
     return {
       text: w.purchase.told(shop ? bold(shop) : null, known ? escape(sum) : null),
-      buttons: [{ text: known ? w.splitIt : w.purchase.type, open: `b_${id}` }, { text: w.purchase.drop, action: `drop ${id}` }],
+      buttons: known ? [{ text: w.purchase.look, open: `e_${id}` }, { text: w.purchase.split, open: `b_${id}` }] : [{ text: w.purchase.type, open: `b_${id}` }],
       quiet: true,
     };
   }

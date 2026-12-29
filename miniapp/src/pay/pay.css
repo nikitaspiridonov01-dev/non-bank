@@ -1,17 +1,17 @@
-/* Where purchases that add themselves are set up (Pay.tsx). Under the sky a page to be read from the top: what it is, and what to do. */
+/* Where purchases that add themselves are set up (Pay.tsx). Under the sky a page to be read from the top: what it is, and what to do. The page of an AI is another one like it (access/), in two halves. */
 .pay-page { display: grid; gap: 10px; padding: 12px 16px 18px; }
 /* Once the sky is gone, the page goes softly under what Telegram draws at the top. Until then this lies behind the sky. */
 .pay-page::before { --veil: calc(var(--top) + 12px); content: ""; position: sticky; top: 0; z-index: 2; height: var(--veil); margin: calc(-1 * var(--veil)) -16px 0; background: linear-gradient(var(--page) calc(100% - 26px), transparent); pointer-events: none; }
 .pay-hero { z-index: 3; }
-.pay-page > h2 { padding: 0 4px; font: 650 26px/1.15 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
-.pay-page > p { padding: 0 4px; font-size: 16px; line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
+:is(.pay-page, .access-half) > h2 { padding: 0 4px; font: 650 26px/1.15 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
+:is(.pay-page, .access-half) > p { padding: 0 4px; font-size: 16px; line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
 /* When it works and when it doesn’t: somebody who pays online would wait for it in vain. */
 .pay-page > .pay-only { display: flex; gap: 12px; margin: 4px 0; padding: 12px 14px; border-radius: 18px; background: var(--fill); font-size: 14px; line-height: 19px; }
 .pay-only > svg { flex: none; margin-top: 1px; color: var(--accent); }
 :root[data-shade="dark"] .pay-only > svg { color: var(--on-field-2); }
 .pay-only b { display: block; margin-bottom: 3px; font: 600 15px/19px var(--display); color: var(--ink); text-wrap: balance; }
 .pay-page > .segmented { margin-top: 8px; }
-.pay-page > .section { margin-top: 12px; padding: 0; }
+:is(.pay-page, .access-half) > .section { margin-top: 12px; padding: 0; }
 .pay-page .row.danger .row-title, .pay-page .row.danger .tile { color: var(--danger); }
 /* The steps look as they do where an AI is asked (exchange/). Names of what stands in the other app are looked for over there: they stand out. */
 .pay-steps { margin: 14px 4px 0; scroll-margin-top: calc(var(--top) + 86px); }

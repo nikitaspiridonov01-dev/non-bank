@@ -1,6 +1,6 @@
-// The user's expenses, for whatever they have given the address to: an AI
-// they ask about them, an automation on their phone, a spreadsheet, a
-// program of their own. All of it only reads.
+// The user's expenses, for whatever they have given the link to: an AI they
+// ask about them, an automation on their phone, a spreadsheet, a program of
+// their own. All of it only reads.
 //
 //   GET  /api/<secret>                       everything in short, and where the rest is
 //   GET  /api/<secret>/expenses/<period>     every one of a month, a year, …; ?category= ?search= ?page=
@@ -8,13 +8,13 @@
 //   GET  /api/<secret>/debts                 who owes whom
 //   POST /api/<secret>/mcp                   the same as a connector for an AI service (MCP)
 //
-// They are texts, and with .json or .csv at the end of the address data.
+// They are texts, and with .json or .csv at the end of the link data.
 // What is in them, and which copy they are read from, is in
 // packages/server/src/access/.
 //
-// Nobody signs in here: whoever has the address can read, so it is a
-// secret, and is never written to a log. Nothing but the address opens the
-// copy. Off (404) until TELEGRAM_BOT_TOKEN is set.
+// Nobody signs in here: whoever has the link can read, so it is a secret,
+// and is never written to a log. Nothing but the link opens the copy. Off
+// (404) until TELEGRAM_BOT_TOKEN is set.
 
 import { type Page, readAccess, setAsPage, talk } from "../../packages/server/src/index.ts";
 import { wordsFor } from "../../packages/server/src/words.ts";
@@ -32,7 +32,7 @@ const PREVIEW = /TelegramBot|WhatsApp|facebookexternalhit|Facebot|Twitterbot|Sla
 const TYPE: Readonly<Record<Page["form"], string>> = {
   text: "text/plain; charset=utf-8", html: "text/html; charset=utf-8", json: "application/json; charset=utf-8", csv: "text/csv; charset=utf-8",
 };
-/** Pages of other sites may read it too, once they have been given the address: some AI services and tools run in one. */
+/** Pages of other sites may read it too, once they have been given the link: some AI services and tools run in one. */
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, HEAD, POST, OPTIONS",
@@ -89,7 +89,7 @@ async function connected(req: Request, env: MiniAppEnv, url: URL, secret: string
     return unread(400, "Parse error");
   }
   const { status, body: answer } = await talk(platformOf(env, url.origin), secret, {
-    body, version: req.headers.get("mcp-protocol-version"), method: req.headers.get("mcp-method"), name: req.headers.get("mcp-name"),
+    body, version: req.headers.get("mcp-protocol-version"), method: req.headers.get("mcp-method"), name: req.headers.get("mcp-name"), agent: req.headers.get("user-agent"),
   });
   return told(status, answer);
 }

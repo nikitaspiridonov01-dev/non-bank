@@ -2,7 +2,7 @@
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
-import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, hearShortcut, readAccess, splitPicture } from "@nonbank/server";
+import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, hearShortcut, readAccess, splitPicture, talk } from "@nonbank/server";
 import smallApp from "../../public/bot/app.png?inline";
 import smallGroup from "../../public/bot/group.png?inline";
 import night from "../../public/bot/night.png?inline";
@@ -216,17 +216,27 @@ export class World {
   }
 
   /** The app of one person. `scan` replaces the scanner that always reads the sample, `pay` the payment form that is paid as soon as it is shown. */
-  store(who: Who, { scan = sampleScan, onShare, device, pay = (link) => this.pay(who, link), quiet, shortcut, taken }: Pick<Services, "onShare" | "device" | "pay" | "quiet" | "shortcut" | "taken"> & Partial<Pick<Services, "scan">> = {}): Store {
+  store(who: Who, { scan = sampleScan, pay = (link) => this.pay(who, link), ...stage }: Pick<Services, "onShare" | "device" | "pay" | "quiet" | "shortcut" | "taken" | "visit"> & Partial<Pick<Services, "scan">> = {}): Store {
     const { cloud, local } = this.storage(who);
-    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, files: SAMPLE_FILES, scan, sample, onShare, device, pay, quiet, shortcut, taken });
+    return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, files: SAMPLE_FILES, scan, sample, pay, site: this.#platform.site, ...stage });
   }
 
-  /** What somebody reads who was given an address of a user's expenses: the user's AI, say. */
+  /** What somebody reads who was given a link to a user's expenses: the user's AI, say. */
   async read(url: string): Promise<string> {
     if (this.latency > 0) await wait(this.latency);
     const { pathname, searchParams } = new URL(url);
     const [, secret = "", path = ""] = /^\/api\/([^/.]*)(.*)$/.exec(pathname) ?? [];
     return (await readAccess(this.#platform, { secret, path, query: Object.fromEntries(searchParams), lang: spoken() })).body;
+  }
+
+  /** An AI service connects by such a link, under the name it goes by: as Claude does once its window is confirmed. */
+  async connect(url: string, name: string): Promise<void> {
+    if (this.latency > 0) await wait(this.latency);
+    const [, secret = ""] = /\/api\/([^/.]*)\/mcp/.exec(url) ?? [];
+    const { status } = await talk(this.#platform, secret, {
+      body: { jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name, version: "1" } } }, version: null, method: null, name: null,
+    });
+    if (status !== 200) throw new Error(`the service was answered: ${status}`);
   }
 
   /** How many Stars a payment form of the bot's asks for. Null for a link that isn't one of its forms. */

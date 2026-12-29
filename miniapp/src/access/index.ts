@@ -1,6 +1,6 @@
-// The address the user's expenses can be read at, by an AI, an automation or
-// a program of theirs: fetched for whoever has one, and for whoever wants
-// to (lib/access.ts).
+// The link the user's expenses can be read by, for an AI, an automation or a
+// program of theirs: fetched for whoever has given one away, and for whoever
+// is about to (lib/access.ts).
 
 import { useEffect } from "react";
 import { useStore } from "../data/view.ts";
@@ -10,7 +10,7 @@ export { AccessScreen as Screen } from "./Access.tsx";
 
 /**
  * Keeps what is read there as the app has it, for as long as there is such
- * an address and the app is open. Each time it comes to the front the copy
+ * a link and the app is open. Each time it comes to the front the copy
  * is from then, whether or not anything has changed.
  */
 export function Keeping() {

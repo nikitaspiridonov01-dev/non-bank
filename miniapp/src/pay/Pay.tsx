@@ -25,7 +25,7 @@ import { ExpenseRow } from "../screens/rows.tsx";
 import { copyText, haptic, openPage, requestWriteAccess } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Confirm, Row, Section, Segmented, Switch, Tap } from "../ui/kit.tsx";
+import { Button, Confirm, Named, Row, Section, Segmented, Switch, Tap } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { uncovered } from "../ui/splash.tsx";
 import { toast } from "../ui/toast.tsx";
@@ -94,11 +94,6 @@ const went = {
     try { return Date.now() - Number(localStorage.getItem(this.key(me))) < this.SOON_MS; } catch { return false; }
   },
 };
-
-/** A line of text that names what stands in another app: those names are looked for over there, and stand out. */
-function Named({ children }: { children: string }) {
-  return children.split("*").map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : part));
-}
 
 /** `phone`: what the iPhone goes by that has just opened the app, with the ready shortcut run by hand on it. Null: the user is only looking. */
 export function PayScreen({ phone }: { phone: string | null }) {

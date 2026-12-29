@@ -52,7 +52,7 @@ const tries = (): string[] => [
   "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
   "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой, и приложение открывается уже на чтении чека.",
   `Кнопка «Оплатить телефоном» ниже: так приходит покупка, когда iPhone прикладывают к терминалу. Трата уже в списке, бот о ней написал, остаётся выбрать, с кем поделить. Настройка на iPhone: «${t.settings.title}» → «${more.pay}», там готовая команда, которая подключается сама.`,
-  `«${t.settings.title}» → «${more.access}»: адрес, по которому ChatGPT, Claude или другой ИИ прочитает ваши траты и ответит на вопросы о них. Скопируйте текст для него и загляните, что по этому адресу видно.`,
+  `«${t.settings.title}» → «${more.access}»: ChatGPT, Claude или другой ИИ прочитает ваши траты и ответит на вопросы о них. Скопируйте для него промпт и загляните, что видно по ссылке. На соседней вкладке ссылки для «Команд», таблиц и программ. Здесь все они ненастоящие, рабочие даёт бот.`,
   `Новая трата → листок календаря → «${t.repeat.short.month}»: она повторяется сама. Или дата завтра: ждёт в «${t.expenses.planned}».`,
   `Отправьте сплит («${t.split.sendIn}»): видно, каким он придёт в чат, с картинкой. И откройте ссылку как Dan: он ещё не в приложении.`,
   `«${t.settings.title}» → «${more.share}»: приглашение в приложение, с картинкой и кнопкой.`,
@@ -92,7 +92,7 @@ export function Stage() {
   const [help, setHelp] = useState(false);
   /** The app has sent the user to Apple's Shortcuts, to add the ready shortcut there. */
   const [adding, setAdding] = useState(false);
-  /** What the user has just taken along for an AI, or for a program of theirs: an address of their expenses, or a text with some. */
+  /** What the user has just taken along for an AI, or for a program of theirs: a link to their expenses, or a text with some. Or Claude's window, which they were about to go to with one. */
   const [taken, setTaken] = useState<string | null>(null);
   const [data, setData] = useState<Data>(asked);
   const [form, setForm] = useState<PayForm | null>(null);
@@ -194,6 +194,7 @@ export function Stage() {
         pay: (link) => new Promise((answer) => setForm({ who, link, stars: world.invoice(link) ?? 0, answer })),
         shortcut: () => setAdding(true),
         taken: setTaken,
+        visit: setTaken,
         ...(readForReal ? { scan: readForReal } : {}),
       });
       stores.current.set(who, store);
@@ -216,11 +217,12 @@ export function Stage() {
     await stores.current.get(view.who)?.refresh();
   };
 
-  /** The address is opened by whoever it was given to, and the user comes back to the app. */
-  const readBySomebody = async () => {
-    const [address = ""] = /https:\S+/.exec(taken ?? "") ?? [];
+  const toClaude = taken?.startsWith("https://claude.ai/") ?? false;
+  /** The link is used by whoever it was given to, and the user comes back to the app. */
+  const useTaken = async () => {
+    const [link = ""] = /https:[^\s=]+\/api\/\S+/.exec(taken ?? "") ?? [];
     setTaken(null);
-    await world?.read(address.replace(/\/mcp$/, ""));
+    await (link.endsWith("/mcp") ? world?.connect(link, toClaude ? "claude-ai" : "openai-mcp") : world?.read(link));
     document.dispatchEvent(new Event("visibilitychange"));
   };
 
@@ -315,7 +317,7 @@ export function Stage() {
         {sharing && (
           <div className="stage-pay">
             <div className="note-card stage-chat" role="dialog" aria-label="Сообщение в чат">
-              <small>Здесь Telegram покажет выбор чата. В чат придёт:</small>
+              <small>Здесь Telegram покажет ваши чаты и группы. В выбранный чат придёт:</small>
               {sharing.message && (
                 <figure>
                   <img src={sharing.message.picture} alt="" />
@@ -323,7 +325,7 @@ export function Stage() {
                   <span>{sharing.message.button}</span>
                 </figure>
               )}
-              <small>Кто откроет ссылку?</small>
+              <small>Только в черновике: за кого открыть ссылку?</small>
               <div>
                 {PEOPLE.filter((who) => who !== view.who).map((who) => <button key={who} type="button" onClick={() => look(who, startOf(sharing.url))}>{CAST[who].first_name}</button>)}
                 <button type="button" onClick={() => setSharing(null)}>Закрыть</button>
@@ -344,11 +346,14 @@ export function Stage() {
         )}
         {taken !== null && (
           <div className="stage-pay">
-            <div className="note-card" role="dialog" aria-label="Чат с ИИ">
-              <small>{taken.includes("\n") ? "Этот текст вы отправите ИИ, и он сам откроет адреса из него." : "Этот адрес пригодится «Командам», таблице, программе или ИИ."} В черновике адрес ненастоящий, открыть его может только эта страница. В боте он будет рабочим.</small>
+            <div className="note-card" role="dialog" aria-label={toClaude ? "Окно Claude" : "Чат с ИИ"}>
+              <small>{toClaude ? "Здесь откроется сайт Claude, где имя и ссылка уже вписаны. Человек нажмёт Continue и Add."
+                : taken.includes("\n") ? "Этот промпт вы отправите ИИ, и он сам откроет ссылки из него."
+                : taken.endsWith("/mcp") ? "Эту ссылку вы один раз впишете в настройках ИИ." : "Эта ссылка для «Команд», таблицы или программы."}</small>
+              <p className="note-warns">В черновике ссылки ненастоящие: ИИ и «Команды» по ним ничего не прочитают. Рабочие даёт бот.</p>
               <div>
                 <button type="button" onClick={() => setTaken(null)}>Закрыть</button>
-                <button type="button" onClick={() => void readBySomebody()}>Открыть за ИИ</button>
+                <button type="button" onClick={() => void useTaken()}>{taken.endsWith("/mcp") ? "Подключить" : "Открыть за ИИ"}</button>
               </div>
             </div>
           </div>

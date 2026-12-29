@@ -94,8 +94,12 @@ export interface Words {
   planLeft: (emoji: string, title: string, name: string) => string;
   planUnfriended: (emoji: string, title: string) => string;
 
-  /** The reader's phone told of a payment with Apple Pay (purchases.ts): in which shop and how much, as far as it said. `type` and `drop` are buttons: for a sum it didn't say, and for what isn't to be kept. */
-  purchase: { told: (shop: string | null, sum: string | null) => string; type: string; drop: string; dropped: string };
+  /**
+   * The reader's phone told of a payment with Apple Pay (purchases.ts): in which shop and how much, as far as it said.
+   * `look` and `split` are its buttons, and `type` is the only one where the sum wasn't said. `dropped` answers one that
+   * isn't there any more: messages sent until the end of December 2026 had it.
+   */
+  purchase: { told: (shop: string | null, sum: string | null) => string; look: string; split: string; type: string; dropped: string };
 
   // What the bot answers in its chat.
   start: (name: string) => string;
@@ -142,7 +146,7 @@ export interface Words {
   /** What the user sees of the invitations before one is sent (inline.ts): how many are in a group, themselves among them, and what the one to the app is for: with groups before it, and without any. */
   inline: { people: (count: number) => string; app: string; noGroup: string; noGroups: string };
   /**
-   * The pages the user's expenses are read at by whatever they gave the address to, an AI in most cases
+   * The pages the user's expenses are read at by whatever they gave the link to, an AI in most cases
    * (access/pages.ts). Whoever speaks there is the user: "my share". Names, titles and amounts in it are as they are,
    * and stand apart from the sentences, behind a colon.
    */
@@ -195,7 +199,7 @@ export interface Words {
     /** Which lines of how many these are, and where the next ones are. */
     lines: (from: number, to: number, all: number) => string;
     next: string;
-    /** Where else to look: addresses, each behind what it has. */
+    /** Where else to look: links, each behind what it has. */
     pages: string;
     links: { month: string; lastMonth: string; year: string; all: string; debts: string; again: string };
     programs: string;
@@ -212,12 +216,12 @@ export interface Words {
     noCategory: (asked: string, all: string) => string;
     noPage: (ends: string) => string;
     readable: string;
-    /** For somebody who opens the address of the connector in a browser. */
+    /** For somebody who opens the link of the connector in a browser. */
     connector: string;
     broken: string;
-    /** At the address without anything behind it: what this is, and where it is turned on. */
+    /** At the link without a secret in it: what this is, and where the user finds theirs. */
     about: string;
-    /** What a messenger shows an address with that was sent in it: nothing of what is there. */
+    /** What a messenger shows a link with that was sent in it: nothing of what is there. */
     shown: string;
   };
 }
@@ -290,9 +294,10 @@ const en: Words = {
   planUnfriended: (emoji, title) => `${emoji} ${title} won’t be added by itself any more: someone in it is no longer among your friends.`,
 
   purchase: {
-    told: (shop, sum) => `💳 ${both(shop, sum)}\n${sum === null ? "It’s with your expenses now, but the phone didn’t say how much it was." : "It’s with your expenses now. Paid for others too? Split it."}`,
+    told: (shop, sum) => `💳 ${both(shop, sum)}\n${sum === null ? "It’s with your expenses now, but the phone didn’t say how much it was." : "It’s with your expenses now."}`,
+    look: "View",
+    split: "Split with friends",
     type: "Type the amount",
-    drop: "Don’t keep it",
     dropped: "It won’t be kept. If it’s in the app already, it goes the next time you open it.",
   },
 
@@ -393,7 +398,7 @@ const en: Words = {
     none: "Nothing here for this time.",
     lines: (from, to, all) => `${from}–${to} of ${all}, the newest first`,
     next: "The next ones",
-    pages: "More pages: open an address exactly as it is written here",
+    pages: "More pages: open a link exactly as it is written here",
     links: {
       month: "Every expense of this month", lastMonth: "Every expense of last month", year: "Every expense of this year", all: "Every expense there is",
       debts: "Debts with friends", again: "This page again, up to date",
@@ -403,18 +408,18 @@ const en: Words = {
     table: "A table for a spreadsheet",
     data: "Data for a program",
     anyPeriod: (names) => `In place of “month” or “today” goes any of these: ${names}`,
-    narrower: "Only some of them, with this at the end of an address",
-    unknown: "There is nothing at this address, or no longer. The right one is in Non Bank: Settings → AI and API.",
+    narrower: "Only some of them, with this at the end of a link",
+    unknown: "There is nothing behind this link, or no longer. The right one is in Non Bank: Settings → AI and API.",
     empty: "There is nothing to read here yet. Open Non Bank, and it brings the expenses here by itself.",
     often: "That was too often. Try again in a few minutes.",
     noPeriod: (asked, names) => `“${asked}” is no period of time here. These are: ${names}`,
     noCategory: (asked, all) => `There is no category “${asked}”. There are these: ${all}`,
     noPage: (ends) => `There is no such page. There are these: ${ends}`,
-    readable: "This address can only be read.",
-    connector: "This address is for connecting an AI (MCP). To read the same in a browser, open it without /mcp at the end.",
+    readable: "This link is only for reading.",
+    connector: "This link is for connecting an AI (MCP). To read the same in a browser, open it without /mcp at the end.",
     broken: "Something went wrong here. Try again in a minute.",
-    about: "Here your own AI, an automation or a spreadsheet can read your expenses from Non Bank. Turn it on in the app: Settings → AI and API.",
-    shown: "A private address in Non Bank",
+    about: "Here your own AI, an automation or a spreadsheet can read your expenses from Non Bank. The link for that is in the app: Settings → AI and API.",
+    shown: "A private link of Non Bank",
   },
 };
 

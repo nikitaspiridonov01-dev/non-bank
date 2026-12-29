@@ -1418,7 +1418,7 @@ describe("a phone that tells of a payment with Apple Pay", () => {
     expect(app.url).toMatch(/^https:\/\/non-bank\.app\/pay\/[0-9A-Za-z]{22}$/);
     expect(await app.json({ shop: "Maxi", sum: "RSD\u00a01,240.00" })).toEqual([200, "Non Bank has this payment."]);
     await app.settle();
-    expect(telegram).toMatchObject([{ method: "sendMessage", params: { chat_id: 5, disable_notification: true, text: "💳 <b>Maxi</b>, RSD\u00a01,240.00\nIt’s with your expenses now. Paid for others too? Split it." } }]);
+    expect(telegram).toMatchObject([{ method: "sendMessage", params: { chat_id: 5, disable_notification: true, text: "💳 <b>Maxi</b>, RSD\u00a01,240.00\nIt’s with your expenses now." } }]);
     const { body } = await app.call(anna(), "sync");
     expect(body.result.purchases).toMatchObject([{ shop: "Maxi", sum: "RSD\u00a01,240.00", at: NOW }]);
   });

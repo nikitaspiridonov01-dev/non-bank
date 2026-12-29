@@ -21,7 +21,7 @@ function initData(id: number): string {
   return new URLSearchParams({ ...fields, hash: createHmac("sha256", secret).update(text).digest("hex") }).toString();
 }
 
-/** The Worker with Anna's expenses at an address. */
+/** The Worker with Anna's expenses at a link. */
 async function setup(overrides: Partial<Env> = {}, filled = true) {
   const { d1, raw } = testDatabase();
   const env = { DB: d1, ENV: "test", LOG_LEVEL: "silent", TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_BOT_USERNAME: "test_bot", ...overrides } as unknown as Env;
@@ -40,7 +40,7 @@ async function setup(overrides: Partial<Env> = {}, filled = true) {
   return { env, raw, anna, fetch, at: (path = "", init: RequestInit = {}) => fetch(`/api/${SECRET}${path}`, init) };
 }
 
-describe("the address the user's expenses are read at", () => {
+describe("the link the user's expenses are read by", () => {
   it("tells them as a text to whoever has it, and keeps the answer nowhere", async () => {
     const { at } = await setup();
     const res = await at();
@@ -75,7 +75,7 @@ describe("the address the user's expenses are read at", () => {
     const { at, fetch } = await setup();
     for (const method of ["POST", "PUT", "DELETE", "PATCH"]) {
       const res = await at("/expenses/month", { method });
-      expect([res.status, res.headers.get("allow"), await res.text()], method).toEqual([405, "GET, HEAD, OPTIONS", "This address can only be read.\n"]);
+      expect([res.status, res.headers.get("allow"), await res.text()], method).toEqual([405, "GET, HEAD, OPTIONS", "This link is only for reading.\n"]);
     }
     const head = await at("", { method: "HEAD" });
     expect([head.status, await head.text()]).toEqual([200, ""]);
@@ -89,7 +89,7 @@ describe("the address the user's expenses are read at", () => {
   it("shows nothing of them in a chat it is sent in", async () => {
     const { at, anna } = await setup();
     for (const agent of ["TelegramBot (like TwitterBot)", "WhatsApp/2.24", "facebookexternalhit/1.1 Facebot Twitterbot/1.0", "Mozilla/5.0 (compatible; Discordbot/2.0)", "Slackbot-LinkExpanding 1.0"]) {
-      for (const path of ["", "/expenses/month", "/mcp"]) expect(await (await at(path, { headers: { "user-agent": agent } })).text(), agent).toBe("A private address in Non Bank\n");
+      for (const path of ["", "/expenses/month", "/mcp"]) expect(await (await at(path, { headers: { "user-agent": agent } })).text(), agent).toBe("A private link of Non Bank\n");
     }
     expect((await anna.call("access_link")).readAt).toBe(0);
   });
@@ -98,11 +98,11 @@ describe("the address the user's expenses are read at", () => {
     const { fetch, at, anna } = await setup();
     for (const path of ["/api/wrongwrongwrongwrongwr", "/api/x", "/api/x/expenses/month", `/api/${SECRET.toLowerCase()}`]) {
       const res = await fetch(path, { headers: { "accept-language": "de-DE,de;q=0.9" } });
-      expect([res.status, await res.text()], path).toEqual([404, "Unter dieser Adresse gibt es nichts, oder nicht mehr. Die richtige steht in Non Bank: Einstellungen → KI und API.\n"]);
+      expect([res.status, await res.text()], path).toEqual([404, "Hinter diesem Link gibt es nichts, oder nicht mehr. Der richtige steht in Non Bank: Einstellungen → KI und API.\n"]);
     }
     for (const path of ["/api", "/api/"]) {
       const res = await fetch(path);
-      expect([res.status, await res.text()], path).toEqual([200, expect.stringContaining("Turn it on in the app: Settings → AI and API.")]);
+      expect([res.status, await res.text()], path).toEqual([200, expect.stringContaining("The link for that is in the app: Settings → AI and API.")]);
     }
     expect((await at("/expenses/soon")).status).toBe(400);
     await anna.call("access_link", { set: "off" });
@@ -150,11 +150,21 @@ describe("the connector for an AI service", () => {
     expect([told.status, await told.text()]).toEqual([202, ""]);
   });
 
+  it("is told apart by what it calls itself, in a message or in a header", async () => {
+    const { at, anna } = await setup();
+    const linked = async () => (await anna.call("access_link") as { linked: object }).linked;
+    expect(await linked()).toEqual({});
+    await at("/mcp", post({ jsonrpc: "2.0", id: 0, method: "tools/list" }, { "user-agent": "Claude-User" }));
+    expect(await linked()).toEqual({ claude: NOW / 1000 });
+    await at("/mcp", post({ jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-06-18", clientInfo: { name: "openai-mcp" } } }, { "user-agent": "python-httpx/0.28" }));
+    expect(await linked()).toEqual({ claude: NOW / 1000, chatgpt: NOW / 1000 });
+  });
+
   it("refuses what is no message, and what is no question", async () => {
     const { at, fetch } = await setup();
     for (const method of ["GET", "DELETE"]) {
       const res = await at("/mcp", { method });
-      const says = "This address is for connecting an AI (MCP). To read the same in a browser, open it without /mcp at the end.\n";
+      const says = "This link is for connecting an AI (MCP). To read the same in a browser, open it without /mcp at the end.\n";
       expect([res.status, res.headers.get("allow"), await res.text()], method).toEqual([405, "POST, OPTIONS", says]);
     }
     expect([(await at("/mcp", post("not json"))).status, (await at("/mcp", post(`"${"x".repeat(70_000)}"`))).status]).toEqual([400, 413]);

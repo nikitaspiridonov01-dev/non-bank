@@ -1,4 +1,4 @@
-// What the user's expenses are read from at their address: a copy, made of
+// What the user's expenses are read from by their link: a copy, made of
 // what the app shows. The months of it, and what they are read with, are
 // texts; they are locked and sent where they are kept (copier.ts).
 //

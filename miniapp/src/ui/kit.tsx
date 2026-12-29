@@ -125,6 +125,11 @@ export function fit(text: string, size: number): number {
   return Math.round(Math.min(size, (size * 9) / text.length));
 }
 
+/** A line of text that names what stands in another app, *between asterisks*: those names are looked for over there, and stand out. */
+export function Named({ children }: { children: string }) {
+  return children.split("*").map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : part));
+}
+
 /** Text whose digits roll to their new values. */
 export function Rolling({ text }: { text: string }) {
   const chars = [...text];

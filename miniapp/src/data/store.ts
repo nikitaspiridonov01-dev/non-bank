@@ -99,8 +99,12 @@ export interface Services {
   quiet?: () => Promise<void>;
   /** Going to Apple's Shortcuts app to add the shortcut that tells of payments, in the demo: there is no such app there. */
   shortcut?: () => void;
-  /** The user has taken along an address their expenses are read at, or a text with one in it, in the demo: outside of it that leads nowhere. */
+  /** The user has taken along a link their expenses are read by, or a text with some in it, in the demo: outside of it they lead nowhere. */
   taken?: (text: string) => void;
+  /** Going to somebody else's page with such a link, in the demo: over there it would be tried in vain. */
+  visit?: (url: string) => void;
+  /** Where our server is, in the demo. Left out, the app has come from it. */
+  site?: string;
 }
 
 /** What the parts that come after the start work with: the user's log, what this device remembers, the network, and the server. */
@@ -114,6 +118,8 @@ export interface Desk {
   files: NonNullable<Services["files"]>;
   shortcut: (() => void) | null;
   taken: (text: string) => void;
+  visit: ((url: string) => void) | null;
+  site: string;
   /** The currency of the country the user is in, and the languages of their device, as far as it tells. */
   home: string | null;
   languages: readonly string[];
@@ -1202,9 +1208,9 @@ export class Store {
 
   /** For the parts that come in files of their own (wallets/, exchange/, pay/). There once the app has started. */
   get desk(): Desk {
-    const { local, fetch, quiet = async () => {}, wallets = [], files = [], shortcut = null, taken = () => {}, device } = this.#services;
+    const { local, fetch, quiet = async () => {}, wallets = [], files = [], shortcut = null, taken = () => {}, visit = null, site = globalThis.location?.origin ?? "", device } = this.#services;
     return {
-      api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, quiet, samples: wallets, files, shortcut, taken,
+      api: this.#api, log: this.#book.log, local: prefixed(local, `${this.state.me.id}.`), fetch, quiet, samples: wallets, files, shortcut, taken, visit, site,
       home: this.#likely, languages: device?.languages ?? [],
     };
   }

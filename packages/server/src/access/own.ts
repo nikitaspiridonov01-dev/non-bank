@@ -1,5 +1,5 @@
-// What stands at the address, for the user themselves: before they give it
-// to anybody they can see what whoever has it will see. They ask from the
+// What is read by the link, for the user themselves: before they give it to
+// anybody they can see what whoever has it will see. They ask from the
 // app, signed in, and it isn't counted: when it was read last says when
 // somebody else did.
 

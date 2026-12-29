@@ -21,7 +21,7 @@ const en = {
   accessNote: "Ask ChatGPT about your expenses",
   /** Sends an invitation to the app itself, to a chat the user picks. */
   share: "Share Non Bank",
-  shareNote: "An invitation with a picture",
+  shareNote: "An invitation for your friends",
 } as const;
 
 export type MoreWords = Loose<typeof en>;

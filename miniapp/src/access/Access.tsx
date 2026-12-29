@@ -1,25 +1,28 @@
-// The address the user's expenses are read at: turned on here, and given
-// away from here. Most of whoever comes wants one thing, to ask the AI they
-// have about their money, so that comes first and takes one tap: a text to
-// send it, with the address in it. The rest is for whoever builds something:
-// each address by itself, and what is seen there.
+// Where an AI is let in to the user's expenses, and whatever they build:
+// two halves of one page, with all there is to each of them in sight from
+// the start.
+//
+// Nothing has to be turned on. What is given away, the prompt or a link,
+// has a secret in it that is made as it is given away for the first time;
+// from then on there is something to read by it, until the user closes the
+// access. So whoever only looks around here opens nothing.
 
 import { LogFullError } from "@nonbank/core";
 import { ACCESS_SECRET_LENGTH, accessId } from "@nonbank/core/access";
 import type { AccessLink } from "@nonbank/server";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { newId } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { stamp } from "../lib/format.ts";
 import { Header } from "../nav.tsx";
-import { copyText, haptic } from "../telegram.ts";
+import { copyText, haptic, openPage, phone } from "../telegram.ts";
 import { Icon, type IconName } from "../ui/Icon.tsx";
-import { Button, Confirm, Row, Section, Sheet } from "../ui/kit.tsx";
+import { Button, Confirm, Named, Row, Section, Segmented, Sheet } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { copierOf } from "./copier.ts";
-import { ENDS, request } from "./request.ts";
+import { CONNECTOR, ENDS, claudeWindow, request } from "./request.ts";
 import { Talk } from "./Talk.tsx";
 import { a } from "./words.ts";
 import "../exchange/exchange.css";
@@ -30,37 +33,39 @@ import "./access.css";
 const shares = typeof navigator.share === "function" && window.parent === window;
 /** While the page is open, the server is asked this often whether somebody has read what is there; and whenever the user comes back to it. */
 const LOOK_MS = 15_000;
+/** And while Claude is waited for. */
+const WAIT_MS = 4000;
+/** So long the expenses may take to get there before Claude is opened. It asks for them only once it is asked something itself. */
+const FIRST_MS = 3000;
 
-const ICONS: Record<keyof typeof ENDS, IconName> = { today: "clock", month: "calendar", debts: "people", table: "table", data: "code", connector: "link" };
+const ICONS: Record<keyof typeof ENDS, IconName> = { today: "clock", month: "calendar", debts: "people", table: "table", data: "code" };
 
-/** What is known of the address without asking: where it begins, when it was brought up to date, and when it was read. */
+/** What is known of the link without asking: where it begins, when the copy was brought up to date, when it was read, and who has connected. */
 type Known = Omit<AccessLink, "id">;
 /** As this phone remembers it from the last time, so that the page opens whole. */
 const kept = {
   key: (me: string) => `nb-access-${me}`,
-  get(me: string): Known {
-    // The app and what the address leads to are at the same place.
-    let [base, syncedAt, readAt] = [`${location.origin}/api/`, 0, 0];
-    try { [base, syncedAt, readAt] = JSON.parse(localStorage.getItem(this.key(me)) ?? "") as [string, number, number]; } catch { /* nothing yet */ }
-    return { base, syncedAt, readAt };
+  /** `site`: where our server is. What the link leads to is there. */
+  get(me: string, site: string): Known {
+    let [base, syncedAt, readAt, linked] = [`${site}/api/`, 0, 0, {}];
+    try { [base, syncedAt, readAt, linked = {}] = JSON.parse(localStorage.getItem(this.key(me)) ?? "") as [string, number, number, object?]; } catch { /* nothing yet */ }
+    return { base, syncedAt, readAt, linked };
   },
-  set(me: string, { base, syncedAt, readAt }: Known): void {
-    try { localStorage.setItem(this.key(me), JSON.stringify([base, syncedAt, readAt])); } catch { /* it is asked for the next time */ }
+  set(me: string, { base, syncedAt, readAt, linked }: Known): void {
+    try { localStorage.setItem(this.key(me), JSON.stringify([base, syncedAt, readAt, linked])); } catch { /* it is asked for the next time */ }
   },
 };
 
 export function AccessScreen() {
   const store = useStore();
   const me = useApp((state) => state.me.id);
-  /** Empty while there is no address. */
+  /** Empty while nothing has been given away. */
   const secret = useApp((state) => state.settings.access);
-  const [link, setLink] = useState(() => kept.get(me));
+  const [half, setHalf] = useState<"ai" | "api">("ai");
+  const [link, setLink] = useState(() => kept.get(me, store.desk.site));
   /** The copy couldn't be brought there the last time. */
   const [unsent, setUnsent] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [seeing, setSeeing] = useState(false);
-  const [renewing, setRenewing] = useState(false);
-  const [stopping, setStopping] = useState(false);
+  const [open, setOpen] = useState<"claude" | "seen" | "anew" | "off" | null>(null);
   const page = useRef<HTMLDivElement>(null);
   /** When it was read last as the server said before: what is later has happened while the page was open. */
   const heard = useRef<number | null>(null);
@@ -77,63 +82,69 @@ export function AccessScreen() {
   const ask = useCallback(async () => {
     setUnsent(copierOf(store).trouble !== null);
     const now = await store.desk.api("access_link");
-    // None: another device has taken it away. What keeps the copy finds that out as well, and says so in the settings.
+    // None: another device has closed it. What keeps the copy finds that out as well, and says so in the settings.
     if (now) hear(now);
   }, [store, hear]);
 
-  // Whoever opens the page is about to give the address away: what is there is from now.
+  // Another device of the user's may have opened it a moment ago. Then there is a link already, and it is that one that is given away: a new one would close it.
+  useEffect(() => {
+    if (secret === "") void store.desk.api("access_link").then((now) => now && store.fresh(0)).catch(() => { /* the first use of it says so */ });
+  }, [store, secret]);
+  // Whoever opens the page is about to give the link away: what is there is from now.
+  useEffect(() => {
+    if (secret !== "") void copierOf(store).bring(true).then(() => ask()).catch(() => { /* it is asked again */ });
+  }, [store, secret, ask]);
+  const waits = open === "claude";
   useEffect(() => {
     if (secret === "") return;
-    let mounted = true;
     const look = () => { if (document.visibilityState === "visible") void ask().catch(() => { /* it is asked again */ }); };
-    void copierOf(store).bring(true).then(() => { if (mounted) look(); });
-    const timer = setInterval(look, LOOK_MS);
+    const timer = setInterval(look, waits ? WAIT_MS : LOOK_MS);
     document.addEventListener("visibilitychange", look);
     return () => {
-      mounted = false;
       clearInterval(timer);
       document.removeEventListener("visibilitychange", look);
     };
-  }, [store, secret, ask]);
+  }, [secret, ask, waits]);
 
-  /** Runs a change; what went wrong is said, not thrown. */
-  const change = async (work: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await work();
-    } catch (error) {
-      toast(explain(error));
-    } finally {
-      setBusy(false);
-    }
-  };
   /** It holds on this phone at once. Should the cloud be out of reach, the user's other devices hear of it later. */
   const settle = (access: string) => store.saveSettings({ access }).catch((error: unknown) => { if (error instanceof LogFullError) throw error; });
-  /** An address, or a new one in place of the one there was: that one the user is told of, there is nothing else to see it by. */
-  const make = (said?: string) => change(async () => {
-    const fresh = newId(ACCESS_SECRET_LENGTH);
-    const made = await store.desk.api("access_link", { set: "on", id: await accessId(fresh) });
-    heard.current = 0;
-    hear(made!);
-    haptic.success("magic");
-    page.current?.scrollTo({ top: 0 });
-    await settle(fresh);
-    if (said) toast(said);
-  });
-  const end = () => change(async () => {
-    await store.desk.api("access_link", { set: "off" });
-    page.current?.scrollTo({ top: 0 });
-    await settle("");
-  });
+  /** Something is to be read by the link with this secret from now on, and by no other. Resolves to whether it is; what went wrong has been said by then. */
+  const make = async (one: string): Promise<boolean> => {
+    try {
+      const made = await store.desk.api("access_link", { set: "on", id: await accessId(one) });
+      heard.current = 0;
+      hear(made!);
+      await settle(one);
+      return true;
+    } catch (error) {
+      toast(explain(error));
+      return false;
+    }
+  };
+  /**
+   * The secret that is about to be: made here, so that a link with it can be
+   * taken along at once, while the user's tap is still being handled. It is
+   * the same one for every try until the server has heard of it.
+   */
+  const next = useRef("");
+  const making = useRef<Promise<boolean> | null>(null);
+  useEffect(() => { if (secret !== "") next.current = ""; }, [secret]);
+  const mine = `${link.base}${secret}`;
+  const given = () => (secret === "" ? `${link.base}${next.current ||= newId(ACCESS_SECRET_LENGTH)}` : mine);
+  const opened = () => (secret === "" ? making.current ??= make(next.current).finally(() => { making.current = null; }) : Promise.resolve(true));
 
-  const address = `${link.base}${secret}`;
   const copy = async (text: string, what: string) => {
     await copyText(text);
     haptic.success("tick");
     toast(t.copied(what));
-    store.desk.taken(text);
+  };
+  /** Takes a text along with the link in it. */
+  const take = async (text: string, what: string) => {
+    const [there] = await Promise.all([opened(), copy(text, what)]);
+    if (there) store.desk.taken(text);
   };
   const share = async (text: string) => {
+    void opened();
     try {
       await navigator.share({ text });
     } catch (error) {
@@ -141,9 +152,23 @@ export function AccessScreen() {
       if (!(error instanceof DOMException && error.name === "AbortError")) await copy(text, a.text);
     }
   };
+  const renew = async () => { if (await make(newId(ACCESS_SECRET_LENGTH))) toast(a.made); };
+  const end = async () => {
+    try {
+      await store.desk.api("access_link", { set: "off" });
+      await settle("");
+      kept.set(me, { ...link, syncedAt: 0, readAt: 0, linked: {} });
+      setLink((was) => ({ ...was, syncedAt: 0, readAt: 0, linked: {} }));
+    } catch (error) {
+      toast(explain(error));
+    }
+  };
+
   const state = unsent ? a.unsent
     : link.syncedAt === 0 ? a.sending
     : [a.updated(stamp(link.syncedAt)), ...(link.readAt > 0 ? [a.opened(stamp(link.readAt))] : [])].join(" · ");
+  const { claude, chatgpt, other } = link.linked;
+  const others = Math.max(chatgpt ?? 0, other ?? 0);
 
   return (
     <div className="layer">
@@ -154,65 +179,117 @@ export function AccessScreen() {
           <Talk />
           <span className="hero-ground" />
         </div>
-        {secret === "" ? (
-          <div className="pay-page" key="off">
-            <h2>{a.head}</h2>
-            <p>{a.note}</p>
-            <p className="pay-only"><Icon name="link" /><span><b>{a.only[0]}</b>{a.only[1]}</span></p>
-            <Button icon="robot" busy={busy} onClick={() => void make()}>{a.start}</Button>
-            <ul className="pay-limits">{a.before.map((line) => <li key={line}>{line}</li>)}</ul>
-          </div>
-        ) : (
-          <div className="pay-page access-on" key="on">
-            <h2>{a.head}</h2>
-            <ol className="ask-steps pay-steps">
-              <li>
-                <b>{a.give}</b>
-                <p>{a.giveNote}</p>
-                <div className="ask-keys">
-                  {shares && <Button icon="upload" onClick={() => void share(request(address))}>{a.share}</Button>}
-                  <Button kind={shares ? "quiet" : "main"} icon="copy" onClick={() => void copy(request(address), a.text)}>{shares ? a.copyShort : a.copy}</Button>
-                </div>
-              </li>
-              <li>
-                <b>{a.ask}</b>
-                <ul className="access-examples">{a.examples.map((line) => <li key={line}>{line}</li>)}</ul>
-              </li>
-            </ol>
-            <Section>
-              <div className="list">
-                <Row left={<span className="tile"><Icon name="robot" /></span>} title={a.seen} note={state} right={<Icon name="next" size={18} />} onClick={() => setSeeing(true)} />
+        <div className="pay-page access-page">
+          <Segmented value={half} onChange={setHalf} label={a.halves.label} options={(["ai", "api"] as const).map((value) => ({ value, label: a.halves[value] }))} />
+          {half === "ai" ? (
+            <div className="access-half" key="ai">
+              <h2>{a.head}</h2>
+              <p>{a.note}</p>
+              <div className="ask-keys">
+                {shares && <Button icon="upload" onClick={() => void share(request(given()))}>{a.share}</Button>}
+                <Button kind={shares ? "quiet" : "main"} icon="copy" onClick={() => void take(request(given()), a.text)}>{shares ? a.copyShort : a.copy}</Button>
               </div>
-            </Section>
-            <Section title={a.addresses}>
+              <Hints lines={[a.shut]} />
+              <Section title={a.connect}>
+                <div className="list">
+                  <Row left={<span className="tile"><Icon name="robot" /></span>} title={a.claude.name} note={claude ? a.linked(stamp(claude)) : a.claude.note}
+                    right={<Icon name="next" size={18} />} onClick={() => setOpen("claude")} />
+                  <Row left={<span className="tile"><Icon name="link" /></span>} title={a.others.name} note={others ? a.linked(stamp(others)) : a.others.note}
+                    right={<Icon name="copy" size={18} />} onClick={() => void take(`${given()}${CONNECTOR}`, a.link)} />
+                </div>
+              </Section>
+              <Hints lines={[a.chatgpt]} />
+            </div>
+          ) : (
+            <div className="access-half" key="api">
+              <h2>{a.api.head}</h2>
+              <p>{a.api.note}</p>
               <div className="list">
                 {(Object.keys(ENDS) as (keyof typeof ENDS)[]).map((one) => (
-                  <Row key={one} left={<span className="tile"><Icon name={ICONS[one]} /></span>} title={a.each[one][0]} note={a.each[one][1]}
-                    right={<Icon name="copy" size={18} />} onClick={() => void copy(`${address}${ENDS[one]}`, a.address)} />
+                  <Row key={one} left={<span className="tile"><Icon name={ICONS[one]} /></span>} title={a.api.each[one][0]} note={a.api.each[one][1]}
+                    right={<Icon name="copy" size={18} />} onClick={() => void take(`${given()}${ENDS[one]}`, a.link)} />
                 ))}
               </div>
-            </Section>
-            <ul className="pay-limits">{a.hints.map((line) => <li key={line}>{line}</li>)}</ul>
-            <Section>
+              <Hints lines={a.api.hints} />
+            </div>
+          )}
+          <Section title={a.access}>
+            {secret === "" ? <p className="access-closed">{a.closed}</p> : (
               <div className="list">
-                <Row left={<span className="tile"><Icon name="repeat" /></span>} title={a.anew} note={a.anewNote} onClick={() => setRenewing(true)} />
-                <Row className="danger" left={<span className="tile"><Icon name="trash" /></span>} title={a.off} onClick={() => setStopping(true)} />
+                <Row left={<span className="tile"><Icon name="file" /></span>} title={a.seen} note={state} right={<Icon name="next" size={18} />} onClick={() => setOpen("seen")} />
+                <Row left={<span className="tile"><Icon name="repeat" /></span>} title={a.anew} note={a.anewNote} onClick={() => setOpen("anew")} />
+                <Row className="danger" left={<span className="tile"><Icon name="trash" /></span>} title={a.off} onClick={() => setOpen("off")} />
               </div>
-            </Section>
-          </div>
-        )}
+            )}
+          </Section>
+          <Hints lines={a.mind} />
+        </div>
       </div>
-      <Sheet open={seeing} onClose={() => setSeeing(false)} title={a.seen} tall>
-        <Seen secret={secret} onCopy={(text) => void copy(text, a.all)} onClose={() => setSeeing(false)} />
+      <Sheet open={open === "claude"} onClose={() => setOpen(null)} title={a.claude.title}>
+        <ToClaude linked={link.linked} onCopy={() => void take(`${given()}${CONNECTOR}`, a.link)}
+          onOpen={async () => {
+            const at = claudeWindow(given());
+            if (!(await opened())) return;
+            await Promise.race([copierOf(store).bring(), new Promise((over) => { setTimeout(over, FIRST_MS); })]);
+            (store.desk.visit ?? openPage)(at);
+          }} />
       </Sheet>
-      <Confirm open={renewing} title={a.anewTitle} note={a.anewText} yes={a.anewYes} icon="repeat" onClose={() => setRenewing(false)}
-        onYes={() => void make(a.made)} />
-      <Confirm open={stopping} title={a.offTitle} note={a.offText} yes={a.offYes} onClose={() => setStopping(false)} onYes={() => void end()} />
+      <Sheet open={open === "seen"} onClose={() => setOpen(null)} title={a.seen} tall>
+        <Seen secret={secret} onCopy={(text) => void copy(text, a.all)} onClose={() => setOpen(null)} />
+      </Sheet>
+      <Confirm open={open === "anew"} title={a.anewTitle} note={a.anewText} yes={a.anewYes} icon="repeat" onClose={() => setOpen(null)} onYes={() => void renew()} />
+      <Confirm open={open === "off"} title={a.offTitle} note={a.offText} yes={a.offYes} onClose={() => setOpen(null)} onYes={() => void end()} />
     </div>
   );
 }
 
-/** What stands at the address, word for word. Until it is here, grey lines are in its place. */
+/** What there is to know, in small print. */
+const Hints = ({ lines }: { lines: readonly string[] }): ReactNode => <ul className="pay-limits">{lines.map((line) => <li key={line}><Named>{line}</Named></li>)}</ul>;
+
+/**
+ * How Claude is connected: what to tap over there, with its window filled in
+ * from here, and whether it has got through. That is what whoever asks it and
+ * is told of no tools has to know first.
+ */
+function ToClaude({ linked, onOpen, onCopy }: { linked: AccessLink["linked"]; onOpen: () => Promise<void>; onCopy: () => void }) {
+  const [busy, setBusy] = useState(false);
+  /** Who has come only since the sheet is open is the one that was set up from it, whatever it calls itself. */
+  const [before] = useState(linked);
+  const came = linked.claude !== undefined || linked.other !== before.other;
+  const [title, note] = came ? a.claude.came : a.claude.waits;
+  const sign = useRef<HTMLDivElement>(null);
+  const was = useRef(came);
+  // On a small phone it is further down than one sees.
+  useEffect(() => {
+    if (came && !was.current) sign.current!.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    was.current = came;
+  }, [came]);
+  return (
+    <div className="access-claude">
+      <ol className="ask-steps pay-steps">
+        {a.claude.steps.map(([step, about], at) => (
+          <li key={step}>
+            <b><Named>{step}</Named></b>
+            <p><Named>{at === 0 && phone !== null ? `${about} ${a.claude.computer}` : about}</Named></p>
+            {at === 0 && (
+              <div className="ask-keys">
+                <Button icon="robot" busy={busy} onClick={() => { setBusy(true); void onOpen().finally(() => setBusy(false)); }}>{a.claude.open}</Button>
+                <Button kind="quiet" icon="copy" onClick={onCopy}>{a.claude.copy}</Button>
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+      <div className="pay-heard" ref={sign} data-heard={came ? "trial" : ""} role="status">
+        <span className="pay-heard-sign"><Icon name={came ? "check" : "robot"} size={22} /></span>
+        <p><b>{title}</b><span>{note}</span></p>
+      </div>
+      <Hints lines={[a.claude.lost]} />
+    </div>
+  );
+}
+
+/** What is read by the link, word for word. Until it is here, grey lines are in its place. */
 function Seen({ secret, onCopy, onClose }: { secret: string; onCopy: (text: string) => void; onClose: () => void }) {
   const store = useStore();
   const [text, setText] = useState<string | null>(null);

@@ -854,7 +854,7 @@ const more: PartWords["more"] = {
   access: "IA y API",
   accessNote: "Preguntar a ChatGPT por tus gastos",
   share: "Compartir Non Bank",
-  shareNote: "Una invitación con imagen",
+  shareNote: "Una invitación para tus amigos",
 };
 
 const people: PartWords["people"] = {
@@ -1160,25 +1160,36 @@ const unfinished: PartWords["unfinished"] = {
 
 const access: PartWords["access"] = {
   title: "IA y API",
+  halves: { label: "Para qué", ai: "IA", api: "API" },
+
   head: "Pregúntale a una IA por tus gastos",
-  note: "ChatGPT, Claude y otras podrán leerlos en una dirección solo tuya. No podrán cambiar nada.",
-
-  only: ["Quien tenga la dirección verá tus gastos", "Dásela solo a quien te dé confianza. La empresa de la IA ve todo lo que la IA lee."],
-  start: "Activar",
-  before: [
-    "En nuestro servidor habrá una copia de tus gastos bajo llave. La única llave está en tu dirección.",
-    "La dirección también sirve para Atajos en el iPhone, para hojas de cálculo y para tus propios programas.",
-    "Puedes desactivarlo cuando quieras: la copia se borra.",
-  ],
-
-  give: "Envía esto a tu IA",
-  giveNote: "Un texto ya hecho con tu dirección, para un chat con ChatGPT, Claude, Gemini u otra IA.",
+  note: "Envía el prompt a ChatGPT, Claude u otra IA. Abrirá tu enlace privado y leerá los gastos. No podrá cambiar nada.",
   share: "Compartir",
-  copy: "Copiar el texto",
+  copy: "Copiar el prompt",
   copyShort: "Copiar",
-  text: "el texto para la IA",
-  ask: "Pregunta lo que quieras",
-  examples: ["¿En qué gasto más?", "¿Cuánto se fue en comida en noviembre?", "¿Quién me debe dinero?"],
+  text: "el prompt",
+  shut: "¿La IA dice que no puede abrir enlaces? Déjale buscar en la web: en Claude es *+* → *Web search*, en su app para iPhone *Settings* → *Capabilities*.",
+
+  connect: "Conectar una sola vez (MCP)",
+  claude: {
+    name: "Claude",
+    note: "Luego en cualquier chat, sin el prompt",
+    title: "Conectar Claude",
+    steps: [
+      ["Abre Claude", "El nombre y el enlace ya están puestos allí."],
+      ["Pulsa *Continue* y luego *Add*", "Si pregunta por el inicio de sesión, elige *No sign-in*. Si al final aparece *Connect*, púlsalo también."],
+      ["Activa Non Bank en un chat", "*+* → *Connectors*. Después también puedes preguntar desde el móvil."],
+    ],
+    computer: "En un ordenador es más cómodo: abre allí esta página.",
+    open: "Abrir Claude",
+    copy: "Copiar el enlace",
+    waits: ["Esperando a Claude", "En cuanto se conecte, aquí saldrá una marca."],
+    came: ["¡Claude se ha conectado!", "Activa Non Bank en un chat y pregunta."],
+    lost: "¿Claude dice que no tiene herramientas para esto? Revisa el paso 3 o empieza un chat nuevo.",
+  },
+  others: { name: "ChatGPT y otras", note: "El enlace para conectarlas" },
+  linked: (when) => `Conexión: ${when}`,
+  chatgpt: "ChatGPT solo se conecta en su web y no con todos los planes: *Plugins* → *+* → *Add custom MCP server*.",
 
   scene: {
     kind: (category, month) => `¿${category} en ${month}?`,
@@ -1187,7 +1198,7 @@ const access: PartWords["access"] = {
     nobody: "Nadie",
   },
 
-  request: (at) => `Ayúdame a entender mis gastos. Los llevo en una app que se llama Non Bank y se pueden leer en las direcciones de abajo. Solo leer: allí no se puede cambiar nada.
+  request: (at) => `Ayúdame a entender mis gastos. Los llevo en una app que se llama Non Bank y se pueden leer en los enlaces de abajo. Solo leer: allí no se puede cambiar nada. Si ya tienes Non Bank conectado (MCP), léelos por ahí.
 
 Todo en breve: ${at.all}
 Gastos de este mes: ${at.month}
@@ -1195,27 +1206,32 @@ Gastos del mes pasado: ${at.last}
 Gastos de este año: ${at.year}
 Quién debe a quién: ${at.debts}
 
-Abre ahora la primera dirección, y las demás cuando las necesites. Ábrelas exactamente como están escritas aquí, sin cambiar ni una letra. Si alguna no se abre, dímelo y no te inventes nada. Menos es dinero gastado, más es dinero recibido.
+Abre ahora el primer enlace, y los demás cuando los necesites. Ábrelos exactamente como están escritos aquí, sin cambiar ni una letra. Menos es dinero gastado, más es dinero recibido.
+
+Si un enlace no se abre, o no tienes con qué abrir enlaces, dilo y no te inventes nada. Explícame entonces cómo dejarte buscar en la web o cómo conectarte este servidor MCP, que no necesita iniciar sesión: ${at.connector}
 
 Empieza con unas frases sobre este mes: cuánto estoy gastando, en qué y qué llama la atención. Luego espera mis preguntas.`,
 
-  addresses: "Atajos, hojas de cálculo, programas",
-  each: {
-    today: ["Gastado hoy", "En una frase"],
-    month: ["Gastos de este mes", "Como texto"],
-    debts: ["Quién debe a quién", "Como texto"],
-    table: ["Todos los gastos en una tabla", "CSV, para Google Sheets y Excel"],
-    data: ["Este mes para un programa", "JSON"],
-    connector: ["Conexión para una IA", "MCP, para Claude y otras"],
+  api: {
+    head: "Para Atajos, hojas de cálculo y programas",
+    note: "Cada enlace da una sola cosa, y solo para leer. Toca uno para copiarlo.",
+    each: {
+      today: ["Gastado hoy", "En una frase"],
+      month: ["Gastos de este mes", "Como texto"],
+      debts: ["Quién debe a quién", "Como texto"],
+      table: ["Todos los gastos en una tabla", "CSV, para Google Sheets y Excel"],
+      data: ["Este mes para un programa", "JSON"],
+    },
+    hints: [
+      "En Atajos basta una acción, *Obtener contenido de URL*, con uno de estos enlaces. La respuesta se puede mostrar o leer en voz alta.",
+      "Otro periodo: en lugar de *month* sirve *today*, *week*, *last-month*, *year* o *2026-11*. Al final de un enlace puedes añadir *?category=food* o *?search=coffee*.",
+    ],
   },
-  address: "la dirección",
-  hints: [
-    "En Atajos basta una acción, «Obtener contenido de URL», con una de estas direcciones. La respuesta se puede mostrar o leer en voz alta.",
-    "En Claude es «Add custom connector», en Connectors: ahí va la dirección de la conexión.",
-    "También sirve otro periodo o una sola categoría: cómo se pide está escrito al final de «Qué se ve en la dirección».",
-  ],
+  link: "el enlace",
 
-  seen: "Qué se ve en la dirección",
+  access: "Acceso a tus gastos",
+  closed: "Por ahora, cerrado. Se abre cuando copias el prompt o un enlace.",
+  seen: "Qué se ve en el enlace",
   seenNote: "Esto es lo que lee tu IA. Si no abre enlaces, copia el texto y pégalo en el chat.",
   whole: "Copiar todo",
   all: "todo el texto",
@@ -1225,16 +1241,20 @@ Empieza con unas frases sobre este mes: cuánto estoy gastando, en qué y qué l
   opened: (when) => `Última lectura: ${when}`,
   heard: "Acaban de leer tus gastos",
 
-  anew: "Dirección nueva",
-  anewNote: "Si la anterior cayó en malas manos",
-  anewTitle: "¿Crear una dirección nueva?",
-  anewText: "La anterior deja de funcionar enseguida. Tu IA, Atajos y las hojas de cálculo necesitarán la nueva.",
-  anewYes: "Crear una nueva",
-  made: "Ya tienes una dirección nueva",
-  off: "Desactivar",
-  offTitle: "¿Desactivar la dirección?",
-  offText: "Ahí ya no se podrá leer nada, y la copia de tus gastos se borra de nuestro servidor. Tus gastos se quedan contigo.",
-  offYes: "Desactivar",
+  anew: "Enlace nuevo",
+  anewNote: "Si el anterior cayó en malas manos",
+  anewTitle: "¿Crear un enlace nuevo?",
+  anewText: "El anterior deja de funcionar enseguida. Tu IA, Atajos y las hojas de cálculo necesitarán el nuevo.",
+  anewYes: "Crear uno nuevo",
+  made: "Ya tienes un enlace nuevo",
+  off: "Cerrar el acceso",
+  offTitle: "¿Cerrar el acceso?",
+  offText: "En el enlace ya no se podrá leer nada, y la copia de tus gastos se borra de nuestro servidor. Tus gastos se quedan contigo.",
+  offYes: "Cerrar",
+  mind: [
+    "Quien tenga el enlace verá tus gastos. La empresa de una IA ve lo que la IA ha leído.",
+    "Mientras el acceso está abierto, en nuestro servidor hay una copia de tus gastos bajo llave. La única llave está en tu enlace.",
+  ],
 };
 
 export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay, unfinished, access }, kinds: KINDS };

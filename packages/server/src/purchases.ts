@@ -11,8 +11,8 @@
 // An expense can't be added from here: those are in the user's Telegram
 // cloud, which only their app can write. So a payment waits until the app
 // looks for news, takes it, and says that it has it; then it is deleted
-// here. The bot writes of it at once: from its message it is one tap to who
-// else it was for.
+// here. The bot writes of it at once: from its message it is one tap to the
+// expense, and one to who else it was for.
 
 import { randomId, stableId } from "../../core/src/index.ts";
 import { shopName, toldOf } from "../../core/src/purchase.ts";

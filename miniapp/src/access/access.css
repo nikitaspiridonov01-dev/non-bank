@@ -1,11 +1,21 @@
-/* The address the user's expenses are read at (Access.tsx). The page is made as the one of payments with the phone is (pay/pay.css): what is here is all that differs. */
-.access-on > .pay-steps { margin-top: 6px; }
-.access-on > .pay-limits { margin-top: 6px; }
-.access-on .row-title, .access-on .row-note { white-space: normal; }
-/* What can be asked, in the user's words: said, not pressed. */
-.access-examples { display: grid; gap: 5px; margin: 6px 0 0; padding: 0; list-style: none; font-size: 15px; line-height: 20px; color: var(--ink-2); }
-.ask-steps .access-examples li { display: block; padding: 0 0 0 12px; border-left: 3px solid var(--accent-soft); counter-increment: none; }
-.ask-steps .access-examples li::before, .ask-steps .access-examples li::after { content: none; }
+/* Where an AI is let in to the user's expenses, and what they build (Access.tsx). The page is made as the one of payments with the phone is (pay/pay.css): what is here is all that differs. */
+.access-page > .segmented { margin-top: 0; }
+/* One of the two halves: it is there at once, and softly. */
+.access-half { display: grid; gap: 10px; }
+.access-half > h2 { margin-top: 8px; }
+.access-half > .ask-keys { margin: 4px 0 0; }
+.access-half > .list { margin-top: 2px; }
+.access-page .row-title, .access-page .row-note { white-space: normal; }
+.access-page .pay-limits, .access-claude .pay-limits { margin-top: 2px; }
+/* A name to look for over there, or the end of a link, stays in one piece. */
+.access-page .pay-limits strong { white-space: nowrap; }
+.access-closed { padding: 0 4px; font-size: 16px; line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
+/* How Claude is connected, in a sheet. */
+.access-claude { display: grid; gap: 16px; }
+.access-claude > .pay-steps { margin: 0 4px; }
+.access-claude .ask-keys { margin-top: 10px; }
+.access-claude .ask-keys .button { margin-top: 0; }
+.access-claude > .pay-heard { background: var(--fill); box-shadow: none; }
 /* The page as a machine sees it: every line as it is, and a wide one goes on under itself. */
 .access-note { padding-bottom: 12px; font-size: 14px; line-height: 19px; }
 .access-seen { flex: 1; --under-title: 12px; margin: 0 -16px 12px; border-radius: 0; }
@@ -13,5 +23,5 @@
 .access-seen pre { margin: 0; font: 12px/18px ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .access-lines { display: grid; gap: 9px; padding-top: 4px; }
 .access-lines i { height: 9px; border-radius: 5px; background: var(--fill); }
-@media (prefers-reduced-motion: no-preference) { .access-seen pre { animation: access-here 0.25s both; } }
+@media (prefers-reduced-motion: no-preference) { :is(.access-seen pre, .access-half) { animation: access-here 0.25s both; } }
 @keyframes access-here { from { opacity: 0; } }

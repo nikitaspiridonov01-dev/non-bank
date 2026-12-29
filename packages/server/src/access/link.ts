@@ -1,7 +1,7 @@
-// The address the user's expenses can be read at, and the copy of them that
-// is read there.
+// The link the user's expenses can be read by, and the copy of them that is
+// read there.
 //
-// The secret in the address is made by the app and stays with the user: what
+// The secret in the link is made by the app and stays with the user: what
 // comes here is a hash of it, and months of expenses locked with it
 // (packages/core/src/access/). The app says what it has by the marks of its
 // parts, sends those the server hasn't got, and does so again whenever
@@ -12,6 +12,7 @@ import type { Context } from "../context.ts";
 import type { Statement } from "../db.ts";
 import { ApiError } from "../errors.ts";
 import { type Input, bad, list, matching, oneOf } from "../input.ts";
+import { type Linked, linkedOf } from "./copy.ts";
 
 /** Fifty years of months; and as many of them as come in one go. */
 const MOST_PARTS = 600;
@@ -22,20 +23,22 @@ const MAX_PART = 600_000;
 const MAX_COPY = 6_000_000;
 
 export interface AccessLink {
-  /** What it is known by: the app has the secret, and can tell whether this is the address made of it. */
+  /** What it is known by: the app has the secret, and can tell whether this is the link made of it. */
   id: string;
-  /** The address without the secret, which goes at its end. */
+  /** The link without the secret, which goes at its end. */
   base: string;
   /** When all of the copy was as the app has it, and when it was read last; 0: not yet. Unix seconds. */
   syncedAt: number;
   readAt: number;
+  /** The AI services that have connected by it. */
+  linked: Linked;
 }
 
-/** The address of a copy. What comes after the secret says which part of it to read, and how (pages.ts). */
+/** Where a copy is read. What comes after the secret says which part of it to read, and how (pages.ts). */
 export const accessBase = (site: string): string => `${site}/api/`;
 
 /**
- * The user's address as it is, or null when they have none. `set`: "on"
+ * The user's link as it is, or null when they have none. `set`: "on"
  * takes the one made of a new secret, whose `id` the app gives, in place of
  * any other; "off" takes it away. Either way nothing is left of the copy at
  * the one before.
@@ -46,7 +49,7 @@ export async function accessLink(ctx: Context, input: Input): Promise<AccessLink
     const on = oneOf(input, "set", ["on", "off"] as const) === "on";
     const id = on ? matching(input, "id", ACCESS_ID) : "";
     await ctx.db.batch([
-      // Asked for once more, the same address stays, and its copy with it.
+      // Asked for once more, the same link stays, and its copy with it.
       { sql: "DELETE FROM access_parts WHERE user_id = :user AND NOT EXISTS (SELECT 1 FROM accesses WHERE user_id = :user AND id = :id)", params: { user, id } },
       { sql: "DELETE FROM accesses WHERE user_id = :user AND id <> :id", params: { user, id } },
       ...(on ? [
@@ -55,10 +58,10 @@ export async function accessLink(ctx: Context, input: Input): Promise<AccessLink
       ] : []),
     ]);
   }
-  const row = await ctx.db.get<{ id: string; synced_at: number | null; read_at: number | null }>(
-    "SELECT id, synced_at, read_at FROM accesses WHERE user_id = :user", { user },
+  const row = await ctx.db.get<{ id: string; synced_at: number | null; read_at: number | null; linked: string | null }>(
+    "SELECT id, synced_at, read_at, linked FROM accesses WHERE user_id = :user", { user },
   );
-  return row && { id: row.id, base: accessBase(ctx.site), syncedAt: row.synced_at ?? 0, readAt: row.read_at ?? 0 };
+  return row && { id: row.id, base: accessBase(ctx.site), syncedAt: row.synced_at ?? 0, readAt: row.read_at ?? 0, linked: linkedOf(row.linked) };
 }
 
 /**
@@ -85,11 +88,11 @@ export async function accessCopy(ctx: Context, input: Input): Promise<{ wanted: 
        FROM accesses WHERE user_id = :user AND id = :id`,
     { user, id, sent: JSON.stringify(parts.map(({ part }) => part)) },
   );
-  // Another device has made a new address, or taken this one away.
+  // Another device has made a new link, or taken this one away.
   if (known === null) throw new ApiError("not_found", "id");
   if (known.size + parts.reduce((size, { data }) => size + data.length, 0) > MAX_COPY) throw bad("parts");
   await ctx.db.batch([
-    // Each of them only while the address is still the one they were locked for.
+    // Each of them only while the link is still the one they were locked for.
     ...parts.map(({ part, mark, data }): Statement => ({
       sql: `INSERT INTO access_parts (user_id, part, mark, data) SELECT user_id, :part, :mark, :data FROM accesses WHERE user_id = :user AND id = :id
             ON CONFLICT (user_id, part) DO UPDATE SET mark = excluded.mark, data = excluded.data`,

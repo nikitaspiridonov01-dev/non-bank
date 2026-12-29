@@ -12,10 +12,10 @@ import { more } from "../src/screens/settings-words.ts";
 import { u } from "../src/unfinished/words.ts";
 import { w } from "../src/wallets/words.ts";
 
-/** What stands in for whatever a text is made of: names and sums, numbers that take every plural form, a list, a kind of wallet, addresses. */
+/** What stands in for whatever a text is made of: names and sums, numbers that take every plural form, a list, a kind of wallet, links. */
 const GIVEN: unknown[][] = [
   ["Anna", "€5", "Boris", "Dinner"], [1, 2, 3, 4], [2, 3, 4, 5], [5, 6, 7, 8], [21, 22, 25, 31], [0, 0, 0, 0], [["Anna", "Boris"], "€5", "Boris", "Dinner"],
-  ["ton", "Anna", "€5", "Boris"], ["Anna", true, "€5", 3], ["Anna", false, "€5", 3], [{ all: "/all", month: "/month", last: "/last", year: "/year", debts: "/debts" }],
+  ["ton", "Anna", "€5", "Boris"], ["Anna", true, "€5", 3], ["Anna", false, "€5", 3], [{ all: "/all", month: "/month", last: "/last", year: "/year", debts: "/debts", connector: "/mcp" }],
 ];
 
 /**
@@ -56,8 +56,8 @@ const FOR_AN_AI = "parts.exchange.request";
 /** The words in it that are the table's. */
 const OF_THE_TABLE = /\{\w+\}|^- [\w-]+|\b(?:expense|income|payback|paid_by|for|me|csv|UTF-8)\b/gm;
 
-/** Names that are the same in every language, and what the texts above were given. */
-const SAME = /Non Bank|Apple(?: Pay)?|\*(?:Wallet|shop|sum)\*|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|ChatGPT|Claude|Gemini|Add custom connector|Connectors|Google|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
+/** Names that are the same in every language, what an AI's own app calls its settings, what is written into a link by hand, and what the texts above were given. */
+const SAME = /Non Bank|Apple(?: Pay)?|\*(?:Wallet|shop|sum|Continue|Add|Connect|No sign-in|Web search|Settings|Capabilities|Connectors|Plugins|Add custom MCP server|today|week|month|last-month|year|\?\w+=\w+)\*|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|ChatGPT|Claude|Gemini|Google|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
 
 /** Words that are the same in English and in a language of the same letters: the only ones that may be left as they are. */
 const TWINS: Readonly<Record<string, string>> = {
@@ -112,7 +112,8 @@ describe("the languages the app speaks", () => {
         for (const text of texts) {
           // What stands for a name nobody gave is a sign and no sentence.
           if (typeof text !== "string" || SETTINGS.has(path) || path === FOR_AN_AI || !/\p{L}/u.test(text)) continue;
-          const count = (sign: string) => text.split(sign).length - 1;
+          // The end of a link begins with such a sign too, and asks nothing.
+          const count = (sign: string) => text.replace(/\*\?\S+\*/g, "").split(sign).length - 1;
           const wrong = /["']/.test(text) ? "a straight quote or apostrophe"
             : code === "es" && (count("?") !== count("¿") || count("!") !== count("¡")) ? "a question or an exclamation that isn't opened"
             : code === "fr" && /[^\s?!][?!;:»](?=\s|$)|«(?!\u00a0)/.test(text) ? "no space before a sign"

@@ -255,6 +255,7 @@ async function handleButton(platform: Platform, bot: Bot, query: NonNullable<Upd
       await unlinkPerson(ctx, { id });
       answer = w.unlinked;
     } else if (action === "drop") {
+      // Messages of a payment had this button until the end of December 2026, and are still in the chats.
       await dropPurchase(ctx, id);
       answer = w.purchase.dropped;
     }

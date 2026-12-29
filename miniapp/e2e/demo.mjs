@@ -8866,22 +8866,26 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "the bot writes of a payment with the phone: one button of its message leads to who it is shared with, the other takes it out of the list again": async () => {
+  "the bot writes of a payment with the phone: one button of its message leads to the expense, the other to who it is shared with": async () => {
     const { page, app } = await alex();
     await paid(page, app, SHOPS[0]);
     const note = page.locator(".note-card", { hasText: SHOPS[0] });
-    same(await text(note)(), `Бот пишет вам 💳 ${SHOPS[0]}, RSD 385.00 It’s with your expenses now. Paid for others too? Split it. Split it Don’t keep it`, "what it says");
-    await note.getByRole("button", { name: "Split it" }).click();
-    await becomes(async () => [await app.locator(".compose").count(), await middle(app)()], [1, "Split evenly"], "the app opens on it, to be split");
-    await page.waitForTimeout(600);
+    same(await text(note)(), `Бот пишет вам 💳 ${SHOPS[0]}, RSD 385.00 It’s with your expenses now. View Split with friends`, "what it says");
+    await note.getByRole("button", { name: "View" }).click();
+    const card = app.locator(".layer.expense");
+    await becomes(async () => [await text(card.locator(".split-head h1"))(), await text(card.locator(".expense-repeats"))()], [SHOPS[0], "Paid with Apple Pay"], "the app opens on its card");
+    await arrived(app, ".layer.expense");
     await page.keyboard.press("Escape");
-    await app.locator(".compose").waitFor({ state: "detached" });
-    const rows = app.locator(".feed .row", { hasText: SHOPS[1] });
+    await card.waitFor({ state: "detached" });
+    // The next one is still on its way to the app when its message is answered.
     await page.locator(".stage-bar > button").click();
     await page.locator(".stage-help").getByRole("button", { name: "Оплатить телефоном" }).click();
-    await becomes(() => rows.count(), 1, "one more has come");
-    await page.locator(".note-card", { hasText: SHOPS[1] }).getByRole("button", { name: "Don’t keep it" }).click();
-    await becomes(() => rows.count(), 0, "and has gone");
+    await page.locator(".note-card", { hasText: SHOPS[1] }).getByRole("button", { name: "Split with friends" }).click();
+    await becomes(async () => [await app.locator(".compose").count(), await middle(app)()], [1, "Split evenly"], "and on the other one to be split");
+    await arrived(app, ".compose");
+    await page.keyboard.press("Escape");
+    await app.locator(".compose").waitFor({ state: "detached" });
+    same(await app.locator(".feed .row", { hasText: SHOPS[1] }).count(), 1, "it is in the list as well");
     same(page.errors, [], "errors");
   },
 
@@ -9017,37 +9021,45 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "an AI can be asked about the user's expenses: it is given a text with an address, and what it reads there is what the app shows, until the address is turned off": async () => {
+  "an AI can be asked about the user's expenses: it is given a prompt with links, and what it reads there is what the app shows, until the access is closed": async () => {
     const { page, app } = await alex();
     const copied = await ownClipboard(page);
-    const screen = app.locator(".pay-page");
+    const screen = app.locator(".access-page");
     const there = page.getByRole("dialog", { name: "Чат с ИИ" });
+    const half = (name) => screen.getByRole("radio", { name, exact: true }).click();
     const opened = async () => {
       await app.getByRole("button", { name: "Settings" }).click();
       await setting(app, "AI and API").click();
       await screen.waitFor();
     };
-    /** The page as it stands behind the address. */
+    /** The page as it stands behind the link. */
     const seen = async () => {
-      await screen.locator(".row", { hasText: "What is seen at the address" }).click();
-      const sheet = app.locator(".sheet", { hasText: "What is seen at the address" });
+      await screen.locator(".row", { hasText: "What is seen by the link" }).click();
+      const sheet = app.locator(".sheet", { hasText: "What is seen by the link" });
       await sheet.locator("pre").waitFor();
       return { sheet, said: await sheet.locator("pre").innerText() };
     };
+    const titles = async () => (await screen.locator(".row .row-title").allInnerTexts());
+    const mine = ["What is seen by the link", "New link", "Close the access"];
     await opened();
-    same([await text(screen.locator("h2"))(), await text(screen.locator(".pay-only b"))(), await screen.locator(".row").count()], ["Ask an AI about your expenses", "Whoever has the address sees your expenses", 0], "what it is, and what to mind, before anything is turned on");
-    await screen.getByRole("button", { name: "Turn it on" }).click();
-    const state = text(screen.locator(".row", { hasText: "What is seen at the address" }).locator(".row-note"));
-    await becomes(async () => (await state()).replace(/\d+:\d+( [AP]M)?/, "…"), "Updated: …", "the expenses are there");
+    same([await text(screen.locator("h2").first())(), await titles()], ["Ask an AI about your expenses", ["Claude", "ChatGPT and others"]], "all there is to do, at once");
+    // To look around opens nothing.
+    await half("API");
+    same([await text(screen.locator("h2").first())(), await titles()], ["For Shortcuts, spreadsheets and programs", ["Spent today", "This month’s expenses", "Who owes whom", "All expenses as a table", "This month for a program"]], "and for whoever builds something");
+    same(await text(screen.locator(".access-closed"))(), "Closed for now. It opens when you copy the prompt or a link.", "nobody can read anything");
+    await half("AI");
 
-    // The text for the AI: every address in it is a whole one, and short enough for those that take no long ones.
-    await screen.getByRole("button", { name: "Copy the text" }).click();
-    await toasted(app, "Copied the text for the AI");
-    const request = await copied();
-    const addresses = request.match(/https:\S+/g);
-    const [, secret] = /^https:\/\/non-bank\.app\/api\/([0-9A-Za-z]{22})\?v=\w+$/.exec(addresses[0]);
-    same(addresses.map((one) => one.replace(/\?v=\w+$/, "").split(secret)[1]), ["", "/expenses/month", "/expenses/last-month", "/expenses/year", "/debts"], "where to look for what");
-    same(addresses.every((one) => one.length < 250), true, "all of them short");
+    // The prompt: every link in it is a whole one, and short enough for those that take no long ones.
+    await screen.getByRole("button", { name: "Copy the prompt" }).click();
+    await toasted(app, "Copied the prompt");
+    const links = (await copied()).match(/https:\S+/g);
+    const [, secret] = /^https:\/\/non-bank\.app\/api\/([0-9A-Za-z]{22})\?v=\w+$/.exec(links[0]);
+    same(links.map((one) => one.replace(/\?v=\w+$/, "").split(secret)[1]), ["", "/expenses/month", "/expenses/last-month", "/expenses/year", "/debts", "/mcp"], "where to look for what, and where to connect");
+    same(links.every((one) => one.length < 250), true, "all of them short");
+    // With that it is open, and what can be done about it is there.
+    await becomes(titles, ["Claude", "ChatGPT and others", ...mine], "the access is open");
+    const state = text(screen.locator(".row", { hasText: "What is seen by the link" }).locator(".row-note"));
+    await becomes(async () => (await state()).replace(/\d+:\d+( [AP]M)?/, "…"), "Updated: …", "the expenses are there");
     // It is read over there, and the app says so as soon as the user is back.
     await there.getByRole("button", { name: "Открыть за ИИ" }).click();
     await toasted(app, "Your expenses have just been read");
@@ -9058,8 +9070,8 @@ await run({
     const parts = ["# My expenses in Non Bank", "| Maxi |", "- Mila: 75.77 EUR", "Weekend crew"];
     same(parts.filter((part) => !before.said.includes(part)), [], "the expenses, the debts and who they are with");
     await before.sheet.getByRole("button", { name: "Copy all of it" }).click();
+    await toasted(app, "Copied the whole text");
     same(await copied(), before.said, "for an AI that opens no links");
-    await there.getByRole("button", { name: "Закрыть" }).click();
     await page.keyboard.press("Escape");
     await before.sheet.waitFor({ state: "detached" });
 
@@ -9078,30 +9090,77 @@ await run({
     await page.keyboard.press("Escape");
     await after.sheet.waitFor({ state: "detached" });
 
-    // Each address by itself, for whoever builds something.
+    // Each link by itself, for whoever builds something.
     const one = async (name) => {
       await screen.locator(".row", { has: page.getByText(name, { exact: true }) }).click();
-      await toasted(app, "Copied the address");
-      const address = await copied();
+      await toasted(app, "Copied the link");
+      const link = await copied();
       await there.getByRole("button", { name: "Закрыть" }).click();
-      return address;
+      return link;
     };
+    await half("API");
     same(await one("Spent today"), `https://non-bank.app/api/${secret}/spent/today`, "a sum for a shortcut");
     same(await one("All expenses as a table"), `https://non-bank.app/api/${secret}/expenses/all.csv`, "a table");
-    same(await one("Connector for an AI"), `https://non-bank.app/api/${secret}/mcp`, "a connector");
 
-    // The address got around: a new one, and the old one is dead.
-    await screen.getByRole("button", { name: "New address" }).click();
-    await app.locator(".sheet", { hasText: "Make a new address?" }).getByRole("button", { name: "Make a new one" }).click();
-    await toasted(app, "Your address is a new one now");
+    // The link got around: a new one, and the old one is dead.
+    await screen.getByRole("button", { name: "New link" }).click();
+    await app.locator(".sheet", { hasText: "Make a new link?" }).getByRole("button", { name: "Make a new one" }).click();
+    await toasted(app, "Your link is a new one now");
     const anew = await one("Who owes whom");
-    same([/^https:\/\/non-bank\.app\/api\/[0-9A-Za-z]{22}\/debts$/.test(anew), anew.includes(secret)], [true, false], "another address");
-    await becomes(async () => (await state()).startsWith("Updated: "), true, "with all of it at the new one");
+    same([/^https:\/\/non-bank\.app\/api\/[0-9A-Za-z]{22}\/debts$/.test(anew), anew.includes(secret)], [true, false], "another link");
+    await becomes(async () => (await state()).startsWith("Updated: "), true, "with all of it behind the new one");
 
-    await screen.getByRole("button", { name: "Turn it off" }).click();
-    await app.locator(".sheet", { hasText: "Turn off the address?" }).getByRole("button", { name: "Turn off", exact: true }).click();
-    await screen.getByRole("button", { name: "Turn it on" }).waitFor();
-    same(await screen.locator(".row").count(), 0, "as it was in the beginning");
+    await screen.getByRole("button", { name: "Close the access" }).click();
+    await app.locator(".sheet", { hasText: "Close the access?" }).getByRole("button", { name: "Close", exact: true }).click();
+    await screen.locator(".access-closed").waitFor();
+    same((await titles()).filter((title) => mine.includes(title)), [], "as it was in the beginning");
+    // And the next one that is given away is another one.
+    const last = await one("Who owes whom");
+    same([/^https:\/\/non-bank\.app\/api\/[0-9A-Za-z]{22}\/debts$/.test(last), last.includes(secret), last === anew], [true, false, false], "a link of its own");
+    same(page.errors, [], "errors");
+  },
+
+  "Claude is connected from its own window, which has all there is to fill in, and the app shows that it got through; so it does for others": async () => {
+    const { page, app } = await alex();
+    const copied = await ownClipboard(page);
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "AI and API").click();
+    const screen = app.locator(".access-page");
+    const row = (name) => screen.locator(".row", { has: page.getByText(name, { exact: true }) });
+    same(await text(row("Claude").locator(".row-note"))(), "Then in every chat, without the prompt", "nobody yet");
+    await row("Claude").click();
+    const sheet = app.locator(".sheet", { hasText: "Connect Claude" });
+    const waits = text(sheet.locator(".pay-heard b"));
+    same([await waits(), await sheet.locator("li b").allInnerTexts()], ["Waiting for Claude", ["Open Claude", "Press Continue, then Add", "Switch Non Bank on in a chat"]], "what to do over there");
+    await sheet.getByRole("button", { name: "Open Claude" }).click();
+    const window = page.getByRole("dialog", { name: "Окно Claude" });
+    // Just looked at and closed, it has connected nothing.
+    await window.getByRole("button", { name: "Закрыть" }).click();
+    same(await waits(), "Waiting for Claude", "still waited for");
+    await sheet.getByRole("button", { name: "Open Claude" }).click();
+    await window.getByRole("button", { name: "Подключить" }).click();
+    await becomes(waits, "Claude got through!", "it is there");
+    // The link by itself is for whoever fills the window in by hand.
+    await sheet.getByRole("button", { name: "Copy the link" }).click();
+    await toasted(app, "Copied the link");
+    const link = await copied();
+    same(/^https:\/\/non-bank\.app\/api\/[0-9A-Za-z]{22}\/mcp$/.test(link), true, "the one to connect by");
+    const there = page.getByRole("dialog", { name: "Чат с ИИ" });
+    await there.getByRole("button", { name: "Закрыть" }).click();
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    same(/^Connected: \d/.test(await text(row("Claude").locator(".row-note"))()), true, "and since when");
+
+    // Others take the same link, in settings of theirs that we know no way into.
+    await row("ChatGPT and others").click();
+    await toasted(app, "Copied the link");
+    same(await copied(), link, "the same link");
+    await there.getByRole("button", { name: "Подключить" }).click();
+    await becomes(async () => /^Connected: \d/.test(await text(row("ChatGPT and others").locator(".row-note"))()), true, "it is there as well");
+    // It is as they left it when they come again.
+    await page.keyboard.press("Escape");
+    await setting(app, "AI and API").click();
+    same(/^Connected: \d/.test(await text(row("Claude").locator(".row-note"))()), true, "at once");
     same(page.errors, [], "errors");
   },
 });

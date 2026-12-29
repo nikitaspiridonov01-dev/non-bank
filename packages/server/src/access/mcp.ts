@@ -1,9 +1,9 @@
-// The same pages as tools of a "connector": an address an AI service can be
+// The same pages as tools of a "connector": a link an AI service can be
 // given once, in its settings, and then asks by itself (the Model Context
 // Protocol, over plain HTTP: every question is one POST with one JSON-RPC
 // message, and its answer is one JSON).
 //
-// Two generations of the protocol are spoken at the one address. Since the
+// Two generations of the protocol are spoken at the one link. Since the
 // version of 28 July 2026 every message says all about itself and nothing is
 // agreed on before; earlier clients begin with "initialize". ChatGPT speaks
 // only the first way, others still the second.
@@ -11,7 +11,7 @@
 //   https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle
 
 import type { Platform } from "../context.ts";
-import { type Copy, openCopy } from "./copy.ts";
+import { type Copy, type Service, connects, openCopy } from "./copy.ts";
 import { type Told, type Which, Refusal, debts, expenses, overview, spent } from "./pages.ts";
 import { NAMED } from "./period.ts";
 import { wordsFor } from "../words.ts";
@@ -23,6 +23,7 @@ const SUPPORTED: readonly string[] = [...MODERN, ...EARLIER];
 
 const VERSION = "io.modelcontextprotocol/protocolVersion";
 const CLIENT = "io.modelcontextprotocol/clientCapabilities";
+const CALLED = "io.modelcontextprotocol/clientInfo";
 const SERVER = "io.modelcontextprotocol/serverInfo";
 
 const ABOUT_US = { name: "non-bank", title: "Non Bank", version: "1.0.0" };
@@ -66,16 +67,26 @@ const LISTED = TOOLS.map(({ name, title, description, takes }) => ({
   annotations: { title, readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }));
 
-/** A message as it came: its body, and what its headers say of it. */
-export interface Message { body: unknown; version: string | null; method: string | null; name: string | null }
+/** A message as it came: its body, and what its headers say of it. `agent`: how the one who sends it calls itself. */
+export interface Message { body: unknown; version: string | null; method: string | null; name: string | null; agent?: string | null }
 /** `body` is null where the protocol has none. */
 export interface Reply { status: number; body: object | null }
 
 type Fields = Readonly<Record<string, unknown>>;
 const fields = (value: unknown): Fields => (typeof value === "object" && value !== null && !Array.isArray(value) ? value as Fields : {});
 
-/** What an AI service is answered at the address of a copy. */
-export async function talk(platform: Platform, secret: string, { body, version, method: named, name }: Message): Promise<Reply> {
+/**
+ * Which service it is, by the name it gives itself in a message or in a
+ * header. Some of them come under one name when they connect and under
+ * another one later, so a part of it is enough.
+ */
+function serviceOf(...names: unknown[]): Service | null {
+  const said = names.filter((name) => typeof name === "string").join(" ");
+  return /claude|anthropic/i.test(said) ? "claude" : /chatgpt|openai/i.test(said) ? "chatgpt" : null;
+}
+
+/** What an AI service is answered at the link of a copy. */
+export async function talk(platform: Platform, secret: string, { body, version, method: named, name, agent = null }: Message): Promise<Reply> {
   const { jsonrpc, id = null, method, params: given } = fields(body);
   const answerId = typeof id === "string" || typeof id === "number" ? id : null;
   const failed = (status: number, code: number, message: string, data?: object): Reply =>
@@ -112,8 +123,11 @@ export async function talk(platform: Platform, secret: string, { body, version, 
       throw error;
     }
   }
-  // The rest is the same for everyone, but only at an address that is somebody's.
-  if (await openCopy(platform, secret, { peek: true }) === "unknown") return failed(404, -32001, wordsFor("en").access.unknown);
+  // The rest is the same for everyone, but only at a link that is somebody's. One that begins, or asks what there is, has got through:
+  // the user is told so. Those of before say who they are only as they begin.
+  const begins = method === (modern ? "server/discover" : "initialize");
+  const service = serviceOf(fields(modern ? meta[CALLED] : params.clientInfo).name, agent);
+  if (!(await connects(platform, secret, begins ? service ?? "other" : method === "tools/list" ? service : null))) return failed(404, -32001, wordsFor("en").access.unknown);
   if (method === "tools/list") return done({ tools: LISTED, ...(modern && { ttlMs: KEPT, cacheScope: "private" }) });
   if (modern && method === "server/discover") {
     return done({

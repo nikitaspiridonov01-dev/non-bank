@@ -17,7 +17,7 @@ import "./pay.css";
 /** The list has changed: so long after that it is looked through for something that is in it twice. An expense that becomes a split is in it as both for a moment. */
 const SETTLED_MS = 1500;
 
-/** The purchase the bot's message is about, on its way to be split: nothing needs to be said about it. */
+/** The purchase the bot's message is about, on its way to be opened: nothing needs to be said about it. */
 let opening = "";
 export const opens = (id: string): void => { opening = id; };
 

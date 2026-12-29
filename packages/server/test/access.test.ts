@@ -19,12 +19,12 @@ const OTHER = "zyxwvutsrqponmlkjihgf2";
 const read = (path = "", more: Partial<Asked> = {}) => readAccess(world.platform, { secret: SECRET, path, query: {}, ...more });
 const json = async (path: string, query: Asked["query"] = {}) => JSON.parse((await read(path, { query })).body);
 
-describe("the address of a copy", () => {
+describe("the link of a copy", () => {
   it("is there once it is turned on, and nothing is left of it once it is turned off", async () => {
     expect(await anna.call("access_link")).toBeNull();
     expect((await read()).status).toBe(404);
     const id = await accessId(SECRET);
-    const link = { id, base: "https://site.test/api/", syncedAt: 0, readAt: 0 };
+    const link = { id, base: "https://site.test/api/", syncedAt: 0, readAt: 0, linked: {} };
     expect(await anna.call("access_link", { set: "on", id })).toEqual(link);
     // Asked for once more it is the same one, with all there is at it.
     await bring(anna, SECRET, partsOf(ROWS));
@@ -350,8 +350,8 @@ describe("whoever asks", () => {
   });
 
   it("is told in words why there is nothing", async () => {
-    expect(await read("", { lang: "ru" })).toEqual({ status: 404, form: "text", body: "По этому адресу ничего нет, или уже нет. Нужный адрес есть в Non Bank: Настройки → ИИ и API.\n" });
-    expect(await read("/expenses/month.json")).toMatchObject({ status: 404, form: "json", body: expect.stringContaining('{"error":"There is nothing at this address') });
+    expect(await read("", { lang: "ru" })).toEqual({ status: 404, form: "text", body: "По этой ссылке ничего нет, или уже нет. Нужная ссылка есть в Non Bank: Настройки → ИИ и API.\n" });
+    expect(await read("/expenses/month.json")).toMatchObject({ status: 404, form: "json", body: expect.stringContaining('{"error":"There is nothing behind this link') });
     await given(anna);
     expect(await read("/something")).toMatchObject({ status: 404, body: expect.stringContaining("/expenses/month") });
     expect(await read("/expenses/month/2026")).toMatchObject({ status: 404 });
@@ -434,6 +434,40 @@ describe("the connector", () => {
     expect(list).toMatchObject({ status: 200, body: { id: "a", result: { tools: { length: 4 } } } });
     expect((list.body as { result: object }).result).not.toHaveProperty("resultType");
     expect(text(await earlier("tools/call", { name: "spent", arguments: {} }))).toEqual({ content: [{ type: "text", text: "Spent this month: €47.76 + ₾5" }], isError: false });
+  });
+
+  it("shows the user which service has got through, before anything is asked, and when", async () => {
+    await given(anna);
+    const linked = async () => (await anna.call("access_link"))!.linked;
+    const called = (name: string) => ({ protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name, version: "1" } });
+    expect(await linked()).toEqual({});
+    await earlier("initialize", called("claude-ai"), null);
+    const first = world.now;
+    expect(await linked()).toEqual({ claude: first });
+    // By the minute, as reading is; and what is asked in between by nobody in particular is nobody's.
+    world.wait(30);
+    await earlier("initialize", called("Anthropic/ClaudeAI"), null);
+    await earlier("tools/list");
+    await earlier("ping");
+    expect(await linked()).toEqual({ claude: first });
+    world.wait(30);
+    await earlier("initialize", called("claude-code"), null);
+    await earlier("initialize", called("openai-mcp"), null);
+    await earlier("initialize", called("cursor"), null);
+    await earlier("initialize", undefined, null);
+    expect(await linked()).toEqual({ claude: world.now, chatgpt: world.now, other: world.now });
+    expect(world.rows("SELECT event, n FROM stats WHERE event LIKE 'access%' ORDER BY event")).toEqual([{ event: "access_linked", n: 4 }, { event: "access_on", n: 1 }]);
+    // Connected isn't read: that comes with the first question.
+    expect((await anna.call("access_link"))!.readAt).toBe(0);
+    // One of today's says who it is with every message.
+    world.wait(60);
+    const today = { ...meta, "io.modelcontextprotocol/clientInfo": { name: "ChatGPT", version: "1" } };
+    await talk(world.platform, SECRET, { body: { jsonrpc: "2.0", id: 1, method: "tools/list", params: { _meta: today } }, version: NOW, method: "tools/list", name: null });
+    await modern("server/discover");
+    expect(await linked()).toEqual({ claude: world.now - 60, chatgpt: world.now, other: world.now });
+    // A new link is one nobody has connected by.
+    await anna.call("access_link", { set: "on", id: await accessId(OTHER) });
+    expect(await linked()).toEqual({});
   });
 
   it("says what is wrong with a message the way the protocol has it", async () => {

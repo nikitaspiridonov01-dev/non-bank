@@ -13,12 +13,12 @@ import { p } from "./words.ts";
 const splitOf = (id: string) => id.slice(4);
 
 /**
- * The bot has written of a purchase, and its button led here: it is opened
- * to be split as soon as it is in the list, and the picture the app opens
- * with stays until then. One that was split before is opened as what it is
- * now.
+ * The bot has written of a purchase, and one of its buttons led here: it is
+ * opened as soon as it is in the list, to be split or only to `look` at, and
+ * the picture the app opens with stays until then. One that was split before
+ * is opened as what it is now.
  */
-export function Bought({ id }: { id: string }) {
+export function Bought({ id, look }: { id: string; look: boolean }) {
   const store = useStore();
   const nav = useNav();
   const [lost, setLost] = useState<{ error?: unknown } | null>(null);
@@ -30,7 +30,7 @@ export function Bought({ id }: { id: string }) {
     const lead = (): boolean => {
       const expense = store.state.expenses.find((one) => one.id === id);
       const split = store.state.splits.find((one) => one.id === splitOf(id));
-      if (here.current && expense) nav.replace({ name: "compose", expense, flow: expense.amount > 0 });
+      if (here.current && expense) nav.replace(look ? { name: "expense", id } : { name: "compose", expense, flow: expense.amount > 0 });
       else if (here.current && split) nav.replace({ name: "split", id: split.id });
       return !here.current || expense !== undefined || split !== undefined;
     };

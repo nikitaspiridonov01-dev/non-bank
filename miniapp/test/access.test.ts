@@ -1,5 +1,5 @@
-// The copy of the user's expenses that is read at an address of theirs: what
-// it is made of, and how it is kept as the app has them (src/access).
+// The copy of the user's expenses that is read by a link of theirs: what it
+// is made of, and how it is kept as the app has them (src/access).
 
 import { type AccessAbout, type AccessRow, ABOUT, accessId, lockOf } from "@nonbank/core/access";
 import { convert } from "@nonbank/core";
@@ -10,6 +10,7 @@ import { fill } from "../src/demo/story.ts";
 import { CAST, World } from "../src/demo/world.ts";
 import { AGAIN_MS, Copier, SOON_MS, type Source, copierOf } from "../src/access/copier.ts";
 import { copyOf } from "../src/access/copy.ts";
+import { claudeWindow, request } from "../src/access/request.ts";
 import { feed } from "../src/lib/feed.ts";
 
 let world: World;
@@ -22,7 +23,7 @@ afterEach(() => {
   world.close();
 });
 
-/** Alex's app, with the address turned on as the page does it. */
+/** Alex's app, with a link given away as the page does it. */
 async function app(secret = newId(22)): Promise<{ store: Store; secret: string; read: (path?: string) => Promise<string>; json: (path: string) => Promise<any> }> {
   const store = world.store("alex");
   await store.start();
@@ -135,7 +136,7 @@ describe("the copy is kept as the app has it", () => {
     asked.length = 0;
     expect(await new Copier(source).bring(true)).toBe(true);
     expect(asked).toEqual([{ marks: all[0]!.marks, parts: [] }]);
-    // What is sent is locked: only the address opens it.
+    // What is sent is locked: only the link opens it.
     const lock = await lockOf(secret);
     await expect(lock.open("2026-01", await lock.seal("2026-02", "[]"))).rejects.toThrow();
   });
@@ -209,7 +210,7 @@ describe("the copy is kept as the app has it", () => {
     expect(await read()).toContain("Trattoria Gatto");
   });
 
-  it("goes to the new address when another device has made one", async () => {
+  it("goes to the new link when another device has made one", async () => {
     const { store, secret, read } = await app();
     const { source, asked } = watched(store);
     const copier = new Copier(source);
@@ -221,7 +222,7 @@ describe("the copy is kept as the app has it", () => {
     expect(await copier.bring(true)).toBe(false);
     expect(copier.trouble).toMatchObject({ code: "not_found" });
     expect(store.state.settings.access).toBe(secret);
-    expect(await read()).toContain("nothing at this address");
+    expect(await read()).toContain("nothing behind this link");
     // The new one comes with the settings: all of it goes there.
     await store.saveSettings({ access: other });
     expect(await copier.bring()).toBe(true);
@@ -229,7 +230,7 @@ describe("the copy is kept as the app has it", () => {
     expect(store.state.settings.access).toBe(other);
   });
 
-  it("ends where the address does, and says so in the settings when it was another device that has taken it away", async () => {
+  it("ends where the link does, and says so in the settings when it was another device that has taken it away", async () => {
     const { store } = await app();
     const { source, asked } = watched(store);
     const copier = new Copier(source);
@@ -269,5 +270,23 @@ describe("the copy is kept as the app has it", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     expect(await copier.bring(true)).toBe(false);
     expect(copier.trouble).toBeInstanceOf(ApiFailure);
+  });
+});
+
+describe("what is given away", () => {
+  const link = "https://non-bank.app/api/abcdefghijklmnopqrstuv";
+
+  it("asks an AI with whole links, which are others a minute later, and with the one to connect by as it is", () => {
+    const links = (now: number) => [...request(link, now).matchAll(/https:\S+/g)].map(([one]) => one);
+    // 36 × 36 minutes: "100" where a minute is written with letters as well.
+    const at = 60_000 * 36 * 36;
+    expect(links(at)).toEqual([`${link}?v=100`, `${link}/expenses/month?v=100`, `${link}/expenses/last-month?v=100`, `${link}/expenses/year?v=100`, `${link}/debts?v=100`, `${link}/mcp`]);
+    expect(links(at + 60_000)[0]).toBe(`${link}?v=101`);
+  });
+
+  it("goes to Claude with its window filled in, by a link that nobody on the way has anything to write out in", () => {
+    const window = claudeWindow(link);
+    expect(window).not.toContain("%");
+    expect([...new URL(window).searchParams]).toEqual([["modal", "add-custom-connector"], ["connectorName", "Non Bank"], ["connectorUrl", `${link}/mcp`]]);
   });
 });

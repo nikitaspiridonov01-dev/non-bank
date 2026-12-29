@@ -210,14 +210,14 @@ function screen(route: Route) {
     case "categories": return <LaterScreen part={categories}>{({ CategoriesScreen }) => <CategoriesScreen />}</LaterScreen>;
     case "category": return <LaterScreen part={categories}>{({ CategoryScreen }) => <CategoryScreen id={route.id} called={route.title} onSaved={route.onSaved} />}</LaterScreen>;
     case "access": return <LaterScreen part={accessPart}>{({ Screen }) => <Screen />}</LaterScreen>;
-    case "pay": return <LaterScreen part={payPart}>{({ Screen }) => <Screen bought={route.bought} phone={route.phone} />}</LaterScreen>;
+    case "pay": return <LaterScreen part={payPart}>{({ Screen }) => <Screen bought={route.bought} look={route.look} phone={route.phone} />}</LaterScreen>;
     case "wallets": return <LaterScreen part={walletsPart}>{({ Screen }) => <Screen wallet={route.wallet} move={route.move} />}</LaterScreen>;
   }
 }
 
-/** Where a link leads: `s_<split>`, `p_<person>`, `g_<group>`, `i_<invite>` to a split and `j_<invite>` to a group, `b_<what was bought>`, `a_<an iPhone that is to tell of its payments>`, `r_<reminder>`. */
+/** Where a link leads: `s_<split>`, `p_<person>`, `g_<group>`, `i_<invite>` to a split and `j_<invite>` to a group, `e_<what was bought>` to look at and `b_<what was bought>` to split, `a_<an iPhone that is to tell of its payments>`, `r_<reminder>`. */
 function place(start: string | null): { route: Route | null; due: string | null } {
-  const [, kind, id = ""] = /^([spgijrfba])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
+  const [, kind, id = ""] = /^([spgijrfbea])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
   if (kind === "s") return { route: { name: "split", id }, due: null };
   // A photo of a receipt from the bot's chat: straight to reading it.
   if (kind === "f") return { route: { name: "compose", photo: id }, due: null };
@@ -226,6 +226,7 @@ function place(start: string | null): { route: Route | null; due: string | null 
   if (kind === "i") return { route: { name: "invite", token: id }, due: null };
   if (kind === "j") return { route: { name: "join", token: id }, due: null };
   if (kind === "b") return { route: { name: "pay", bought: id }, due: null };
+  if (kind === "e") return { route: { name: "pay", bought: id, look: true }, due: null };
   if (kind === "a") return { route: { name: "pay", phone: id }, due: null };
   // What a reminder is about is the user's own, and may not have come from their cloud yet.
   return { route: null, due: kind === "r" ? id : null };

@@ -29,6 +29,7 @@
 .stage-pay .note-card { background: var(--card); }
 .stage-pay p { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; font: 550 17px/1.2 var(--display); }
 .stage-pay p span { display: flex; align-items: center; gap: 5px; }
+.stage-pay p.note-warns { display: block; margin-top: 10px; padding: 9px 12px; border-radius: 13px; background: var(--accent-soft); font: 550 14px/1.35 var(--text); }
 .stage-pay button:last-child { background: var(--accent); color: var(--on-accent); }
 /* What the bot offers over the field of a chat, and the field. */
 .stage-field ul { display: grid; max-height: 264px; margin: 10px -4px; overflow-y: auto; }

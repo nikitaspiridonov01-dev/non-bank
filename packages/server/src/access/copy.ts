@@ -1,12 +1,12 @@
-// A copy of the user's expenses, opened with the secret that came in an
-// address, for as long as it takes to answer.
+// A copy of the user's expenses, opened with the secret that came in a
+// link, for as long as it takes to answer.
 
 import { type AccessAbout, type AccessRow, ABOUT, accessId, lockOf, monthOf } from "../../../core/src/access/index.ts";
 import { Context, type Platform, zoneNamed } from "../context.ts";
 import { type Words, wordsFor } from "../words.ts";
 import { accessBase } from "./link.ts";
 
-/** How often one address may be asked: so many times in a row, and once more in so many seconds. An AI asks ten times for a question, and a spreadsheet once an hour. */
+/** How often one link may be asked: so many times in a row, and once more in so many seconds. An AI asks ten times for a question, and a spreadsheet once an hour. */
 const IN_A_ROW = 120;
 const EVERY = 5;
 /** When it was read last is written down no more often than this, in seconds. */
@@ -19,9 +19,9 @@ export interface Copy {
   /** The time where the user is, "2026-12-28T19:40", and the one when the app said last that this is all it has. */
   now: string;
   asOf: string;
-  /** The address it is read at, with the secret in it. */
+  /** The link it is read by, with the secret in it. */
   base: string;
-  /** Goes with the addresses given out here, and is another one once there may be news: whoever keeps the pages they have read is made to read again. */
+  /** Goes with the links given out here, and is another one once there may be news: whoever keeps the pages they have read is made to read again. */
   fresh: string;
   /** What has happened from one day to another, both in it, the newest first. */
   rows: (from: string, to: string) => Promise<AccessRow[]>;
@@ -29,7 +29,7 @@ export interface Copy {
 
 /**
  * The copy a secret opens. Or why there is none: "unknown", when nobody's
- * address has it; "empty", when the app hasn't brought all of it here yet;
+ * link has it; "empty", when the app hasn't brought all of it here yet;
  * "often", when it is asked for too much. `peek`: whoever asks isn't told
  * what is in it, and that isn't counted as reading.
  */
@@ -38,7 +38,7 @@ export async function openCopy(platform: Platform, secret: string, { peek = fals
     "SELECT user_id, synced_at, read_at FROM accesses WHERE id = :id", { id: await accessId(secret) },
   );
   if (found === null) return "unknown";
-  // Nobody has signed in: the address says whose expenses these are, and nothing here needs more of them than that.
+  // Nobody has signed in: the link says whose expenses these are, and nothing here needs more of them than that.
   const ctx = new Context(platform, { id: found.user_id, first_name: "" });
   const user = found.user_id;
   if (!peek && !(await ctx.paced(`access/${user}`, EVERY, IN_A_ROW))) return "often";
@@ -70,6 +70,33 @@ export async function openCopy(platform: Platform, secret: string, { peek = fals
     },
   };
 }
+
+/** The AI services that are told apart. What any other calls itself is nobody's business here. */
+export type Service = "claude" | "chatgpt" | "other";
+/** When each of those that have connected was here last. Unix seconds. */
+export type Linked = Readonly<Partial<Record<Service, number>>>;
+
+/**
+ * Whether a link is somebody's, for a service that connects by it (mcp.ts).
+ * That it has come is written down, as often as reading is: the user sees in
+ * the app that it got through, before they have asked it anything. Null: it
+ * hasn't said who it is, or has said so a moment ago.
+ */
+export async function connects(platform: Platform, secret: string, who: Service | null): Promise<boolean> {
+  const found = await platform.db.get<{ user_id: number; linked: string | null }>("SELECT user_id, linked FROM accesses WHERE id = :id", { id: await accessId(secret) });
+  if (found === null) return false;
+  if (who === null) return true;
+  const ctx = new Context(platform, { id: found.user_id, first_name: "" });
+  const linked = linkedOf(found.linked);
+  if ((linked[who] ?? 0) <= ctx.now - NOTED) {
+    await ctx.db.batch([
+      { sql: "UPDATE accesses SET linked = :linked WHERE user_id = :user", params: { linked: JSON.stringify({ ...linked, [who]: ctx.now }), user: found.user_id } },
+      ctx.count("access_linked"),
+    ]);
+  }
+  return true;
+}
+export const linkedOf = (kept: string | null): Linked => JSON.parse(kept ?? "{}") as Linked;
 
 /** What a clock shows in a time zone: "2026-12-28T19:40". */
 function wallIn(timeZone: string, ms: number): string {

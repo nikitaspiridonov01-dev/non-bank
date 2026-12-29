@@ -1,7 +1,7 @@
 // Keeps the copy of the user's expenses at the server as the app has them,
-// for as long as they have an address it is read at. It is locked here, with
-// a key made of the secret in the address; what goes over the network says
-// how many months there are and nothing of what is in them.
+// for as long as they have a link it is read by. It is locked here, with a
+// key made of the secret in the link; what goes over the network says how
+// many months there are and nothing of what is in them.
 //
 // A copy is made of what is on the screen, and that may be old: another
 // device of the user's has added something, and this one, left open, hasn't
@@ -99,7 +99,7 @@ export class Copier {
       await quiet();
       if (!anyway && this.#has(state.settings.access, made())) return true;
       if (!(await this.#store.fresh(FRESH_MS))) throw new ApiFailure("offline");
-      // Another device may have made a new address meanwhile, or turned it off.
+      // Another device may have made a new link meanwhile, or closed the access.
       const secret = this.#store.state.settings.access;
       if (secret === "") return false;
       const lock = await this.#lockOf(secret);
@@ -141,7 +141,7 @@ export class Copier {
 
   /**
    * There is nobody to bring it to: another device of the user's has taken
-   * the address away, or has made a new one. A new one is about to be in the
+   * the link away, or has made a new one. A new one is about to be in the
    * settings, so that the first time this is only noted. The second time the
    * user has none, and the settings are told so.
    */

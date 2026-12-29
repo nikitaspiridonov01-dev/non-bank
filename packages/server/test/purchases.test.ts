@@ -110,7 +110,7 @@ describe("the shortcut that is given along ready-made", () => {
     world.wait(60);
     expect(await phone.run("Maxi", "€7.00")).toBe("paid");
     expect(await waiting(anna)).toMatchObject([{ shop: "Maxi", sum: "€7.00", at: world.now }]);
-    expect(await world.messages()).toMatchObject([{ to: 1, text: "💳 <b>Maxi</b>, €7.00\nIt’s with your expenses now. Paid for others too? Split it." }]);
+    expect(await world.messages()).toMatchObject([{ to: 1, text: "💳 <b>Maxi</b>, €7.00\nIt’s with your expenses now." }]);
     expect(await anna.call("pay_link")).toEqual({ url: expect.any(String), heard: "paid", heardAt: world.now, paidAt: world.now, quiet: false });
     expect(phone.opened).toBe(1);
   });
@@ -248,7 +248,7 @@ describe("a payment the phone tells of", () => {
     expect(world.queries).toBe(3);
   });
 
-  it("is told of by the bot at once and without a sound, with one tap to who else it was for", async () => {
+  it("is told of by the bot at once and without a sound, with one tap to the expense and one to who else it was for", async () => {
     const [hers, his] = [await phoneOf(anna), await phoneOf(boris)];
     await hear(hers, paid("Bar & Grill <1>", "€12.00"));
     await hear(his, paid("Лента", "1 240,00 ₽"));
@@ -256,16 +256,14 @@ describe("a payment the phone tells of", () => {
     const [first, second] = [(await waiting(anna))[0]!.id, (await waiting(boris))[0]!.id];
     expect(sent).toEqual([
       {
-        to: 1, quiet: true, text: "💳 <b>Bar &amp; Grill &lt;1&gt;</b>, €12.00\nIt’s with your expenses now. Paid for others too? Split it.",
-        buttons: [{ text: "Split it", url: `https://t.me/test_bot?startapp=b_${first}` }, { text: "Don’t keep it", callback_data: `drop ${first}` }],
+        to: 1, quiet: true, text: "💳 <b>Bar &amp; Grill &lt;1&gt;</b>, €12.00\nIt’s with your expenses now.",
+        buttons: [{ text: "View", url: `https://t.me/test_bot?startapp=e_${first}` }, { text: "Split with friends", url: `https://t.me/test_bot?startapp=b_${first}` }],
       },
       {
-        to: 2, quiet: true, text: "💳 <b>Лента</b>, 1 240,00 ₽\nУже среди ваших трат. Платили и за друзей? Разделите.",
-        buttons: [{ text: "Разделить", url: `https://t.me/test_bot?startapp=b_${second}` }, { text: "Не сохранять", callback_data: `drop ${second}` }],
+        to: 2, quiet: true, text: "💳 <b>Лента</b>, 1 240,00 ₽\nУже среди ваших трат.",
+        buttons: [{ text: "Посмотреть", url: `https://t.me/test_bot?startapp=e_${second}` }, { text: "Сплит с друзьями", url: `https://t.me/test_bot?startapp=b_${second}` }],
       },
     ]);
-    // What Telegram sends back from a button may take 64 bytes.
-    expect(new TextEncoder().encode(`drop ${first}`).length).toBeLessThanOrEqual(64);
     expect(world.rows("SELECT event, n FROM stats WHERE event = 'purchases'")).toEqual([{ event: "purchases", n: 2 }]);
   });
 
@@ -276,10 +274,10 @@ describe("a payment the phone tells of", () => {
       await hear(token, paid(shop, sum));
       world.wait(100);
     }
-    expect((await world.messages()).map(({ text, buttons }) => [text, buttons[0]!.text])).toEqual([
+    expect((await world.messages()).map(({ text, buttons }) => [text, ...buttons.map((button) => button.text)])).toEqual([
       ["💳 <b>OMV</b>\nIt’s with your expenses now, but the phone didn’t say how much it was.", "Type the amount"],
       ["💳 <b>Cinema</b>\nIt’s with your expenses now, but the phone didn’t say how much it was.", "Type the amount"],
-      ["💳 €8.40\nIt’s with your expenses now. Paid for others too? Split it.", "Split it"],
+      ["💳 €8.40\nIt’s with your expenses now.", "View", "Split with friends"],
     ]);
   });
 
@@ -316,7 +314,7 @@ describe("a payment the phone tells of", () => {
     expect(world.rows("SELECT n FROM stats WHERE event = 'purchases'")).toEqual([{ n: 4 }]);
   });
 
-  it("isn't kept when the user says so, before the app has it and after", async () => {
+  it("isn't kept when the user says so by the button older messages have, before the app has it and after", async () => {
     const token = await phoneOf(anna);
     const press = (user: User, data: string) => world.update({ callback_query: { id: "1", from: user.telegram, data, message: { chat: { id: user.telegram.id }, message_id: 7 } } });
     await hear(token, paid("Maxi", "€12.00"));

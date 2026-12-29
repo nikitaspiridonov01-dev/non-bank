@@ -56,6 +56,9 @@ const FOR_AN_AI = "parts.exchange.request";
 /** The words in it that are the table's. */
 const OF_THE_TABLE = /\{\w+\}|^- [\w-]+|\b(?:expense|income|payback|paid_by|for|me|csv|UTF-8)\b/gm;
 
+/** What stands on an iPhone, in the pictures of what to tap there: Apple's own words, some of them the English ones, and nothing where they aren't known. */
+const ON_THE_PHONE = /^parts\.pay\.there\./;
+
 /** Names that are the same in every language, what an AI's own app calls its settings, what is written into a link by hand, and what the texts above were given. */
 const SAME = /Non Bank|Apple(?: Pay)?|\*(?:Wallet|shop|sum|Continue|Add|Connect|No sign-in|Web search|Settings|Capabilities|Connectors|Plugins|Add custom MCP server|today|week|month|last-month|year|\?\w+=\w+)\*|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|ChatGPT|Claude|Gemini|Google(?: Sheets)?|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
 
@@ -81,7 +84,7 @@ describe("the languages the app speaks", () => {
         expect(texts.length, `${code} ${path}`).toBeGreaterThan(0);
         // What it says is of the same kind: a text where English has a text, a list where it has a list.
         expect(typeof texts[0], `${code} ${path}`).toBe(typeof theirs.get(path)![0]);
-        if (theirs.get(path)!.includes("")) continue;
+        if (theirs.get(path)!.includes("") || ON_THE_PHONE.test(path)) continue;
         for (const text of texts) if (typeof text === "string") expect(text.trim(), `${code} ${path}`).not.toBe("");
       }
     }
@@ -89,7 +92,7 @@ describe("the languages the app speaks", () => {
 
   it("have nothing left in English: a Russian text is in Russian letters, but for the names of things", async () => {
     const ours = said(await LANGUAGES.ru!.load!());
-    const left = [...ours].flatMap(([path, texts]) => (SETTINGS.has(path) ? [] : texts)
+    const left = [...ours].flatMap(([path, texts]) => (SETTINGS.has(path) || ON_THE_PHONE.test(path) ? [] : texts)
       .filter((text) => typeof text === "string" && /[A-Za-z]{2,}/.test((path === FOR_AN_AI ? text.replace(/\w+\.csv/g, "").replace(OF_THE_TABLE, "") : text).replace(SAME, ""))).map((text) => `${path}: ${text as string}`));
     expect([...new Set(left)]).toEqual([]);
   });
@@ -98,7 +101,7 @@ describe("the languages the app speaks", () => {
     const theirs = said(english());
     const { words, parts } = await LANGUAGES[code]!.load!();
     const twins = new RegExp(`\\b(${TWINS[code]})\\b`, "g");
-    const left = [...said({ words, parts })].flatMap(([path, texts]) => (SETTINGS.has(path) ? [] : texts)
+    const left = [...said({ words, parts })].flatMap(([path, texts]) => (SETTINGS.has(path) || ON_THE_PHONE.test(path) ? [] : texts)
       // A count that was given a name says it is no number, in both.
       .filter((text, i) => typeof text === "string" && text === theirs.get(path)![i] && !text.includes("NaN") && /\p{L}{2,}/u.test(text.replace(SAME, "").replace(twins, ""))).map((text) => `${path}: ${text as string}`));
     expect([...new Set(left)]).toEqual([]);
@@ -126,6 +129,17 @@ describe("the languages the app speaks", () => {
       }
     }
     expect([...new Set(broken)]).toEqual([]);
+  });
+
+  it.each(Object.keys(LANGUAGES))("call what is to be tapped on an iPhone the same in %s where a step tells of it and where its picture shows it", async (code) => {
+    const { load } = LANGUAGES[code]!;
+    const { steps, there } = load ? (await load()).parts.pay : p;
+    // Signs, what is typed in, and what the Wallet app is called on an iPhone that calls it by its English name.
+    const shown = new Set<string>([...Object.values(there), "•••", "ⓘ", "▶", "+", "URL", "Wallet"]);
+    const names = (["ready", "switch", "locked", "join", "shortcut", "fetch", "cards"] as const)
+      .flatMap((step) => [...steps[step].join(" ").matchAll(/\*([^*]+)\*/g)].map(([, name]) => `${step}: ${name}`));
+    expect(names.length).toBeGreaterThan(12);
+    expect(names.filter((name) => !shown.has(name.split(": ")[1]!))).toEqual([]);
   });
 
   it("are found for whatever Telegram or the browser calls a language, and English stands in for the rest", () => {

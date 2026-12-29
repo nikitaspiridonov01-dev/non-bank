@@ -4910,10 +4910,15 @@ await run({
   },
 
   "whoever asked their phone for less movement scrolls the page as it is": async () => {
-    const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", reducedMotion: "reduce" } });
+    const page = await open(url, {
+      where: { locale: "en-US", timezoneId: "UTC", reducedMotion: "reduce" },
+      // Whether the picture the app opens with is ever seen on its way out.
+      before: (page) => page.addInitScript(() => { requestAnimationFrame(function look() { window.flown ||= document.querySelector("#splash[data-over]") !== null; requestAnimationFrame(look); }); }),
+    });
     const app = page.locator(".app");
     await app.locator(".home-page .row").first().waitFor();
-    same(await page.locator("#splash").count(), 0, "the picture it opened with went without a flight");
+    await becomes(() => page.locator("#splash").count(), 0, "the picture it opened with is gone");
+    same(await page.evaluate(() => window.flown), false, "and went without a flight");
     await app.locator(".home-sign").waitFor({ state: "attached" });
     await scrollHome(page, 700);
     await page.waitForTimeout(500);
@@ -9321,6 +9326,78 @@ await run({
     await page.keyboard.press("Escape");
     await page.keyboard.press("Escape");
     await becomes(async () => (await app.locator(".feed .row .tile-mark").evaluateAll((marks) => marks.filter((mark) => mark.getAttribute("aria-label") === "Paid with Apple Pay"))).length, 2, "what came before stays");
+    same(page.errors, [], "errors");
+  },
+
+  "each step for Apple Pay shows what to tap as well: a paw goes through it on a piece of an iPhone, again and again, in the one picture that has come into sight": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Apple Pay").click();
+    const shows = app.locator(".show");
+    await becomes(() => app.locator(".show-screen").count(), 4, "each of the steps has a picture");
+    const plays = () => shows.evaluateAll((all) => all.map((one) => "plays" in one.dataset));
+    const bring = (n) => shows.nth(n).evaluate((own) => own.scrollIntoView({ block: "center" }));
+    same(await plays(), [false, false, false, false], "they are further down, and stand still");
+    // The longest of them: four taps to switch the automation on, the last of them at the question that comes after that.
+    const second = shows.nth(1);
+    const tapped = () => second.getAttribute("data-at");
+    const says = async () => [await tapped(), await second.locator(".show-toggle").first().getAttribute("data-on"), await second.locator(".show-ask").evaluate((ask) => getComputedStyle(ask).visibility)];
+    await bring(1);
+    await becomes(plays, [false, true, false, false], "the one in sight plays by itself");
+    await becomes(says, ["3", "true", "visible"], "the automation is on, and the iPhone asks whether it may", 12_000);
+    same(await text(second.locator(".show-ask"))(), "Always Allow", "of its answers there is one to read");
+    await becomes(says, ["4", "true", "hidden"], "it may");
+    await becomes(says, ["0", "false", "hidden"], "and once more from the beginning");
+    await becomes(tapped, "1", "on its way again", 9000);
+    await second.click();
+    await becomes(async () => [await tapped(), (await plays())[1]], ["0", true], "tapped itself, it begins anew");
+    await bring(0);
+    await becomes(plays, [true, false, false, false], "another one has come into sight, and only that one plays");
+    same(await tapped(), "0", "the one from before shows where to begin");
+    same(page.errors, [], "errors");
+  },
+
+  "whatever the paw taps in the pictures for Apple Pay is in plain sight at that moment, on every way there is, and nothing glides for whoever asked for less movement": async () => {
+    // The clock of this page is run by hand, or it would take minutes to see all of them.
+    const page = await open(url, { where: { locale: "en-US", timezoneId: "UTC", reducedMotion: "reduce" }, before: (page) => page.clock.install() });
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Apple Pay").click();
+    /** Where the paw is down: whether what it is on is what is meant to be tapped, and not at the end of the iPhone that goes softly into the page. */
+    const look = (own) => {
+      const [hand, { at }] = [own.querySelector(".show-hand"), own.dataset];
+      if (hand.dataset.is !== "down") return { at };
+      const [ring, whole, soft] = [own.querySelector(".show-ring").getBoundingClientRect(), own.getBoundingClientRect(), parseFloat(getComputedStyle(own, "::after").height) * 0.6];
+      const [x, y] = [ring.left + ring.width / 2, ring.top + ring.height / 2];
+      const under = document.elementsFromPoint(x, y).find((one) => !hand.contains(one));
+      const clear = own.dataset.end === "top" ? y < whole.bottom - soft : y > whole.top + soft;
+      return { at, tap: [own.querySelector(`[data-tap="${at}"]`).contains(under), clear, hand.getAnimations().length].join() };
+    };
+    /** Goes through all the pictures of a way, and gives how many taps each has. */
+    const through = async (way, count) => {
+      await becomes(() => app.locator(".show-screen").count(), count, `the pictures of ${way}`);
+      const taps = [];
+      for (const show of await app.locator(".show").all()) {
+        await show.evaluate((own) => own.scrollIntoView({ block: "center" }));
+        await becomes(() => show.getAttribute("data-plays"), "true", `picture ${taps.length + 1} of ${way} plays`);
+        const seen = new Map();
+        for (let turns = 0; turns < 80; turns += 1) {
+          const { at, tap } = await show.evaluate(look);
+          if (tap) seen.set(at, tap);
+          else if (at === "0" && seen.size > 0) break;
+          await page.clock.runFor(250);
+        }
+        same([...new Set(seen.values())], ["true,true,0"], `what is tapped in picture ${taps.length + 1} of ${way} is what is meant, is seen, and got there at once: ${JSON.stringify([...seen])}`);
+        taps.push(seen.size);
+      }
+      return taps;
+    };
+    same(await through("the ready shortcut", 4), [2, 4, 3, 2], "with the shortcut that is given along");
+    await app.getByRole("button", { name: "Set it up manually" }).click();
+    same(await through("iOS 27 by hand", 5), [3, 3, 3, 3, 2], "by hand");
+    await app.getByRole("radio", { name: "iOS 17–26" }).click();
+    same(await through("an earlier iOS", 5), [3, 3, 3, 3, 2], "and as it was before");
     same(page.errors, [], "errors");
   },
 

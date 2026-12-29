@@ -32,13 +32,13 @@ const en = {
     fields: ["Add two text fields", "Call them *shop* and *sum*, as below. For what is in them, choose *Shortcut Input* over the keys, tap those words and pick *Merchant* or *Amount*."],
     /** The same on iOS 27, where what the automation knows of the payment has another name. */
     payment: ["Add two text fields", "Call them *shop* and *sum*, as below. For what is in them, choose *Transaction* over the keys, tap that word and pick *Merchant* or *Amount*."],
-    locked: ["Let it run while locked", "*ⓘ*, *Privacy*, *Allow Running When Locked*."],
+    locked: ["Let it run while locked", "Tap *ⓘ* at the bottom, then *Privacy*, and switch *Allow Running When Locked* on."],
     run: ["Press *▶* once", "The iPhone asks whether it may: *Always Allow*. Then *Done*, or the tick at the top. Here you’ll see that it got through."],
     /** The ready shortcut, with the automation in it: these, and `locked`, instead of all the others. */
     ready: ["Add the ready shortcut", "On the page that opens, tap *Get Shortcut*, and then *Add Shortcut*."],
-    switch: ["Switch its automation on", "Open the shortcut you’ve added: *Automation* is in it already, but comes switched off."],
+    switch: ["Switch its automation on", "Tap *•••* on the shortcut you’ve added, then the arrow in its first block, and switch *Automation* on. If the iPhone asks whether it may, allow it."],
     /** It opens the app by itself then, with this page, and the iPhone is connected. */
-    join: ["Press *▶* in it once", "The iPhone asks whether it may: *Always Allow*. Telegram opens, and your iPhone is connected."],
+    join: ["Press *▶* in it once", "The iPhone asks whether it may, perhaps more than once: *Always Allow* each time. Telegram opens, and your iPhone is connected."],
   },
   /** The button of the ready shortcut, and the way from it to the steps by hand and back. */
   add: "Add to Shortcuts",
@@ -49,14 +49,28 @@ const en = {
   address: "the address",
   /** The action as it looks when all is filled in. */
   action: { get: "Get contents of", method: "Method", body: "Request Body", shop: "Merchant", sum: "Amount" },
+  /**
+   * What stands on the iPhone where it is to be tapped or looked for, in the
+   * pictures of the steps (Show.tsx): word for word, or nothing where Apple's
+   * own word isn't known. A grey line stands there then.
+   */
+  there: {
+    /** The page behind the link of the ready shortcut, and the question that follows. */
+    get: "Get Shortcut", add: "Add Shortcut",
+    /** The block that starts the shortcut: what is over it while it is switched off, its sentence around the card, and two of the switches under it. */
+    off: "Automation is turned off", before: "", card: "Any Card", after: "", on: "Automation", notify: "Notify",
+    /** The lowest answer when it asks whether the shortcut may. */
+    always: "Always Allow",
+    privacy: "Privacy", locked: "Allow Running When Locked",
+    automation: "Automation", start: "New Automation", wallet: "Wallet", now: "Run Immediately", next: "Next", make: "Create New Shortcut",
+    fetch: "Get Contents of URL",
+  },
 
   /** What the app has heard from the phone, under the steps. */
   waiting: "Waiting for your iPhone",
   waitingNote: "It shows here as soon as it gets through.",
   works: "Your iPhone got through!",
   worksNote: "Now pay for something with it in a shop.",
-  /** The same of the ready shortcut: what is left are the two steps nobody can see from here, `switch` and `locked`, by their numbers in the list (`WAYS` in Pay.tsx). */
-  joinedNote: "Check steps 2 and 3, then pay for something with it in a shop.",
   bare: "Something came, but no shop and no sum",
   bareNote: "Compare the action with the picture. If it’s the same, try a real payment in a shop.",
 

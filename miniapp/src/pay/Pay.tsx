@@ -30,6 +30,7 @@ import { Sky } from "../ui/Sky.tsx";
 import { uncovered } from "../ui/splash.tsx";
 import { toast } from "../ui/toast.tsx";
 import { READY } from "./ready.ts";
+import { Show, isShown } from "./Show.tsx";
 import { Till } from "./Till.tsx";
 import { type PayWords, p } from "./words.ts";
 import "../exchange/exchange.css";
@@ -251,7 +252,7 @@ export function PayScreen({ phone }: { phone: string | null }) {
                   <Segmented value={version} onChange={setVersion} label={p.which}
                     options={(["earlier", "latest"] as const).map((value) => ({ value, label: p.versions[value] }))} />
                   {given && byHand && <Tap className="link pay-given" onClick={swap}>{p.given}</Tap>}
-                  <Steps way={way} url={shown.url} waits={wanted && !shown.url} through={heard === "trial"} onCopy={() => void copy()} onAdd={offered ? add : null} />
+                  <Steps way={way} me={me.id} url={shown.url} waits={wanted && !shown.url} through={heard === "trial"} onCopy={() => void copy()} onAdd={offered ? add : null} />
                 </>
               )}
             <ul className="pay-limits">{p.limits.map((line) => <li key={line}><Named>{line}</Named></li>)}</ul>
@@ -259,7 +260,7 @@ export function PayScreen({ phone }: { phone: string | null }) {
           </div>
         )}
       </div>
-      {(teaches || whose === "other") && !failed && <Heard heard={heard} way={way} />}
+      {(teaches || whose === "other") && !failed && <Heard heard={heard} />}
       <Confirm open={whose === "new"} kind="main" icon="phone" title={p.joinAsk} note={p.joinNote} yes={p.joinYes} onClose={() => setWhose(null)} onYes={() => open(true)} />
       <Confirm open={stopping} title={p.offTitle} note={p.offNote} yes={p.offYes} onClose={() => setStopping(false)}
         onYes={() => change(async () => { await ask({ set: "off" }); setAgain(null); page.current?.scrollTo({ top: 0 }); })} />
@@ -268,8 +269,8 @@ export function PayScreen({ phone }: { phone: string | null }) {
 }
 
 /** `url` is empty until it is known; `waits`: somebody has tapped to copy it, and it is on its way; `through`: the phone has got through, with nothing paid yet. */
-function Steps({ way, url, waits, through, onCopy, onAdd }: {
-  way: keyof typeof WAYS; url: string; waits: boolean; through: boolean; onCopy: () => void; onAdd: (() => void) | null;
+function Steps({ way, me, url, waits, through, onCopy, onAdd }: {
+  way: keyof typeof WAYS; me: string; url: string; waits: boolean; through: boolean; onCopy: () => void; onAdd: (() => void) | null;
 }) {
   const done = (step: Step) => through && way === "ready" && DONE.includes(step);
   return (
@@ -282,6 +283,7 @@ function Steps({ way, url, waits, through, onCopy, onAdd }: {
           {step === "copy" && <Button icon="copy" busy={waits} onClick={onCopy}>{p.copy}</Button>}
           {step === "ready" && onAdd && <Button icon="plus" kind={done(step) ? "quiet" : "main"} onClick={onAdd}>{p.add}</Button>}
           {(step === "fields" || step === "payment") && <Action url={url} />}
+          {isShown(step) && <Show step={step} me={me} />}
         </li>
       ))}
     </ol>
@@ -305,8 +307,8 @@ function Action({ url }: { url: string }) {
 }
 
 /** Whether the phone has got through, always in sight under the steps. "other": it is connected to somebody else. */
-function Heard({ heard, way }: { heard: PayLink["heard"] | "other"; way: keyof typeof WAYS }) {
-  const [title, note] = heard === "trial" ? [p.works, way === "ready" ? p.joinedNote : p.worksNote]
+function Heard({ heard }: { heard: PayLink["heard"] | "other" }) {
+  const [title, note] = heard === "trial" ? [p.works, p.worksNote]
     : heard === "bare" ? [p.bare, p.bareNote] : heard === "other" ? [p.other, p.otherNote] : [p.waiting, p.waitingNote];
   return (
     <div className="footer">

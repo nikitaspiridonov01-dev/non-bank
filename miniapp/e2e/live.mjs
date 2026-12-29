@@ -1113,7 +1113,8 @@ await run({
 
     // The app told the server the address and where it was used, once. The server had the key for the index, and nobody else has seen it.
     same(asked, [{ address: WATCHED, networks: ["base", "arbitrum", "polygon"] }], "what the server was asked");
-    const calls = indexCalls.slice(earlier);
+    // Other checks ask it too, at the same time: about Solana.
+    const calls = indexCalls.slice(earlier).filter(({ url }) => url !== "/solana");
     same([calls.map(({ url }) => url).sort(), calls.every(({ key }) => key === `Bearer ${INDEX_KEY}`)], [["/arb", "/base", "/polygon"], true], "what it asked in its turn, and with what");
     const heard = (await Promise.all(answers)).join("\n");
     same([heard.includes("0x4444"), heard.includes(INDEX_KEY), heard.includes(String(INDEX_PORT))], [true, false, false], "what the phone heard of it");
@@ -1155,7 +1156,7 @@ await run({
     await becomes(text(wallet.locator(".card-amount")), "$112.50", "what it holds, the dollars with it");
     same(nodes, [["getMultipleAccounts", 10], ["getMultipleAccounts", 10]], "the phone asked a public node what is held");
     same(asked, [{ address: SOLANA, networks: ["sol"] }, { address: SOLANA, networks: ["sol"], account: PURSE }], "and our server what happened, of each place by itself");
-    const calls = indexCalls.slice(earlier);
+    const calls = indexCalls.slice(earlier).filter(({ url }) => url === "/solana");
     same([calls.map(({ url, body }) => [url, JSON.parse(body)[0].params[0]]).sort((a, b) => (a[1] < b[1] ? -1 : 1)), calls.every(({ key }) => key === `Bearer ${INDEX_KEY}`)], [[["/solana", SOLANA], ["/solana", PURSE]], true], "which asked the index with its key");
     same(page.errors, [], "errors");
   },

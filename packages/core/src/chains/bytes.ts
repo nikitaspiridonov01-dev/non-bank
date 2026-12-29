@@ -64,19 +64,35 @@ export function fromHex(text: string): Uint8Array<ArrayBuffer> | null {
 
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-/** Null when a character isn't of the alphabet. */
+/** As many letters as together are still an exact number. */
+const AT_ONCE = 9;
+
+/**
+ * Null when a character isn't of the alphabet. The letters go into the one
+ * big number nine at a time, and it comes out as hex: letter by letter and
+ * byte by byte this took ten times as long, and the server reads a page of
+ * notes on Solana this way in one go.
+ */
 export function fromBase58(text: string): Uint8Array<ArrayBuffer> | null {
   let value = 0n;
-  for (const letter of text) {
-    const digit = BASE58.indexOf(letter);
-    if (digit < 0) return null;
-    value = value * 58n + BigInt(digit);
+  for (let i = 0; i < text.length; i += AT_ONCE) {
+    const letters = text.slice(i, i + AT_ONCE);
+    let some = 0;
+    for (const letter of letters) {
+      const digit = BASE58.indexOf(letter);
+      if (digit < 0) return null;
+      some = some * 58 + digit;
+    }
+    value = value * 58n ** BigInt(letters.length) + BigInt(some);
   }
-  const bytes: number[] = [];
-  for (; value > 0n; value >>= 8n) bytes.unshift(Number(value & 0xffn));
+  const hex = value === 0n ? "" : value.toString(16);
+  const bytes = fromHex(hex.length % 2 === 0 ? hex : `0${hex}`)!;
   // Every leading "1" is a zero byte, which the number itself can't keep.
-  for (let i = 0; i < text.length && text[i] === "1"; i++) bytes.unshift(0);
-  return Uint8Array.from(bytes);
+  let zeros = 0;
+  while (text[zeros] === "1") zeros += 1;
+  const out = new Uint8Array(zeros + bytes.length);
+  out.set(bytes, zeros);
+  return out;
 }
 
 export function toBase58(bytes: Uint8Array): string {

@@ -304,7 +304,12 @@ export function CategoryScreen({ id, called = "", onSaved }: {
       <form className="category-form" onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <input id="category-title" ref={category ? undefined : typedInto} value={title} maxLength={MAX_CATEGORY_TITLE} placeholder={t.category.name} aria-label={t.category.name}
           autoComplete="off" enterKeyHint="done" onChange={(event) => setTitle(event.target.value)}
-          onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); void save(); } }} />
+          onKeyDown={(event) => {
+            if (event.key !== "Enter") return;
+            event.preventDefault();
+            // Held down, it is still the press that has led here from the line where a category was looked up.
+            if (!event.repeat) void save();
+          }} />
         {/* A word finds the emoji called so, and any emoji of the phone's keyboard will do as it is. What is found is listed under the field, over the keys. */}
         <label className="search pictures-find">
           <Icon name="search" size={20} />

@@ -92,7 +92,7 @@ export const es: Words = {
     "Abre la app, toca + y añade un reparto. Desde ahí, envíalo a tus amigos: abren el enlace, eligen su nombre " +
     "y ven su parte. Te escribo aquí cuando alguien te añade a un reparto, lo cambia o te paga.\n\n" +
     "Si envías a este chat la foto de un recibo, la app se abre con las líneas ya leídas: un toque y dices qué es de quién.\n\n" +
-    "En el iPhone, los pagos con Apple Pay pueden añadirse solos: en la app, Ajustes → Apple Pay.\n\n" +
+    "Si pagas en una tienda acercando el iPhone al lector, la compra puede añadirse sola: en la app, Ajustes → Apple Pay.\n\n" +
     `Para invitar a tus amigos a un grupo, escribe @${bot} en cualquier chat y elige el grupo: quien toque el botón ya está dentro.`,
   receipt: "🧾 ¿Un recibo? Yo lo leo y tú dices qué es de quién.",
   done: "Listo",

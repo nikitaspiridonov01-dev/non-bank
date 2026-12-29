@@ -142,14 +142,13 @@ describe("the languages the app speaks", () => {
     expect(forms(ru.tip.send)).toEqual([
       "Отправить 1 звезду", "Отправить 2 звезды", "Отправить 5 звёзд", "Отправить 11 звёзд", "Отправить 21 звезду", "Отправить 22 звезды", "Отправить 25 звёзд", "Отправить 101 звезду",
     ]);
-    // People who share something are counted in words, as long as those are the words one would say.
+    // People who share something are counted in figures, which the eye finds at once in a line. Only what two share evenly has a word that says it shorter.
     const { split, compose } = ru;
     expect([split.paid(ru.you), split.paid("Мила"), ...[2, 7, 8, 21, 22].map(split.severalPaid)]).toEqual(
-      ["Вы платите", "Платит Мила", "Платят двое", "Платят семеро", "Платят 8 человек", "Платит 21 человек", "Платят 22 человека"]);
-    expect([2, 3, 7, 8, 21, 22].map((n) => compose.ways.equal("Вы платите", n))).toEqual([
-      "Вы платите, делим пополам", "Вы платите, делим поровну на троих", "Вы платите, делим поровну на семерых", "Вы платите, делим поровну на 8 человек",
-      "Вы платите, делим поровну на 21 человека", "Вы платите, делим поровну на 22 человека",
-    ]);
+      ["Вы платите", "Платит Мила", "Платят 2 человека", "Платят 7 человек", "Платят 8 человек", "Платит 21 человек", "Платят 22 человека"]);
+    expect([2, 3, 21].map((n) => compose.ways.equal("Вы платите", n))).toEqual(["Вы платите, делим пополам", "Вы платите, делим поровну на 3", "Вы платите, делим поровну на 21"]);
+    expect([1, 2, 5, 21].map((n) => split.partsOf(n, 21))).toEqual(["1 доля из 21", "2 доли из 21", "5 долей из 21", "21 доля из 21"]);
+    expect([split.line.part(1, 3), split.line.part(2, 21), compose.ways.parts("Платит Мила", 2)]).toEqual(["1 из 3 долей", "2 из 21 доли", "Платит Мила, делим по долям на 2"]);
     // A thousand is written apart, the way the language writes it.
     expect(ru.time.count.days(1500)).toBe("1\u00a0500 дней");
     expect(forms(en.time.count.days).slice(0, 3)).toEqual(["1 day", "2 days", "5 days"]);

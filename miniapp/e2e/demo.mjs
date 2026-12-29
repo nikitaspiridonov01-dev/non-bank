@@ -101,8 +101,8 @@ const add = async (app) => {
 };
 /** A new expense. It is the user's own until a way to share it is turned to. */
 const split = add;
-/** The step in front: while one slides away, both are on the page, and so are two runs of the steps. */
-const step = (app) => app.locator(".flow").last().locator(":scope > .layer").last();
+/** The step in front: the one before it waits under it on the page. While one run of the steps slides away, another may be there already. */
+const step = (app) => app.locator(".flow").last().locator(":scope > .layer:not([inert])");
 /** What stands on the plank of an expense, in the middle: a tap on it is how its sharing is set up. */
 const who = (app) => app.locator(".compose .scenes-slide.on .who");
 /** The way in the middle of an expense, by its name; and the group it is of, which stands next to that. */
@@ -116,7 +116,7 @@ const turn = async (app, name) => {
   await becomes(middle(app), name, `turned to "${name}"`);
 };
 /** Whether the step in front is a sheet under the plank of the expense, not the whole screen. */
-const low = (app) => step(app).locator(":scope > [data-pull]").evaluate((sheet) => sheet.classList.contains("low"));
+const low = (app) => step(app).evaluate((sheet) => sheet.classList.contains("low"));
 /** A way of sharing: it is turned to, and a tap on its scene begins its steps. */
 const way = async (app, name) => {
   await turn(app, name);
@@ -1741,14 +1741,21 @@ await run({
     await becomes(() => step(app).locator(".recent-group.on").count(), 0, "and then it isn't");
     same(await step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila"], "with the same people in it");
     // A step slides as a movement of the browser's own, not written by a script frame after frame: it goes on evenly while the page draws the step that comes.
-    const sliding = () => page.evaluate(() => [...document.querySelectorAll(".flow > .layer.clear")].map((layer) => layer.getAnimations()
-      .filter((one) => one.playState === "running" && Object.keys(one.effect.getKeyframes()[0] ?? {}).includes("transform")).length));
+    await page.evaluate(() => {
+      const { animate } = Element.prototype;
+      window.slid = new Set();
+      Element.prototype.animate = function (frames, how) {
+        if (this.matches(".flow > .layer") && frames[0]?.transform) window.slid.add(this);
+        return animate.call(this, frames, how);
+      };
+    });
+    const slid = () => page.evaluate(() => { const { size } = window.slid; window.slid.clear(); return size; });
     const written = await rewritten(page, ".flow", () => next(app));
-    same(await sliding(), [1, 1], "the step that leaves and the one that comes are both slid by the browser");
+    same(await slid(), 2, "the step that leaves and the one that comes are both slid by the browser");
     await becomes(text(step(app).locator(".step-title")), "Who paid", "on to who paid");
     same(await written() < 12, true, "and no script moved them meanwhile");
     await page.keyboard.press("Escape");
-    same(await sliding(), [1, 1], "the same on the way back");
+    same(await slid(), 2, "the same on the way back");
     await becomes(text(step(app).locator(".step-title")), "Who to split with", "one step back");
     same(await step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila"], "as it was left");
     await next(app);
@@ -2010,6 +2017,7 @@ await run({
     await becomes(button, ["Save as split evenly", 1], "ready to be saved as that");
     await turn(app, "Split by items in receipt");
     await becomes(stands, ["call", 0, "Confirm who had what"], "who had what is known still");
+    await becomes(button, ["Save as split by items", 0], "what it was saved as, and is no more: it says what it would be again");
     await app.locator(".compose .way-line").click();
     await becomes(text(step(app).locator(".step-title")), "Review the split", "all of it in one look");
     await next(app);
@@ -2036,6 +2044,80 @@ await run({
       await app.getByRole("button", { name: "Back", exact: true }).last().click();
       await app.locator(".expense").waitFor({ state: "detached" });
     }
+    same(page.errors, [], "errors");
+  },
+
+  "an expense of one's own that was shared since it was opened says what it goes back to, and not just that it is saved": async () => {
+    const { page, app } = await alex();
+    const button = async () => [await text(app.locator(".compose-bottom .button"))(), await app.locator(".compose-bottom .button.main").count()];
+    const row = app.locator(".feed .swipe .row", { hasText: "Maxi" });
+    const own = "🛒 Maxi 6 items €18.70";
+    same(await text(row)(), own, "one's own, with its receipt");
+    /** By its items with Mila, half of everything each, through all of its steps. */
+    const shared = async () => {
+      await app.locator(".compose .way-line").click();
+      await person(app, "Mila");
+      await next(app);
+      for (const who of ["you", "Mila"]) {
+        await becomes(text(step(app).locator(".step-title")), `Which items did ${who} have?`, "one after the other");
+        await step(app).getByRole("button", { name: "Select all" }).click();
+        await next(app);
+      }
+      await becomes(text(step(app).locator(".step-title")), "Review the split", "all of it");
+      await next(app);
+      await payer(app, "You");
+      await person(app, "You");
+      await app.locator(".flow").waitFor({ state: "detached" });
+      await becomes(button, ["Save as split by items", 1], "it is a split now, and saved as one");
+    };
+    const left = async () => {
+      await page.keyboard.press("Escape");
+      await app.locator(".sheet").getByRole("button", { name: "Leave", exact: true }).click();
+      await app.locator(".compose").waitFor({ state: "detached" });
+    };
+    // Opened to be changed.
+    await row.click();
+    await edit(app);
+    await becomes(button, ["Save", 1], "nothing has changed: it is saved as it is");
+    await turn(app, "Split by items in receipt");
+    await becomes(button, ["Save as split by items", 0], "another way, and not told yet who is in it");
+    await shared();
+    await turn(app, "Your own expense");
+    await becomes(button, ["Save as my own expense", 1], "turned back it was just “Save”, and one couldn’t tell which of the two that saves");
+    await turn(app, "Income");
+    await becomes(button, ["Save as income", 1], "the same at any other way");
+    await turn(app, "Split by items in receipt");
+    await becomes(button, ["Save as split by items", 1], "and the split is as it was left");
+    await left();
+    // Opened from its card to be shared.
+    await app.getByRole("button", { name: "Split it with friends" }).click();
+    await becomes(button, ["Save as split by items", 0], "by its items, once it is told who is in it");
+    await turn(app, "Your own expense");
+    await becomes(button, ["Save", 1], "one's own still: nothing has been shared");
+    await turn(app, "Split by items in receipt");
+    await shared();
+    await turn(app, "Your own expense");
+    await becomes(button, ["Save as my own expense", 1], "what it goes back to");
+    // Saved like that it is what it was.
+    await save(app);
+    await app.locator(".compose").waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await app.locator(".expense").waitFor({ state: "detached" });
+    same([await text(row)(), await app.locator(".feed .row", { hasText: "Maxi" }).count()], [own, 1], "one's own, and no split of it");
+    // Without a receipt the key that saves is a tick. What it does is what it is called.
+    const key = () => app.locator(".compose .keypad-done").getAttribute("aria-label");
+    await (await far(app.locator(".home-page"), "Coffee and a croissant")).click();
+    await edit(app);
+    await becomes(key, "Save", "as it is");
+    await way(app, "Split evenly");
+    await person(app, "Mila");
+    await next(app);
+    await payer(app, "You");
+    await person(app, "You");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await becomes(key, "Save as split evenly", "a split now");
+    await turn(app, "Your own expense");
+    await becomes(key, "Save as my own expense", "and back");
     same(page.errors, [], "errors");
   },
 
@@ -2066,9 +2148,22 @@ await run({
     await becomes(plate, "Confirm who had what", "to be confirmed");
     await through("Review the split");
     await becomes(async () => [await text(step(app).locator(".step-title"))(), await text(step(app).locator(".shares-list"))()], ["How much did each pay?", "Mila €42.08 Dan €42.07"], "the two who paid, nobody is asked anew");
-    // A step back it is asked who they were: both are ticked, and a tap makes it one of them.
+    // A step back a tap chooses who paid. In such a list nobody is ticked where several did; they are in the list for several.
+    const ticked = async () => [await text(step(app).locator(".step-title"))(), await step(app).locator(".roster .row.on .row-title").allInnerTexts()];
     await page.keyboard.press("Escape");
-    await becomes(async () => [await text(step(app).locator(".step-title"))(), await step(app).locator(".roster .row.on .row-title").allInnerTexts()], ["Who paid", ["Mila", "Dan"]], "both are ticked");
+    await becomes(ticked, ["Who paid", []], "none of the two is ticked where one is chosen");
+    await app.getByRole("button", { name: "Someone else, or several people" }).click();
+    await becomes(ticked, ["Who paid upfront", ["Mila", "Dan"]], "both are, where several are");
+    // Left like that nothing has changed.
+    await page.keyboard.press("Escape");
+    await becomes(ticked, ["Who paid", []], "back where one is chosen");
+    await page.keyboard.press("Escape");
+    await becomes(text(step(app).locator(".step-title")), "Review the split", "and further back");
+    await next(app);
+    await becomes(async () => [await text(step(app).locator(".step-title"))(), await text(step(app).locator(".shares-list"))()], ["How much did each pay?", "Mila €42.08 Dan €42.07"], "they are still the two who paid");
+    // A tap on one of them makes it one, and then that one is ticked.
+    await page.keyboard.press("Escape");
+    await becomes(ticked, ["Who paid", []], "nobody yet");
     await person(app, "Dan");
     await app.locator(".flow").waitFor({ state: "detached" });
     await becomes(plate, "Dan paid, split by items between 4 people", "one of them, after all");
@@ -2118,7 +2213,7 @@ await run({
       await who(app).click();
       for (const name of ["Mila", "Boris"]) await step(app).locator(".roster .row", { hasText: name }).click();
       await step(app).locator(".step-foot .button").click();
-      await app.locator(".flow > .layer:last-child .roster .row").first().click();
+      await step(app).locator(".roster .row").first().click();
       await app.locator(".flow").waitFor({ state: "detached" });
       await ways("a new one, over the keys");
       await page.setViewportSize({ width: 375, height: 667 });
@@ -5120,6 +5215,54 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a picture that nothing comes out for at first is there as soon as the phone draws again, and none stays a question mark": async () => {
+    const page = await open(url, { before: (page) => page.addInitScript(() => {
+      // A phone that has just opened the app: it takes what is to be drawn and hands back an empty sheet.
+      const read = CanvasRenderingContext2D.prototype.getImageData;
+      CanvasRenderingContext2D.prototype.getImageData = function (x, y, wide, high) { return window.draws ? read.call(this, x, y, wide, high) : new ImageData(wide, high); };
+    }) });
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    /** Of the pictures in there: whether there are any at all, how many are missing, and how many are a tile with a question mark. */
+    const pictures = (within) => () => app.locator(`${within} .pic`).evaluateAll((all) => [all.length > 5, all.filter((one) => !one.querySelector("svg")).length, all.filter((one) => one.querySelector('path[d^="M4 2h6v1h1v1h1v6"]')).length]);
+    await page.waitForTimeout(800);
+    const [some, missing, unknown] = await pictures(".home-page")();
+    same([some, missing > 5, unknown], [true, true, 0], `nothing in their places yet, and no question marks: ${missing} are missing`);
+    await page.evaluate(() => { window.draws = true; });
+    await becomes(pictures(".home-page"), [true, 0, 0], "all of them, as soon as the phone draws");
+    // It stops drawing once more: what is drawn already stays, and what is new comes later.
+    await page.evaluate(() => { window.draws = false; });
+    await app.locator(".fab").click();
+    await app.locator(".compose-kind").click();
+    await app.locator(".compose .bubbles .category").nth(12).waitFor();
+    same((await pictures(".compose .bubbles")())[2], 0, "no question marks among the bubbles either");
+    await page.evaluate(() => { window.draws = true; });
+    await becomes(pictures(".compose .bubbles"), [true, 0, 0], "every bubble with its picture");
+    same(page.errors, [], "errors");
+  },
+
+  "cats blink and flick their tail now and then, where they are looked at, and nothing runs for that in between": async () => {
+    const { page, app } = await alex();
+    await page.evaluate(() => {
+      window.stirred = [];
+      new MutationObserver((records) => {
+        for (const { target } of records) for (const what of ["blinks", "flicks"]) if (target.classList.contains(what)) window.stirred.push(`${what}${target.closest("[inert]") ? " unseen" : ""}`);
+      }).observe(document.querySelector(".app"), { subtree: true, attributeFilter: ["class"] });
+    });
+    const stirred = async () => [...new Set(await page.evaluate(() => window.stirred))].sort();
+    await becomes(stirred, ["blinks", "flicks"], "both, sooner or later", 12_000);
+    // An animation that never ends makes a picture of its own of everything it moves: with a hundred cats the phone had hundreds to put together on every frame.
+    same(await page.evaluate(() => document.getAnimations().filter((one) => one.effect.target?.closest(".cat") && one.effect.getTiming().iterations === Infinity).length), 0, "no animation of theirs runs on and on");
+    // Under another screen they sit still.
+    await app.getByRole("button", { name: "Settings" }).click();
+    await arrived(app, ".settings");
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { window.stirred = []; });
+    await page.waitForTimeout(2500);
+    same((await stirred()).filter((what) => what.endsWith("unseen")), [], "none of those that aren’t seen");
+    same(page.errors, [], "errors");
+  },
+
   "a category is looked up from among the bubbles: by its name, by what it is for, and what isn't there is made with the word that was typed": async () => {
     const { page, app } = await alex();
     const [field, screen, line] = [app.locator(".compose .bubbles"), app.locator(".category-screen"), app.locator("#find-kind")];
@@ -5153,7 +5296,7 @@ await run({
     same([all.every(({ wide }) => wide > 44), all.slice(0, 2).every(({ wide }) => wide > 90)], [true, true], "large, with so much room for them");
     same(Math.min(...all.map(({ top }) => top)) < 60, true, "right under the line that is typed into");
     same(all.flatMap((a, i) => all.slice(i + 1).filter((b) => Math.hypot(a.x - b.x, a.y - b.y) < (a.wide + b.wide) / 2 - 1)).length, 0, "and none over another");
-    // By what a word is for: a taxi is filed under transport. The key that ends the typing only puts the keyboard away.
+    // By what a word is for: a taxi is filed under transport. With something found the key that ends the typing only puts the keyboard away.
     await line.fill("taxi");
     await becomes(names, ["Transport", "New category: Taxi"], "what a taxi is");
     await page.keyboard.press("Enter");
@@ -5178,10 +5321,18 @@ await run({
     await screen.waitFor({ state: "detached" });
     same([await line.inputValue(), await names()], ["fishing", ["New category: Fishing"]], "back among the bubbles, and at what was looked for");
     await rested();
-    await field.locator(".category.new").click();
-    await screen.getByRole("button", { name: "Save" }).click();
+    // With nothing found the key that ends the typing does what the plus does, and doesn't wait for the bubbles to come to their places.
+    await line.fill("");
+    await page.keyboard.type("fishing");
+    await page.keyboard.down("Enter");
+    await screen.waitFor();
+    same([await app.locator("#category-title").inputValue(), await page.evaluate(() => document.activeElement?.id)], ["Fishing", "category-title"], "the new category is there at once, and its name is typed on");
+    await page.keyboard.down("Enter");
+    same(await app.locator(".layer:not([inert]) > .category-screen").count(), 1, "the key held a little longer is still the same press");
+    await page.keyboard.up("Enter");
+    await page.keyboard.press("Enter");
     await screen.waitFor({ state: "detached" });
-    await becomes(kind, "🎣 Fishing", "saved, it is what the expense is");
+    await becomes(kind, "🎣 Fishing", "pressed once more it saves: that is what the expense is");
     same([await app.locator(".bubbles").count(), await line.count()], [0, 0], "and the field is gone with it");
     // It is found from now on, and one that is called just so is not offered a second time.
     await app.locator(".compose-kind").click();
@@ -5223,6 +5374,25 @@ await run({
     });
     const near = (a, b) => a.every((each, i) => Math.abs(each - b[i]) < 3);
     const circle = (box) => [box.x + box.width / 2, box.y + box.width / 2, box.width];
+    /** From now on and while it all moves: how high up the strip of sky is in every frame, the row about the expense, and some of the bubbles. */
+    const watched = () => page.evaluate(() => {
+      const nodes = [...document.querySelectorAll(".compose .scenes, .compose-about, .compose .category:nth-child(-n + 6)")];
+      const went = nodes.map(() => []);
+      window.went = went;
+      const look = () => {
+        nodes.forEach((node, i) => went[i].push(node.getBoundingClientRect().top));
+        // Until it is asked what came of it.
+        if (window.went === went) requestAnimationFrame(look);
+      };
+      look();
+    });
+    /** Which way they went, and by how many pixels one of them started or stopped on the wrong side at most. */
+    const against = () => page.evaluate(() => {
+      const { went } = window;
+      window.went = null;
+      const ways = new Set(went.map((tops) => Math.sign(tops.at(-1) - tops[0])));
+      return [[...ways], Math.max(...went.map((tops) => Math.max(0, ...tops.slice(1).map((top, i) => (tops[i] - top) * Math.sign(tops.at(-1) - tops[0])))))];
+    });
     await add(app);
     await page.keyboard.type("12");
     await app.locator(".compose-kind").click();
@@ -5230,11 +5400,14 @@ await run({
     const [stood, glass, heading, leaf] = [await where(), circle(await field.locator(".category.find").boundingBox()), await seen(".compose-title"), await seen(".compose-date")];
     await field.evaluate((box) => { window.those = [...box.querySelectorAll(".category")]; });
 
+    await watched();
     await field.locator(".category.find").click();
     await line.waitFor();
     same([await app.locator(".sheet").count(), await field.count()], [0, 1], "no sheet, and no second field");
     const [from, to] = await flown();
     await rest(page, ".compose .category:not([inert])");
+    const [up, wrong] = await against();
+    same([up, wrong < 2], [[-1], true], `all of it goes up at once, and nothing jumps the other way first: ${wrong} px`);
     const at = await line.boundingBox();
     same([near(from, glass), near(to, [at.x + 24, at.y + 24, 48])], [true, true], `the glass flew from where it was among the bubbles to the left end of the line: ${from} to ${to}`);
     same(await field.evaluate((box) => [...box.querySelectorAll(".category")].every((one, i) => one === window.those[i])), true, "the bubbles are the ones they were");
@@ -5253,12 +5426,18 @@ await run({
     await page.keyboard.type("ta");
     await line.getByRole("button", { name: "Erase" }).click();
     same([await app.locator("#find-kind").inputValue(), await page.evaluate(() => document.activeElement?.id)], ["", "find-kind"], "what was typed is gone, and the line is typed into");
+    // All of them are on their way back from what was found.
+    await rest(page, ".compose .category:not([inert])");
+    await watched();
     await line.getByRole("button", { name: "Close" }).click();
     await line.waitFor({ state: "detached" });
     const [off, home] = await flown();
     same([near(off, [at.x + 24, at.y + 24, 48]), near(home, glass)], [true, true], `it flew from the line to where the glass is among the bubbles: ${off} to ${home}`);
     await app.locator(".look-ground").waitFor({ state: "detached" });
     await becomes(where, stood, "every one of them is where it was");
+    await rest(page, ".compose .category:not([inert])");
+    const [down, astray] = await against();
+    same([down, astray < 2], [[1], true], `down again, and nothing went up on the way: ${astray} px`);
     same(await hidden(), ["visible", "visible", "visible"], "and so is all that stands over them");
 
     // A tap on what is over the line only puts the line away: the day isn't asked about.
@@ -5398,15 +5577,15 @@ await run({
   "the steps of a split are pulled back one by one, and the first of them leaves to the expense under it": async () => {
     const { page, app, pull, lift } = await touched();
     const steps = () => page.evaluate(() => [...document.querySelectorAll(".flow > .layer")].map((layer) => ({
-      title: layer.querySelector(".step-title")?.textContent ?? "",
-      at: Math.round((layer.querySelector(":scope > [data-pull]") ?? layer).getBoundingClientRect().left),
-      waits: layer.inert,
+      title: layer.querySelector(".step-title")?.textContent ?? "", at: Math.round(layer.getBoundingClientRect().left), waits: layer.inert,
     })));
+    const stand = async () => (await steps()).map(({ title, at }) => [title, at]);
     await split(app);
     await way(app, "Split evenly");
     await person(app, "Mila");
     await next(app);
-    await becomes(async () => (await steps()).map(({ title }) => title), ["Who paid"], "the second step alone");
+    // The first one waits under the second, a quarter of the screen aside: a finger that pulls the second one finds it drawn.
+    await becomes(stand, [["Who to split with", -101], ["Who paid", 0]], "the second step, and the first one under it");
 
     await pull(220, 520, 200, 4, { hold: true });
     const held = await steps();
@@ -5414,18 +5593,18 @@ await run({
     same(held[1].at > 150, true, `the step follows the finger: ${held[1].at}`);
     same(held[0].at > -101 && held[0].at < 0, true, `the one before comes closer: ${held[0].at}`);
     await lift();
-    await becomes(async () => (await steps()).map(({ title, at }) => [title, at]), [["Who to split with", 0]], "back on the first step");
+    await becomes(stand, [["Who to split with", 0]], "back on the first step, which has no other under it");
     same(await step(app).locator(".roster .row.on .row-title").allInnerTexts(), ["You", "Mila"], "with who was ticked there");
 
-    // A short pull is taken back, and the step shown under it goes.
+    // A short pull is taken back, and the step under it goes back to where it waits.
     await next(app);
-    await becomes(async () => (await steps()).map(({ title, at }) => [title, at]), [["Who paid", 0]], "forward again");
+    await becomes(stand, [["Who to split with", -101], ["Who paid", 0]], "forward again");
     await pull(220, 520, 50, 0, { steps: 20, hold: true });
     await page.waitForTimeout(200);
     await lift();
-    await becomes(async () => (await steps()).map(({ title, at }) => [title, at]), [["Who paid", 0]], "the step fell back");
+    await becomes(stand, [["Who to split with", -101], ["Who paid", 0]], "the step fell back");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
-    await becomes(async () => (await steps()).map(({ title, at }) => [title, at]), [["Who to split with", 0]], "the back button still leads one step back");
+    await becomes(stand, [["Who to split with", 0]], "the back button still leads one step back");
 
     // The first step has the expense under it: pulled, the whole run follows the finger.
     await pull(220, 520, 200, 0, { hold: true });
@@ -5437,17 +5616,58 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a step turned back with a finger and gone on to again before it is out of sight stands in its place, and never an empty screen": async () => {
+    const { page, app, pull } = await touched();
+    /** What the step in front is called, how far it is from its place, and whether it is what is seen in the middle of the screen. */
+    const front = () => page.evaluate(() => {
+      const { left, top, width, height } = document.querySelector(".app").getBoundingClientRect();
+      const [step, ...more] = document.querySelectorAll(".flow > .layer:not([inert])");
+      if (!step || more.length > 0) return [`${more.length + (step ? 1 : 0)} steps in front`];
+      return [step.querySelector(".step-title").textContent, Math.round(step.getBoundingClientRect().left - left), step.contains(document.elementFromPoint(left + width / 2, top + height * 0.6))];
+    });
+    await add(app);
+    await way(app, "Split by items in receipt");
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    await next(app);
+    for (const name of ["Mila", "Boris"]) await person(app, name);
+    await next(app);
+    const [mine, theirs] = [["Which items did you have?", 0, true], ["Which items did Mila have?", 0, true]];
+    await becomes(front, mine, "what the user had");
+    await next(app);
+    await becomes(front, theirs, "what the next one had");
+    // On again at once, while the step pulled off is still leaving, and right after it has left.
+    for (const wait of [0, 150, 300, 450]) {
+      await page.waitForTimeout(700);
+      await pull(120, 520, 220, 4, { steps: 6 });
+      await becomes(async () => (await front())[0], mine[0], "back by a finger");
+      await page.waitForTimeout(wait);
+      await next(app);
+      await becomes(front, theirs, `on again ${wait} ms later`);
+    }
+    // Back twice in a row, and on again.
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await becomes(front, ["Who to split with", 0, true], "two steps back");
+    await next(app);
+    await becomes(front, mine, "and on");
+    same(page.errors, [], "errors");
+  },
+
   "a sheet of a split pulled off a step that takes the whole screen leaves that step beside it, one edge from top to bottom": async () => {
     const { page, app, pull, lift } = await touched();
-    // Each step as it stands: its name, where its left and right edges are, how pale it is, and whether it waits under a finger.
+    // Each step as it stands: its name, where its left and right edges are, whether it is pale, and whether it waits for the one in front.
     const steps = () => page.evaluate(() => [...document.querySelectorAll(".flow > .layer")].map((layer) => {
-      const box = (layer.querySelector(":scope > [data-pull]") ?? layer).getBoundingClientRect();
+      const box = layer.getBoundingClientRect();
       return {
         title: layer.querySelector(".step-title")?.textContent ?? "", left: Math.round(box.left), right: Math.round(box.right), top: Math.round(box.top),
-        pale: Number(getComputedStyle(layer).opacity) < 1, waits: layer.inert,
+        pale: Number(getComputedStyle(layer.querySelector(":scope > .layer-shade")).opacity) > 0, waits: layer.inert,
       };
     }));
     const wide = page.viewportSize().width;
+    const stand = async () => (await steps()).map(({ title, left }) => [title, left]);
+    const besides = [["How much is each share?", -wide], ["Who paid", 0]];
+    const over = [["Who to split with", -101], ["How much is each share?", 0]];
     await split(app);
     await page.keyboard.type("90");
     await way(app, "Split unevenly");
@@ -5458,7 +5678,7 @@ await run({
     await step(app).locator(".share-status.left").click();
     await becomes(text(step(app).locator(".share-status")), "Adds up", "the shares add up");
     await page.keyboard.press("Enter");
-    await becomes(async () => (await steps()).map(({ title, left }) => [title, left]), [["Who paid", 0]], "who paid, a sheet under the cats");
+    await becomes(stand, besides, "who paid, a sheet under the cats");
     same(await low(app), true, "it leaves the cats in sight");
 
     // The shares took the whole screen, and over the sheet the cats show: there is nothing there for the shares to lie under.
@@ -5472,19 +5692,20 @@ await run({
     same(shares.pale, false, "and they are not pale");
     same(shares.top < paid.top, true, "they are the higher of the two: over the cats they go alone");
     await lift();
-    await becomes(async () => (await steps()).map(({ title, left, pale }) => [title, left, pale]), [["How much is each share?", 0, false]], "back on the shares");
+    await becomes(stand, over, "back on the shares, which lie over the step before them");
+    same((await steps()).map(({ pale }) => pale), [true, false], "and that one is pale under them");
 
     // By the keys, the same two go the same way: side by side.
     await page.keyboard.press("Enter");
     await page.waitForTimeout(90);
-    const turning = await steps();
+    const turning = (await steps()).filter(({ title }) => title !== "Who to split with");
     same(turning.map(({ title }) => title).sort(), ["How much is each share?", "Who paid"], "both are on the way");
     same(turning.some(({ pale }) => pale), false, "neither of them pale");
-    await becomes(async () => (await steps()).map(({ title, left }) => [title, left]), [["Who paid", 0]], "forward again");
+    await becomes(stand, besides, "forward again");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await page.waitForTimeout(90);
     same((await steps()).some(({ pale }) => pale), false, "and back, neither is pale");
-    await becomes(async () => (await steps()).map(({ title, left }) => [title, left]), [["How much is each share?", 0]], "the back button leads to the shares");
+    await becomes(stand, over, "the back button leads to the shares");
     same(page.errors, [], "errors");
   },
 
@@ -8345,6 +8566,9 @@ await run({
     await setting(app, "Apple Pay").click();
     const head = text(app.locator(".pay-page > h2"));
     await becomes(head, "Purchases add themselves", "what it is about");
+    const only = text(app.locator(".pay-only"));
+    const says = "Works only when you hold the iPhone to a terminal What you pay for with Apple Pay online or inside an app doesn’t come: the iPhone doesn’t tell about it.";
+    same(await only(), says, "what comes and what doesn’t, before there is anything to do");
     same(await steps(), ["Copy your address", "Start an automation", "Tick your cards", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Press ▶ once"], "on iOS 17 to 26");
     await app.getByRole("button", { name: "Copy the address" }).click();
     await toasted(app, "Copied the address");
@@ -8358,6 +8582,7 @@ await run({
     await paid(page, app, SHOPS[0]);
     await becomes(head, "It’s on", "it works");
     same([await app.locator(".pay-heard").count(), await app.locator(".pay-steps").count()], [0, 0], "nothing left to do or to wait for");
+    same(await only(), says, "and it still says what won’t come");
     await becomes(text(app.locator(".pay-page .row").first()), `🍽️ ${SHOPS[0]} RSD 385`, "what came is shown right here");
     // The bot can be told to keep it to itself.
     const tells = app.locator(".pay-page").getByRole("switch", { name: "Message from the bot" });

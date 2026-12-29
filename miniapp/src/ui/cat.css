@@ -1,11 +1,8 @@
 .cat { display: block; flex: none; overflow: visible; }
-.cat-eyes { animation: blink 6s steps(1) var(--delay) infinite; }
-.cat-tail { animation: tail 6s steps(1) var(--delay) infinite; }
-.cat.asleep .cat-eyes { opacity: 0; animation: none; }
-.cat.asleep .cat-tail { animation-duration: 9s; }
-@keyframes blink { 0%, 48% { opacity: 1; } 49% { opacity: 0; } 51% { opacity: 1; } 93% { opacity: 0; } 95%, 100% { opacity: 1; } }
+/* Now and then a cat blinks, and flicks its tail: see blink.ts. */
+.cat:is(.asleep, .blinks) .cat-eyes { opacity: 0; }
 /* Units of the drawing: the tail goes up by one pixel of the cat. */
-@keyframes tail { 0%, 70% { transform: none; } 72% { transform: translateY(-1px); } 78% { transform: none; } 82% { transform: translateY(-1px); } 90%, 100% { transform: none; } }
+.cat.flicks .cat-tail { transform: translateY(-1px); }
 
 .avatar {
   display: grid;

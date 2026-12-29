@@ -89,8 +89,8 @@ export const fr: WebWords = {
 
   phone: {
     paid: "Non Bank a bien reçu ce paiement.",
-    trial: "Ça marche. Payez maintenant quelque chose avec Apple Pay\u00a0: la dépense s’ajoutera toute seule dans Non Bank.",
-    bare: "Non Bank a reçu un message sans commerçant ni montant. La méthode doit être POST et le corps de la requête, du JSON avec deux champs de texte\u00a0: shop et sum. Si c’est déjà le cas, essayez avec un vrai paiement.",
+    trial: "Ça marche. Payez maintenant quelque chose en magasin, l’iPhone contre le terminal\u00a0: la dépense s’ajoutera toute seule dans Non Bank.",
+    bare: "Non Bank a reçu un message sans commerçant ni montant. La méthode doit être POST et le corps de la requête, du JSON avec deux champs de texte\u00a0: shop et sum. Si c’est déjà le cas, essayez avec un vrai paiement en magasin.",
     unknown: "Cette adresse ne marche plus. Copiez la nouvelle dans Non Bank\u00a0: Paramètres → Apple Pay.",
     often: "Trop de paiements à la suite. Réessayez dans quelques minutes.",
     broken: "Un problème est survenu. Réessayez dans une minute.",

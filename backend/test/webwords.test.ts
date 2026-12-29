@@ -50,8 +50,8 @@ describe("the words of the pages a browser opens", () => {
 
   it("count in Russian the way Russian counts", () => {
     const ru = WEB_WORDS.ru!;
-    expect([1, 2, 5, 11, 21, 22].map(ru.parts)).toEqual(["1 часть", "2 части", "5 частей", "11 частей", "21 часть", "22 части"]);
-    expect([ru.part(2, 3), ru.part(1, 21), ru.part(3, 11)]).toEqual(["2 из 3 частей", "1 из 21 части", "3 из 11 частей"]);
+    expect([1, 2, 5, 11, 21, 22].map(ru.parts)).toEqual(["1 доля", "2 доли", "5 долей", "11 долей", "21 доля", "22 доли"]);
+    expect([ru.part(2, 3), ru.part(1, 21), ru.part(3, 11)]).toEqual(["2 из 3 долей", "1 из 21 доли", "3 из 11 долей"]);
     expect([1, 3, 5, 12, 31].map(ru.receipt)).toEqual(["Чек · 1 строка", "Чек · 3 строки", "Чек · 5 строк", "Чек · 12 строк", "Чек · 31 строка"]);
     expect([ru.percent(30), ru.percent(12.5)]).toEqual(["30 %", "12,5 %"]);
     expect([1, 4, 21].map(ru.debts.earlier)).toEqual(["И ещё 1 более ранний.", "И ещё 4 более ранних.", "И ещё 21 более ранний."]);

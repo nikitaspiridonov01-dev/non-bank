@@ -1355,14 +1355,14 @@ describe("a phone that tells of a payment with Apple Pay", () => {
     const heard = async () => (await app.call(anna(), "pay_link")).body.result.heard;
     // Run by hand there is no payment: both are empty.
     for (const nothing of [{ shop: "", sum: "" }, { shop: null, sum: null }]) {
-      expect(await app.json(nothing)).toEqual([200, "It works. Now pay for something with Apple Pay: it adds itself to Non Bank."]);
+      expect(await app.json(nothing)).toEqual([200, "It works. Now pay for something in a shop, with the iPhone held to the terminal: it adds itself to Non Bank."]);
     }
     expect(await heard()).toBe("trial");
     const ru = { "accept-language": "ru-RU,ru;q=0.9" };
     // A step was left out: opened as a page, or sent with nothing in it, or too much of something else.
     for (const init of [{ method: "GET" }, {}, { body: "x".repeat(5000) }, { headers: { "content-type": "application/json" }, body: "[]" }] as RequestInit[]) {
       const [status, text] = await app.tell({ ...init, headers: { ...init.headers as Record<string, string>, ...ru } });
-      expect([status, text]).toEqual([400, "Non Bank получил сообщение без магазина и суммы. Метод должен быть POST, тело запроса — JSON с двумя текстовыми полями: shop и sum. Если всё так и есть, проверьте настоящей оплатой."]);
+      expect([status, text]).toEqual([400, "Non Bank получил сообщение без магазина и суммы. Метод должен быть POST, тело запроса — JSON с двумя текстовыми полями: shop и sum. Если всё так и есть, проверьте настоящей оплатой на кассе."]);
     }
     expect(await heard()).toBe("bare");
     expect(app.kept()).toEqual([]);

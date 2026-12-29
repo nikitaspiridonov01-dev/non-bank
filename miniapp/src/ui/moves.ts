@@ -7,6 +7,7 @@
 import { type MotionValue, type Transition, animateMotionValue } from "motion/react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { type Held, type Lingering, drawn, held, moved, nextEnd, settled } from "../lib/linger.ts";
+import { SLIDE } from "./slide.ts";
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -82,7 +83,7 @@ export function useSlide(row: RefObject<HTMLElement | null>, key: string, size: 
       if (Math.abs(by) < 0.5 && Math.abs(scale - 1) < 0.01) continue;
       sliding.set(child, (child as HTMLElement).animate(
         [{ transform: `translateX(${by.toFixed(1)}px) scale(${scale.toFixed(3)})` }, { transform: "translateX(0) scale(1)" }],
-        { duration: ms, easing: LANDING },
+        { duration: ms, easing: LANDING, fill: "backwards" },
       ));
     }
   }, [row, key, size, ms]);
@@ -110,6 +111,32 @@ export async function shut(row: HTMLElement, ms = 200): Promise<() => void> {
  * play whole sequences: a good part of what the app starts with.
  */
 export const run = (value: MotionValue<number>, to: number | number[], how: Transition): Promise<void> => value.start(animateMotionValue("", value, to, how));
+
+/**
+ * How far down something stands in the screen or the sheet that holds it,
+ * as that is laid out. What only moves it for a while doesn't count: a
+ * screen sliding in, a finger pulling it aside.
+ */
+export function standsAt(node: HTMLElement | null): number {
+  const within = node?.closest(".sheet, .layer");
+  let top = 0;
+  for (let at = node; at && at !== within; at = at.offsetParent instanceof HTMLElement ? at.offsetParent : null) top += at.offsetTop;
+  return top;
+}
+
+const coming = new WeakMap<Element, Animation>();
+/**
+ * What has another place than before is there at once, and is seen going
+ * there from where it was, `by` pixels further down. If it is still on its
+ * way from the last change, it goes on from where it is seen.
+ */
+export function comeFrom(element: HTMLElement | null, by: number, how: KeyframeAnimationOptions = SLIDE): void {
+  if (!element || calm.matches || Math.abs(by) < 0.5) return;
+  const before = coming.get(element);
+  const left = before?.playState === "running" ? new DOMMatrixReadOnly(getComputedStyle(element).transform).m42 : 0;
+  before?.cancel();
+  coming.set(element, element.animate([{ transform: `translateY(${by + left}px)` }, { transform: "translateY(0)" }], how));
+}
 
 /** What can't be done like this says so: it shakes its head. */
 export function shakeHead(element: Element | null): void {

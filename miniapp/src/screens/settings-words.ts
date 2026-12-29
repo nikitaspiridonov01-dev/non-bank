@@ -12,7 +12,7 @@ const en = {
   walletsNote: "Balances and transfers by address",
   /** Leads to where payments with the phone are set up to come in by themselves (pay/). */
   pay: "Apple Pay",
-  payNote: "Purchases add themselves",
+  payNote: "Purchases in shops add themselves",
   /** A switch: an expense read from a receipt is dated by it, not by the day it is added. */
   receiptDate: "Use the receipt’s date",
   receiptDateNote: "If a date is found on the receipt, it becomes the date of the expense",

@@ -146,8 +146,8 @@ const send = async (page) => {
 /** A line of the settings by its title. */
 const setting = (page, title) => page.locator(".settings .row", { has: page.getByText(title, { exact: true }) });
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
-/** The step in front: while one slides away, both are on the page. */
-const step = (page) => page.locator(".flow").last().locator(":scope > .layer").last();
+/** The step in front: the one before it waits under it on the page. */
+const step = (page) => page.locator(".flow").last().locator(":scope > .layer:not([inert])");
 /** The sheet a receipt is asked for on, at the bottom of the expense. */
 const scanner = (page) => page.locator(".sheet", { has: page.locator(".scan-sheet") });
 /** A way of sharing: its scene is brought to the middle of the expense by its dot, and a tap on it there begins its steps. */

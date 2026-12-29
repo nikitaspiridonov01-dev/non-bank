@@ -70,9 +70,6 @@ export function isLow(step: Step): boolean {
   return step.name === "people" || step.name === "payer" || step.name === "payers" || step.name === "forPayer" || step.name === "forOther";
 }
 
-export const stepKey = (step: Step): string =>
-  step.name === "items" ? `items${step.at}` : step.name === "line" ? `line${step.id}` : step.name === "forOther" ? `for${step.payer}` : step.name;
-
 /** Who paid comes last, and its amounts only when several people paid and there is something to divide. */
 export function payerSteps(draft: Draft, total: Minor): Step[] {
   return draftPayers(draft).length > 1 && total > 0 ? [{ name: "payer" }, { name: "paid" }] : [{ name: "payer" }];

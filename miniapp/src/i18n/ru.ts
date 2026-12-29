@@ -30,11 +30,9 @@ const expensesOf = (n: number) => many(n, { one: "# трата", few: "# тра�
 const itemsOf = (n: number) => many(n, { one: "# позиция", few: "# позиции", many: "# позиций", other: "# позиции" });
 const friendsOf = (n: number) => many(n, { one: "# друг", few: "# друга", many: "# друзей", other: "# друга" });
 const peopleOf = (n: number) => many(n, { one: "# человек", few: "# человека", many: "# человек", other: "# человека" });
-/** "Двое", "на троих": people who do something together, as they are counted in words. From eight on they are counted in figures, like everybody else. */
-const TOGETHER = ["", "", "двое", "трое", "четверо", "пятеро", "шестеро", "семеро"];
-const AMONG = ["", "одного", "двоих", "троих", "четверых", "пятерых", "шестерых", "семерых"];
-const paying = (n: number) => (TOGETHER[n] ? `Платят ${TOGETHER[n]}` : many(n, { one: "Платит # человек", few: "Платят # человека", many: "Платят # человек", other: "Платят # человека" }));
-const among = (n: number) => `на ${AMONG[n] || many(n, { one: "# человека", few: "# человека", many: "# человек", other: "# человека" })}`;
+const paying = (n: number) => many(n, { one: "Платит # человек", few: "Платят # человека", many: "Платят # человек", other: "Платят # человека" });
+/** The share each person has of a line or of an expense: "доля" and not "часть", which sounds like paying in instalments. */
+const partsOf = (n: number) => many(n, { one: "# доля", few: "# доли", many: "# долей", other: "# доли" });
 const membersOf = (n: number) => many(n, { one: "# участник", few: "# участника", many: "# участников", other: "# участника" });
 const ownerless = (n: number) => many(n, { one: "# позиция пока ничья", few: "# позиции пока ничьи", many: "# позиций пока ничьи", other: "# позиции пока ничьи" });
 
@@ -206,13 +204,13 @@ const ru: Strings = {
       amounts: (n) => `По суммам · ${membersOf(n)}`,
       items: (n) => `По позициям чека · ${membersOf(n)}`,
       percent: (n) => `В процентах · ${membersOf(n)}`,
-      parts: (n) => `По частям · ${membersOf(n)}`,
+      parts: (n) => `По долям · ${membersOf(n)}`,
       time: (n) => `По времени · ${membersOf(n)}`,
       one: (who) => `Вся сумма на одном: ${who}`,
       mine: "Вся сумма на вас",
     },
     partOf: (percent) => `${percent} счёта`,
-    partsOf: (parts, all) => many(parts, { one: `# часть из ${all}`, few: `# части из ${all}`, many: `# частей из ${all}`, other: `# части из ${all}` }),
+    partsOf: (parts, all) => `${partsOf(parts)} из ${all}`,
     timeOf: (count, whole) => `${count} из ${whole}`,
     allTime: (count) => `все ${count}`,
     share: "Доля",
@@ -234,10 +232,10 @@ const ru: Strings = {
     service: { fee: "Сервис", tip: "Чаевые", discount: "Скидка", markup: "Наценка" },
     line: {
       sharedBy: (people) => `поделено на ${people}`,
-      part: (mine, whole) => `${mine} из ${many(whole, { one: "# части", few: "# частей", many: "# частей", other: "# части" })}`,
+      part: (mine, whole) => `${mine} из ${many(whole, { one: "# доли", few: "# долей", many: "# долей", other: "# доли" })}`,
       way: {
         equal: (people) => `Поровну · ${membersOf(people)}`,
-        parts: "По частям",
+        parts: "По долям",
         percent: "В процентах",
         items: "Пропорционально позициям каждого",
       },
@@ -277,7 +275,7 @@ const ru: Strings = {
       joined: (who) => `Новый участник: ${who}`,
       left: (who) => `Больше не участвует: ${who}`,
       lines: "Кто что брал",
-      weights: { percent: "Доли: теперь в процентах", parts: "Доли: теперь по частям", time: "Доли: теперь по времени", amounts: "Доли: теперь суммами" },
+      weights: { percent: "Теперь делим в процентах", parts: "Теперь делим по долям", time: "Теперь делим по времени", amounts: "Теперь делим по суммам" },
       web: "На веб-странице, без Telegram",
       other: "Детали",
     },
@@ -315,12 +313,12 @@ const ru: Strings = {
     again: { equal: "Подтвердите, кто участвует", items: "Подтвердите, кто что брал", amounts: "Подтвердите доли", for: "Подтвердите, кто платит и за кого" },
     itemsScan: "Сначала отсканируйте чек",
     ways: {
-      equal: (paid, people) => `${paid}, делим ${people === 2 ? "пополам" : `поровну ${among(people)}`}`,
-      amounts: (paid, people) => `${paid}, делим по суммам ${among(people)}`,
-      percent: (paid, people) => `${paid}, делим в процентах ${among(people)}`,
-      parts: (paid, people) => `${paid}, делим по частям ${among(people)}`,
-      time: (paid, people) => `${paid}, делим по времени ${among(people)}`,
-      items: (paid, people) => `${paid}, делим по чеку ${among(people)}`,
+      equal: (paid, people) => `${paid}, делим ${people === 2 ? "пополам" : `поровну на ${people}`}`,
+      amounts: (paid, people) => `${paid}, делим по суммам на ${people}`,
+      percent: (paid, people) => `${paid}, делим в процентах на ${people}`,
+      parts: (paid, people) => `${paid}, делим по долям на ${people}`,
+      time: (paid, people) => `${paid}, делим по времени на ${people}`,
+      items: (paid, people) => `${paid}, делим по чеку на ${people}`,
     },
     saveAs: {
       in: "Сохранить как доход", own: "Сохранить как личную трату", equal: "Сохранить поровну", items: "Сохранить по чеку",
@@ -363,7 +361,7 @@ const ru: Strings = {
       selected: (n) => `Выбрано: ${n}`,
     },
     shares: { title: "Какая у кого доля?" },
-    units: { label: "Как заданы доли", amounts: "Суммы", percent: "Проценты", parts: "Части", time: "Время" },
+    units: { label: "Как заданы доли", amounts: "Суммы", percent: "Проценты", parts: "Доли", time: "Время" },
     time: {
       whole: "Весь срок",
       in: "Считаем в",
@@ -377,11 +375,11 @@ const ru: Strings = {
       none: "Укажите, сколько это длилось",
     },
     parts: {
-      count: (n) => many(n, { one: "# часть", few: "# части", many: "# частей", other: "# части" }),
-      one: (amount, exact) => (exact ? `1 часть — ${amount}` : `1 часть ≈ ${amount}`),
-      none: "Дайте кому-нибудь часть",
-      more: "На часть больше",
-      fewer: "На часть меньше",
+      count: partsOf,
+      one: (amount, exact) => (exact ? `1 доля — ${amount}` : `1 доля ≈ ${amount}`),
+      none: "Дайте кому-нибудь долю",
+      more: "На долю больше",
+      fewer: "На долю меньше",
     },
     paid: { title: "Кто сколько заплатил?", label: "Кто сколько внёс", evenly: "Поровну" },
     amounts: {
@@ -406,7 +404,7 @@ const ru: Strings = {
       skip: "Пропустить",
       orphans: ownerless,
       share: (line) => `Как делится: ${line}`,
-      byParts: "по частям",
+      byParts: "по долям",
       byPercent: "в процентах",
     },
     line: {
@@ -855,7 +853,7 @@ const more: PartWords["more"] = {
   wallets: "Криптокошельки",
   walletsNote: "Балансы и переводы по адресу",
   pay: "Apple Pay",
-  payNote: "Покупки записываются сами",
+  payNote: "Покупки в магазинах записываются сами",
   receiptDate: "Брать дату с чека",
   receiptDateNote: "Если в чеке распознана дата, она станет датой траты",
   share: "Поделиться приложением",
@@ -1086,7 +1084,8 @@ payback,2026-05-10,,,28.00,EUR,Мила,me,
 const pay: PartWords["pay"] = {
   title: "Apple Pay",
   head: "Покупки записываются сами",
-  note: "Оплатите покупку с iPhone, и магазин с суммой сразу появятся в списке. Останется выбрать, с кем поделить.",
+  note: "Оплатите покупку на кассе с iPhone, и магазин с суммой сразу появятся в списке. Останется выбрать, с кем поделить.",
+  only: ["Работает, только когда телефон прикладывают к терминалу", "Покупки через Apple Pay в интернете и в приложениях не записываются: о них iPhone не сообщает."],
   once: "Настроить нужно один раз, на iPhone, в приложении «Команды» от Apple.",
   which: "Версия iOS",
   versions: { earlier: "iOS 17–26", latest: "iOS 27" },
@@ -1109,9 +1108,9 @@ const pay: PartWords["pay"] = {
   waiting: "Ждём ваш iPhone",
   waitingNote: "Как только он отзовётся, это будет видно здесь.",
   works: "iPhone на связи!",
-  worksNote: "Теперь оплатите им что-нибудь.",
+  worksNote: "Теперь оплатите им что-нибудь на кассе.",
   bare: "Что-то пришло, но без магазина и суммы",
-  bareNote: "Сравните действие с картинкой. Если всё так же, проверьте настоящей оплатой.",
+  bareNote: "Сравните действие с картинкой. Если всё так же, проверьте настоящей оплатой на кассе.",
 
   on: "Всё работает",
   last: "Последнее",
@@ -1126,7 +1125,6 @@ const pay: PartWords["pay"] = {
   start: "Настроить",
 
   limits: [
-    "Оплата в интернете и внутри приложений не приходит: о ней iPhone не сообщает.",
     "Ничего не приходит? В настройках iPhone откройте *Приложения*, *Wallet*: сотовые данные должны быть включены.",
     "Магазин и сумма проходят через наш сервер и стираются там, как только попали в приложение.",
   ],

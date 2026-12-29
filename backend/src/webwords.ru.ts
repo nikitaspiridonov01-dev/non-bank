@@ -5,8 +5,8 @@
 import { counted } from "./webcount.ts";
 import type { WebWords } from "./webwords.ts";
 
-const ruParts = counted("ru", { one: "часть", few: "части", many: "частей", other: "части" });
-const ruOfParts = counted("ru", { one: "части", other: "частей" });
+const ruParts = counted("ru", { one: "доля", few: "доли", many: "долей", other: "доли" });
+const ruOfParts = counted("ru", { one: "доли", other: "долей" });
 const ruLines = counted("ru", { one: "строка", few: "строки", many: "строк", other: "строки" });
 const ruEarlier = counted("ru", { one: "более ранний", other: "более ранних" });
 
@@ -90,8 +90,8 @@ export const ru: WebWords = {
 
   phone: {
     paid: "Эта оплата уже в Non Bank.",
-    trial: "Всё работает. Теперь оплатите что-нибудь через Apple Pay: трата добавится в Non Bank сама.",
-    bare: "Non Bank получил сообщение без магазина и суммы. Метод должен быть POST, тело запроса — JSON с двумя текстовыми полями: shop и sum. Если всё так и есть, проверьте настоящей оплатой.",
+    trial: "Всё работает. Теперь оплатите что-нибудь на кассе, приложив iPhone к терминалу: трата добавится в Non Bank сама.",
+    bare: "Non Bank получил сообщение без магазина и суммы. Метод должен быть POST, тело запроса — JSON с двумя текстовыми полями: shop и sum. Если всё так и есть, проверьте настоящей оплатой на кассе.",
     unknown: "Этот адрес больше не работает. Скопируйте новый в Non Bank: Настройки → Apple Pay.",
     often: "Слишком много оплат подряд. Попробуйте через несколько минут.",
     broken: "Что-то пошло не так. Попробуйте через минуту.",

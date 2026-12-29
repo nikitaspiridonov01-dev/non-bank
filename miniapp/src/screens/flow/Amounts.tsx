@@ -1,5 +1,4 @@
 import { type Minor, type TimeUnit, TIME_UNITS, isTimeUnit, minorDigits, splitEvenly } from "@nonbank/core";
-import { useIsPresent } from "motion/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
@@ -81,7 +80,6 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
   const [fresh, setFresh] = useState(true);
   const [asking, setAsking] = useState(false);
   const [shaking, shake] = useShake();
-  const here = useIsPresent();
 
   // Amounts and percents are typed the same way, towards the total or towards a hundred.
   const byPercent = how === "percent";
@@ -176,7 +174,7 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
             <span className={part ? "parts-one" : "parts-one none"} aria-live="polite">{part ? <Said text={t.flow.time.one[timeUnit](money(part.amount, currency), part.exact)} sums={[[part.amount, currency]]} /> : t.flow.time.none}</span>
             <Erase disabled={timeAt === WHOLE_TIME ? stay.whole === "" : span(timeAt) === 0 && stay.own[timeAt] === ""} onClick={() => timeKey("back")} />
           </div>
-          <Keypad onKey={timeKey} decimals={false} onDone={confirm} ready={part !== null} done={t.flow.confirm} active={listening && here && !asking} />
+          <Keypad onKey={timeKey} decimals={false} onDone={confirm} ready={part !== null} done={t.flow.confirm} active={listening && !asking} />
         </>
       ) : how === "parts" ? (
         <>
@@ -193,7 +191,7 @@ export function AmountsStep({ title, people, total, currency, date, first, weigh
             <Erase disabled={!texts[active]} onClick={() => key("back")} />
           </div>
           <Keypad onKey={key} decimals={byPercent || minorDigits(currency) > 0} onDone={confirm} ready={even || (over && exceed && !byPercent)} done={t.flow.confirm}
-            active={listening && here && !asking} />
+            active={listening && !asking} />
         </>
       )}>
       {weights !== undefined && (

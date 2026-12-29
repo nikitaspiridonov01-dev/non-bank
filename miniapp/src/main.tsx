@@ -4,6 +4,7 @@ import { App } from "./App.tsx";
 import { httpApi, httpPhoto } from "./data/api.ts";
 import { Store } from "./data/store.ts";
 import { remembered, setLanguage } from "./i18n/index.ts";
+import "./ui/blink.ts";
 import "./ui/frame.ts";
 import { rest } from "./ui/idle.ts";
 import { ReceiptReadError } from "@nonbank/core/receipt/failure";

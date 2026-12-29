@@ -167,6 +167,7 @@ export function PayScreen() {
           <div className="pay-page">
             <h2>{works ? p.on : p.head}</h2>
             <p>{p.note}</p>
+            <p className="pay-only"><Icon name="phone" /><span><b>{p.only[0]}</b>{p.only[1]}</span></p>
             {shown === null ? <Button icon="phone" onClick={open}>{p.start}</Button>
               : works ? <Works paidAt={shown.paidAt} came={came.slice(0, SHOWN)} tells={writes && !shown.quiet} onTell={(on) => change(() => tell(on))} onCopy={() => void copy()}
                 // Before the server has answered, nobody knows what came last: what comes from here on couldn't be told from it.

@@ -1,6 +1,5 @@
 import { type SplitLine, allocate, sharedLike, sharing, tidyLine } from "@nonbank/core";
 import { formatQuantity } from "@nonbank/core/receipt/quantity";
-import { useIsPresent } from "motion/react";
 import { useState } from "react";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
@@ -38,7 +37,6 @@ export function LineStep({ line, lines, people, currency, listening = true, onDo
   onDone: (line: SplitLine) => void;
 }) {
   const state = useApp((s) => s);
-  const here = useIsPresent();
   const charge = line.kind !== "item";
   const [now] = useState(() => sharing(line, people));
   const named = now.parts.map((part) => part.id);
@@ -124,7 +122,7 @@ export function LineStep({ line, lines, people, currency, listening = true, onDo
             <Tap className="link" disabled={sum === 0} onClick={() => setPercents({})}>{t.flow.amounts.reset}</Tap>
             <Erase disabled={!percents[active]} onClick={() => key("back")} />
           </div>
-          <Keypad onKey={key} onDone={confirm} ready={even} done={t.flow.line.done} active={listening && here} />
+          <Keypad onKey={key} onDone={confirm} ready={even} done={t.flow.line.done} active={listening} />
         </>
       ) : (
         <>

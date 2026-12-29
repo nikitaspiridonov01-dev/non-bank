@@ -95,7 +95,7 @@ export const de: Words = {
     "Öffne die App, tippe auf + und füge einen Split hinzu. Von dort schickst du ihn an deine Freunde: Sie öffnen den Link, wählen ihren Namen " +
     "und sehen ihren Anteil. Ich schreibe hier, wenn dich jemand zu einem Split hinzufügt, ihn ändert oder dir etwas zurückzahlt.\n\n" +
     "Schick ein Foto vom Beleg in diesen Chat, und die App öffnet sich mit allen Zeilen: einmal tippen, und du sagst, wer was hatte.\n\n" +
-    "Auf dem iPhone können Zahlungen mit Apple Pay von selbst dazukommen: in der App unter Einstellungen → Apple Pay.\n\n" +
+    "Hältst du im Laden das iPhone ans Terminal, kann der Kauf von selbst dazukommen: in der App unter Einstellungen → Apple Pay.\n\n" +
     `Um Freunde in eine Gruppe einzuladen, gib in einem beliebigen Chat @${bot} ein und wähle die Gruppe: Wer auf den Button tippt, ist dabei.`,
   receipt: "🧾 Ein Beleg? Ich lese, was draufsteht, und du sagst, wer was hatte.",
   done: "Erledigt",

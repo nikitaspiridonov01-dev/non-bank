@@ -1,24 +1,24 @@
 import { type Category, GENERAL, type Minor, dateOfReceipt, localDay, recentSetups } from "@nonbank/core";
-import { AnimatePresence, type MotionValue, motion, useIsPresent, useMotionValue, usePresence, useTransform } from "motion/react";
-import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { PresenceContext, usePresence } from "motion/react";
+import { type ReactNode, startTransition, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Scanned } from "../../data/store.ts";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { useBack } from "../../lib/back.ts";
 import { type Draft, type Way, draftPayers, draftTotal, paidEvenly, payingFor, withLines, withPeople } from "../../lib/draft.ts";
-import { type Start, type Step as Place, afterPeople, firstSteps, isLow, isSheet, payerSteps, standing, stepKey } from "../../lib/flow.ts";
+import { type Start, type Step as Asked, afterPeople, firstSteps, isLow, isSheet, payerSteps, standing } from "../../lib/flow.ts";
 import { list } from "../../lib/format.ts";
 import { type Guess, filedAs, guess, pastWith } from "../../lib/guess.ts";
 import { READY_MS } from "../../lib/later.ts";
-import { thrownMs } from "../../lib/swipe.ts";
+import { STEP_ASIDE, pale, thrownMs } from "../../lib/swipe.ts";
 import { typedAmount, typing } from "../../lib/typed.ts";
 import { haptic } from "../../telegram.ts";
 import { Avatars } from "../../ui/Cat.tsx";
 import { Icon } from "../../ui/Icon.tsx";
-import { Button, Sheet, Tap, settle, spring, useLetGo } from "../../ui/kit.tsx";
+import { Button, Sheet, THERE, Tap, useLetGo } from "../../ui/kit.tsx";
 import { type Pulling, usePull } from "../../ui/pull.ts";
 import { COMES_MS } from "../../ui/rise.ts";
-import { Strip, underway } from "../../ui/slide.ts";
+import { OUT, Place, SLIDE, Strip, pulledBack, underway } from "../../ui/slide.ts";
 import { byUse, useGroups } from "../../lib/groups.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
@@ -29,36 +29,48 @@ import { Step } from "./Step.tsx";
 import "./flow.css";
 
 /**
- * Which way the steps turn. After a step was pulled aside by a finger, the one before it is already `from` of the way in.
- *
- * `beside`: the two are not of one height. A step that takes the whole
- * screen is followed by a sheet under the plank of the expense, and over
- * that sheet the cats show: there is nothing for the whole one to lie under.
- * Pale and half aside, its heading stood across the cats and the sky ended
- * in the middle of it. So the two go side by side instead, as one strip,
- * each as it is: where the whole one ends, the plank and the sheet begin.
+ * A step of the run, each time it is come to one of its own: what it asks,
+ * where it stands, and what has to be known of it once another one is in
+ * front. The steps lie over one another like the screens of the app do (see
+ * nav.tsx), and turn the way those do: a step comes from the right, and the
+ * one it covers goes aside a little.
  */
-interface Turn { forward: boolean; from: number; beside: boolean }
-/** Where the step before stands while the one over it is `shown` of the way out, and how pale it is. */
-const behind = (shown: number) => `${-26 * (1 - shown)}%`;
-const pale = (shown: number) => 0.4 + 0.6 * shown;
-/** The same for a step that goes beside the one after it: it is all aside until that one moves, and never pale. */
-const before = (shown: number) => `${-100 * (1 - shown)}%`;
+interface Turned {
+  /** The later it came, the higher it lies. */
+  key: number;
+  step: Asked;
+  place: Place;
+  /** Where it goes when it is no longer in front: aside, under or beside the one that comes, or out to the right. */
+  aside: number;
+  /** It was typed into, and had all of the screen for that. */
+  raised: boolean;
+  /** How far it was scrolled: it comes back as it was left, also when it was taken off the page meanwhile. */
+  top: number;
+  /** How many times it was begun anew. */
+  times: number;
+}
+let keys = 0;
+const turned = (step: Asked, at: number, aside = 0): Turned => ({ key: ++keys, step, place: new Place(at, pale), aside, raised: false, top: 0, times: 0 });
 /**
- * A step comes in from the side it lies on: forward from the right, back
- * from the left. Its place is given as a whole `transform`, not as an `x`:
- * that way the browser plays the slide by itself, and it goes on evenly
- * while the page is busy drawing the step that comes.
+ * Where a step waits under the one after it. When the two are not of one
+ * height it is beside it: a step that takes the whole screen is followed by
+ * a sheet under the plank of the expense, and over that sheet the cats show:
+ * there is nothing for the whole one to lie under. Pale and half aside, its
+ * heading stood across the cats and the sky ended in the middle of it. So
+ * the two go side by side instead, as one strip, each as it is: where the
+ * whole one ends, the plank and the sheet begin.
  */
-const aside = (by: string) => `translateX(${by})`;
-const slide = {
-  enter: ({ forward, from, beside }: Turn) => ({
-    transform: aside(forward ? "100%" : beside ? before(from) : behind(from)), opacity: forward || beside ? 1 : pale(from), zIndex: forward ? 1 : 0,
-  }),
-  rest: { transform: aside("0%"), opacity: 1, zIndex: 0 },
-  exit: ({ forward, beside }: Turn) => ({ transform: aside(forward ? (beside ? "-100%" : "-26%") : "100%"), opacity: forward && !beside ? 0.4 : 1, zIndex: forward ? 0 : 1 }),
-};
-const lifted = (x: number) => (x > 0 ? "0 0 40px rgb(0 0 0 / 0.25)" : "none");
+const waits = (low: boolean, next: Asked) => (!low && isLow(next) ? -OUT : -STEP_ASIDE);
+/** The steps of a run that is opened: the last of them is in front, and the ones before it lie under it. */
+const laid = (steps: readonly Asked[], from: number): Turned[] => steps.map((step, i) => {
+  const next = steps[i + 1];
+  const at = next ? waits(isLow(step), next) : from;
+  return turned(step, at, at);
+});
+/** The steps have turned: the one that left is out of sight, and there is time for the one that is under it now. */
+const TURNED_MS = SLIDE.duration + 20;
+/** So many may still be on their way when the next one comes. */
+const AT_ONCE = 3;
 /** How long the whole run takes to go down again, and a sheet that was in front of it. */
 const LEAVES_MS = 340;
 const SHEET_GOES_MS = 450;
@@ -110,24 +122,21 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   const state = useApp((s) => s);
   const me = state.me.id;
   const [work, setWork] = useState(draft);
-  const [path, setPath] = useState(() => firstSteps(draft, way, draftTotal(draft), start));
+  const [path, setPath] = useState(() => laid(firstSteps(draft, way, draftTotal(draft), start), 0));
+  /**
+   * What else is on the page besides the step in front: those on their way, and then the one before it, which waits there under it.
+   * A finger that turns back finds it drawn, and as it was left.
+   */
+  const [others, setOthers] = useState<readonly Turned[]>([]);
   const [scanned, setScanned] = useState<Scanned | null>(null);
   const [printed, setPrinted] = useState(firstPrinted);
   /** What the receipt was before a new photo or typed lines, in case the user turns back from them. */
   const beforeScan = useRef<Pick<Draft, "lines" | "currency" | "bought"> | null>(null);
-  const turn = useRef<Turn>({ forward: true, from: 0, beside: false });
   const [here, gone] = usePresence();
   /** Where the whole run stands. On its first step a finger pulls all of it: there is no step before that one to show, the expense under the run is. */
   const [stand] = useState(() => new Strip());
   /** Pulled all the way aside, the run leaves to that side: how far that is, and in how many milliseconds it is there. */
   const away = useRef<[x: number, thrown: number] | null>(null);
-  /** How far the step on top has been pulled aside, of 1. The step before it shows under it, and comes closer by as much. */
-  const pulled = useMotionValue(0);
-  const peekX = useTransform(pulled, behind);
-  const peekPale = useTransform(pulled, pale);
-  const besideX = useTransform(pulled, before);
-  /** The step under whose finger the one before it is drawn. */
-  const [peeked, setPeeked] = useState<string | null>(null);
   /** Who is ticked on the step in front right now, before its button says so. */
   const [ticked, setTicked] = useState<readonly string[] | null>(null);
   /** A sheet that is typed into takes the whole screen, and keeps it: its list needs the room above the keyboard. */
@@ -135,78 +144,77 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   const pulls = useRef(0);
   /** The run on the page: the step in front is looked up in it. */
   const run = useRef<HTMLDivElement>(null);
-  /**
-   * How far a step was scrolled when another came in front of it. Coming back, it is found as it was left: a line of a long
-   * receipt is looked into, and the list still stands at that line, not at its top. A step that is come to anew begins at its top.
-   */
-  const scrolls = useRef(new Map<string, number>());
-  const place = path[path.length - 1]!;
-  /** The step in front is a sheet over the expense: the run itself is out of sight meanwhile. */
+  const front = path[path.length - 1]!;
+  const place = front.step;
+  const latest = useRef(front);
+  latest.current = front;
+  /** The step in front is a sheet over the expense: the run itself is out of sight meanwhile, and leaves with the step it showed last. */
   const sheeted = isSheet(place);
-  /** The last step that had the screen: the run goes on showing it while it leaves for a sheet. */
-  const kept = useRef<Place | null>(null);
-  if (!sheeted) kept.current = place;
-  const shown = sheeted ? kept.current : place;
   /** Every time the run comes from under a sheet it is a new one on the page: it rises from the bottom, wherever the last one left to. */
   const [rise, setRise] = useState(0);
   /** A photo is being read on the sheet: a stray tap around it doesn't end that. */
   const [reading, setReading] = useState(false);
   useLayoutEffect(() => { onSheet?.(sheeted); }, [sheeted, onSheet]);
-  const total = draftTotal(work);
-  const { currency } = work;
   /** A sheet under the plank of the expense, which shows the people ticked so far and who paid. Typed into, it has the whole screen. */
   const low = isLow(place) && !raised;
 
   /** The photo from the chat is read by itself once: leaving the step makes it a choice again. */
   const leftScan = useRef(false);
   const leave = () => { if (place.name === "scan") leftScan.current = true; };
-  /** Another step comes to the front: what was ticked on this one has been said or dropped, and the next one is a sheet again if it can be. */
-  const fresh = () => { leave(); setTicked(null); setRaised(false); };
-  /** The step in front takes the whole screen, and the one that comes is a sheet: see `Turn`. */
-  const sheetAfter = (steps: readonly Place[]) => !low && isLow(steps[steps.length - 1]!);
-  const go = (...steps: Place[]) => {
-    const list = run.current?.querySelector<HTMLElement>("[data-pull]:not([inert]) .scroll.step");
-    if (list) scrolls.current.set(stepKey(place), list.scrollTop);
-    for (const step of steps) scrolls.current.delete(stepKey(step));
-    if (sheeted) { setRise((count) => count + 1); away.current = null; }
-    fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath((now) => [...now, ...steps]);
+  /**
+   * Another step comes to the front, and this one goes `aside`. What was ticked on it has been said or dropped, and the next one is a
+   * sheet again if it can be.
+   */
+  const turn = (next: Turned[], aside: number) => {
+    leave(); setTicked(null); setRaised(false);
+    front.aside = aside;
+    front.raised = raised;
+    front.top = run.current?.querySelector<HTMLElement>(".layer:not([inert]) .scroll.step")?.scrollTop ?? 0;
+    // The run that comes from under a sheet is a new one, with one step in it.
+    setOthers((now) => (sheeted ? [] : [...now.filter((one) => one !== front).slice(-AT_ONCE), front]));
+    setPath(next);
   };
-  const jump = (steps: Place[]) => { scrolls.current.clear(); fresh(); turn.current = { forward: true, from: 0, beside: sheetAfter(steps) }; setPath(steps); };
-  const back = (from = 0) => {
+  const go = (...steps: Asked[]) => {
+    if (sheeted) { setRise((count) => count + 1); away.current = null; }
+    turn([...path, ...laid(steps, sheeted ? 0 : OUT)], waits(low, steps[steps.length - 1]!));
+  };
+  const jump = (steps: Asked[]) => turn(laid(steps, OUT), waits(low, steps[steps.length - 1]!));
+  const back = () => {
     pulls.current += 1;
     if (path.length === 1) return onClose();
-    scrolls.current.delete(stepKey(place));
-    fresh();
     if (place.name === "receipt" && beforeScan.current) {
       setWork({ ...work, ...beforeScan.current });
       beforeScan.current = null;
     }
-    turn.current = { forward: false, from, beside: wholeBefore };
-    setPath((now) => now.slice(0, -1));
+    // Off a sheet the run goes down as a whole, and the step in it stays where it is.
+    turn(path.slice(0, -1), earlier ? OUT : 0);
   };
-  useBack(true, () => back());
+  useBack(true, back);
 
-  const earlier = path.length > 1 ? path[path.length - 2]! : null;
-  /** The step in front is a sheet, and the one before it takes the whole screen: see `Turn`. */
-  const wholeBefore = low && earlier !== null && !isLow(earlier);
-  /** A step is pulled to the right to go back, like a screen. Over a sheet there is no step to show under it: the run goes aside as a whole, off the expense. */
-  const pulling = (x: MotionValue<number>): Pulling => (earlier && !isSheet(earlier) ? {
-    start: () => { pulls.current += 1; setPeeked(stepKey(place)); },
-    move: (by, width) => { x.set(by); pulled.set(by / width); },
-    end: (gone, by, width, pace) => {
-      const mine = pulls.current;
-      const thrown = thrownMs(gone ? width - by : by, pace);
-      void settle(x, gone ? width : 0, thrown);
-      // The step before is there under it, drawn already: only when that one has all of the screen does it take over, and nothing is seen of that.
-      void settle(pulled, gone ? 1 : 0, thrown).then(() => {
-        if (pulls.current !== mine) return;
-        setPeeked(null);
-        if (!gone) return;
-        pulled.set(0);
-        back(1);
-      });
-    },
-  } : {
+  /** The step before, where there is one to show under the one in front: over a sheet there isn't. */
+  const before = path[path.length - 2];
+  const earlier = before && !isSheet(before.step) ? before : null;
+  /** What the next turn needs is made ready once this one is over, a little at a time: the step before. All that is out of sight goes. */
+  useEffect(() => {
+    const over = setTimeout(() => {
+      const under = sheeted ? null : earlier;
+      // Where someone was looked up it is begun anew: it comes back as the sheet it is, with everyone on it.
+      if (under?.raised) {
+        Object.assign(under, { raised: false, top: 0, times: under.times + 1, aside: waits(isLow(under.step), place) });
+        under.place.put(under.aside);
+      }
+      startTransition(() => setOthers(under ? [under] : []));
+    }, TURNED_MS);
+    return () => clearTimeout(over);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each turn
+  }, [path]);
+  /** A step is pulled to the right to go back, like a screen. Over a sheet the run goes aside as a whole, off the expense. */
+  const pulling: Pulling = earlier ? pulledBack(front.place, earlier.place, {
+    // One that was turned back to a moment ago may have the step before it not drawn yet.
+    start: () => setOthers((now) => (now.includes(earlier) ? now : [...now, earlier])),
+    here: () => here && latest.current === front,
+    back,
+  }) : {
     start: () => { pulls.current += 1; run.current?.toggleAttribute("data-pulled", true); },
     move: (by) => stand.put(by),
     end: (gone, by, width, pace) => {
@@ -218,7 +226,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       // It is on its way before the expense under it is told: what that takes to be drawn would be seen as a halt.
       void underway().then(() => { if (pulls.current === mine) back(); });
     },
-  });
+  };
   /**
    * The run comes from below, over the expense. Under a sheet it is out of sight there, or at the side it was pulled to; and so it
    * goes away. It leaves the page a moment after it is told to while a sheet is in front of it: that one takes so long to go.
@@ -311,8 +319,10 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   const asking = low && place.name === "people";
   useEffect(() => { onPreview(seen, asking); }, [seen, asking, onPreview]);
 
-  /** What a step shows. One that only shows under a finger isn't `live`: it doesn't read a photo or listen to the keys. */
-  const screen = (place: Place, live: boolean) => {
+  /** What a step shows of the expense as it is by then. Only the one in front is `live`: the others don't listen to the keys, or tell who is ticked on them. */
+  const screen = (place: Asked, live: boolean, work: Draft) => {
+    const { currency } = work;
+    const total = draftTotal(work);
     switch (place.name) {
       // On a sheet of its own, see below.
       case "scan":
@@ -368,14 +378,17 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
           <ReviewStep lines={work.lines} bought={work.bought} people={work.people} currency={currency}
             onConfirm={() => go(...payerSteps(work, total))} />
         );
-      case "payer":
+      case "payer": {
+        const payers = draftPayers(work);
         return (
           <Step title={t.flow.payer.title} note={t.flow.payer.note}>
-            {/* Several of them have paid so far: all are ticked, and a tap makes it one. */}
-            <Roster single ids={[...new Set([me, ...work.people, ...draftPayers(work)])]} picked={draftPayers(work)} onPick={(id) => done({ ...work, paid: id })} />
+            {/* A tap chooses one here. Where several have paid so far nobody is ticked: more than one tick doesn't belong in such a list.
+                They go on being who paid, and are ticked in the list for several, until one is chosen. */}
+            <Roster single ids={[...new Set([me, ...work.people, ...payers])]} picked={payers.length === 1 ? payers : []} onPick={(id) => done({ ...work, paid: id })} />
             <Tap className="link step-more" onClick={() => go({ name: "payers" })}><Icon name="people" size={18} />{t.flow.payer.more}</Tap>
           </Step>
         );
+      }
       case "payers":
         return (
           <People title={t.flow.payers.title} note={t.flow.payers.note} first={draftPayers(work)} listed onTicked={live ? setTicked : undefined}
@@ -411,47 +424,39 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
     }
   };
 
-  // The step before shows under a finger: if that one is a sheet, so is what lies behind the two.
-  const peeking = earlier !== null && peeked === stepKey(place);
-  const whole = !low && !(peeking && isLow(earlier));
+  /** The steps on the page, the ones that came later over the ones before them. Those that are there already are never moved within it: they would lose where they are scrolled to. */
+  const drawn = [...new Set([...others, front])].filter(({ step }) => !isSheet(step)).sort((a, b) => a.key - b.key);
   return (
     <>
     <Sheet open={here && sheeted} onClose={() => back()} title={t.scan.title} held={reading}>
       {place.name === "scan" && (
         <ScanSheet given={start === "photo" && !leftScan.current ? photo : undefined} onBusy={setReading}
           onScanned={(result) => {
-            beforeScan.current = { lines: work.lines, currency, bought: work.bought };
+            beforeScan.current = { lines: work.lines, currency: work.currency, bought: work.bought };
             setScanned(result);
             setPrinted(result.total);
             setWork({ ...work, lines: result.lines, currency: result.currency, bought: result.bought });
             go({ name: "receipt", then: place.then });
           }}
           onType={() => {
-            beforeScan.current = { lines: work.lines, currency, bought: work.bought };
+            beforeScan.current = { lines: work.lines, currency: work.currency, bought: work.bought };
             go({ name: "receipt", then: place.then });
           }} />
       )}
     </Sheet>
-    <div key={rise} ref={run} className={whole ? "layer clear flow whole" : "layer clear flow"} inert={!here || sheeted}
+    <div key={rise} ref={run} className="layer clear flow" inert={!here || sheeted}
       // A field that is typed into brings the phone's keyboard: the sheet makes room for the list above it.
       onFocusCapture={(event) => { if (isLow(place) && (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) setRaised(true); }}>
-      {shown && (
+      {drawn.length > 0 && (
       <>
       {/* The plank of the expense stays in sight over a sheet. A finger on it moves nothing: neither the scenes there nor the screen. */}
       <div className="flow-sky" data-holds="" />
-      {/* What the steps slide over: the page from the plank down, or all of it. */}
+      {/* What the steps slide over, from the plank down: where two of them meet, the expense doesn't shine through. */}
       <div className="flow-back" />
-      {peeking && (
-        <motion.div ref={(layer: HTMLDivElement | null) => scrollTo(layer, scrolls.current.get(stepKey(earlier)))} className={isLow(earlier) ? "layer low" : "layer"} inert
-          style={wholeBefore ? { x: besideX } : { x: peekX, opacity: peekPale }}>{screen(earlier, false)}</motion.div>
-      )}
-      <AnimatePresence initial={false} custom={turn.current}>
-        {/* The frame of a step is clear: pulled aside, the step shows the one before it. */}
-        <motion.div key={stepKey(shown)} className="layer clear" custom={turn.current} variants={slide} initial="enter" animate="rest" exit="exit"
-          transition={{ ...spring.slide, zIndex: { duration: 0 } }}>
-          <Front pulling={pulling} low={low} level={wholeBefore} scrolled={scrolls.current.get(stepKey(shown))}>{screen(shown, !sheeted)}</Front>
-        </motion.div>
-      </AnimatePresence>
+      {drawn.map((one) => (
+        <Laid key={`${one.key}.${one.times}`} one={one} is={one === front ? "front" : path.includes(one) ? "under" : "leaves"} low={one === front ? low : isLow(one.step) && !one.raised}
+          pulling={pulling} work={work} draw={(live, work) => screen(one.step, live, work)} />
+      ))}
       </>
       )}
     </div>
@@ -459,39 +464,53 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   );
 }
 
-/** Puts what a step scrolls where it was left. */
-function scrollTo(layer: HTMLElement | null, top: number | undefined): void {
-  const list = layer?.querySelector<HTMLElement>(".scroll.step");
-  if (list && top) list.scrollTop = top;
-}
-
 /**
- * A step, with the strip at its left edge it is pulled back by. On its way
- * out it no longer answers: a second tap meant for it would count twice.
+ * A step where it lies, with the strip at its left edge it is pulled back
+ * by. Only the one in front answers: on its way out a second tap meant for
+ * it would count twice.
+ *
+ * What it shows is drawn anew with everything that is said on it while it is
+ * in front. The one under it follows when there is time for that, so that a
+ * tap doesn't wait for two of them, and one that leaves stays as it was.
  */
-function Front({ pulling, low, level = false, scrolled, children }: {
-  pulling: (x: MotionValue<number>) => Pulling;
+function Laid({ one, is, low, pulling, work, draw }: {
+  one: Turned; is: "front" | "under" | "leaves";
   /** A sheet under the plank of the expense, not the whole screen. */
   low: boolean;
-  /** The step before goes beside this one, not under it: it casts no shadow on that one. */
-  level?: boolean;
-  /** How far it was scrolled when it was left for a step in front of it: it comes back as it was. */
-  scrolled?: number | undefined;
-  children: ReactNode;
+  pulling: Pulling; work: Draft; draw: (live: boolean, work: Draft) => ReactNode;
 }) {
   const sheet = useRef<HTMLDivElement>(null);
-  // Before it is first drawn: it doesn't come at its top and jump from there.
-  useLayoutEffect(() => scrollTo(sheet.current, scrolled), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const x = useMotionValue(0);
-  const shadow = useTransform(x, (by) => (level ? "none" : lifted(by)));
-  usePull(sheet, pulling(x));
-  const present = useIsPresent();
-  useLetGo(sheet, !present);
+  const shade = useRef<HTMLDivElement>(null);
+  const live = is === "front";
+  const { place } = one;
+  useLayoutEffect(() => {
+    place.hold(sheet.current!, shade.current!);
+    // Before it is first seen: it doesn't come at its top and jump from there.
+    const list = sheet.current!.querySelector(".scroll.step");
+    if (list && one.top > 0) list.scrollTop = one.top;
+  }, [one, place]);
+  const at = live ? 0 : one.aside;
+  const drawn = useRef(false);
+  useLayoutEffect(() => {
+    // One that is only made ready stands where it is, also when a finger has it there already.
+    if (drawn.current || live) void place.go(at);
+    drawn.current = true;
+  }, [place, at]); // eslint-disable-line react-hooks/exhaustive-deps
+  usePull(sheet, pulling);
+  useLetGo(sheet, !live);
+
+  const later = useDeferredValue(work);
+  const last = useRef<{ draw: typeof draw; work: Draft; shows: ReactNode } | null>(null);
+  if (!last.current || (live ? last.current.draw !== draw : is === "under" && last.current.work !== later)) {
+    const seen = live ? work : later;
+    last.current = { draw, work: seen, shows: <PresenceContext value={THERE}>{draw(live, seen)}</PresenceContext> };
+  }
   return (
-    <motion.div ref={sheet} className={low ? "layer low" : "layer"} data-pull="" style={{ x, boxShadow: shadow }} inert={!present}>
-      {children}
+    <div ref={sheet} className={low ? "layer low" : "layer"} data-pull="" inert={!live}>
+      {last.current.shows}
       <div className="edge" />
-    </motion.div>
+      <div ref={shade} className="layer-shade" />
+    </div>
   );
 }
 
@@ -531,7 +550,7 @@ function People({ title, note, hint, first, recent = false, listed = false, grou
   // Whoever was in it already stands where they stood, and whoever is ticked now follows them: see `standing`.
   const chosen = listed ? ranked.filter((id) => picked.includes(id)) : standing(first, picked, ranked);
   const key = chosen.join();
-  useEffect(() => { onTicked?.(chosen); }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { onTicked?.(chosen); }, [key, onTicked]); // eslint-disable-line react-hooks/exhaustive-deps
   // The companies the user has split with lately, whatever the way was: the way is the one in the middle of the expense now.
   const companies = useMemo(() => {
     if (!recent) return [];

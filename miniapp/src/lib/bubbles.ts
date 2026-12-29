@@ -202,7 +202,18 @@ function spread(spots: Spot[], parts: readonly number[], { rx, ry }: Lens, view:
  */
 export function arrange(uses: readonly number[], view: Lens, ways = 1, seen = view): Field {
   const lens = { rx: seen.rx, ry: Math.min(seen.ry, seen.rx * 1.5) };
-  if (uses.length === 0) return { wide: WIDEST, spots: Array.from({ length: ways }, (_, i) => ({ x: 0, y: i * (ENOUGH + AIR), r: ENOUGH / 2 })), lens, over: false };
+  const told = [view.rx, view.ry, ways, ...uses].join();
+  if (last?.told !== told) last = { told, ...pack(uses, view, ways) };
+  const { wide, spots, ry } = last;
+  return { wide, spots, lens, over: ry > seen.ry - SIDE };
+}
+
+/** The field that was asked for last. It is asked for again as soon as less of it is seen, or all of it is back: it isn't put together a second time for that. */
+let last: ({ told: string } & Packed) | null = null;
+/** A field put together: how wide the widest is, where all of them are, and half of how tall all of it is. */
+interface Packed { wide: number; spots: readonly Spot[]; ry: number }
+function pack(uses: readonly number[], view: Lens, ways: number): Packed {
+  if (uses.length === 0) return { wide: WIDEST, spots: Array.from({ length: ways }, (_, i) => ({ x: 0, y: i * (ENOUGH + AIR), r: ENOUGH / 2 })), ry: 0 };
   const count = uses.length + ways;
   const usual = Math.max(NARROW, Math.min(BROAD, (2 * view.rx) / ABREAST));
   const room = ((uses.length * usual * usual + ways * WAY * WAY) * Math.PI) / 4 / COVER;
@@ -234,7 +245,7 @@ export function arrange(uses: readonly number[], view: Lens, ways = 1, seen = vi
   const own = Array<number>(ways).fill(0);
   spread(spots, [...uses.map((_, i) => 0.6 + 0.4 / Math.sqrt(1 + i)), ...own], box, view, 160, 0.4);
   const wide = spread(spots, [...weigh(uses), ...own], box, view, 90, 0.1);
-  return { wide, spots, lens, over: box.ry > seen.ry - SIDE };
+  return { wide, spots, ry: box.ry };
 }
 
 /** What is in the middle is at least this wide, next to the widest and in pixels: wide enough for its name. */

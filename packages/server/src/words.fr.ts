@@ -94,7 +94,7 @@ export const fr: Words = {
     "Ouvrez l’appli, touchez + et ajoutez un partage. De là, envoyez-le à vos amis\u00a0: ils ouvrent le lien, choisissent leur nom " +
     "et voient leur part. Je vous écris ici quand quelqu’un vous ajoute à un partage, le modifie ou vous rembourse.\n\n" +
     "Envoyez la photo d’un ticket dans cette discussion\u00a0: l’appli s’ouvre avec les lignes déjà lues, il ne reste qu’à dire qui a pris quoi.\n\n" +
-    "Sur iPhone, les paiements Apple Pay peuvent s’ajouter tout seuls\u00a0: dans l’appli, Paramètres → Apple Pay.\n\n" +
+    "En magasin, quand vous approchez l’iPhone du terminal, l’achat peut s’ajouter tout seul\u00a0: dans l’appli, Paramètres → Apple Pay.\n\n" +
     `Pour inviter des amis dans un groupe, tapez @${bot} dans n’importe quelle discussion et choisissez le groupe\u00a0: il suffit de toucher le bouton pour en faire partie.`,
   receipt: "🧾 Un ticket\u00a0? Je lis ce qu’il y a dessus, et vous dites qui a pris quoi.",
   done: "C’est fait",

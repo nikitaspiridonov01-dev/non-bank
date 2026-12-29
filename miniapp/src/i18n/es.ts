@@ -849,7 +849,7 @@ const more: PartWords["more"] = {
   wallets: "Billeteras cripto",
   walletsNote: "Saldos y transferencias por dirección",
   pay: "Apple Pay",
-  payNote: "Las compras se añaden solas",
+  payNote: "Las compras en tiendas se añaden solas",
   receiptDate: "Usar la fecha del recibo",
   receiptDateNote: "Si el recibo tiene fecha, será la fecha del gasto",
   share: "Compartir Non Bank",
@@ -1069,7 +1069,8 @@ Esto es lo que tengo:
 const pay: PartWords["pay"] = {
   title: "Apple Pay",
   head: "Las compras se añaden solas",
-  note: "Paga con tu iPhone, y la tienda y el importe ya están en tu lista. Solo queda elegir con quién repartirlo.",
+  note: "Paga en una tienda con tu iPhone, y la tienda y el importe ya están en tu lista. Solo queda elegir con quién repartirlo.",
+  only: ["Solo funciona cuando acercas el iPhone al lector", "Lo que pagas con Apple Pay en internet o dentro de una app no llega: de eso el iPhone no avisa."],
   once: "Se configura una sola vez, en tu iPhone, en la app Atajos de Apple.",
   which: "Versión de iOS",
   versions: { earlier: "iOS 17–26", latest: "iOS 27" },
@@ -1092,9 +1093,9 @@ const pay: PartWords["pay"] = {
   waiting: "Esperando a tu iPhone",
   waitingNote: "En cuanto dé señales, se verá aquí.",
   works: "¡Tu iPhone ha dado señales!",
-  worksNote: "Ahora paga algo con él.",
+  worksNote: "Ahora paga algo con él en una tienda.",
   bare: "Ha llegado algo, pero sin tienda ni importe",
-  bareNote: "Compara la acción con la imagen. Si es igual, prueba con un pago de verdad.",
+  bareNote: "Compara la acción con la imagen. Si es igual, prueba con un pago de verdad en una tienda.",
 
   on: "Funciona",
   last: "Lo último",
@@ -1109,7 +1110,6 @@ const pay: PartWords["pay"] = {
   start: "Configurar",
 
   limits: [
-    "Lo que pagas en internet o dentro de una app no llega: de eso el iPhone no avisa.",
     "¿No llega nada? En los ajustes del iPhone, en *Apps*, *Cartera* (o *Wallet*), los datos móviles tienen que estar activados.",
     "La tienda y el importe pasan por nuestro servidor y se borran de allí en cuanto la app los tiene.",
   ],

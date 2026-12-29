@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { along, aside, dim, dismissed, DOWN_FAR, downwards, gives, held, intent, leaves, pulledDown, pulls, remember, sideways, speed, thrownMs, turns } from "../src/lib/swipe.ts";
+import { along, dim, dismissed, DOWN_FAR, downwards, gives, held, intent, leaves, pale, pulledDown, pulls, remember, sideways, speed, thrownMs, turns } from "../src/lib/swipe.ts";
 
 describe("what a finger means", () => {
   it("waits until the finger has gone somewhere", () => {
@@ -128,20 +128,20 @@ describe("how fast the finger goes", () => {
 });
 
 describe("what lies under a screen", () => {
-  it("waits aside while the screen covers it and comes back as the screen leaves", () => {
-    expect(aside(1)).toBe(-22);
-    expect(aside(0.5)).toBe(-11);
-    expect(aside(0)).toBeCloseTo(0);
-    expect(aside(1.4)).toBe(-22);
-    expect(aside(-1)).toBeCloseTo(0);
-  });
-
   it("is darker the further aside it is", () => {
     expect(dim(-22)).toBeCloseTo(0.12);
     expect(dim(-11)).toBeCloseTo(0.06);
     expect(dim(-60)).toBeCloseTo(0.12);
     expect(dim(0)).toBe(0);
     expect(dim(100)).toBe(0);
+  });
+
+  it("gets pale where it is a step under the next one, but not where it waits beside it", () => {
+    expect(pale(-26, -26)).toBeCloseTo(0.6);
+    expect(pale(-13, -26)).toBeCloseTo(0.3);
+    expect(pale(0, -26)).toBe(0);
+    expect(pale(100, -26)).toBe(0);
+    expect([pale(-100, -100), pale(-26, -100)]).toEqual([0, 0]);
   });
 });
 

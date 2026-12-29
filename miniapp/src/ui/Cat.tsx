@@ -3,7 +3,7 @@ import { type CSSProperties, memo } from "react";
 import "./cat.css";
 
 type Shape = [color: string, path: string];
-interface Drawing { still: Shape[]; eyes: Shape[]; tail: Shape[]; hue: number; delay: number }
+interface Drawing { still: Shape[]; eyes: Shape[]; tail: Shape[]; hue: number }
 
 const drawings = new Map<string, Drawing>();
 
@@ -30,8 +30,6 @@ function drawing(id: string): Drawing {
       eyes: shapes((part) => (part === "eye" ? "" : null)),
       tail: shapes((part) => (part === "tail" ? "" : null)),
       hue,
-      // Every cat blinks in its own time.
-      delay: -(([...id].reduce((sum, char) => sum + char.charCodeAt(0), 0) * 37) % 6000),
     };
     drawings.set(id, known);
   }
@@ -42,10 +40,9 @@ const paths = (shapes: Shape[]) => shapes.map(([color, path]) => <path key={colo
 
 /** A cat standing on the lower edge of its box. Sizes in tens keep its pixels even. */
 export const Cat = memo(function Cat({ id, size = 40, asleep = false }: { id: string; size?: number; asleep?: boolean }) {
-  const { still, eyes, tail, delay } = drawing(id);
+  const { still, eyes, tail } = drawing(id);
   return (
-    <svg className={asleep ? "cat asleep" : "cat"} width={size} height={size * 0.9} viewBox="0 0 10 9" shapeRendering="crispEdges"
-      style={{ "--delay": `${delay}ms` } as CSSProperties} aria-hidden="true">
+    <svg className={asleep ? "cat asleep" : "cat"} width={size} height={size * 0.9} viewBox="0 0 10 9" shapeRendering="crispEdges" aria-hidden="true">
       <g className="cat-tail">{paths(tail)}</g>
       {paths(still)}
       <g className="cat-eyes">{paths(eyes)}</g>

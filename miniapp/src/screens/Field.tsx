@@ -4,8 +4,7 @@
 // don't, they are those of the bubble of an expense as well.
 
 import { type Category, MAX_CATEGORY_TITLE, categoryHue } from "@nonbank/core";
-import { type MotionValue, motion } from "motion/react";
-import { type ReactNode, type RefObject, useDeferredValue, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useDeferredValue, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useApp } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
@@ -19,7 +18,9 @@ import { burst } from "../ui/burst.ts";
 import { restKeysNow } from "../ui/frame.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Tap, isCalm, typedInto } from "../ui/kit.tsx";
+import { comeFrom, standsAt } from "../ui/moves.ts";
 import { Pic } from "../ui/Pic.tsx";
+import { SLIDE } from "../ui/slide.ts";
 import { LEAVE_MS, useCategoriesByUse, useUses } from "./Bubbles.tsx";
 
 /** How long a chosen bubble is looked at before the field closes. */
@@ -39,19 +40,27 @@ const [TALL, UNDER] = [14.4, 0.2];
 const SPARED = 0.95;
 /** How far below the upper edge the middle of a bubble is when it is gone, and when it is itself again, in parts of its radius: what is over the edge is gone, and what is cut off one that has its middle well inside is under a veil. */
 const [GONE, WHOLE] = [-1.1, 0.5];
-/** A bubble on the page: its name and the picture above it, how wide that name is as it is set, whether it has it on it, and where it was drawn last, counted from the middle of the upper edge of the field. */
-interface Known { label: HTMLElement; pic: HTMLElement | null; text: string | null; wide: number; named: boolean; spot: Spot | undefined }
+/** A bubble on the page: its name and the picture above it, how wide that name is as it is set, how much larger it is written, whether it has it on it, and where it was drawn last, counted from the middle of the upper edge of the field. */
+interface Known { label: HTMLElement; pic: HTMLElement | null; text: string | null; wide: number; grown: number; named: boolean; spot: Spot | undefined }
 const bubbles = new WeakMap<HTMLElement, Known>();
 const known = (node: HTMLElement): Known => {
   let one = bubbles.get(node);
-  if (!one) bubbles.set(node, one = { label: node.querySelector(".bubble-name")!, pic: node.querySelector(".pic, .bubble-way"), text: null, wide: 0, named: true, spot: undefined });
+  if (!one) bubbles.set(node, one = { label: node.querySelector(".bubble-name")!, pic: node.querySelector(".pic, .bubble-way"), text: null, wide: 0, grown: 1, named: true, spot: undefined });
   return one;
+};
+/** How a bubble is put there and that large, next to how wide it is on the page. */
+const put = ({ x, y }: Spot, size: number) => `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${size.toFixed(3)})`;
+/** A bubble as it is seen at this moment, whoever moves it: where, how pale, and how much larger its name is written. */
+const seen = (node: HTMLElement) => {
+  const [{ transform, opacity }, name] = [getComputedStyle(node), getComputedStyle(known(node).label).transform];
+  const { m41: x, m42: y, a } = new DOMMatrixReadOnly(transform);
+  return { spot: a > 0 ? { x, y, r: (a * WIDEST) / 2 } : undefined, opacity, grown: new DOMMatrixReadOnly(name).a };
 };
 /** A finger that moved less than this, in pixels, has tapped. */
 const TAP = 8;
 /** How much later a bubble comes in when the field opens for every pixel it is away from the middle, and how long each takes. */
 const [RING_MS, GROW_MS] = [0.8, 340];
-/** How long the bubbles take to their new places when there are others among them, or their room is another one. */
+/** How long the bubbles take to their new places when there are others among them, or their room is another one, and a finger is on them meanwhile. */
 const SHIFT_MS = 300;
 /** As far under the line that is typed into is what was found, in pixels, however much room there is below it. */
 const UNDER_LINE = 26;
@@ -59,8 +68,12 @@ const UNDER_LINE = 26;
 const OVER_KEYS = 5;
 /** Out a little too far and back: how a bubble arrives at its size. */
 const overshoot = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
+/** With every letter that is typed the browser takes the bubbles to their new places: off at once, and slower and slower after that, so that the next letter finds them on an even way. One that wasn't there comes the way `overshoot` says. */
+const [SETTLING, COMING] = [{ ...SLIDE, duration: 320, easing: "cubic-bezier(0.25, 0.9, 0.3, 1)" }, { ...SLIDE, duration: 320, easing: "cubic-bezier(0.333, 1.4, 0.667, 1)" }];
 /** Off at once, and slower towards the end. */
 const settling = (t: number) => 1 - (1 - t) ** 3;
+/** How much of its time something has had that began then and takes that long. A frame is of the moment when it was begun, which may be a little before that. */
+const part = (now: number, since: number, ms: number) => Math.min(1, Math.max(0, (now - since) / ms));
 
 /** A bubble that is no category and leads somewhere else: `go` is told which one was tapped. */
 interface Way { key: string; title: string; label?: string; face: ReactNode; go: (from: HTMLElement) => void }
@@ -79,21 +92,19 @@ interface Round { x: number; y: number; r: number }
  *
  * `here` says which of them there are, as they take their places: numbers
  * of `kinds`, and after them those of the `ways`, counted on from there.
- * When it is said anew the bubbles that stay glide to their new places,
- * and the others grow or are gone where they stood. `under`: there is a
+ * When it is said anew the bubbles that stay go to their new places, and
+ * the others grow or are gone where they stood. `under`: there is a
  * line over them that is typed into, and they are what was found for it:
  * they stay close to it when they are few. Until something is asked,
  * `asked`, they keep the places they have without the line, also when less
  * of the field is seen under it. `away`: that one is drawn by somebody
  * else for now.
  */
-function Circles({ kinds, here, ways, value, y, under = false, asked = false, away = null, closing = false, places, onPick, onChoose }: {
+function Circles({ kinds, here, ways, value, under = false, asked = false, away = null, closing = false, places, onPick, onChoose }: {
   kinds: readonly Category[];
   here: readonly number[];
   ways: readonly Way[];
   value: string;
-  /** What moves the field as a whole, from outside. */
-  y?: MotionValue<number> | undefined;
   under?: boolean;
   asked?: boolean;
   away?: number | null;
@@ -123,7 +134,9 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
   const frame = useRef(0);
   const glide = useRef<{ x: number; y: number } | null>(null);
   const popped = useRef<{ index: number; since: number } | null>(null);
-  /** Where they were when they set out for the places they have now. */
+  /** The browser takes them to the places they have now, by these. */
+  const going = useRef<Animation[]>([]);
+  /** A finger came in between: where they were then, and since when they go on from there. */
   const shift = useRef<{ from: ReadonlyMap<HTMLElement, Spot | undefined>; since: number } | null>(null);
   /** Since when the bubbles are going: all of them when the field closes, all but the chosen one when one is chosen. */
   const leaving = useRef<number | null>(null);
@@ -135,16 +148,16 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
   /** Everything is drawn here, straight onto the bubbles: many times a second, and nothing else on the screen has to hear of it. */
   const draw = (now: number): boolean => {
     const { wide, top, spots, here } = field.current;
-    const passed = shift.current ? Math.min(1, (now - shift.current.since) / SHIFT_MS) : 1;
+    const passed = shift.current ? part(now, shift.current.since, SHIFT_MS) : 1;
     let moving = passed < 1;
-    const seen: (Spot | undefined)[] = [];
+    const places: (Spot | undefined)[] = [];
     const from: number[] = [];
-    look(field.current, at.current).forEach((spot, s) => { seen[here[s]!] = { ...spot, y: spot.y + top }; from[here[s]!] = Math.hypot(spots[s]!.x, spots[s]!.y); });
+    look(field.current, at.current).forEach((spot, s) => { places[here[s]!] = { ...spot, y: spot.y + top }; from[here[s]!] = Math.hypot(spots[s]!.x, spots[s]!.y); });
     nodes.current.forEach((node, i) => {
       if (!node) return;
       const one = known(node);
       if (i === gone.current) { one.spot = undefined; node.style.transform = "scale(0)"; return; }
-      const [to, was] = [seen[i], shift.current?.from.get(node)];
+      const [to, was] = [places[i], shift.current?.from.get(node)];
       let spot = to;
       if (passed < 1) {
         const by = settling(passed);
@@ -157,18 +170,18 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
       // How large it is seen, next to how wide it is on the page.
       const whole = (2 * spot.r) / WIDEST;
       let size = whole;
-      const age = isCalm() ? 1 : Math.min(1, Math.max(0, (now - born.current - (from[i] ?? 0) * RING_MS) / GROW_MS));
+      const age = isCalm() ? 1 : part(now, born.current + (from[i] ?? 0) * RING_MS, GROW_MS);
       if (age < 1) moving = true;
       size *= age <= 0 ? 0 : overshoot(age);
-      const pop = popped.current?.index === i ? Math.min(1, (now - popped.current.since) / 180) : 0;
+      const pop = popped.current?.index === i ? part(now, popped.current.since, 180) : 0;
       if (popped.current?.index === i && pop < 1) moving = true;
       size *= 1 + 0.24 * (pop === 0 ? 0 : overshoot(pop));
       if (leaving.current !== null && popped.current?.index !== i) {
-        const gone = isCalm() ? 1 : Math.min(1, (now - leaving.current) / LEAVE_MS);
+        const gone = isCalm() ? 1 : part(now, leaving.current, LEAVE_MS);
         if (gone < 1) moving = true;
         size *= 1 - gone * gone;
       }
-      node.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px) scale(${size.toFixed(3)})`;
+      node.style.transform = put(spot, size);
       // The field has no upper edge to be cut along. A bubble that goes over it fades as a whole, the more of it is over.
       // One that waits there while the field is at rest is pale, and says that there is more up there; the lower edge is that
       // of the screen, where everybody knows.
@@ -183,7 +196,7 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
       if (one.text !== label.textContent) { one.text = label.textContent; one.wide = label.scrollWidth + 1; }
       const set = SET * whole;
       const fit = Math.min((WIDEST * ROOM) / one.wide, Math.max(READ, (SET * 2 * spot.r) / wide) / set);
-      const grown = Math.max(fit, LEAST / set);
+      const grown = one.grown = Math.max(fit, LEAST / set);
       const named = 2 * spot.r >= NAMED * (one.named ? SPARED : 1);
       // It has its name or it hasn't: where the field comes to rest, no name is left half way.
       if (one.named !== named) { one.named = named; node.classList.toggle("bare", !named); }
@@ -200,8 +213,16 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
     }
     return moving;
   };
+  /** What the browser was moving is drawn from here on, and goes on from where it is seen. */
+  const takeOver = () => {
+    if (!going.current.some(({ playState }) => playState === "running")) return;
+    shift.current = { from: new Map(nodes.current.flatMap((node) => (node ? [[node, seen(node).spot] as const] : []))), since: performance.now() };
+    for (const one of going.current) one.cancel();
+    draw(shift.current.since);
+  };
   /** Draws while anything is still moving: bubbles coming in, the field gliding to rest, one of them swelling. */
   const run = () => {
+    takeOver();
     cancelAnimationFrame(frame.current);
     let before = performance.now();
     const step = (now: number) => {
@@ -233,7 +254,7 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
     if (!element || width === 0 || height === 0) return null;
     // The lowest of a phone's screen is round at the corners and has a bar of the phone's own, and a keyboard may lie over it: bubbles are moved through there, but none is at rest there.
     const { paddingTop, paddingBottom } = getComputedStyle(element);
-    return { width, height, above: parseFloat(paddingTop) || 0, below: parseFloat(paddingBottom) || 0, edge: element.offsetTop };
+    return { width, height, above: parseFloat(paddingTop) || 0, below: parseFloat(paddingBottom) || 0, edge: standsAt(element) };
   };
   /** What was seen of the field when there was no line over it. */
   const open = useRef<{ rx: number; ry: number } | null>(null);
@@ -259,23 +280,45 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
   };
   const placed = useRef(place);
   placed.current = place;
-  /** Others are here, or the room is another one: they go to their new places from where they are seen now, with the first of them in the middle. */
+  /**
+   * Others are here, or the room is another one: they go to their new places from where they are seen now, with the first of them in
+   * the middle. The browser takes them there, and the field with them if it has moved as a whole. While a keyboard is coming or going
+   * the phone has other things to do than to draw them here, and they would halt on the way. Where the line comes or goes, they move
+   * as all of the screen does that makes room for it.
+   */
+  const lined = useRef(under);
   const moveOn = () => {
-    const { edge } = measured.current;
-    if (popped.current || !placed.current()) return;
-    // The upper edge they are counted from may be another one by now, and they aren't seen to jump with it.
-    const by = edge - measured.current.edge;
-    const from = new Map<HTMLElement, Spot | undefined>();
-    for (const node of nodes.current) {
-      if (!node) continue;
-      const { spot } = known(node);
-      from.set(node, spot && { ...spot, y: spot.y + by });
-    }
-    shift.current = isCalm() ? null : { from, since: performance.now() };
-    glide.current = null;
+    if (popped.current || leaving.current !== null) return;
+    const [{ edge }, was] = [measured.current, nodes.current.map((node) => node && seen(node))];
+    if (!placed.current()) return;
+    // What was still coming in, or gliding to rest, goes there as well.
+    cancelAnimationFrame(frame.current);
+    for (const one of going.current) one.cancel();
+    going.current = [];
+    shift.current = glide.current = null;
     at.current = { x: 0, y: 0 };
     middle.current = -1;
-    run();
+    born.current = -Infinity;
+    draw(performance.now());
+    const go = lined.current === under ? SETTLING : SLIDE;
+    lined.current = under;
+    comeFrom(box.current, edge - measured.current.edge, go);
+    if (isCalm()) return;
+    nodes.current.forEach((node, i) => {
+      const [then, now] = [was[i], node && known(node)];
+      if (!node || !then || !now || i === gone.current) return;
+      const [from, to] = [then.spot, now.spot];
+      if (!from && !to) return;
+      const [pale, clear] = [then.opacity, to ? node.style.opacity || "1" : then.opacity];
+      going.current.push(node.animate([
+        { transform: from ? put(from, (2 * from.r) / WIDEST) : put(to!, 0), ...(pale !== clear && { opacity: pale }) },
+        { transform: to ? node.style.transform : put(from!, 0), ...(pale !== clear && { opacity: clear }) },
+      ], from ? go : COMING));
+      // The letters of its name keep the size they can be read at, however large it gets.
+      if (from && to && Math.abs(then.grown / now.grown - 1) > 0.01) {
+        going.current.push(now.label.animate([{ transform: `scale(${then.grown})` }, { transform: `scale(${now.grown})` }], go));
+      }
+    });
   };
   // The field begins as it always is, what is used most in the middle and everything in its place around it.
   useLayoutEffect(() => {
@@ -303,7 +346,7 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
   }, [those]);
   // The one that was away is back, and is drawn where it belongs.
   useLayoutEffect(() => {
-    run();
+    draw(performance.now());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [away]);
   useImperativeHandle(places, () => (index) => {
@@ -342,6 +385,7 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
   const down = (event: React.PointerEvent) => {
     if (chosen !== null || closing || !event.isPrimary) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    takeOver();
     cancelAnimationFrame(frame.current);
     glide.current = null;
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: 0, vx: 0, vy: 0, time: performance.now() };
@@ -397,6 +441,7 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
     let rest = 0;
     const wheel = (event: WheelEvent) => {
       event.preventDefault();
+      takeOver();
       cancelAnimationFrame(frame.current);
       glide.current = null;
       at.current = { x: at.current.x + event.deltaX, y: at.current.y + event.deltaY };
@@ -430,13 +475,13 @@ function Circles({ kinds, here, ways, value, y, under = false, asked = false, aw
   return (
     // A finger going sideways here moves the field: the screen under it is not pulled back by it. What is typed into the
     // line over it stays typed into: a press on a bubble takes the keyboard away only once the bubble is chosen.
-    <motion.div className={under ? "bubbles under" : "bubbles"} ref={box} style={y ? { y } : undefined} data-holds="" role="group" aria-label={t.compose.category}
+    <div className={under ? "bubbles under" : "bubbles"} ref={box} data-holds="" role="group" aria-label={t.compose.category}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { drag.current = null; settle(); }} onClick={clicked}
       onMouseDown={under ? (event) => event.preventDefault() : undefined}>
       {kinds.map((kind, i) => bubble(i, kind.id, kind.id === value ? "on" : "", categoryTitle(kind), <Pic emoji={kind.emoji} size={48} />,
         { "aria-pressed": kind.id === value, style: { "--hue": categoryHue(i, kinds.length) } as React.CSSProperties }))}
       {ways.map((way, i) => bubble(kinds.length + i, way.key, `way ${way.key}`, way.title, way.face, way.label ? { "aria-label": way.label } : {}))}
-    </motion.div>
+    </div>
   );
 }
 
@@ -447,8 +492,8 @@ const GLASS = drawn("M2 0h4v1h-4zM1 1h2v1h-2zM5 1h2v1h-2zM0 2h2v3h-2zM6 2h2v3h-2
 
 /** The left end of the line is a circle that wide, in pixels, with the glass in the middle of it: as the bubble of the glass is. */
 const CAP = 48;
-/** How long the glass flies between its place among the bubbles and the line, how long the line takes to roll out of it, and to roll up into it. */
-const [FLY_MS, ROLL_MS, CURL_MS] = [320, 230, 150];
+/** How long the line takes to roll out of the glass that has flown up, to roll up into it, and how long the name of the bubble is seen on it as it leaves and as it is back. */
+const [ROLL_MS, CURL_MS, NAME_MS] = [230, 150, 110];
 /** The ground of the line on its way: how it is moved, and how much of it is there. Drawn at `at`, it is seen as the whole line there, or as the bubble of the glass. */
 const rolled = (at: DOMRect, line: DOMRect) => ({ transform: `translate(${line.left - at.left}px, ${line.top - at.top}px) scale(1)`, clipPath: "inset(0px 0px 0px 0px round 16px)" });
 const rounded = (at: DOMRect, { x, y, r }: Round) => ({
@@ -467,16 +512,15 @@ const rounded = (at: DOMRect, { x, y, r }: Round) => ({
  * bubbles stay the ones they were. With every letter those that can't be
  * meant are gone, the others get larger and come together under the line,
  * and the likeliest is in the middle. What isn't there is made: the plus
- * takes the word that was typed along. The way back is the same backwards.
+ * takes the word that was typed along, and with nothing else left so does
+ * the enter key. The way back is the same backwards.
  */
-export function CategoryField({ value, closing = false, looking, y, onChoose, onNew, onLook }: {
+export function CategoryField({ value, closing = false, looking, onChoose, onNew, onLook }: {
   value: string;
   /** The field is about to go: its bubbles get small and are gone, `LEAVE_MS` later. */
   closing?: boolean;
   /** One is looked up by its name. The one that shows the field says so, for it may have to make room. */
   looking: boolean;
-  /** What moves the field while there is room made for it: the line stands still meanwhile, a phone looks where it is typed into. */
-  y?: MotionValue<number>;
   onChoose: (category: Category) => void;
   /** Called with what was typed, to be the name of the new one: nothing, if nothing was. */
   onNew: (title: string) => void;
@@ -492,60 +536,84 @@ export function CategoryField({ value, closing = false, looking, y, onChoose, on
   const later = useDeferredValue(typed.trim());
   const asked = looking ? later : "";
   const title = titled(asked);
-  const here = useMemo(() => {
-    const plus = kinds.length + (many ? 1 : 0);
-    if (!looking || asked === "") return Array.from({ length: plus + 1 }, (_, i) => i).filter((i) => !looking || i !== glass);
-    const found = kindsFor(asked, kinds, pastWith(expenses, splits, kinds));
-    // One that is called just so is there already.
-    return nameTaken(kinds, null, asked) ? found : [...found, plus];
-  }, [looking, asked, kinds, many, glass, expenses, splits]);
+  const plus = kinds.length + (many ? 1 : 0);
+  /** What is left with that word looked up: those it may mean, the likeliest first, and the way to a new one. One that is called just so is there already. */
+  const left = useCallback((word: string) => {
+    const found = kindsFor(word, kinds, pastWith(expenses, splits, kinds));
+    return nameTaken(kinds, null, word) ? found : [...found, plus];
+  }, [kinds, plus, expenses, splits]);
+  const here = useMemo(() => (looking && asked !== "" ? left(asked) : Array.from({ length: plus + 1 }, (_, i) => i).filter((i) => !looking || i !== glass)), [looking, asked, left, plus, glass]);
 
   const line = useRef<HTMLLabelElement>(null);
   const ground = useRef<HTMLSpanElement>(null);
   const places = useRef<((index: number) => Round | null) | null>(null);
-  /** The bubble the line is rolled out of, as it was seen when it was tapped. */
-  const tapped = useRef<Round | null>(null);
+  /** The bubble the line is rolled out of, as it was seen when it was tapped, and how far over the middle of it the glass is: under it is its name. */
+  const tapped = useRef<Round & { up: number } | null>(null);
   /** Where the line stood that is on its way back to the bubbles, and whether it is there: then the bubble is back, and what flew fades over it. */
   const [landing, setLanding] = useState<{ from: DOMRect; there: boolean } | null>(null);
   /** One was chosen: the line is gone with the bubbles that make way for it. */
   const [chosen, setChosen] = useState(false);
   const lookUp = (from: HTMLElement) => {
-    const { left, top, width } = from.getBoundingClientRect();
-    tapped.current = { x: left + width / 2, y: top + width / 2, r: width / 2 };
+    const [{ left, top, width }, glass] = [from.getBoundingClientRect(), from.querySelector("svg")!.getBoundingClientRect()];
+    tapped.current = { x: left + width / 2, y: top + width / 2, r: width / 2, up: top + width / 2 - glass.top - glass.height / 2 };
     setLanding(null);
     onLook(true);
   };
   const leave = () => {
     const stood = line.current?.getBoundingClientRect() ?? null;
-    // The keys go first: the bubbles take their places in the room there is without them.
-    restKeysNow();
     setLanding(isCalm() || !stood ? null : { from: stood, there: false });
     setTyped("");
     onLook(false);
+    // The keys go before any of it is drawn: the bubbles take their places in the room there is without them.
+    restKeysNow();
   };
   useBack(looking, leave);
   // Only the ground of the line flies, with the glass on it. What is typed into is there from the start and doesn't move: a
-  // phone would bring it into view, and all of the page with it, from wherever it is seen when it is taken.
+  // phone would bring it into view, and all of the page with it, from wherever it is seen when it is taken. What it is cut
+  // out to is drawn anew on every frame, and is a thing of its own for that: where it flies is not held up by it.
   useLayoutEffect(() => {
     const [flying, from] = [ground.current, tapped.current];
-    const at = flying?.getBoundingClientRect();
-    if (!flying || !at || isCalm()) return;
+    if (!flying || !from || isCalm()) return;
+    const [at, [roll, picture, name]] = [flying.getBoundingClientRect(), flying.children as unknown as [Element, Element, Element]];
+    /** The glass over the middle, as it is in the bubble: in the pixels of the line. */
+    const over = { transform: `translateY(${((-from.up * CAP) / (2 * from.r)).toFixed(1)}px)` };
     if (looking) {
-      if (!from) return;
       const [bubble, whole] = [rounded(at, from), rolled(at, at)];
-      flying.animate([{ transform: bubble.transform }, { transform: whole.transform }], { duration: FLY_MS, easing: "cubic-bezier(0.25, 0.9, 0.3, 1)" });
-      flying.animate([{ clipPath: bubble.clipPath }, { clipPath: whole.clipPath }], { duration: ROLL_MS, delay: FLY_MS - ROLL_MS, easing: "cubic-bezier(0.3, 0.7, 0.3, 1)", fill: "backwards" });
+      flying.animate([{ transform: bubble.transform }, { transform: whole.transform }], SLIDE);
+      picture.animate([over, { transform: "none" }], SLIDE);
+      name.animate([{ opacity: 1 }, { opacity: 0 }], NAME_MS);
+      roll.animate([{ clipPath: bubble.clipPath }, { clipPath: whole.clipPath }], { duration: ROLL_MS, delay: SLIDE.duration - ROLL_MS, easing: "cubic-bezier(0.3, 0.7, 0.3, 1)", fill: "backwards" });
       return;
     }
     const to = landing && glass !== null ? places.current?.(glass) : null;
     if (!landing || !to) return setLanding(null);
     const [whole, bubble] = [rolled(at, landing.from), rounded(at, to)];
-    flying.animate([{ clipPath: whole.clipPath }, { clipPath: bubble.clipPath }], { duration: CURL_MS, easing: "cubic-bezier(0.3, 0.7, 0.3, 1)", fill: "forwards" });
-    const flight = flying.animate([{ transform: whole.transform }, { transform: bubble.transform }], { duration: FLY_MS, easing: "cubic-bezier(0.4, 0.1, 0.2, 1)", fill: "forwards" });
+    roll.animate([{ clipPath: whole.clipPath }, { clipPath: bubble.clipPath }], { duration: CURL_MS, easing: "cubic-bezier(0.3, 0.7, 0.3, 1)", fill: "both" });
+    picture.animate([{ transform: "none" }, over], { ...SLIDE, fill: "both" });
+    name.animate([{ opacity: 0 }, { opacity: 1 }], { duration: NAME_MS, delay: SLIDE.duration - NAME_MS, fill: "forwards" });
+    const flight = flying.animate([{ transform: whole.transform }, { transform: bubble.transform }], { ...SLIDE, fill: "both" });
     flight.onfinish = () => setLanding((now) => now && { ...now, there: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once as the line comes, and once as it goes
   }, [looking]);
 
+  /**
+   * With nothing found the key that ends the typing does what a tap on the
+   * plus does, the one bubble there is. The bubbles may be a moment behind
+   * the letters: what counts is what the line says. With something found it
+   * only puts the keyboard away, as in every line that finds (ui/frame.ts).
+   */
+  const enter = (event: React.KeyboardEvent) => {
+    const word = typed.trim();
+    if (event.key !== "Enter" || event.nativeEvent.isComposing || word === "" || left(word)[0] !== plus) return;
+    event.preventDefault();
+    // The keyboard stays: the new one's name is typed on.
+    event.stopPropagation();
+    haptic.tap();
+    onNew(titled(word));
+  };
+
+  /** What flies: the ground that is rolled out, and on it what the bubble shows. */
+  const ROLLED = <><i />{GLASS}<small>{t.category.find}</small></>;
   const ways: Way[] = [{ key: "new", title: title || t.category.add, ...(looking && { label: title ? `${t.category.new}: ${title}` : t.category.new }), face: PLUS, go: () => onNew(title) }];
   if (many) ways.unshift({ key: "find", title: t.category.find, face: GLASS, go: lookUp });
   return (
@@ -555,17 +623,17 @@ export function CategoryField({ value, closing = false, looking, y, onChoose, on
           {/* A tap on what is over the field puts the line away, as one beside a sheet does a sheet. */}
           <div className="look-out" aria-hidden="true" onClick={leave} />
           <label ref={line} className={chosen ? "look gone" : "look"}>
-            <span ref={ground} className="look-ground" aria-hidden="true">{GLASS}</span>
+            <span ref={ground} className="look-ground" aria-hidden="true">{ROLLED}</span>
             <input id="find-kind" ref={typedInto} type="search" enterKeyHint="search" value={typed} placeholder={t.category.findOne} autoComplete="off" autoCorrect="off" data-finds=""
-              onChange={(event) => setTyped(event.target.value.slice(0, MAX_CATEGORY_TITLE))} />
+              onChange={(event) => setTyped(event.target.value.slice(0, MAX_CATEGORY_TITLE))} onKeyDown={enter} />
             {/* It takes away what is typed, and with nothing typed the line. */}
             <Tap className="search-clear" aria-label={typed ? t.erase : t.close} feel={typed ? null : "tap"} onClick={() => (typed ? setTyped("") : leave())}><Icon name="close" size={18} /></Tap>
           </label>
         </>
       )}
-      {landing && !looking && <span ref={ground} className={landing.there ? "look-ground landing there" : "look-ground landing"} aria-hidden="true" onTransitionEnd={() => setLanding(null)}>{GLASS}</span>}
-      <Circles kinds={kinds} here={here} ways={ways} value={value} y={y} under={looking || chosen} asked={asked !== ""} away={looking || landing?.there === false ? glass : null} closing={closing} places={places}
-        onPick={() => setChosen(true)} onChoose={(kind) => { if (looking) restKeysNow(); onChoose(kind); }} />
+      {landing && !looking && <span ref={ground} className={landing.there ? "look-ground landing there" : "look-ground landing"} aria-hidden="true" onTransitionEnd={() => setLanding(null)}>{ROLLED}</span>}
+      <Circles kinds={kinds} here={here} ways={ways} value={value} under={looking || chosen} asked={asked !== ""} away={looking || landing?.there === false ? glass : null} closing={closing} places={places}
+        onPick={() => setChosen(true)} onChoose={(kind) => { onChoose(kind); if (looking) restKeysNow(); }} />
     </>
   );
 }

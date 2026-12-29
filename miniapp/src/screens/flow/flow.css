@@ -3,12 +3,13 @@
 .flow[data-pulled] { box-shadow: 0 0 40px rgb(0 0 0 / 0.25); }
 /* The plank over a sheet: nothing there answers a finger. */
 .flow-sky { position: absolute; inset: 0 0 auto; height: var(--scene); }
-/* What the steps slide over: the page from the plank down. A step that takes the whole screen has all of it behind it, a moment after it has come: until then the plank shows beside it. */
+/* What the steps slide over: the page from the plank down. */
 .flow-back { position: absolute; inset: var(--scene) 0 0; background: var(--page); }
-.flow.whole > .flow-back { top: 0; transition: top 0s 0.3s; }
-/* The frame of a step spans the screen, a sheet only what is under the plank: over the plank a finger meets the sky, not the frame. */
-.flow > .layer.clear { pointer-events: none; }
-.flow > .layer.clear > * { pointer-events: auto; }
+/* A step is a picture of its own to the browser, on its way and under a finger as at rest: it is put from place to place without being drawn anew. */
+.flow > .layer { will-change: transform; }
+.flow > .layer[data-pulled] { box-shadow: 0 0 40px rgb(0 0 0 / 0.25); }
+/* The one that waits under it gets pale. */
+.flow > .layer > .layer-shade { background: var(--page); }
 /* Under the plank Telegram draws nothing: a sheet begins right there. */
 .flow .layer.low { top: var(--scene); --top: 0px; --top-phone: 0px; --top-row: 0px; }
 /* A sheet that is typed into takes the whole screen (see Flow): it rises there, and its head makes room for what Telegram draws. */

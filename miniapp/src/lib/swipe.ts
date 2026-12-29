@@ -52,14 +52,20 @@ export function speed(trail: readonly Sample[], now: number): number {
   return time > 0 ? ((last.x - first.x) / time) * 1000 : 0;
 }
 
-/** Where what lies under a screen stands while that screen is `shown` of the way in, in percent of the width: 1 is all of it. */
-export function aside(shown: number): number {
-  return -ASIDE * Math.min(1, Math.max(0, shown));
-}
-
 /** How dark what lies under is, from where it stands. */
 export function dim(at: number): number {
   return at < 0 ? Math.min(1, -at / ASIDE) * 0.12 : 0;
+}
+
+/**
+ * The same for a step under the next one of a run: how far aside it waits,
+ * and how much of the page's own colour lies over it. It gets pale, not
+ * dark. One that waits all aside, next to the step after it and not under
+ * it, stays as it is.
+ */
+export const STEP_ASIDE = 26;
+export function pale(at: number, covered: number): number {
+  return at < 0 && covered >= -STEP_ASIDE ? Math.min(1, -at / STEP_ASIDE) * 0.6 : 0;
 }
 
 /** How far a finger goes on a sheet before it is clear where to: short of the ten pixels after which the phone would scroll what is under it. */
@@ -85,8 +91,7 @@ export function dismissed(by: number, velocity: number, tall: number): boolean {
 }
 
 /** The way what a finger has thrown goes on: off at once, and slower and slower to its place. The way a sheet of the phone itself moves. */
-export const THROWN = [0.32, 0.72, 0, 1] as const;
-export const THROWN_EASING = `cubic-bezier(${THROWN.join(", ")})`;
+export const THROWN_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
 /**
  * In how many milliseconds what was let go at `velocity` is where it goes,
  * `far` pixels on: it goes on as fast as the finger did, and doesn't slow

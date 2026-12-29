@@ -108,8 +108,8 @@ const en = {
   /** What the automation of a phone is answered. It is read where that is set up, under the action that sends a payment here, by whoever has just run it by hand. */
   phone: {
     paid: "Non Bank has this payment.",
-    trial: "It works. Now pay for something with Apple Pay: it adds itself to Non Bank.",
-    bare: "Non Bank got a message with no shop and no sum in it. The method has to be POST and the request body JSON, with two text fields: shop and sum. If that’s how it is, try a real payment.",
+    trial: "It works. Now pay for something in a shop, with the iPhone held to the terminal: it adds itself to Non Bank.",
+    bare: "Non Bank got a message with no shop and no sum in it. The method has to be POST and the request body JSON, with two text fields: shop and sum. If that’s how it is, try a real payment in a shop.",
     unknown: "This address doesn’t work any more. Copy the new one in Non Bank: Settings → Apple Pay.",
     often: "Too many payments at once. Try again in a few minutes.",
     broken: "Something went wrong. Try again in a minute.",

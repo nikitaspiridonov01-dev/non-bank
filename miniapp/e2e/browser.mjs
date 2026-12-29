@@ -184,13 +184,16 @@ export function same(actual, expected, what) {
 
 /**
  * Waits until what `selector` finds has come to rest: drawn in one place for a dozen frames in a row. What opens or moves does it in its
- * own time, on a slow machine long after it was asked to: a place is measured after this, not after so many milliseconds. What never
- * rests is not waited for longer than `limit`.
+ * own time, on a slow machine long after it was asked to: a place is measured after this, not after so many milliseconds. What the
+ * browser has been told to move and hasn't begun with isn't at rest, however long it stands there. What never rests is not waited for
+ * longer than `limit`.
  */
 export const rest = (page, selector, limit = 5000) => page.evaluate(([selector, limit]) => new Promise((resolve) => {
+  const goes = (one) => one !== null && (goes(one.parentElement)
+    || one.getAnimations().some((way) => way.playState === "running" && way.timeline === document.timeline && Number.isFinite(way.effect.getComputedTiming().endTime)));
   const places = () => [...document.querySelectorAll(selector)].map((one) => {
     const { left, top, width, height } = one.getBoundingClientRect();
-    return [left, top, width, height].map((edge) => edge.toFixed(1)).join(" ");
+    return [left, top, width, height].map((edge) => edge.toFixed(1)).join(" ") + (goes(one) ? performance.now() : "");
   }).join();
   const until = performance.now() + limit;
   let [last, still] = [places(), 0];

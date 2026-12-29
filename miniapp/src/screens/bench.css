@@ -47,7 +47,6 @@
 .bench-free.seat.off { animation: bench-leave 0.17s ease-in both; }
 .bench-free.seat .cat { opacity: 0.28; animation: seat-wait 1.5s ease-in-out infinite alternate; }
 .bench-free.seat .cat path { fill: currentColor; }
-.bench-free.seat .cat-tail, .bench-free.seat .cat-eyes { animation: none; }
 @keyframes seat-wait { from { opacity: 0.16; } to { opacity: 0.34; } }
 /* The plank of the first screen, as long as those who stand on it. */
 .bench-plank { display: block; width: 100%; min-width: 132px; height: 9px; border-radius: 3px; background: linear-gradient(var(--wood) 0 6px, var(--wood-2) 6px); }

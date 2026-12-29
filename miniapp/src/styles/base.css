@@ -209,6 +209,8 @@ input:focus { outline: none; }
   flex-direction: column;
   background: var(--page);
 }
+/* A screen of the pile is a picture of its own to the browser, all the time: a finger moves the picture. Made into one only as it starts to move, it would be painted anew under the finger. */
+.app > .layer { will-change: transform; }
 /* The frame the steps of a split slide in: clear, so that a step pulled aside by a finger shows the one under it. */
 .layer.clear { background: none; }
 /* A screen over the one before it, and as a finger pulls it: see nav.tsx. */
@@ -230,8 +232,8 @@ input:focus { outline: none; }
 /* Anywhere else on a new expense a finger turns the ways to share it: there the strip is all there is to pull by, and is as wide as a phone's own. Not down where the keys are: that wide it would lie over the first of them, and take the finger that types. */
 .compose ~ .edge { width: 24px; clip-path: polygon(0 0, 100% 0, 100% 50%, 16px 50%, 16px 100%, 0 100%); }
 
-/* What lies under another screen, or beside the one in the middle, is not looked at: its cats don't blink there and its stars don't twinkle. Each of those is a little work on every frame, and under a screen that slides it is the slide that pays for it. */
-[inert] :is(.cat-eyes, .cat-tail, .cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .bench-free.seat .cat, .scan-beam, .peek-cats > span, .campfire g, .campfire i) { animation-play-state: paused; }
+/* What lies under another screen, or beside the one in the middle, is not looked at: its cats don't dance there and its stars don't twinkle. Each of those is a little work on every frame, and under a screen that slides it is the slide that pays for it. */
+[inert] :is(.cloud, .sky i, .kind-bubble, .kind-sparks > i, .kind-guessed, .seesaw-sleep i, .rain i, .settle-key-coin, .bench-free.seat .cat, .scan-beam, .peek-cats > span, .campfire g, .campfire i) { animation-play-state: paused; }
 
 /* A cat comes to its place from the side it stands on. */
 @keyframes friend-in-left { from { transform: translateX(-70px); opacity: 0; } }

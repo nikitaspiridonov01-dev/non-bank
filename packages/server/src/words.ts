@@ -224,7 +224,7 @@ const en: Words = {
     "Open the app, tap + and add a split. Send it to your friends from there: they open the link, pick their name, " +
     "and see their share. I write here when someone adds you to a split, changes it or pays you back.\n\n" +
     "A photo of a receipt sent to this chat opens the app with its lines read: one tap, and you say who had what.\n\n" +
-    "On an iPhone, payments with Apple Pay can add themselves: in the app, Settings → Apple Pay.\n\n" +
+    "Hold an iPhone to the terminal in a shop, and the purchase can add itself: in the app, Settings → Apple Pay.\n\n" +
     `To invite friends to a group, type @${bot} in any chat and pick the group: whoever taps the button is in it.`,
   receipt: "🧾 A receipt? I’ll read what is on it, and you say who had what.",
   done: "Done",

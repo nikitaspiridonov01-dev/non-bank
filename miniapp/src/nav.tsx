@@ -1,15 +1,14 @@
 import { AnimatePresence, PresenceContext, usePresence } from "motion/react";
 import { type ContextType, type ReactNode, createContext, memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { t } from "./i18n/index.ts";
 import { goBack, useBack } from "./lib/back.ts";
-import { ASIDE, aside, thrownMs } from "./lib/swipe.ts";
+import { ASIDE } from "./lib/swipe.ts";
 import type { Category } from "@nonbank/core";
 import type { Composing } from "./screens/Compose.tsx";
 import { framed } from "./telegram.ts";
 import { IconButton, THERE, useLetGo } from "./ui/kit.tsx";
 import { usePull } from "./ui/pull.ts";
-import { OUT, Place, underway } from "./ui/slide.ts";
+import { OUT, Place, pulledBack } from "./ui/slide.ts";
 
 export type Route =
   | { name: "split"; id: string; fresh?: boolean }
@@ -121,11 +120,7 @@ function Under({ depth, place, children }: { depth: number; place: Place; childr
   );
 }
 
-/**
- * A screen over the ones before it. Pulled to the right it goes back like
- * in the phone's own apps: the screen follows the finger, and what is under
- * it comes back into place by as much.
- */
+/** A screen over the ones before it. Pulled to the right it goes back. */
 function Layer({ depth, place, under, onBack, children }: {
   depth: number; place: Place;
   /** Where the screen right under this one stands. */
@@ -139,32 +134,7 @@ function Layer({ depth, place, under, onBack, children }: {
   useBack(true, onBack);
   useLetGo(screen, depth > 0 || !present);
   useLayoutEffect(() => { if (!present) void place.go(OUT).then(gone); }, [place, present, gone]);
-  usePull(screen, {
-    // Over the screen under it a pulled one throws a shadow, until it is back in place or gone.
-    start: () => screen.current?.toggleAttribute("data-pulled", true),
-    move: (by, width) => {
-      place.put((by / width) * 100);
-      under.put(aside(1 - by / width));
-    },
-    end: (far, by, width, pace) => {
-      const thrown = thrownMs(far ? width - by : by, pace);
-      const stay = () => {
-        if (!here.current) return;
-        void place.go(0, thrown).then(() => screen.current?.toggleAttribute("data-pulled", false));
-        void under.go(COVERED, thrown);
-      };
-      if (!far) return stay();
-      // It goes on in the moment the finger lets go: what is asked and drawn for it takes a while.
-      void place.go(OUT, thrown);
-      void under.go(0, thrown);
-      void underway().then(() => {
-        if (!here.current) return;
-        flushSync(() => { goBack(); });
-        // Back is not always the way out: an expense with something typed asks first. Then the screen stays.
-        stay();
-      });
-    },
-  });
+  usePull(screen, pulledBack(place, under, { here: () => here.current, back: goBack }));
   return (
     // On its way out it is no longer in the way: a tap goes to the screen that comes back.
     <div ref={screen} className={present ? "layer over" : "layer over leaving"} data-pull="" inert={depth > 0 || !present}>

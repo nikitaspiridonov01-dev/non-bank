@@ -853,7 +853,7 @@ const more: PartWords["more"] = {
   wallets: "Portefeuilles crypto",
   walletsNote: "Soldes et transferts par adresse",
   pay: "Apple Pay",
-  payNote: "Les achats s’ajoutent tout seuls",
+  payNote: "Les achats en magasin s’ajoutent tout seuls",
   receiptDate: "Utiliser la date du ticket",
   receiptDateNote: "Si une date est lue sur le ticket, elle devient celle de la dépense",
   share: "Partager Non Bank",
@@ -1073,7 +1073,8 @@ Voici ce que j’ai :
 const pay: PartWords["pay"] = {
   title: "Apple Pay",
   head: "Les achats s’ajoutent tout seuls",
-  note: "Payez avec votre iPhone, et le commerce et le montant sont dans votre liste. Il ne reste qu’à choisir avec qui partager.",
+  note: "Payez en magasin avec votre iPhone, et le commerce et le montant sont dans votre liste. Il ne reste qu’à choisir avec qui partager.",
+  only: ["Seulement quand vous approchez l’iPhone du terminal", "Ce que vous payez avec Apple Pay en ligne ou dans une appli n’arrive pas\u00a0: l’iPhone n’en dit rien."],
   once: "À configurer une seule fois, sur votre iPhone, dans l’appli Raccourcis d’Apple.",
   which: "Version d’iOS",
   versions: { earlier: "iOS 17–26", latest: "iOS 27" },
@@ -1096,9 +1097,9 @@ const pay: PartWords["pay"] = {
   waiting: "On attend votre iPhone",
   waitingNote: "Dès qu’il donne signe de vie, c’est écrit ici.",
   works: "Votre iPhone a donné signe de vie\u00a0!",
-  worksNote: "Maintenant, payez quelque chose avec.",
+  worksNote: "Maintenant, payez quelque chose avec, en magasin.",
   bare: "Quelque chose est arrivé, sans commerce ni montant",
-  bareNote: "Comparez l’action avec l’image. Si tout est pareil, essayez avec un vrai paiement.",
+  bareNote: "Comparez l’action avec l’image. Si tout est pareil, essayez avec un vrai paiement en magasin.",
 
   on: "Ça marche",
   last: "En dernier",
@@ -1113,7 +1114,6 @@ const pay: PartWords["pay"] = {
   start: "Configurer",
 
   limits: [
-    "Ce que vous payez en ligne ou dans une appli n’arrive pas\u00a0: l’iPhone n’en dit rien.",
     "Rien n’arrive\u00a0? Dans les réglages de l’iPhone, sous *Apps*, *Cartes*, les données cellulaires doivent être activées.",
     "Le commerce et le montant passent par notre serveur et y sont effacés dès que l’appli les a.",
   ],

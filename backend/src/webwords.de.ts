@@ -90,8 +90,8 @@ export const de: WebWords = {
 
   phone: {
     paid: "Diese Zahlung ist jetzt in Non Bank.",
-    trial: "Es klappt. Bezahl jetzt etwas mit Apple Pay: Die Ausgabe kommt in Non Bank von selbst dazu.",
-    bare: "Bei Non Bank kam eine Nachricht ohne Geschäft und Betrag an. Die Methode muss POST sein und der Haupttext JSON, mit zwei Textfeldern: shop und sum. Stimmt alles, versuch es mit einer echten Zahlung.",
+    trial: "Es klappt. Bezahl jetzt etwas im Laden und halte dafür das iPhone ans Terminal: Die Ausgabe kommt in Non Bank von selbst dazu.",
+    bare: "Bei Non Bank kam eine Nachricht ohne Geschäft und Betrag an. Die Methode muss POST sein und der Haupttext JSON, mit zwei Textfeldern: shop und sum. Stimmt alles, versuch es mit einer echten Zahlung im Laden.",
     unknown: "Diese Adresse gilt nicht mehr. Kopiere die neue in Non Bank: Einstellungen → Apple Pay.",
     often: "Zu viele Zahlungen auf einmal. Versuch es in ein paar Minuten noch einmal.",
     broken: "Da ist etwas schiefgelaufen. Versuch es in einer Minute noch einmal.",

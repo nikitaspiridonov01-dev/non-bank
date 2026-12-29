@@ -858,7 +858,7 @@ const more: PartWords["more"] = {
   wallets: "Krypto-Wallets",
   walletsNote: "Guthaben und Transfers per Adresse",
   pay: "Apple Pay",
-  payNote: "Käufe tragen sich selbst ein",
+  payNote: "Käufe im Laden tragen sich selbst ein",
   receiptDate: "Datum vom Beleg nehmen",
   receiptDateNote: "Steht auf dem Beleg ein Datum, gilt es als Datum der Ausgabe",
   share: "Non Bank teilen",
@@ -1078,7 +1078,8 @@ Das habe ich:
 const pay: PartWords["pay"] = {
   title: "Apple Pay",
   head: "Käufe tragen sich selbst ein",
-  note: "Bezahl mit dem iPhone, und Geschäft und Betrag stehen in deiner Liste. Du wählst nur noch, mit wem du teilst.",
+  note: "Bezahl im Laden mit dem iPhone, und Geschäft und Betrag stehen in deiner Liste. Du wählst nur noch, mit wem du teilst.",
+  only: ["Klappt nur, wenn du das iPhone ans Terminal hältst", "Was du mit Apple Pay im Internet oder in einer App bezahlst, kommt nicht an: Davon meldet das iPhone nichts."],
   once: "Das richtest du einmal ein, auf dem iPhone, in Apples App „Kurzbefehle“.",
   which: "iOS-Version",
   versions: { earlier: "iOS 17–26", latest: "iOS 27" },
@@ -1101,9 +1102,9 @@ const pay: PartWords["pay"] = {
   waiting: "Warten auf dein iPhone",
   waitingNote: "Sobald es sich meldet, steht es hier.",
   works: "Dein iPhone hat sich gemeldet!",
-  worksNote: "Jetzt bezahl etwas damit.",
+  worksNote: "Jetzt bezahl damit etwas im Laden.",
   bare: "Es kam etwas an, aber ohne Geschäft und Betrag",
-  bareNote: "Vergleich die Aktion mit dem Bild. Stimmt alles, versuch es mit einer echten Zahlung.",
+  bareNote: "Vergleich die Aktion mit dem Bild. Stimmt alles, versuch es mit einer echten Zahlung im Laden.",
 
   on: "Es läuft",
   last: "Zuletzt",
@@ -1118,7 +1119,6 @@ const pay: PartWords["pay"] = {
   start: "Einrichten",
 
   limits: [
-    "Was du im Internet oder in einer App bezahlst, kommt nicht an: Davon meldet das iPhone nichts.",
     "Es kommt nichts an? In den Einstellungen des iPhones müssen unter *Apps*, *Wallet* die mobilen Daten an sein.",
     "Geschäft und Betrag laufen über unseren Server und werden dort gelöscht, sobald die App sie hat.",
   ],

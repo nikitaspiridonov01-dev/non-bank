@@ -13,7 +13,9 @@ import type { Loose } from "../i18n/parts.ts";
 const en = {
   title: "Apple Pay",
   head: "Purchases add themselves",
-  note: "Pay with your iPhone, and the shop and the sum are in your list. All that’s left is who to split it with.",
+  note: "Pay in a shop with your iPhone, and the shop and the sum are in your list. All that’s left is who to split it with.",
+  /** What it takes, and what therefore never comes: said before anyone sets it up. */
+  only: ["Works only when you hold the iPhone to a terminal", "What you pay for with Apple Pay online or inside an app doesn’t come: the iPhone doesn’t tell about it."],
   /** Over the steps. */
   once: "It’s set up once, on your iPhone, in Apple’s Shortcuts app.",
   which: "Version of iOS",
@@ -41,9 +43,9 @@ const en = {
   waiting: "Waiting for your iPhone",
   waitingNote: "It shows here as soon as it gets through.",
   works: "Your iPhone got through!",
-  worksNote: "Now pay for something with it.",
+  worksNote: "Now pay for something with it in a shop.",
   bare: "Something came, but no shop and no sum",
-  bareNote: "Compare the action with the picture. If it’s the same, try a real payment.",
+  bareNote: "Compare the action with the picture. If it’s the same, try a real payment in a shop.",
 
   /** It works: a purchase has come. */
   on: "It’s on",
@@ -58,9 +60,8 @@ const en = {
   offYes: "Turn off",
   start: "Set it up",
 
-  /** What it doesn't do, and what becomes of what the phone sends. */
+  /** What to look at when nothing comes, and what becomes of what the phone sends. */
   limits: [
-    "What you pay for online or inside an app doesn’t come: the iPhone doesn’t tell about it.",
     "Nothing comes? In the iPhone’s settings, *Apps*, *Wallet*, mobile data has to be on.",
     "The shop and the sum pass through our server, and are erased there once the app has them.",
   ],

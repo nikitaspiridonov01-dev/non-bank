@@ -28,7 +28,7 @@ import { confirmClosing, framed, haptic, requestWriteAccess } from "../telegram.
 import { restKeys } from "../ui/frame.ts";
 import { Icon, Pad, Scanning, Slip, Tick } from "../ui/Icon.tsx";
 import { Button, Confirm, Erase, IconButton, Keypad, Sheet, Tap, TypedAmount, isCalm, spring, useShake } from "../ui/kit.tsx";
-import { run } from "../ui/moves.ts";
+import { comeFrom, run, standsAt } from "../ui/moves.ts";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
@@ -55,17 +55,6 @@ type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | null;
  * kind was chosen for the user, not by them.
  */
 const REVEAL_MS = 900;
-
-/**
- * How far down something stands in a screen as that is laid out. What only
- * moves it for a while doesn't count: a screen sliding in, a finger
- * pulling it aside.
- */
-function standsAt(node: HTMLElement | null, within: HTMLElement | null): number {
-  let top = 0;
-  for (let at = node; at && at !== within; at = at.offsetParent instanceof HTMLElement ? at.offsetParent : null) top += at.offsetTop;
-  return top;
-}
 
 export interface Composing {
   /** A split to change. */
@@ -255,11 +244,10 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const screen = useRef<HTMLDivElement>(null);
   const about = useRef<HTMLDivElement>(null);
   const sum = useRef<HTMLDivElement>(null);
-  const aboutY = useMotionValue(0);
-  const sumY = useMotionValue(0);
-  /** Where the row over the keys and the amount stood before the kinds came or went. */
-  const stood = useRef<{ about: number; sum: number } | null>(null);
-  const stands = () => ({ about: standsAt(about.current, screen.current), sum: standsAt(sum.current, screen.current) });
+  const holder = useRef<HTMLDivElement>(null);
+  /** Where the row over the keys and the amount stood before the kinds came or went, or before one began to be looked up. */
+  const stood = useRef<{ about: number; sum: number; looking?: boolean } | null>(null);
+  const stands = () => ({ about: standsAt(about.current), sum: standsAt(sum.current) });
   const going = useRef(0);
   useEffect(() => () => clearTimeout(going.current), []);
   /** Which run of working out the kind is the last one: an answer to an earlier one is not waited for any more. */
@@ -289,23 +277,21 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     if (on) stopThinking();
   };
   const toLook = (on: boolean) => {
-    stood.current = stands();
+    stood.current = { ...stands(), looking: true };
     setLooking(on);
   };
   // They take more room than the keys did. What stood over the keys is in its new place at once, and is seen going
-  // there from where it was: only it is moved, nothing on the screen is laid out a second time on the way.
+  // there from where it was: only it is moved, nothing on the screen is laid out a second time on the way. The browser
+  // does it by itself, and doesn't wait for a phone that is busy bringing its keyboard.
   useLayoutEffect(() => {
     const was = stood.current;
     stood.current = null;
     if (!was) return;
     const now = stands();
-    for (const [y, by] of [[aboutY, was.about - now.about], [sumY, was.sum - now.sum]] as const) {
-      if (isCalm()) y.jump(0);
-      else {
-        y.jump(y.get() + by);
-        void run(y, 0, spring.slide);
-      }
-    }
+    comeFrom(about.current, was.about - now.about);
+    comeFrom(sum.current, was.sum - now.sum);
+    // The field comes under the row as it opens. Where one is looked up in it, it goes by itself: the line that is typed into stands still.
+    if (!was.looking) comeFrom(holder.current, was.about - now.about);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [kinds, looking]);
   /** The bubbles go first, the way they came; then the keys are back. */
@@ -374,12 +360,14 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
    */
   const asks = !mine && (slide !== book.is || untold);
   /**
-   * What an expense that is saved already was when it was opened, if it
-   * stands at another way now: saved, it becomes that. The user's own that
-   * is opened to be shared is to become something else anyway.
+   * What the button says for an expense that is saved already: what it
+   * becomes. It is a plain "Save" only while the expense is what it was
+   * when it was opened, and the way in the middle is that as well. Shared
+   * since, and turned back, it says what it goes back to: there are two
+   * then that could be meant.
    */
-  const opening = useRef(asking ? null : slide);
-  const was = (before || saved || plan) && opening.current !== null && slide !== opening.current ? opening.current : null;
+  const opening = useRef(book.is);
+  const saves = !(before || saved || plan) ? null : slide === opening.current && slide === book.is ? t.save : t.compose.saveAs[slide];
   // A category that is gone, or a friend's own one, reads as "General".
   const kind = categoryOf(state.categories, draft.category);
   const now = () => Math.floor(Date.now() / 1000);
@@ -869,7 +857,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         {/* What it came to stands in the middle of the room between the ways and the keys, and right under it how that is shared: a finger that has
             typed it has not far to go. With the kinds open, a tap on it brings the keys back. */}
         <div className="compose-middle" onClick={kinds ? (event) => { if (!(event.target as Element).closest("button")) closeKinds(); } : undefined}>
-          <motion.div ref={sum} className="compose-amount" style={{ y: sumY }}>
+          <div ref={sum} className="compose-amount">
             <div className="compose-sum">
             {/* After the sign of a sum nothing stands until a digit is typed: a nought there would read as one. */}
             <TypedAmount parts={calc ? { ...parts, typed: calc.right === "" ? "" : parts.typed } : parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income} lead={lead} />
@@ -893,13 +881,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
                 <Words>{sentence()}</Words><Icon name="next" size={14} />
               </Tap>
             ) : !looked.current && <span key={slide} className="way-line plain"><Words>{sentence()}</Words></span>}
-          </motion.div>
+          </div>
         </div>
       </div>
 
       <div className="compose-bottom">
         {/* Of what kind it was, and at the end what takes a digit back: one row over the keys, out of the way of the amount. What it is called is the heading in the sky. */}
-        <motion.div ref={about} className="compose-about" style={{ y: aboutY }}>
+        <div ref={about} className="compose-about">
           {/* Its kind: the bubble it is in the field of kinds, and its name on a tag of the bubble's colour next to it. A tap on
               either opens the field right here, where the keys are, and puts it away again. */}
           <Tap className="compose-kind" aria-label={`${t.expense.kind}: ${thinking ? t.compose.guessing : categoryTitle(kind)}${guessed && !thinking ? `, ${t.compose.guessed}` : ""}`}
@@ -914,11 +902,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           {kinds ? (
             <Tap className="erase keys-back" aria-label={t.compose.keys} onClick={closeKinds}><span>{locked ? <Icon name="down" size={20} /> : <Pad />}</span></Tap>
           ) : !locked && <Erase disabled={draft.total === "" && !calc} onClick={() => onKey("back")} />}
-        </motion.div>
+        </div>
         {kinds && field && (
-          <div className="compose-kinds">
+          <div ref={holder} className="compose-kinds">
             {/* A kind that isn't among them is made on the spot: the plus among the bubbles leads there. The glass looks one up by its name, right here: the row over the field makes way for the line that is typed into. */}
-            <field.CategoryField value={draft.category} closing={closing} looking={looking} y={aboutY} onChoose={chooseKind} onNew={newKind} onLook={toLook} />
+            <field.CategoryField value={draft.category} closing={closing} looking={looking} onChoose={chooseKind} onNew={newKind} onLook={toLook} />
           </div>
         )}
         {/* The keys stay where they are under the kinds, out of sight and out of reach: they are back at once. */}
@@ -936,11 +924,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
               {/* What it is saved as. The amount stands in the middle of the screen; it is said again only where it is what gets divided. While
                   something is missing it is not what comes next: the plate under the amount is, and this leads to the same. */}
               <Button kind={trouble || asks ? "quiet" : "main"} busy={busy} feel={null} onClick={save}>
-                {was ? t.compose.saveAs[slide] : before || saved || plan ? t.save : income ? t.compose.addIncome : mine ? t.compose.addOwn : t.compose.split(money(total, currency))}
+                {saves ?? (income ? t.compose.addIncome : mine ? t.compose.addOwn : t.compose.split(money(total, currency)))}
               </Button>
             </>
           ) : (
-            <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={was ? t.compose.saveAs[slide] : t.save} active={flow === null && open === null && !kinds}
+            <Keypad onKey={onKey} decimals={minorDigits(currency) > 0} onDone={save} done={saves ?? t.save} active={flow === null && open === null && !kinds}
               ready={calc ? sumOf(calc, currency) !== null && total > 0 : problem === null && !asks && !busy} onOperator={onOperator} onPercent={onPercent} equals={calc !== null}
               // With nothing typed there is nothing to save yet: the way to a receipt is on the last key as well, where the finger is.
               first={scannable && draft.total === "" && calc === null ? { face: <Scanning />, label: t.compose.scan, onClick: scan } : undefined} />

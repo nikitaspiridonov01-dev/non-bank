@@ -1,7 +1,7 @@
 import type { SplitLine } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
 import { type Draft, draftPaid, draftProblem, draftTotal, draftWay, involved, isOwn, paidEvenly, payingFor, withLines, withPeople } from "../src/lib/draft.ts";
-import { type Start, afterPeople, firstSteps, isLow, payerSteps, standing, stepKey } from "../src/lib/flow.ts";
+import { type Start, type Step, afterPeople, firstSteps, isLow, payerSteps, standing } from "../src/lib/flow.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
   title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", date: 1000, mode: "equal", total: "10",
@@ -10,8 +10,11 @@ const draft = (changes: Partial<Draft> = {}): Draft => ({
 const line = (id: string, amount: number, assignees: string[], more: Partial<SplitLine> = {}): SplitLine =>
   ({ id, name: id, amount, kind: "item", assignees, ...more });
 const own = draft({ people: ["me"] });
+/** A step in one word. */
+const short = (step: Step): string =>
+  step.name === "items" ? `items${step.at}` : step.name === "forOther" ? `for${step.payer}` : step.name;
 /** The steps a run opens with. The way is the one the draft has, unless the expense stands at another one that isn't set up yet. */
-const path = (d: Draft, start: Start, way = draftWay(d, "me")) => firstSteps(d, way, draftTotal(d), start).map(stepKey).join(" › ");
+const path = (d: Draft, start: Start, way = draftWay(d, "me")) => firstSteps(d, way, draftTotal(d), start).map(short).join(" › ");
 
 describe("the order people stand in", () => {
   // The list ranks friends by how often they are split with: it is not the order of a split that exists.
@@ -167,15 +170,13 @@ describe("the steps", () => {
   });
 
   it("go on from the people to what the way needs, and end with who paid", () => {
-    const next = (d: Draft) => afterPeople(d, draftTotal(d)).map(stepKey);
+    const next = (d: Draft) => afterPeople(d, draftTotal(d)).map(short);
     expect(next(draft())).toEqual(["payer"]);
     expect(next(draft({ mode: "amounts" }))).toEqual(["shares"]);
     expect(next(draft({ mode: "items", lines }))).toEqual(["items0"]);
-    // How one line is shared is a step of its own, and each line has its own.
-    expect([stepKey({ name: "line", id: "l1" }), stepKey({ name: "line", id: "l2" })]).toEqual(["linel1", "linel2"]);
     // Nothing to divide yet: the shares are asked for when there is an amount.
     expect(next(draft({ mode: "amounts", total: "" }))).toEqual(["payer"]);
-    expect(payerSteps(draft({ paid: { me: "4", ana: "6" } }), 1000).map(stepKey)).toEqual(["payer", "paid"]);
-    expect(payerSteps(draft({ paid: { me: "", ana: "" } }), 0).map(stepKey)).toEqual(["payer"]);
+    expect(payerSteps(draft({ paid: { me: "4", ana: "6" } }), 1000).map(short)).toEqual(["payer", "paid"]);
+    expect(payerSteps(draft({ paid: { me: "", ana: "" } }), 0).map(short)).toEqual(["payer"]);
   });
 });

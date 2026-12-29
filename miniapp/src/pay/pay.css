@@ -5,6 +5,11 @@
 .pay-hero { z-index: 3; }
 .pay-page > h2 { padding: 0 4px; font: 650 26px/1.15 var(--display); letter-spacing: -0.01em; text-wrap: balance; }
 .pay-page > p { padding: 0 4px; font-size: 16px; line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
+/* When it works and when it doesn’t: somebody who pays online would wait for it in vain. */
+.pay-page > .pay-only { display: flex; gap: 12px; margin: 4px 0; padding: 12px 14px; border-radius: 18px; background: var(--fill); font-size: 14px; line-height: 19px; }
+.pay-only > svg { flex: none; margin-top: 1px; color: var(--accent); }
+:root[data-shade="dark"] .pay-only > svg { color: var(--on-field-2); }
+.pay-only b { display: block; margin-bottom: 3px; font: 600 15px/19px var(--display); color: var(--ink); text-wrap: balance; }
 .pay-page > .segmented { margin-top: 8px; }
 .pay-page > .section { margin-top: 12px; padding: 0; }
 .pay-page .row.danger .row-title, .pay-page .row.danger .tile { color: var(--danger); }

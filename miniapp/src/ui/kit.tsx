@@ -1,5 +1,5 @@
 import type { Minor } from "@nonbank/core";
-import { AnimatePresence, type HTMLMotionProps, type MotionValue, PresenceContext, motion, useMotionValue, usePresence, useTransform } from "motion/react";
+import { AnimatePresence, type HTMLMotionProps, PresenceContext, motion, useMotionValue, usePresence, useTransform } from "motion/react";
 import { type ContextType, type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { t } from "../i18n/index.ts";
@@ -7,7 +7,6 @@ import { useBack } from "../lib/back.ts";
 import { OPERATORS, OPERATOR_SIGN, type Operator } from "../lib/calc.ts";
 import { type Sum, amountsIn, moneyPieces, plainAmount } from "../lib/format.ts";
 import { type Key, pointOf } from "../lib/typed.ts";
-import { THROWN } from "../lib/swipe.ts";
 import { haptic } from "../telegram.ts";
 import { letGo, restKeys, typing } from "./frame.ts";
 import { Icon, type IconName } from "./Icon.tsx";
@@ -29,18 +28,6 @@ export const spring = {
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** Whether the phone was asked for less movement. */
 export const isCalm = (): boolean => calm.matches;
-/**
- * Lets what a finger has let go of come to rest where it belongs, in so many
- * milliseconds (see `thrownMs`), or at once for whoever asked the phone for
- * less movement.
- */
-export function settle(value: MotionValue<number>, to: number, thrown: number): Promise<void> {
-  if (calm.matches) {
-    value.jump(to);
-    return Promise.resolve();
-  }
-  return run(value, to, { duration: thrown / 1000, ease: [...THROWN] });
-}
 
 type TapProps = Omit<HTMLMotionProps<"button">, "type"> & { feel?: keyof typeof haptic | null; submit?: boolean };
 

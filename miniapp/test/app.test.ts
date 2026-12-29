@@ -1039,7 +1039,7 @@ describe("one's own data as a file", () => {
     await alex.sendTable([
       { date: 1_797_000_000, type: "expense", title: "Coffee, two", category: "Food", emoji: "🍽️", amount: 450, currency: "EUR", note: "" },
       { date: 1_797_000_060, type: "split", title: "=1+1", category: "Fun", emoji: "🍿", amount: 1200, currency: "RSD", note: "" },
-    ]);
+    ], ".");
     const [sent] = files();
     expect(sent).toMatchObject({ to: "alex", type: "text/csv" });
     expect(sent!.name).toMatch(/^non-bank-\d{4}-\d\d-\d\d\.csv$/);

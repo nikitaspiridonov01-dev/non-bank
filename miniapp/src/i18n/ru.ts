@@ -1243,7 +1243,7 @@ const access: PartWords["access"] = {
     },
     own: {
       name: "Для разработчиков",
-      table: ["Все траты", "CSV, подойдёт и для Excel"],
+      table: ["Все траты", "CSV"],
       data: ["Траты за этот месяц", "JSON"],
       how: "Период в ссылке можно поменять: *today*, *week*, *month*, *last-month*, *year* или *2026-11*. В конец можно дописать *?category=food* или *?search=coffee*.",
     },

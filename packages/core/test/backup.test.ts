@@ -238,7 +238,7 @@ describe("the table for a spreadsheet", () => {
   const row = (more: Partial<TableRow> = {}): TableRow => ({
     date: unix(2026, 12, 20, 13, 5), type: "expense", title: "Lunch", category: "Food", emoji: "🍽️", amount: 129_900, currency: "RSD", note: "", ...more,
   });
-  const lines = (rows: TableRow[]) => toCsv(rows).replace("\uFEFF", "").trimEnd().split("\r\n");
+  const lines = (rows: TableRow[], point?: string) => toCsv(rows, point).replace("\uFEFF", "").trimEnd().split("\r\n");
 
   it("has a header, local dates and amounts in whole units of the currency", () => {
     expect(toCsv([row()]).startsWith("\uFEFF")).toBe(true);
@@ -253,6 +253,14 @@ describe("the table for a spreadsheet", () => {
   it("keeps commas, quotes and line breaks inside one cell", () => {
     expect(lines([row({ title: "Pizza, “two”", note: 'He said "no"\nthen yes' })])[1])
       .toBe('2026-12-20 13:05,expense,"Pizza, “two”",Food,🍽️,1299,RSD,"He said ""no""\nthen yes"');
+  });
+
+  it("is what a spreadsheet expects where a fraction is written with a comma", () => {
+    expect(lines([row({ amount: 2210, currency: "EUR", title: "Milk, bread", note: "two; or three" }), row({ amount: 1234, currency: "KWD" })], ",")).toEqual([
+      "date;type;title;category;emoji;amount;currency;note",
+      '2026-12-20 13:05;expense;Milk, bread;Food;🍽️;22,1;EUR;"two; or three"',
+      "2026-12-20 13:05;expense;Lunch;Food;🍽️;1,234;KWD;",
+    ]);
   });
 
   it("doesn't let a title be taken for a formula", () => {

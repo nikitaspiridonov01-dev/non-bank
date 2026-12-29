@@ -4462,6 +4462,17 @@ await run({
     same(lines.length > 2, true, "and his shares under it");
     same(lines.slice(1).every((line) => /^\d{4}-\d\d-\d\d \d\d:\d\d,(expense|income|split),/.test(line)), true, `every line is a date and a kind: ${lines[1]}`);
     same(page.errors, [], "errors");
+
+    // In Russian a fraction has a comma, and a spreadsheet of that language wants the file that way.
+    const other = await open(url, { where: { locale: "ru-RU", timezoneId: "UTC" } });
+    await other.locator(".app .home-page .row").first().waitFor();
+    await other.locator(".app").getByRole("button", { name: "Настройки" }).click();
+    await setting(other.locator(".app"), "Экспорт").click();
+    await other.locator(".app .sheet .row", { hasText: "Таблица" }).click();
+    const theirs = (await sentFile(other, ".csv")).trimEnd().split("\r\n");
+    same(theirs[0], "\uFEFFdate;type;title;category;emoji;amount;currency;note", "the same header with semicolons");
+    same(theirs.some((line) => /;\d+,\d+;[A-Z]{3};/.test(line)) && !theirs.some((line) => /;\d+\.\d+;[A-Z]{3};/.test(line)), true, `and amounts with commas: ${theirs[1]}`);
+    same(other.errors, [], "errors in Russian");
   },
 
   "a group's file from another split app comes in once, its people told apart from the friends there are": async () => {

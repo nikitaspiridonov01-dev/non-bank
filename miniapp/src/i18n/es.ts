@@ -1228,7 +1228,7 @@ Empieza con unas frases sobre este mes: cuánto estoy gastando, en qué y qué l
     },
     own: {
       name: "Para desarrolladores",
-      table: ["Todos los gastos", "CSV, también para Excel"],
+      table: ["Todos los gastos", "CSV"],
       data: ["Gastos de este mes", "JSON"],
       how: "El periodo del enlace puede ser otro: *today*, *week*, *month*, *last-month*, *year* o *2026-11*. Al final puedes añadir *?category=food* o *?search=coffee*.",
     },

@@ -1232,7 +1232,7 @@ Commence par quelques phrases sur ce mois-ci\u00a0: combien je dépense, pour qu
     },
     own: {
       name: "Pour les développeurs",
-      table: ["Toutes les dépenses", "CSV, aussi pour Excel"],
+      table: ["Toutes les dépenses", "CSV"],
       data: ["Dépenses de ce mois-ci", "JSON"],
       how: "La période du lien peut être une autre\u00a0: *today*, *week*, *month*, *last-month*, *year* ou *2026-11*. À la fin, vous pouvez ajouter *?category=food* ou *?search=coffee*.",
     },

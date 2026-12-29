@@ -95,7 +95,7 @@ Begin with a few sentences about this month: how much I’m spending, on what, a
     },
     own: {
       name: "For developers",
-      table: ["All expenses", "CSV, for Excel too"],
+      table: ["All expenses", "CSV"],
       data: ["This month’s expenses", "JSON"],
       how: "The period in a link can be another one: *today*, *week*, *month*, *last-month*, *year* or *2026-11*. At its end you can add *?category=food* or *?search=coffee*.",
     },

@@ -18,6 +18,7 @@ import { later, useLater } from "../lib/later.ts";
 import { payPart } from "../lib/pay.ts";
 import { setSounds, sound } from "../lib/sound.ts";
 import { STAR } from "../lib/star.ts";
+import { pointOf } from "../lib/typed.ts";
 import { Header, useNav } from "../nav.tsx";
 import { closeApp, haptic, language, openPage, phone, requestWriteAccess } from "../telegram.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
@@ -273,7 +274,7 @@ function ExportSheet({ open, onClose }: { open: boolean; onClose: () => void }) 
       toast(t.settings.exportEmpty);
       return;
     }
-    const file = () => (what === "all" ? store.sendCopy() : store.sendTable(rows));
+    const file = () => (what === "all" ? store.sendCopy() : store.sendTable(rows, pointOf(t.locale)));
     setSending(what);
     try {
       try {

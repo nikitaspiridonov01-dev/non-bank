@@ -210,19 +210,24 @@ export interface TableRow {
 const HEADER = ["date", "type", "title", "category", "emoji", "amount", "currency", "note"] as const;
 
 /**
- * The table as CSV for Excel, Numbers and Google Sheets: commas, quotes
- * doubled, a byte order mark so that Excel reads the letters right. Dates
- * are local, as the user saw them.
+ * The table as CSV for Excel, Numbers and Google Sheets: quotes doubled, a
+ * byte order mark so that Excel reads the letters right. Dates are local, as
+ * the user saw them.
+ *
+ * `point` is what a fraction is written with where the user lives. A
+ * spreadsheet over there wants to see it in a file as well: it takes 22.10
+ * for a day in October. Where that is a comma, semicolons stand between the
+ * cells, and a file with commas between them opens in Excel as one column.
  */
-export function toCsv(rows: readonly TableRow[]): string {
+export function toCsv(rows: readonly TableRow[], point = "."): string {
   const two = (n: number) => String(n).padStart(2, "0");
   const when = (unix: number) => {
     const d = new Date(unix * 1000);
     return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
   };
   return `\uFEFF${csv([HEADER, ...rows.map((row) => [
-    when(row.date), row.type, cellText(row.title), cellText(row.category), row.emoji, plainMajor(row.amount, row.currency), row.currency, cellText(row.note),
-  ])])}`;
+    when(row.date), row.type, cellText(row.title), cellText(row.category), row.emoji, plainMajor(row.amount, row.currency).replace(".", point), row.currency, cellText(row.note),
+  ])], point === "," ? ";" : ",")}`;
 }
 
 /**
@@ -234,8 +239,8 @@ export function cellText(value: string): string {
   return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
 }
 
-/** Rows of cells as the text of a file: commas, quotes doubled, every line ended. */
-export function csv(rows: readonly (readonly string[])[]): string {
-  const cell = (value: string) => (/[",\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
-  return rows.map((row) => `${row.map(cell).join(",")}\r\n`).join("");
+/** Rows of cells as the text of a file: commas or something else between them, quotes doubled, every line ended. */
+export function csv(rows: readonly (readonly string[])[], between = ","): string {
+  const cell = (value: string) => (value.includes(between) || /["\r\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
+  return rows.map((row) => `${row.map(cell).join(between)}\r\n`).join("");
 }

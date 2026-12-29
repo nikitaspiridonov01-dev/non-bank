@@ -1318,10 +1318,10 @@ export class Store {
     await this.saveSettings({ backupAt: now }).catch(() => {});
   }
 
-  /** The user's spending as a table for a spreadsheet, sent the same way. */
-  async sendTable(rows: readonly TableRow[]): Promise<void> {
+  /** The user's spending as a table for a spreadsheet, sent the same way. `point`: what a fraction is written with there. */
+  async sendTable(rows: readonly TableRow[], point: string): Promise<void> {
     const { toCsv } = await copies();
-    await this.#api("file_send", { name: `non-bank-${dayStamp(seconds())}.csv`, kind: "export", file: toCsv(rows) });
+    await this.#api("file_send", { name: `non-bank-${dayStamp(seconds())}.csv`, kind: "export", file: toCsv(rows, point) });
   }
 
   /** What a copy holds: everything personal, and the splits with names, to read. */

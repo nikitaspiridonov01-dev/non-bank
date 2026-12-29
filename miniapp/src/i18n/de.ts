@@ -1237,7 +1237,7 @@ Beginn mit ein paar Sätzen zu diesem Monat: wie viel ich ausgebe, wofür, und w
     },
     own: {
       name: "Für Entwickler",
-      table: ["Alle Ausgaben", "CSV, auch für Excel"],
+      table: ["Alle Ausgaben", "CSV"],
       data: ["Ausgaben dieses Monats", "JSON"],
       how: "Der Zeitraum im Link lässt sich ändern: *today*, *week*, *month*, *last-month*, *year* oder *2026-11*. Ans Ende passt noch *?category=food* oder *?search=coffee*.",
     },

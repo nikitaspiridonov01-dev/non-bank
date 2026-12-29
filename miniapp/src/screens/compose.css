@@ -107,6 +107,8 @@ textarea.compose-title::placeholder { color: var(--on-field-2); opacity: 1; }
 .compose .typed.plus { color: var(--plus); }
 /* Its sign is green as well, a shade away from the digits, the way the sign of an expense is a shade away from its own. */
 .compose .typed.plus .typed-currency { color: var(--plus-2); }
+/* And the noughts that nobody has typed yet are a pale green, not a grey among it. */
+.compose .typed.plus .typed-ghost { color: inherit; opacity: 0.38; }
 
 .compose-bottom { --apart: 10px; flex: none; display: grid; gap: var(--apart); padding: 8px 16px calc(var(--bottom) + 8px); }
 /* Of what kind it was: one row over the keys, out of the way of the amount, as tall as the bubble. The bubble, next to it the name of its kind on a tag of the bubble's colour, and at the end, over the last of the keys, what takes a digit back. What it is called and the note are in the sky. */

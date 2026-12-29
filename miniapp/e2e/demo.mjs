@@ -2495,7 +2495,10 @@ await run({
     await turn(app, "Income");
     same([await who(app).count(), await text(app.locator(".way-line"))()], [0, "Money that came in"], "income isn't shared");
     same(await text(app.locator(".compose-kind"))(), "💰 Salary", "and is a salary until said otherwise");
-    await page.keyboard.type("500");
+    await page.keyboard.type("500.");
+    same(await app.locator(".typed-ghost").evaluate((ghost) => [ghost.textContent, getComputedStyle(ghost).color === getComputedStyle(ghost.closest(".typed")).color, Number(getComputedStyle(ghost).opacity) < 0.5]),
+      ["00", true, true], "the noughts nobody has typed are of the green of the rest, and pale");
+    await page.keyboard.press("Backspace");
     await title(app, "Refund");
     await save(app);
     await becomes(text(app.locator(".feed .row", { hasText: "Refund" })), "💰 Refund +€500", "it came in");

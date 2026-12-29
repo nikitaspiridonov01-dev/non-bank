@@ -131,18 +131,28 @@ const beat = await ask("https://unichain-mainnet.g.alchemy.com/v2", [
 const [now, one] = [1, 2].map((id) => (Array.isArray(beat.said) ? beat.said : []).find((part) => part.id === id)?.result);
 console.log(`  ${beat.status} | the first block at ${Number(now?.timestamp) - Number(now?.number)}, the last one ${Math.round(Date.now() / 1000) - Number(now?.timestamp)} s ago; the latest transfer in block ${Number(one?.transfers?.[0]?.blockNum)}`);
 
-// Solana's node speaks otherwise. What happened at an account comes whole, with all that anybody said and held in each transaction,
-// so how much of it there is matters: whoever asks for it has to read it all. The address is a founder's of the network.
+// Solana's node speaks otherwise. What happened at an account comes whole, with all that anybody said and held in each transaction, so
+// how much of it there is matters: whoever asks for it has to read it all. The address is a founder's of the network.
 console.log("\nSolana");
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const FOUNDER = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY";
 const DOLLARS = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
-const solana = (method, ...params) => ask("https://solana-mainnet.g.alchemy.com/v2", { jsonrpc: "2.0", id: 1, method, params }, bearer);
+const NODE = "https://solana-mainnet.g.alchemy.com/v2";
+const solana = async (method, ...params) => {
+  // The key has only so many units a second, and what was asked above has used them up for a while.
+  for (let time = 0; ; time += 1) {
+    const answer = await ask(NODE, { jsonrpc: "2.0", id: 1, method, params }, bearer);
+    if (time === 3 || (answer.status !== 429 && answer.said?.error?.code !== 429)) return answer;
+    await pause(4000);
+  }
+};
 const whole = { transactionDetails: "full", encoding: "json", sortOrder: "desc", limit: 50, commitment: "confirmed", filters: { status: "succeeded" } };
 const refused = (answer) => clean(JSON.stringify(answer.said?.error ?? answer.said));
 /** The first name of each transaction: its signature. */
 const names = (answer) => (answer.said?.result?.data ?? []).map(({ transaction, signature }) => signature ?? transaction?.signatures?.[0]);
-for (const version of [0, 1, 9, 255]) {
-  const answer = await solana("getTransactionsForAddress", FOUNDER, { ...whole, maxSupportedTransactionVersion: version });
+await pause(10_000);
+for (const version of [undefined, 0, 1, 9]) {
+  const answer = await solana("getTransactionsForAddress", FOUNDER, { ...whole, ...(version !== undefined && { maxSupportedTransactionVersion: version }) });
   const list = answer.said?.result?.data;
   if (!list) { console.log(`  up to version ${version}: ${answer.status}, ${refused(answer)}`); continue; }
   const text = JSON.stringify(answer.said);
@@ -154,8 +164,9 @@ for (const version of [0, 1, 9, 255]) {
   const sizes = list.map((one) => JSON.stringify(one).length).sort((a, b) => a - b);
   console.log(`  up to version ${version}: ${answer.status}, ${list.length} transactions, ${answer.bytes} bytes, ${answer.ms} ms, read in ${took.toFixed(1)} ms; of versions ${JSON.stringify(versions)}; the least ${sizes[0]}, the middle ${sizes[sizes.length >> 1]}, the most ${sizes.at(-1)} bytes`);
   if (version === 9) {
-    console.log(`  one: ${shape({ ...list[0], meta: undefined, transaction: undefined })}`);
-    console.log(`  its meta: ${Object.keys(list[0].meta ?? {}).join(", ")}; its transaction: ${Object.keys(list[0].transaction ?? {}).join(", ")}; more: ${typeof answer.said.result.paginationToken}`);
+    console.log(`  one: ${Object.keys(list[0]).join(", ")}; its meta: ${Object.keys(list[0].meta ?? {}).join(", ")}; its transaction: ${Object.keys(list[0].transaction ?? {}).join(", ")}; its message: ${Object.keys(list[0].transaction?.message ?? {}).join(", ")}; more: ${typeof answer.said.result.paginationToken}`);
+    const held = list.flatMap(({ meta }) => meta?.postTokenBalances ?? []);
+    console.log(`  what an account of a token holds: ${shape(held[0])}; without an owner ${held.filter(({ owner }) => !owner).length} of ${held.length}; failed ones among them ${list.filter(({ meta }) => meta?.err).length}`);
   }
 }
 const light = await solana("getTransactionsForAddress", FOUNDER, { transactionDetails: "signatures", limit: 1000, commitment: "confirmed", filters: { status: "succeeded" } });
@@ -170,7 +181,13 @@ if (account) {
   const since = (own.said?.result?.data ?? []).filter(({ blockTime }) => blockTime >= last);
   console.log(`  asked of that account: ${own.said?.result?.data ? `${names(own).length}, of them since the oldest of the others ${since.length}, and not told of the address itself ${since.filter(({ signature }) => !seen.has(signature)).length}` : refused(own)}`);
 }
-const batch = await ask("https://solana-mainnet.g.alchemy.com/v2", [
-  { jsonrpc: "2.0", id: 1, method: "getTransactionsForAddress", params: [FOUNDER, { ...whole, limit: 5, maxSupportedTransactionVersion: 9 }] }, { jsonrpc: "2.0", id: 2, method: "getBalance", params: [FOUNDER] },
-], bearer);
-console.log(`  two questions at once: ${batch.status}, ${Array.isArray(batch.said) ? batch.said.map(({ id, result, error }) => `${id}: ${result === undefined ? clean(JSON.stringify(error)) : shape(result).slice(0, 60)}`).join(" | ") : refused(batch)}`);
+// As the server asks: a list of one question. And several of them within one moment, as a phone with several accounts to ask about has it.
+await pause(3000);
+const one50 = (id, at) => ({ jsonrpc: "2.0", id, method: "getTransactionsForAddress", params: [at, { ...whole, maxSupportedTransactionVersion: 9 }] });
+const several = await Promise.all([FOUNDER, account ?? FOUNDER, FOUNDER, account ?? FOUNDER, FOUNDER].map((at) => ask(NODE, [one50(1, at)], bearer)));
+console.log(`  five lists at once, each asked for in a list of one: ${several.map(({ status, said, bytes, ms }) => `${status} ${Array.isArray(said) ? said[0]?.result?.data?.length ?? clean(JSON.stringify(said[0]?.error)) : clean(JSON.stringify(said))} (${bytes} bytes, ${ms} ms)`).join(" | ")}`);
+// One that was never used, and what isn't an address.
+for (const at of ["8hqQd2eXvUd2sLTYyGLTjGJzXfYGqSmjGwvWnaWZ1111", "not an address"]) {
+  const nobody = await solana("getTransactionsForAddress", at, { ...whole, maxSupportedTransactionVersion: 9 });
+  console.log(`  asked about ${at === "not an address" ? "what is no address" : "one nobody used"}: ${nobody.status}, ${nobody.said?.result ? `${nobody.said.result.data?.length} transactions` : refused(nobody)}`);
+}

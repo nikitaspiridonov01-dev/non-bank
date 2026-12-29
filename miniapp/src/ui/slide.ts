@@ -22,14 +22,19 @@ import type { Pulling } from "./pull.ts";
 export const SLIDE = { duration: 360, easing: "cubic-bezier(0.25, 0.25, 0.15, 1)", fill: "backwards" } as const;
 /** The same for what a finger has let go of, with as long as it takes from there: see `thrownMs`. */
 const timed = (thrown: number | undefined) => (thrown === undefined ? SLIDE : { ...SLIDE, duration: thrown, easing: THROWN_EASING });
-/** A browser that never says that a movement is over: what moved is where it went to by then. */
+/** A browser that never says that a movement is over, or has not even begun it: what moved is where it went to by then. */
 const LATE_MS = 600;
-/** When what moves is where it goes. */
-export function over(moving: Animation, ms: number): Promise<void> {
+/**
+ * When what moves together is where it goes. The things themselves stand
+ * there from the start, and it is only their movement that shows them
+ * elsewhere: one that is this late is given up, or a screen would be seen
+ * halfway aside for as long as the browser is busy.
+ */
+export function over(moving: readonly [Animation, ...Animation[]], ms: number): Promise<void> {
   return new Promise((there) => {
-    const late = setTimeout(there, ms + LATE_MS);
+    const late = setTimeout(() => { for (const one of moving) one.cancel(); there(); }, ms + LATE_MS);
     const done = () => { clearTimeout(late); there(); };
-    moving.finished.then(done, done);
+    moving[0].finished.then(done, done);
   });
 }
 
@@ -81,6 +86,12 @@ export class Place {
     this.#shade.style.opacity = String(this.#look(at, this.#covered));
   }
 
+  /** Waits there from now on, under what has come over it: nobody sees it before that is pulled aside. */
+  rest(at: number): void {
+    this.#covered = at;
+    this.put(at);
+  }
+
   /**
    * A finger takes it where it is seen right now, also halfway to somewhere: it doesn't jump under it. Until it is let go and in place
    * again it lies higher than what is `under` it, and says so (`data-pulled`): it throws a shadow there, but none on what goes beside it.
@@ -114,9 +125,12 @@ export class Place {
     if (!screen || !shade || calm.matches || Math.abs(from - to) < 0.1) return Promise.resolve();
     const how = timed(thrown);
     until = performance.now() + how.duration;
-    const moving = screen.animate([{ transform: `translateX(${from}%)` }, { transform: `translateX(${to}%)` }], how);
     const [seen, comes] = [this.#look(from, this.#covered), this.#look(to, this.#covered)];
-    this.#moving = [moving, shade.animate([{ opacity: seen }, { opacity: comes }], how)];
+    const moving = [
+      screen.animate([{ transform: `translateX(${from}%)` }, { transform: `translateX(${to}%)` }], how),
+      shade.animate([{ opacity: seen }, { opacity: comes }], how),
+    ] as const;
+    this.#moving = [...moving];
     return (this.#going = over(moving, how.duration));
   }
 
@@ -206,7 +220,7 @@ export class Strip {
     if (!this.#one || calm.matches || Math.hypot(from[0] - x, from[1] - y) < 0.5) return Promise.resolve();
     const how = timed(thrown);
     this.#moving = this.#one.animate([{ transform: spot(...from) }, { transform: spot(x, y) }], how);
-    return (this.#going = over(this.#moving, how.duration));
+    return (this.#going = over([this.#moving], how.duration));
   }
 
   #seen(): [x: number, y: number] {

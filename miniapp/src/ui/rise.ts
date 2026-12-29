@@ -92,8 +92,8 @@ export class Rise {
   #move(transform: [string, string], shade: [number, number], duration: number, opacity?: [number, number], easing = THROWN_EASING): Promise<void> {
     // Until it has begun it stands where it comes from: see `SLIDE`.
     const how = { duration, easing, fill: "backwards" } as const;
-    const moving = this.#sheet!.animate({ transform, ...(opacity ? { opacity } : {}) }, how);
-    this.#moving = [moving, this.#shade!.animate({ opacity: shade }, how)];
+    const moving = [this.#sheet!.animate({ transform, ...(opacity ? { opacity } : {}) }, how), this.#shade!.animate({ opacity: shade }, how)] as const;
+    this.#moving = [...moving];
     return over(moving, duration);
   }
 

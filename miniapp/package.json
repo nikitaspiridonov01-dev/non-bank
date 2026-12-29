@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc -p . && tsc -p test",
     "e2e:demo": "node e2e/demo.mjs",
-    "e2e:live": "node e2e/live.mjs"
+    "e2e:live": "node e2e/live.mjs",
+    "e2e:walk": "node e2e/walk.mjs"
   },
   "dependencies": {
     "@fontsource-variable/rubik": "5.3.1",

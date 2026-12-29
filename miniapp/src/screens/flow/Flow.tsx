@@ -156,6 +156,8 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   /** A sheet that is typed into takes the whole screen, and keeps it: its list needs the room above the keyboard. */
   const [raised, setRaised] = useState(false);
   const pulls = useRef(0);
+  /** A finger has the whole run right now. */
+  const held = useRef(false);
   /** The run on the page: the step in front is looked up in it. */
   const run = useRef<HTMLDivElement>(null);
   const front = path[path.length - 1]!;
@@ -176,6 +178,15 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   const leftScan = useRef(false);
   const leave = () => { if (place.name === "scan") leftScan.current = true; };
   /**
+   * A step waits right under `over` from now on, and nobody sees it get there: where that one leaves room for it, wherever it went
+   * when it was in front last. Where someone was looked up it is begun anew: it comes back as the sheet it is, with everyone on it.
+   */
+  const lay = (one: Turned, over: Asked) => {
+    if (one.raised) Object.assign(one, { raised: false, top: 0, times: one.times + 1 });
+    one.aside = waits(isLow(one.step), over);
+    one.place.rest(one.aside);
+  };
+  /**
    * Another step comes to the front, and this one goes `aside`. What was ticked on it has been said or dropped, and the next one is a
    * sheet again if it can be.
    */
@@ -184,6 +195,13 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
     front.aside = aside;
     front.raised = raised;
     front.top = run.current?.querySelector<HTMLElement>(".layer:not([inert]) .scroll.step")?.scrollTop ?? 0;
+    // A run goes on by two steps at once when the first of them is known. The one it went on from lay under the second then, and
+    // on the way back it is the first that comes to lie over it: a sheet, over which it would be seen where it was left.
+    const [under, over] = [next[next.length - 2], next[next.length - 1]!];
+    if (under && under !== front) {
+      if (others.includes(under)) under.aside = waits(isLow(under.step) && !under.raised, over.step);
+      else lay(under, over.step);
+    }
     // The run that comes from under a sheet is a new one, with one step in it.
     setOthers((now) => (sheeted ? [] : [...now.filter((one) => one !== front).slice(-AT_ONCE), front]));
     setPath(next);
@@ -212,11 +230,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   useEffect(() => {
     const over = setTimeout(() => {
       const under = sheeted ? null : earlier;
-      // Where someone was looked up it is begun anew: it comes back as the sheet it is, with everyone on it.
-      if (under?.raised) {
-        Object.assign(under, { raised: false, top: 0, times: under.times + 1, aside: waits(isLow(under.step), place) });
-        under.place.put(under.aside);
-      }
+      if (under?.raised) lay(under, place);
       startTransition(() => setOthers(under ? [under] : []));
     }, TURNED_MS);
     return () => clearTimeout(over);
@@ -229,12 +243,13 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
     here: () => here && latest.current === front,
     back,
   }) : {
-    start: () => { pulls.current += 1; run.current?.toggleAttribute("data-pulled", true); },
+    start: () => { pulls.current += 1; held.current = true; run.current?.toggleAttribute("data-pulled", true); },
     move: (by) => stand.put(by),
     end: (gone, by, width, pace) => {
       const mine = pulls.current;
+      held.current = false;
       const thrown = thrownMs(gone ? width - by : by, pace);
-      if (!gone) return void stand.go(0, thrown).then(() => { if (pulls.current === mine) run.current?.toggleAttribute("data-pulled", false); });
+      if (!gone) return void stand.go(0, thrown).then(() => { if (!held.current) run.current?.toggleAttribute("data-pulled", false); });
       away.current = [width, thrown];
       void stand.go(width, thrown);
       // It is on its way before the expense under it is told: what that takes to be drawn would be seen as a halt.

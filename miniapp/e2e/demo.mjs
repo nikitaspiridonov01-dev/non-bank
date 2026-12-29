@@ -5968,6 +5968,119 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "the step before a sheet of a split is out of sight over the cats, also when the sheet was passed over on the way there": async () => {
+    const { page, app, pull, lift } = await touched();
+    /** Each step on the page, from below: its name, and its left edge in hundredths of the width. */
+    const steps = () => page.evaluate(() => [...document.querySelectorAll(".flow > .layer")].map((layer) => {
+      const { left, width } = layer.getBoundingClientRect();
+      return [layer.querySelector(".step-title")?.textContent ?? "", Math.round((left / width) * 100)];
+    }));
+    const [SHARES, WHO, SEVERAL, EACH] = ["How much is each share?", "Who paid", "Who paid upfront", "How much did each pay?"];
+    const besides = [[SHARES, -100], [WHO, 0]];
+    /** What any frame from now on shows of the shares while the sheet over them is in its place. */
+    const watch = () => page.evaluate(([shares, who]) => {
+      window.seen = [];
+      const look = () => {
+        const at = new Map([...document.querySelectorAll(".flow > .layer")].map((layer) => [layer.querySelector(".step-title")?.textContent, layer.getBoundingClientRect()]));
+        if (Math.abs(at.get(who)?.left ?? 1) < 1 && at.get(shares)?.right > 1) window.seen.push(Math.round(at.get(shares).right));
+        window.looking = requestAnimationFrame(look);
+      };
+      look();
+    }, [SHARES, WHO]);
+    const seen = () => page.evaluate(() => { cancelAnimationFrame(window.looking); return window.seen; });
+    await split(app);
+    await page.keyboard.type("90");
+    await way(app, "Split unevenly");
+    await person(app, "Mila");
+    await next(app);
+    await page.keyboard.type("30");
+    await share(app, "Mila");
+    await step(app).locator(".share-status.left").click();
+    await becomes(text(step(app).locator(".share-status")), "Adds up", "the shares add up");
+    await page.keyboard.press("Enter");
+    await becomes(steps, besides, "who paid comes over the cats, and the shares are beside it");
+    await app.getByRole("button", { name: "Someone else, or several people" }).click();
+    await becomes(steps, [[WHO, -26], [SEVERAL, 0]], "one sheet lies under another");
+    await person(app, "Mila");
+    await next(app);
+    await becomes(steps, [[SEVERAL, -26], [EACH, 0]], "and under the whole screen");
+    for (const back of [[[WHO, -26], [SEVERAL, 0]], besides]) {
+      await page.keyboard.press("Escape");
+      await becomes(steps, back, "a step back");
+    }
+    await page.keyboard.press("Escape");
+    await becomes(steps, [["Who to split with", -26], [SHARES, 0]], "all the way back to the shares");
+
+    // Two have paid: from the shares it goes to how much each of them did, and who they are is passed over. A step back that sheet is in front.
+    await page.keyboard.press("Enter");
+    await becomes(steps, [[WHO, -26], [EACH, 0]], "how much each of the two paid");
+    await watch();
+    await page.keyboard.press("Escape");
+    await becomes(steps, besides, "who paid, and over the cats nothing is left of the shares");
+    same(await seen(), [], "in no frame either");
+    // Under a finger they come from beside it, and go back there.
+    await pull(220, 520, 90, 4, { hold: true });
+    const [[, shares], [, who]] = await steps();
+    same([who > 10, who - shares], [true, 100], "one edge from top to bottom");
+    // A finger that rests before it lets go hasn't pulled the sheet far enough.
+    await page.waitForTimeout(150);
+    await lift();
+    await becomes(steps, besides, "let go of it, the sheet is back, and the shares are out of sight");
+    await pull(220, 520, 200, 4);
+    await becomes(steps, [["Who to split with", -26], [SHARES, 0]], "pulled all the way it leads to the shares");
+    same(page.errors, [], "errors");
+  },
+
+  "the steps of a split are not taken for held by a finger that has let go of them and gone on and back at once": async () => {
+    const { page, app, pull, lift } = await touched();
+    const front = () => step(app).locator(".step-title").innerText();
+    const held = () => app.locator(".flow").evaluate((run) => run.hasAttribute("data-pulled"));
+    await split(app);
+    await page.keyboard.type("90");
+    await way(app, "Split unevenly");
+    await person(app, "Mila");
+    await becomes(front, "Who to split with", "the first step");
+    await pull(220, 520, 90, 4, { hold: true });
+    same(await held(), true, "under the finger it lies over the expense");
+    // A finger that rests before it lets go hasn't pulled it far enough. It is still on its way back when the next step is asked for, and then this one again.
+    await page.waitForTimeout(150);
+    await lift();
+    const next = await step(app).locator(".step-foot .button").evaluate(async (button) => {
+      button.click();
+      await new Promise((drawn) => { requestAnimationFrame(() => setTimeout(drawn)); });
+      const title = document.querySelector(".flow > .layer:not([inert]) .step-title").textContent;
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      return title;
+    });
+    same(next, "How much is each share?", "the next step");
+    await becomes(front, "Who to split with", "and the first one again");
+    await becomes(held, false, "nobody holds it any more");
+    same(page.errors, [], "errors");
+  },
+
+  "a movement the browser doesn't get to is given up, and screens and sheets stand where they belong": async () => {
+    const { page, app } = await touched();
+    /** Where the screens stand, in hundredths of the width. */
+    const screens = () => page.evaluate(() => [...document.querySelectorAll(".app > .layer")].map((screen) => {
+      const { left, width } = screen.getBoundingClientRect();
+      return Math.round((left / width) * 100);
+    }));
+    const sheets = () => page.evaluate(() => [...document.querySelectorAll(".sheet")].map((sheet) => Math.round(new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42)));
+    // As on a phone that is busy with something else: whatever is asked to move stays where it comes from.
+    const wire = await page.context().newCDPSession(page);
+    await wire.send("Animation.enable");
+    await wire.send("Animation.setPlaybackRate", { playbackRate: 0 });
+    await app.locator(".home-page .row", { hasText: "Vera" }).first().click();
+    await becomes(screens, [-22, 0], "a friend's page is there, and the first page under it");
+    await app.getByRole("button", { name: "Settle up" }).click();
+    await becomes(sheets, [0], "a sheet over it");
+    await page.keyboard.press("Escape");
+    await becomes(sheets, [], "it is gone again");
+    await page.keyboard.press("Escape");
+    await becomes(screens, [0], "and the first page is all there is");
+    same(page.errors, [], "errors");
+  },
+
   "a finger turns the ways of an expense, and on the first of them going right is the way back": async () => {
     const { page, app, pull, lift, tap } = await touched();
     await add(app);

@@ -57,7 +57,7 @@ const FOR_AN_AI = "parts.exchange.request";
 const OF_THE_TABLE = /\{\w+\}|^- [\w-]+|\b(?:expense|income|payback|paid_by|for|me|csv|UTF-8)\b/gm;
 
 /** Names that are the same in every language, what an AI's own app calls its settings, what is written into a link by hand, and what the texts above were given. */
-const SAME = /Non Bank|Apple(?: Pay)?|\*(?:Wallet|shop|sum|Continue|Add|Connect|No sign-in|Web search|Settings|Capabilities|Connectors|Plugins|Add custom MCP server|today|week|month|last-month|year|\?\w+=\w+)\*|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|ChatGPT|Claude|Gemini|Google|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
+const SAME = /Non Bank|Apple(?: Pay)?|\*(?:Wallet|shop|sum|Continue|Add|Connect|No sign-in|Web search|Settings|Capabilities|Connectors|Plugins|Add custom MCP server|today|week|month|last-month|year|\?\w+=\w+)\*|Telegram|Splitwise|Settle Up|Spliit|IHateMoney|Cospend|Tricount|Splitser|Excel|Numbers|ChatGPT|Claude|Gemini|Google(?: Sheets)?|iPhone|iOS|Gram|Bitcoin|Ethereum|Solana|Litecoin|Dogecoin|Tron|Avalanche|Base|BNB Chain|Polygon|Arbitrum|Optimism|[A-Z]{2,5}\b|Anna|anna|Boris|Dinner|ton|true|false|0x[0-9a-f…]+|[\w.-]+\.app\b|\/[a-z]+|@\w+/g;
 
 /** Words that are the same in English and in a language of the same letters: the only ones that may be left as they are. */
 const TWINS: Readonly<Record<string, string>> = {
@@ -178,9 +178,11 @@ describe("the app in each of the others", () => {
     expect(leaf(Math.floor(new Date(2026, 11, 24, 12).getTime() / 1000)).month).toBe(leafed);
   });
 
-  it.each(Object.keys(LANGUAGES))("says in %s what the server writes on the picture a link is shown with, and next to it", async (code) => {
+  it.each(Object.keys(LANGUAGES))("says in %s what the server writes on the picture a link is shown with, and next to it, and what it answers a shortcut", async (code) => {
     await setLanguage(code);
-    const { card, share } = wordsFor(code);
+    const { card, share, access } = wordsFor(code);
+    // In the app it stands in the quotes of the language.
+    expect(a.api.shortcuts.says("5").replace(/[“”„«»]\u00a0?|\u00a0(?=»)/g, "")).toBe(`${access.spentWhen(access.periods.today)}${access.colon}5`);
     const { general, ...kinds } = t.categories;
     expect(card.kinds, `for "${general}" there is none`).toEqual(kinds);
     expect(share.split("Taxi")).toBe(t.split.sendText("Taxi"));

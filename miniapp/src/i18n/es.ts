@@ -1168,7 +1168,6 @@ const access: PartWords["access"] = {
   copy: "Copiar el prompt",
   copyShort: "Copiar",
   text: "el prompt",
-  shut: "¿La IA dice que no puede abrir enlaces? Déjale buscar en la web: en Claude es *+* → *Web search*, en su app para iPhone *Settings* → *Capabilities*.",
 
   connect: "Conectar una sola vez (MCP)",
   claude: {
@@ -1213,32 +1212,42 @@ Si un enlace no se abre, o no tienes con qué abrir enlaces, dilo y no te invent
 Empieza con unas frases sobre este mes: cuánto estoy gastando, en qué y qué llama la atención. Luego espera mis preguntas.`,
 
   api: {
-    head: "Para Atajos, hojas de cálculo y programas",
-    note: "Cada enlace da una sola cosa, y solo para leer. Toca uno para copiarlo.",
-    each: {
-      today: ["Gastado hoy", "En una frase"],
-      month: ["Gastos de este mes", "Como texto"],
-      debts: ["Quién debe a quién", "Como texto"],
-      table: ["Todos los gastos en una tabla", "CSV, para Google Sheets y Excel"],
-      data: ["Este mes para un programa", "JSON"],
+    head: "Tus gastos en otras apps",
+    note: "Pega uno de estos enlaces en otra app y mostrará las mismas cifras que Non Bank. Toca para copiar.",
+    shortcuts: {
+      name: "Atajos en el iPhone",
+      today: "Total de hoy",
+      says: (sum) => `«Gastado hoy: ${sum}»`,
+      month: ["Gastos de este mes", "Totales por categoría y la lista"],
+      debts: ["Quién debe a quién", "Una línea por persona"],
+      how: "Pega el enlace en la acción *Obtener contenido de URL*. La respuesta se puede mostrar o leer en voz alta.",
     },
-    hints: [
-      "En Atajos basta una acción, *Obtener contenido de URL*, con uno de estos enlaces. La respuesta se puede mostrar o leer en voz alta.",
-      "Otro periodo: en lugar de *month* sirve *today*, *week*, *last-month*, *year* o *2026-11*. Al final de un enlace puedes añadir *?category=food* o *?search=coffee*.",
-    ],
+    sheets: {
+      name: "Google Sheets",
+      formula: ["Fórmula para una hoja vacía", "Pégala en una celda: aparecerán todos tus gastos, siempre al día"],
+    },
+    own: {
+      name: "Para desarrolladores",
+      table: ["Todos los gastos", "CSV, también para Excel"],
+      data: ["Gastos de este mes", "JSON"],
+      how: "El periodo del enlace puede ser otro: *today*, *week*, *month*, *last-month*, *year* o *2026-11*. Al final puedes añadir *?category=food* o *?search=coffee*.",
+    },
   },
   link: "el enlace",
+  formula: "la fórmula",
 
-  access: "Acceso a tus gastos",
-  closed: "Por ahora, cerrado. Se abre cuando copias el prompt o un enlace.",
-  seen: "Qué se ve en el enlace",
+  access: "Tu enlace privado",
+  about: "Está dentro de todo lo que copias aquí. Quien lo tenga puede leer tus gastos, nada más.",
+  closed: "Todavía no existe: se crea cuando copias algo aquí. Quien lo tenga podrá leer tus gastos, nada más.",
+  seen: "Ver lo que muestra",
+  seenTitle: "Lo que muestra tu enlace",
   seenNote: "Esto es lo que lee tu IA. Si no abre enlaces, copia el texto y pégalo en el chat.",
   whole: "Copiar todo",
   all: "todo el texto",
   sending: "Tus gastos van de camino…",
-  unsent: "Lo último aún no está ahí",
-  updated: (when) => `Actualizado: ${when}`,
-  opened: (when) => `Última lectura: ${when}`,
+  unsent: "Los últimos gastos aún no están ahí",
+  unopened: "Nadie lo ha abierto todavía",
+  opened: (when) => `Abierto por última vez: ${when}`,
   heard: "Acaban de leer tus gastos",
 
   anew: "Enlace nuevo",
@@ -1247,13 +1256,13 @@ Empieza con unas frases sobre este mes: cuánto estoy gastando, en qué y qué l
   anewText: "El anterior deja de funcionar enseguida. Tu IA, Atajos y las hojas de cálculo necesitarán el nuevo.",
   anewYes: "Crear uno nuevo",
   made: "Ya tienes un enlace nuevo",
-  off: "Cerrar el acceso",
-  offTitle: "¿Cerrar el acceso?",
-  offText: "En el enlace ya no se podrá leer nada, y la copia de tus gastos se borra de nuestro servidor. Tus gastos se quedan contigo.",
-  offYes: "Cerrar",
+  off: "Eliminar el enlace",
+  offTitle: "¿Eliminar el enlace?",
+  offText: "Con él ya no se podrá leer nada, y la copia de tus gastos se borra de nuestro servidor. Tus gastos se quedan contigo.",
+  offYes: "Eliminar",
   mind: [
-    "Quien tenga el enlace verá tus gastos. La empresa de una IA ve lo que la IA ha leído.",
-    "Mientras el acceso está abierto, en nuestro servidor hay una copia de tus gastos bajo llave. La única llave está en tu enlace.",
+    "La empresa de una IA ve lo que la IA ha leído.",
+    "Mientras exista el enlace, en nuestro servidor hay una copia de tus gastos bajo llave. La única llave está en el propio enlace.",
   ],
 };
 

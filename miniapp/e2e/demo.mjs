@@ -9022,11 +9022,12 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "an AI can be asked about the user's expenses: it is given a prompt with links, and what it reads there is what the app shows, until the access is closed": async () => {
+  "an AI can be asked about the user's expenses: it is given a prompt with links, and what it reads there is what the app shows, until the link is deleted": async () => {
     const { page, app } = await alex();
     const copied = await ownClipboard(page);
     const screen = app.locator(".access-page");
     const there = page.getByRole("dialog", { name: "Чат с ИИ" });
+    const elsewhere = page.getByRole("dialog", { name: "Другое приложение" });
     const half = (name) => screen.getByRole("radio", { name, exact: true }).click();
     const opened = async () => {
       await app.getByRole("button", { name: "Settings" }).click();
@@ -9035,19 +9036,23 @@ await run({
     };
     /** The page as it stands behind the link. */
     const seen = async () => {
-      await screen.locator(".row", { hasText: "What is seen by the link" }).click();
-      const sheet = app.locator(".sheet", { hasText: "What is seen by the link" });
+      await screen.locator(".row", { hasText: "See what it shows" }).click();
+      const sheet = app.locator(".sheet", { hasText: "What your link shows" });
       await sheet.locator("pre").waitFor();
       return { sheet, said: await sheet.locator("pre").innerText() };
     };
     const titles = async () => (await screen.locator(".row .row-title").allInnerTexts());
-    const mine = ["What is seen by the link", "New link", "Close the access"];
+    const mine = ["See what it shows", "New link", "Delete the link"];
     await opened();
     same([await text(screen.locator("h2").first())(), await titles()], ["Ask an AI about your expenses", ["Claude", "ChatGPT and others"]], "all there is to do, at once");
     // To look around opens nothing.
     await half("API");
-    same([await text(screen.locator("h2").first())(), await titles()], ["For Shortcuts, spreadsheets and programs", ["Spent today", "This month’s expenses", "Who owes whom", "All expenses as a table", "This month for a program"]], "and for whoever builds something");
-    same(await text(screen.locator(".access-closed"))(), "Closed for now. It opens when you copy the prompt or a link.", "nobody can read anything");
+    /** What there is for each of the other apps, under its name. */
+    const apps = () => screen.locator(".access-half .section").evaluateAll((all) => all.map((one) => [one.querySelector("h2").innerText, ...[...one.querySelectorAll(".row-title")].map((title) => title.innerText)]));
+    same([await text(screen.locator("h2").first())(), await apps()], ["Your expenses in other apps", [
+      ["Shortcuts on iPhone", "Today’s total", "This month’s expenses", "Who owes whom"], ["Google Sheets", "Formula for an empty sheet"], ["For developers", "All expenses", "This month’s expenses"],
+    ]], "and for each of the other apps");
+    same(await text(screen.locator(".access-closed"))(), "There’s none yet: it’s made when you copy something here. Whoever has it can read your expenses, nothing more.", "nobody can read anything");
     await half("AI");
 
     // The prompt: every link in it is a whole one, and short enough for those that take no long ones.
@@ -9059,12 +9064,12 @@ await run({
     same(links.every((one) => one.length < 250), true, "all of them short");
     // With that it is open, and what can be done about it is there.
     await becomes(titles, ["Claude", "ChatGPT and others", ...mine], "the access is open");
-    const state = text(screen.locator(".row", { hasText: "What is seen by the link" }).locator(".row-note"));
-    await becomes(async () => (await state()).replace(/\d+:\d+( [AP]M)?/, "…"), "Updated: …", "the expenses are there");
+    const state = text(screen.locator(".row", { hasText: "See what it shows" }).locator(".row-note"));
+    await becomes(state, "Nobody has opened it yet", "the expenses are there");
     // It is read over there, and the app says so as soon as the user is back.
     await there.getByRole("button", { name: "Открыть за ИИ" }).click();
     await toasted(app, "Your expenses have just been read");
-    await becomes(async () => /^Updated: .+ · Last read: .+$/.test(await state()), true, "and when that was");
+    await becomes(async () => /^Last opened: \d+:\d+/.test(await state()), true, "and when that was");
 
     // What it reads: the same as the app shows.
     const before = await seen();
@@ -9091,17 +9096,18 @@ await run({
     await page.keyboard.press("Escape");
     await after.sheet.waitFor({ state: "detached" });
 
-    // Each link by itself, for whoever builds something.
-    const one = async (name) => {
-      await screen.locator(".row", { has: page.getByText(name, { exact: true }) }).click();
-      await toasted(app, "Copied the link");
+    // Each link by itself, for some other app.
+    const one = async (name, what = "the link") => {
+      await screen.locator(".row", { has: page.getByText(name, { exact: true }) }).first().click();
+      await toasted(app, `Copied ${what}`);
       const link = await copied();
-      await there.getByRole("button", { name: "Закрыть" }).click();
+      await elsewhere.getByRole("button", { name: "Закрыть" }).click();
       return link;
     };
     await half("API");
-    same(await one("Spent today"), `https://non-bank.app/api/${secret}/spent/today`, "a sum for a shortcut");
-    same(await one("All expenses as a table"), `https://non-bank.app/api/${secret}/expenses/all.csv`, "a table");
+    same(await one("Today’s total"), `https://non-bank.app/api/${secret}/spent/today`, "a sum for a shortcut");
+    same(await one("All expenses"), `https://non-bank.app/api/${secret}/expenses/all.csv`, "a table");
+    same(await one("Formula for an empty sheet", "the formula"), `=IMPORTDATA("https://non-bank.app/api/${secret}/expenses/all.csv",",","en_US")`, "the same as a spreadsheet takes it");
 
     // The link got around: a new one, and the old one is dead.
     await screen.getByRole("button", { name: "New link" }).click();
@@ -9109,10 +9115,14 @@ await run({
     await toasted(app, "Your link is a new one now");
     const anew = await one("Who owes whom");
     same([/^https:\/\/non-bank\.app\/api\/[0-9A-Za-z]{22}\/debts$/.test(anew), anew.includes(secret)], [true, false], "another link");
-    await becomes(async () => (await state()).startsWith("Updated: "), true, "with all of it behind the new one");
+    await becomes(state, "Nobody has opened it yet", "with all of it behind the new one");
+    // It is read by a spreadsheet, and the app says so as well.
+    await screen.locator(".row", { has: page.getByText("Formula for an empty sheet", { exact: true }) }).click();
+    await elsewhere.getByRole("button", { name: "Открыть за него" }).click();
+    await toasted(app, "Your expenses have just been read");
 
-    await screen.getByRole("button", { name: "Close the access" }).click();
-    await app.locator(".sheet", { hasText: "Close the access?" }).getByRole("button", { name: "Close", exact: true }).click();
+    await screen.getByRole("button", { name: "Delete the link" }).click();
+    await app.locator(".sheet", { hasText: "Delete the link?" }).getByRole("button", { name: "Delete", exact: true }).click();
     await screen.locator(".access-closed").waitFor();
     same((await titles()).filter((title) => mine.includes(title)), [], "as it was in the beginning");
     // And the next one that is given away is another one.

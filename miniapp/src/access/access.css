@@ -4,12 +4,13 @@
 .access-half { display: grid; gap: 10px; }
 .access-half > h2 { margin-top: 8px; }
 .access-half > .ask-keys { margin: 4px 0 0; }
-.access-half > .list { margin-top: 2px; }
 .access-page .row-title, .access-page .row-note { white-space: normal; }
 .access-page .pay-limits, .access-claude .pay-limits { margin-top: 2px; }
 /* A name to look for over there, or the end of a link, stays in one piece. */
 .access-page .pay-limits strong { white-space: nowrap; }
-.access-closed { padding: 0 4px; font-size: 16px; line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
+/* What the link is, under its name. */
+.access-about { padding: 0 4px; font-size: 15px; line-height: 21px; color: var(--ink-2); text-wrap: pretty; }
+.access-about + .list { margin-top: 12px; }
 /* How Claude is connected, in a sheet. */
 .access-claude { display: grid; gap: 16px; }
 .access-claude > .pay-steps { margin: 0 4px; }

@@ -1172,7 +1172,6 @@ const access: PartWords["access"] = {
   copy: "Copier le prompt",
   copyShort: "Copier",
   text: "le prompt",
-  shut: "L’IA dit qu’elle ne peut pas ouvrir de liens\u00a0? Laissez-la chercher sur le web\u00a0: dans Claude, c’est *+* → *Web search*, dans son appli iPhone *Settings* → *Capabilities*.",
 
   connect: "Connecter une seule fois (MCP)",
   claude: {
@@ -1217,32 +1216,42 @@ Si un lien ne s’ouvre pas, ou si tu n’as rien pour ouvrir des liens, dis-le 
 Commence par quelques phrases sur ce mois-ci\u00a0: combien je dépense, pour quoi, et ce qui saute aux yeux. Puis attends mes questions.`,
 
   api: {
-    head: "Pour Raccourcis, les tableurs et les programmes",
-    note: "Chaque lien donne une seule chose, à lire seulement. Touchez-en un pour le copier.",
-    each: {
-      today: ["Dépensé aujourd’hui", "En une phrase"],
-      month: ["Dépenses de ce mois-ci", "En texte"],
-      debts: ["Qui doit à qui", "En texte"],
-      table: ["Toutes les dépenses en tableau", "CSV, pour Google Sheets et Excel"],
-      data: ["Ce mois-ci pour un programme", "JSON"],
+    head: "Vos dépenses dans d’autres applis",
+    note: "Collez un de ces liens dans une autre appli\u00a0: elle affichera les mêmes chiffres que Non Bank. Touchez pour copier.",
+    shortcuts: {
+      name: "Raccourcis sur iPhone",
+      today: "Total du jour",
+      says: (sum) => `«\u00a0Dépensé aujourd’hui\u00a0: ${sum}\u00a0»`,
+      month: ["Dépenses de ce mois-ci", "Totaux par catégorie et la liste"],
+      debts: ["Qui doit à qui", "Une ligne par personne"],
+      how: "Collez le lien dans l’action *Obtenir le contenu de l’URL*. La réponse peut être affichée ou lue à voix haute.",
     },
-    hints: [
-      "Dans Raccourcis, une seule action suffit, *Obtenir le contenu de l’URL*, avec un de ces liens. La réponse peut être affichée ou lue à voix haute.",
-      "Une autre période\u00a0: à la place de *month*, mettez *today*, *week*, *last-month*, *year* ou *2026-11*. À la fin d’un lien, vous pouvez ajouter *?category=food* ou *?search=coffee*.",
-    ],
+    sheets: {
+      name: "Google Sheets",
+      formula: ["Formule pour une feuille vide", "À coller dans une cellule\u00a0: toutes vos dépenses, toujours à jour"],
+    },
+    own: {
+      name: "Pour les développeurs",
+      table: ["Toutes les dépenses", "CSV, aussi pour Excel"],
+      data: ["Dépenses de ce mois-ci", "JSON"],
+      how: "La période du lien peut être une autre\u00a0: *today*, *week*, *month*, *last-month*, *year* ou *2026-11*. À la fin, vous pouvez ajouter *?category=food* ou *?search=coffee*.",
+    },
   },
   link: "le lien",
+  formula: "la formule",
 
-  access: "Accès à vos dépenses",
-  closed: "Fermé pour l’instant. Il s’ouvre quand vous copiez le prompt ou un lien.",
-  seen: "Ce qu’on voit par le lien",
+  access: "Votre lien privé",
+  about: "Il est dans tout ce que vous copiez ici. Quiconque l’a peut lire vos dépenses, rien de plus.",
+  closed: "Il n’existe pas encore\u00a0: il est créé dès que vous copiez quelque chose ici. Quiconque l’a peut lire vos dépenses, rien de plus.",
+  seen: "Voir ce qu’il montre",
+  seenTitle: "Ce que montre votre lien",
   seenNote: "C’est ce que lit votre IA. Si elle n’ouvre pas les liens, copiez le texte et collez-le dans la discussion.",
   whole: "Tout copier",
   all: "tout le texte",
   sending: "Vos dépenses sont en route…",
-  unsent: "Les dernières n’y sont pas encore",
-  updated: (when) => `Mis à jour\u00a0: ${when}`,
-  opened: (when) => `Dernière lecture\u00a0: ${when}`,
+  unsent: "Les dernières dépenses n’y sont pas encore",
+  unopened: "Personne ne l’a encore ouvert",
+  opened: (when) => `Dernière ouverture\u00a0: ${when}`,
   heard: "Vos dépenses viennent d’être lues",
 
   anew: "Nouveau lien",
@@ -1251,13 +1260,13 @@ Commence par quelques phrases sur ce mois-ci\u00a0: combien je dépense, pour qu
   anewText: "L’ancien cesse aussitôt de marcher. Votre IA, Raccourcis et vos tableurs auront besoin du nouveau.",
   anewYes: "En créer un",
   made: "Votre lien est maintenant nouveau",
-  off: "Fermer l’accès",
-  offTitle: "Fermer l’accès\u00a0?",
-  offText: "On ne pourra plus rien lire par le lien, et la copie de vos dépenses est effacée de notre serveur. Vos dépenses restent chez vous.",
-  offYes: "Fermer",
+  off: "Supprimer le lien",
+  offTitle: "Supprimer le lien\u00a0?",
+  offText: "Avec lui, on ne pourra plus rien lire, et la copie de vos dépenses est effacée de notre serveur. Vos dépenses restent chez vous.",
+  offYes: "Supprimer",
   mind: [
-    "Quiconque a le lien voit vos dépenses. L’entreprise derrière une IA voit ce que l’IA a lu.",
-    "Tant que l’accès est ouvert, une copie de vos dépenses est gardée sous clé sur notre serveur. La seule clé se trouve dans votre lien.",
+    "L’entreprise derrière une IA voit ce que l’IA a lu.",
+    "Tant que le lien existe, une copie de vos dépenses est gardée sous clé sur notre serveur. La seule clé se trouve dans le lien lui-même.",
   ],
 };
 

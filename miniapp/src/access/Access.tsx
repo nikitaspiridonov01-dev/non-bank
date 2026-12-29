@@ -4,8 +4,8 @@
 //
 // Nothing has to be turned on. What is given away, the prompt or a link,
 // has a secret in it that is made as it is given away for the first time;
-// from then on there is something to read by it, until the user closes the
-// access. So whoever only looks around here opens nothing.
+// from then on there is something to read by it, until the user deletes the
+// link. So whoever only looks around here opens nothing.
 
 import { LogFullError } from "@nonbank/core";
 import { ACCESS_SECRET_LENGTH, accessId } from "@nonbank/core/access";
@@ -22,8 +22,8 @@ import { Button, Confirm, Named, Row, Section, Segmented, Sheet } from "../ui/ki
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { copierOf } from "./copier.ts";
-import { CONNECTOR, ENDS, claudeWindow, request } from "./request.ts";
-import { Talk } from "./Talk.tsx";
+import { CONNECTOR, ENDS, claudeWindow, formula, request } from "./request.ts";
+import { Talk, useTalk } from "./Talk.tsx";
 import { a } from "./words.ts";
 import "../exchange/exchange.css";
 import "../pay/pay.css";
@@ -37,8 +37,6 @@ const LOOK_MS = 15_000;
 const WAIT_MS = 4000;
 /** So long the expenses may take to get there before Claude is opened. It asks for them only once it is asked something itself. */
 const FIRST_MS = 3000;
-
-const ICONS: Record<keyof typeof ENDS, IconName> = { today: "clock", month: "calendar", debts: "people", table: "table", data: "code" };
 
 /** What is known of the link without asking: where it begins, when the copy was brought up to date, when it was read, and who has connected. */
 type Known = Omit<AccessLink, "id">;
@@ -166,7 +164,7 @@ export function AccessScreen() {
 
   const state = unsent ? a.unsent
     : link.syncedAt === 0 ? a.sending
-    : [a.updated(stamp(link.syncedAt)), ...(link.readAt > 0 ? [a.opened(stamp(link.readAt))] : [])].join(" · ");
+    : link.readAt > 0 ? a.opened(stamp(link.readAt)) : a.unopened;
   const { claude, chatgpt, other } = link.linked;
   const others = Math.max(chatgpt ?? 0, other ?? 0);
 
@@ -189,7 +187,6 @@ export function AccessScreen() {
                 {shares && <Button icon="upload" onClick={() => void share(request(given()))}>{a.share}</Button>}
                 <Button kind={shares ? "quiet" : "main"} icon="copy" onClick={() => void take(request(given()), a.text)}>{shares ? a.copyShort : a.copy}</Button>
               </div>
-              <Hints lines={[a.shut]} />
               <Section title={a.connect}>
                 <div className="list">
                   <Row left={<span className="tile"><Icon name="robot" /></span>} title={a.claude.name} note={claude ? a.linked(stamp(claude)) : a.claude.note}
@@ -201,20 +198,11 @@ export function AccessScreen() {
               <Hints lines={[a.chatgpt]} />
             </div>
           ) : (
-            <div className="access-half" key="api">
-              <h2>{a.api.head}</h2>
-              <p>{a.api.note}</p>
-              <div className="list">
-                {(Object.keys(ENDS) as (keyof typeof ENDS)[]).map((one) => (
-                  <Row key={one} left={<span className="tile"><Icon name={ICONS[one]} /></span>} title={a.api.each[one][0]} note={a.api.each[one][1]}
-                    right={<Icon name="copy" size={18} />} onClick={() => void take(`${given()}${ENDS[one]}`, a.link)} />
-                ))}
-              </div>
-              <Hints lines={a.api.hints} />
-            </div>
+            <ForApps key="api" onLink={(one) => void take(`${given()}${ENDS[one]}`, a.link)} onFormula={() => void take(formula(given()), a.formula)} />
           )}
           <Section title={a.access}>
-            {secret === "" ? <p className="access-closed">{a.closed}</p> : (
+            <p className={secret === "" ? "access-about access-closed" : "access-about"}>{secret === "" ? a.closed : a.about}</p>
+            {secret !== "" && (
               <div className="list">
                 <Row left={<span className="tile"><Icon name="file" /></span>} title={a.seen} note={state} right={<Icon name="next" size={18} />} onClick={() => setOpen("seen")} />
                 <Row left={<span className="tile"><Icon name="repeat" /></span>} title={a.anew} note={a.anewNote} onClick={() => setOpen("anew")} />
@@ -234,11 +222,43 @@ export function AccessScreen() {
             (store.desk.visit ?? openPage)(at);
           }} />
       </Sheet>
-      <Sheet open={open === "seen"} onClose={() => setOpen(null)} title={a.seen} tall>
+      <Sheet open={open === "seen"} onClose={() => setOpen(null)} title={a.seenTitle} tall>
         <Seen secret={secret} onCopy={(text) => void copy(text, a.all)} onClose={() => setOpen(null)} />
       </Sheet>
       <Confirm open={open === "anew"} title={a.anewTitle} note={a.anewText} yes={a.anewYes} icon="repeat" onClose={() => setOpen(null)} onYes={() => void renew()} />
       <Confirm open={open === "off"} title={a.offTitle} note={a.offText} yes={a.offYes} onClose={() => setOpen(null)} onYes={() => void end()} />
+    </div>
+  );
+}
+
+/** The second half: under the name of each app, what is taken along to it, and what to do with it there. */
+function ForApps({ onLink, onFormula }: { onLink: (one: keyof typeof ENDS) => void; onFormula: () => void }) {
+  const { shortcuts, sheets, own } = a.api;
+  const [, , [, today]] = useTalk();
+  const row = (icon: IconName, [title, note]: readonly [string, string], onClick: () => void) =>
+    <Row left={<span className="tile"><Icon name={icon} /></span>} title={title} note={note} right={<Icon name="copy" size={18} />} onClick={onClick} />;
+  return (
+    <div className="access-half">
+      <h2>{a.api.head}</h2>
+      <p>{a.api.note}</p>
+      <Section title={shortcuts.name}>
+        <div className="list">
+          {row("clock", [shortcuts.today, shortcuts.says(today)], () => onLink("today"))}
+          {row("calendar", shortcuts.month, () => onLink("month"))}
+          {row("people", shortcuts.debts, () => onLink("debts"))}
+        </div>
+      </Section>
+      <Hints lines={[shortcuts.how]} />
+      <Section title={sheets.name}>
+        <div className="list">{row("table", sheets.formula, onFormula)}</div>
+      </Section>
+      <Section title={own.name}>
+        <div className="list">
+          {row("file", own.table, () => onLink("table"))}
+          {row("code", own.data, () => onLink("data"))}
+        </div>
+      </Section>
+      <Hints lines={[own.how]} />
     </div>
   );
 }

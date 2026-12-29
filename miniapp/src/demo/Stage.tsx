@@ -218,9 +218,11 @@ export function Stage() {
   };
 
   const toClaude = taken?.startsWith("https://claude.ai/") ?? false;
+  /** Whoever it is for: an AI is sent the prompt or connects, and everything else is pasted into some other app. */
+  const forApp = taken !== null && !toClaude && !taken.includes("\n") && !taken.endsWith("/mcp");
   /** The link is used by whoever it was given to, and the user comes back to the app. */
   const useTaken = async () => {
-    const [link = ""] = /https:[^\s=]+\/api\/\S+/.exec(taken ?? "") ?? [];
+    const [link = ""] = /https:[^\s=]+\/api\/[^\s"]+/.exec(taken ?? "") ?? [];
     setTaken(null);
     await (link.endsWith("/mcp") ? world?.connect(link, toClaude ? "claude-ai" : "openai-mcp") : world?.read(link));
     document.dispatchEvent(new Event("visibilitychange"));
@@ -346,14 +348,16 @@ export function Stage() {
         )}
         {taken !== null && (
           <div className="stage-pay">
-            <div className="note-card" role="dialog" aria-label={toClaude ? "Окно Claude" : "Чат с ИИ"}>
+            <div className="note-card" role="dialog" aria-label={toClaude ? "Окно Claude" : forApp ? "Другое приложение" : "Чат с ИИ"}>
               <small>{toClaude ? "Здесь откроется сайт Claude, где имя и ссылка уже вписаны. Человек нажмёт Continue и Add."
                 : taken.includes("\n") ? "Этот промпт вы отправите ИИ, и он сам откроет ссылки из него."
-                : taken.endsWith("/mcp") ? "Эту ссылку вы один раз впишете в настройках ИИ." : "Эта ссылка для «Команд», таблицы или программы."}</small>
-              <p className="note-warns">В черновике ссылки ненастоящие: ИИ и «Команды» по ним ничего не прочитают. Рабочие даёт бот.</p>
+                : taken.endsWith("/mcp") ? "Эту ссылку вы один раз впишете в настройках ИИ."
+                : taken.startsWith("=") ? "Эту формулу вы вставите в ячейку Google Таблицы, и она сама возьмёт ваши траты."
+                : "Эту ссылку вы вставите в другое приложение, и оно само возьмёт ваши траты."}</small>
+              <p className="note-warns">В черновике ссылки ненастоящие: по ним никто ничего не прочитает. Рабочие даёт бот.</p>
               <div>
                 <button type="button" onClick={() => setTaken(null)}>Закрыть</button>
-                <button type="button" onClick={() => void useTaken()}>{taken.endsWith("/mcp") ? "Подключить" : "Открыть за ИИ"}</button>
+                <button type="button" onClick={() => void useTaken()}>{taken.endsWith("/mcp") ? "Подключить" : forApp ? "Открыть за него" : "Открыть за ИИ"}</button>
               </div>
             </div>
           </div>

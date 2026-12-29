@@ -24,8 +24,6 @@ const en = {
   copyShort: "Copy",
   /** As in "Copied the prompt". */
   text: "the prompt",
-  /** Some of them open links only once they are allowed to look on the web. */
-  shut: "The AI says it can’t open links? Let it search the web: in Claude that’s *+* → *Web search*, in its iPhone app *Settings* → *Capabilities*.",
 
   /** Or a service that is given the link once, in its settings. */
   connect: "Connect it once (MCP)",
@@ -77,38 +75,50 @@ If a link doesn’t open, or you have nothing to open links with, say so and don
 
 Begin with a few sentences about this month: how much I’m spending, on what, and what stands out. Then wait for my questions.`,
 
-  /** The second half: links that give one thing each. A tap copies one. */
+  /** The second half: links for other apps, under the names of those apps. A tap copies one. Each row says what comes by it. */
   api: {
-    head: "For Shortcuts, spreadsheets and programs",
-    note: "Each link gives one thing, and only to read. Tap one to copy it.",
-    each: {
-      today: ["Spent today", "In one sentence"],
-      month: ["This month’s expenses", "As a text"],
-      debts: ["Who owes whom", "As a text"],
-      table: ["All expenses as a table", "CSV, for Google Sheets and Excel"],
-      data: ["This month for a program", "JSON"],
+    head: "Your expenses in other apps",
+    note: "Paste one of these links into another app, and it shows the same numbers as Non Bank. Tap to copy.",
+    shortcuts: {
+      name: "Shortcuts on iPhone",
+      today: "Today’s total",
+      /** What is answered there, word for word: packages/server/src/words.ts. */
+      says: (sum: string) => `“Spent today: ${sum}”`,
+      month: ["This month’s expenses", "Totals by category and the list"],
+      debts: ["Who owes whom", "A line for each friend"],
+      how: "Paste the link into the action *Get Contents of URL*. The answer can be shown or read aloud.",
     },
-    hints: [
-      "In Shortcuts it takes one action, *Get Contents of URL*, with such a link. What comes can be shown or read aloud.",
-      "For another period put *today*, *week*, *last-month*, *year* or *2026-11* in place of *month*. At the end of a link you can add *?category=food* or *?search=coffee*.",
-    ],
+    sheets: {
+      name: "Google Sheets",
+      /** An empty one: it won't write over what is there. */
+      formula: ["Formula for an empty sheet", "Paste it into a cell: all your expenses appear and stay up to date"],
+    },
+    own: {
+      name: "For developers",
+      table: ["All expenses", "CSV, for Excel too"],
+      data: ["This month’s expenses", "JSON"],
+      how: "The period in a link can be another one: *today*, *week*, *month*, *last-month*, *year* or *2026-11*. At its end you can add *?category=food* or *?search=coffee*.",
+    },
   },
   /** As in "Copied the link". */
   link: "the link",
+  formula: "the formula",
 
-  /** Whether anybody can read them, and what the user can do about it. */
-  access: "Access to your expenses",
-  closed: "Closed for now. It opens when you copy the prompt or a link.",
-  /** The page behind the link, for the user to see, and how things are with it. */
-  seen: "What is seen by the link",
+  /** What all of it goes by. There is one from the moment the user takes something along, and it is in whatever they take. */
+  access: "Your private link",
+  about: "It’s inside everything you copy here. Whoever has it can read your expenses, nothing more.",
+  closed: "There’s none yet: it’s made when you copy something here. Whoever has it can read your expenses, nothing more.",
+  /** The page behind it, for the user to see, and how things are with it. */
+  seen: "See what it shows",
+  seenTitle: "What your link shows",
   seenNote: "This is what your AI reads. If it doesn’t open links, copy the text and paste it into the chat.",
   whole: "Copy all of it",
   /** As in "Copied the whole text". */
   all: "the whole text",
   sending: "Your expenses are on their way there…",
-  unsent: "The latest isn’t there yet",
-  updated: (when: string) => `Updated: ${when}`,
-  opened: (when: string) => `Last read: ${when}`,
+  unsent: "The latest expenses aren’t there yet",
+  unopened: "Nobody has opened it yet",
+  opened: (when: string) => `Last opened: ${when}`,
   /** Said while the page is open and somebody reads them. */
   heard: "Your expenses have just been read",
 
@@ -118,13 +128,13 @@ Begin with a few sentences about this month: how much I’m spending, on what, a
   anewText: "The old one stops working at once. Your AI, Shortcuts and spreadsheets will need the new one.",
   anewYes: "Make a new one",
   made: "Your link is a new one now",
-  off: "Close the access",
-  offTitle: "Close the access?",
-  offText: "Nothing can be read by the link any more, and the copy of your expenses is erased from our server. Your expenses stay with you.",
-  offYes: "Close",
+  off: "Delete the link",
+  offTitle: "Delete the link?",
+  offText: "Nothing can be read by it any more, and the copy of your expenses is erased from our server. Your expenses stay with you.",
+  offYes: "Delete",
   mind: [
-    "Whoever has the link sees your expenses. The company behind an AI sees what the AI has read.",
-    "While the access is open, a locked copy of your expenses is on our server. The only key to it is in your link.",
+    "What an AI has read, its company sees too.",
+    "While there’s a link, a locked copy of your expenses is on our server. The only key to it is in the link.",
   ],
 } as const;
 

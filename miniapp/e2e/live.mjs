@@ -1575,7 +1575,7 @@ await run({
     same([page.errors, other.errors], [[], []], "errors");
   },
 
-  "a link of the user's own tells an AI, a shortcut, a spreadsheet and a program what they have spent, and nothing once the access is closed": async () => {
+  "a link of the user's own tells an AI, a shortcut, a spreadsheet and a program what they have spent, and nothing once it is deleted": async () => {
     const page = await enter(7501, "Mina", undefined, undefined, someRates);
     const copied = await ownClipboard(page);
     /** What the app sends with it, and never the secret or what it is about. */
@@ -1603,8 +1603,8 @@ await run({
     // This browser can hand a text over to another app, or can't: the prompt is the same. It is what opens the access.
     await screen.getByRole("button", { name: /^Copy/ }).click();
     await toasted(page, "Copied the prompt");
-    const state = text(screen.locator(".row", { hasText: "What is seen by the link" }).locator(".row-note"));
-    await becomes(async () => (await state()).startsWith("Updated: "), true, "her expenses are there");
+    const state = text(screen.locator(".row", { hasText: "See what it shows" }).locator(".row-note"));
+    await becomes(state, "Nobody has opened it yet", "her expenses are there");
     const links = (await copied()).match(/https?:\S+/g);
     const [, address, secret] = /^((?:.+)\/api\/([0-9A-Za-z]{22}))\?v=\w+$/.exec(links[0]);
     same([address, links.pop()], [`${site}/api/${secret}`, `${address}/mcp`], "a link to this server, and the one to connect by");
@@ -1616,6 +1616,9 @@ await run({
     same([pages[0].said.split("\n")[0], /\| -3\.50 USD \| Burek \| /.test(pages[1].said), pages[2].said.includes("Burek")], ["# My expenses in Non Bank", true, false], "this month and the last one");
     // A shortcut says it aloud, a spreadsheet takes a table, a program data.
     same((await read(`${address}/spent/today`)).said, "Spent today: $3.50\n", "in one sentence");
+    await screen.getByRole("radio", { name: "API", exact: true }).click();
+    same(await text(screen.locator(".row", { hasText: "Today’s total" }).locator(".row-note"))(), "“Spent today: $3.50”", "as the app says it will be");
+    await screen.getByRole("radio", { name: "AI", exact: true }).click();
     const table = await read(`${address}/expenses/all.csv`);
     same([table.type, table.said.split("\r\n").length > 1, table.said.includes("Burek")], ["text/csv; charset=utf-8", true, true], "a table");
     const data = JSON.parse((await read(`${address}/expenses/month.json`)).said);
@@ -1641,8 +1644,8 @@ await run({
 
     // Back in the app she sees that it has been read, and what is seen there.
     await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-    await becomes(async () => (await state()).includes("Last read: "), true, "that it was read");
-    await screen.locator(".row", { hasText: "What is seen by the link" }).click();
+    await becomes(async () => (await state()).startsWith("Last opened: "), true, "that it was read");
+    await screen.locator(".row", { hasText: "See what it shows" }).click();
     const sheet = page.locator(".sheet", { has: page.locator(".access-seen") });
     await becomes(async () => (await sheet.locator("pre").innerText()).includes("Burek"), true, "what is seen there");
     await page.evaluate(() => window.telegramBack());
@@ -1668,8 +1671,8 @@ await run({
     same(await page.evaluate(() => window.toasts), [], "and nothing about a new one");
     same((await read(`${address}/spent/today`)).status, 200, "it works as before");
 
-    await screen.getByRole("button", { name: "Close the access" }).click();
-    await page.locator(".sheet", { hasText: "Close the access?" }).getByRole("button", { name: "Close", exact: true }).click();
+    await screen.getByRole("button", { name: "Delete the link" }).click();
+    await page.locator(".sheet", { hasText: "Delete the link?" }).getByRole("button", { name: "Delete", exact: true }).click();
     await screen.locator(".access-closed").waitFor();
     const gone = await read(address);
     same([gone.status, gone.said.includes("Burek")], [404, false], "nothing is there any more");

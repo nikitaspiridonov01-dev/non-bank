@@ -10,7 +10,8 @@ import { fill } from "../src/demo/story.ts";
 import { CAST, World } from "../src/demo/world.ts";
 import { AGAIN_MS, Copier, SOON_MS, type Source, copierOf } from "../src/access/copier.ts";
 import { copyOf } from "../src/access/copy.ts";
-import { claudeWindow, request } from "../src/access/request.ts";
+import { claudeWindow, formula, request } from "../src/access/request.ts";
+import { setLanguage } from "../src/i18n/index.ts";
 import { feed } from "../src/lib/feed.ts";
 
 let world: World;
@@ -282,6 +283,20 @@ describe("what is given away", () => {
     const at = 60_000 * 36 * 36;
     expect(links(at)).toEqual([`${link}?v=100`, `${link}/expenses/month?v=100`, `${link}/expenses/last-month?v=100`, `${link}/expenses/year?v=100`, `${link}/debts?v=100`, `${link}/mcp`]);
     expect(links(at + 60_000)[0]).toBe(`${link}?v=101`);
+  });
+
+  it("fetches the table into a spreadsheet, with a formula written the way sheets of that language write theirs", async () => {
+    vi.stubGlobal("document", { documentElement: { lang: "en" } });
+    try {
+      expect(formula(link)).toBe(`=IMPORTDATA("${link}/expenses/all.csv",",","en_US")`);
+      for (const code of ["de", "es", "fr", "ru"]) {
+        await setLanguage(code);
+        expect(formula(link), code).toBe(`=IMPORTDATA("${link}/expenses/all.csv";",";"en_US")`);
+      }
+    } finally {
+      await setLanguage("en");
+      vi.unstubAllGlobals();
+    }
   });
 
   it("goes to Claude with its window filled in, by a link that nobody on the way has anything to write out in", () => {

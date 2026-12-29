@@ -33,10 +33,10 @@ type Talked = readonly [question: string, answer: string];
 
 /**
  * What the user's own expenses answer: what went on what they spend the most
- * on, what went today, and who owes them. The month is this one, or the last
+ * on, who owes them, and what went today. The month is this one, or the last
  * one while this one has nothing yet.
  */
-export function talkOf(state: Pick<State, "me" | "people" | "expenses" | "splits" | "categories" | "settings" | "rates" | "debts">, now = Math.floor(Date.now() / 1000)): Talked[] {
+export function talkOf(state: Pick<State, "me" | "people" | "expenses" | "splits" | "categories" | "settings" | "rates" | "debts">, now = Math.floor(Date.now() / 1000)): [kind: Talked, owe: Talked, today: Talked] {
   const { settings: { currency }, rates, categories } = state;
   const spent = feed(state.expenses, state.splits, state.me.id, categories, now).filter(({ income }) => !income);
   const sum = (entries: typeof spent) => entries.reduce((all, { amount, currency: of }) => all + (convert(amount, of, currency, rates) ?? 0), 0);
@@ -57,15 +57,19 @@ export function talkOf(state: Pick<State, "me" | "people" | "expenses" | "splits
   ];
 }
 
+export function useTalk(): ReturnType<typeof talkOf> {
+  const { me, people, expenses, splits, categories, settings, rates, debts } = useApp((now) => now);
+  return useMemo(() => talkOf({ me, people, expenses, splits, categories, settings, rates, debts }), [me, people, expenses, splits, categories, settings, rates, debts]);
+}
+
 /**
  * What it is about, at a glance: the user's cat asks, and the machine across
  * from it answers with the user's own numbers. Where nothing is to move, the
  * first question has been answered.
  */
 export const Talk = memo(function Talk() {
-  const state = useApp((now) => now);
-  const { me, people, expenses, splits, categories, settings, rates, debts } = state;
-  const talk = useMemo(() => talkOf({ me, people, expenses, splits, categories, settings, rates, debts }), [me, people, expenses, splits, categories, settings, rates, debts]);
+  const me = useApp((state) => state.me.id);
+  const talk = useTalk();
   return (
     <div className="talk" aria-hidden="true">
       {talk.map(([question, answer], at) => (
@@ -74,7 +78,7 @@ export const Talk = memo(function Talk() {
           <p className="talk-says"><span>{answer}</span></p>
         </div>
       ))}
-      <i className="talk-cat"><Cat id={me.id} size={70} /></i>
+      <i className="talk-cat"><Cat id={me} size={70} /></i>
       <i className="talk-robot"><Drawn art={ROBOT} size={64} /></i>
     </div>
   );

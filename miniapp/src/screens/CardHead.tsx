@@ -9,6 +9,7 @@ import { KindTag } from "./Bubbles.tsx";
  * its picture, what it is called, and on the line under that its kind, on
  * the tag the kind has wherever it is named, and when it was. What it came
  * to stands under the head, large and alone, as it does where it is typed.
+ * What it is called is held to copy it, as the sum is.
  */
 export function CardHead({ emoji, title, kind, when, fresh = false }: {
   emoji: string; title: string;
@@ -24,7 +25,7 @@ export function CardHead({ emoji, title, kind, when, fresh = false }: {
         <Pic emoji={emoji} size={48} />
       </motion.span>
       <div>
-        <h1>{title}</h1>
+        <h1 data-copy={title}>{title}</h1>
         <p className="split-when">{kind && <KindTag id={kind.id} title={categoryTitle(kind)} />}<span>{when}</span></p>
       </div>
     </div>

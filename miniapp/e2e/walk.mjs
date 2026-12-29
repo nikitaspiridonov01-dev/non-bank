@@ -4,14 +4,15 @@
 // and goes back at random, often before the last thing has ended, and each
 // time all of it has come to rest it looks whether everything is where it
 // belongs: one screen in front and in its place, no step half aside over
-// another one, no sheet that never left. It tells what it finds with the way
-// that led there, and with a picture. The same seed goes the same way, as far
-// as the machine is as fast.
+// another one, no sheet that never left. While the steps turn it looks at
+// every frame for one that stands across the cats. It tells what it finds with
+// the way that led there, and with a picture. The same seed goes the same way,
+// as far as the machine is as fast.
 //
 // Half of the walks begin on the first page, and half on the steps of a split
-// that two people paid for: those are gone through in more orders than any
-// other screens, and that is where a step was once left standing across the
-// cats.
+// that one or two people paid for: those are gone through in more orders than
+// any other screens, and that is where a step was left standing across the
+// cats, twice.
 //
 // It is not among the checks of every push, for it may find a thing one time
 // and not the next. It is for after a change in how things move.
@@ -43,7 +44,7 @@ const dice = (seed) => () => {
   return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
 };
 
-// These three run in the page.
+// These four run in the page.
 
 /** What a finger can press right now: whatever is on top at its own middle. */
 const targets = () => {
@@ -64,6 +65,35 @@ const targets = () => {
 /** Whether something that is moved as a whole still moves. */
 const moves = () => document.getAnimations().some(({ playState, effect }) => playState === "running" && effect?.getTiming().iterations !== Infinity
   && effect?.target?.matches?.(".layer, .layer-shade, .flow, .sheet, .sheet-shade"));
+/**
+ * What stands across the cats while they are in sight, over a sheet: in any frame, also as the steps turn. The step that makes room for the
+ * sheet is on its way then, right beside it. One that stands still farther to the right has been left there. Told once for each time.
+ */
+const watch = () => {
+  window.across = [];
+  let told = "";
+  const look = () => {
+    const app = document.querySelector(".app");
+    let now = "";
+    for (const run of app?.querySelectorAll(".flow:not([inert])") ?? []) {
+      const steps = [...run.querySelectorAll(":scope > .layer")];
+      const sheet = steps.find((node) => !node.inert && node.classList.contains("low"));
+      if (!sheet) continue;
+      const all = app.getBoundingClientRect();
+      const free = Math.max(all.left, sheet.getBoundingClientRect().left) + 2;
+      for (const node of steps) {
+        if (node === sheet || node.classList.contains("low")) continue;
+        const { left, right } = node.getBoundingClientRect();
+        if (right <= free || left >= all.right || node.getAnimations().some(({ playState }) => playState === "running")) continue;
+        now = `"${node.querySelector(".step-title")?.textContent}" stands across the cats, over "${sheet.querySelector(".step-title")?.textContent}"`;
+      }
+    }
+    if (now && now !== told) window.across.push(now);
+    told = now;
+    requestAnimationFrame(look);
+  };
+  look();
+};
 /** What is not where it belongs, now that all of it rests. */
 const amiss = () => {
   const app = document.querySelector(".app");
@@ -108,8 +138,8 @@ const amiss = () => {
   return found;
 };
 
-/** An expense that two people paid for, on the step that asks how much each of them did; by one of the ways to share it. */
-async function twoPaid(page, way) {
+/** The steps of an expense, by one of the ways to share it: on the last of them, that asks who paid, or how much each of the two did who paid. */
+async function onTheSteps(page, way, two) {
   const front = page.locator(".flow").last().locator(":scope > .layer:not([inert])");
   const on = () => front.locator(".step-foot .button").click();
   const person = (name) => front.locator(".roster .row", { hasText: name }).click();
@@ -132,6 +162,7 @@ async function twoPaid(page, way) {
       await page.keyboard.press("Enter");
     }
   }
+  if (!two) return front.locator(".step-title", { hasText: "Who paid" }).waitFor();
   await front.getByRole("button", { name: "Someone else, or several people" }).click();
   await person("Mila");
   await on();
@@ -160,6 +191,7 @@ async function walk(seed) {
     await page.evaluate((url) => location.replace(url), url);
     await page.locator(".home-page .row").first().waitFor();
     await page.waitForTimeout(500);
+    await page.evaluate(watch);
     const wire = await context.newCDPSession(page);
     const touch = (type, x, y) => wire.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x, y, id: 1 }] });
     const pull = async (x, y, dx, dy, steps) => {
@@ -174,9 +206,9 @@ async function walk(seed) {
     const press = async ({ words, x, y }) => { way.push(`tap "${words}"`); await page.touchscreen.tap(x, y); };
     const splits = seed % 2 === 1;
     if (splits) {
-      const by = pick(["Split evenly", "Split unevenly", "Split by items in receipt"]);
-      way.push(`two have paid, ${by}`);
-      await twoPaid(page, by);
+      const [by, two] = [pick(["Split evenly", "Split unevenly", "Split by items in receipt"]), chance(0.5)];
+      way.push(`${two ? "two have" : "one has"} paid, ${by}`);
+      await onTheSteps(page, by, two);
     }
     for (let n = 0; n < STEPS && Date.now() < until; n += 1) {
       counts.steps += 1;
@@ -186,7 +218,11 @@ async function walk(seed) {
       const on = steps.filter((one) => one.on || /several people/.test(one.words));
       const leads = here.filter((one) => one.leads);
       const what = random();
-      if (splits && steps.length > 0 && on.length > 0 && what < 0.45) await press(pick(on));
+      // Who paid is where the cats are in sight again: from there it goes back and on again more often than anywhere else.
+      const paid = splits && steps.some(({ words }) => /several people/.test(words));
+      if (paid && what < 0.25) { way.push("back"); await page.keyboard.press("Escape"); }
+      else if (paid && what < 0.4) await pull(between(20, 200), between(420, 680), between(20, 340), between(0, 8), between(3, 12));
+      else if (splits && steps.length > 0 && on.length > 0 && what < 0.45) await press(pick(on));
       else if (splits && steps.length === 0 && leads.length > 0 && what < 0.8) await press(pick(leads));
       else if (what < 0.6 && here.length > 0) await press(pick(sheet.length > 0 ? sheet : steps.length > 0 ? steps : here));
       else if (what < 0.74) { way.push("back"); await page.keyboard.press("Escape"); }
@@ -207,7 +243,7 @@ async function walk(seed) {
       let wrong = await page.evaluate(amiss);
       // A machine that is busy may only be late.
       if (wrong.length > 0) { await rest(); wrong = await page.evaluate(amiss); }
-      wrong.push(...errors.map((message) => `the page broke: ${message}`));
+      wrong.push(...await page.evaluate(() => window.across.splice(0)), ...errors.map((message) => `the page broke: ${message}`));
       if (wrong.length === 0) continue;
       const kind = wrong.join("; ").replace(/"[^"]*"/g, "…").replace(/-?\d+/g, "#");
       const known = faults.get(kind);

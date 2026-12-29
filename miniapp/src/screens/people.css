@@ -6,8 +6,6 @@
 .check.on { background: var(--accent); color: var(--on-accent); }
 
 .line-sheet { display: grid; gap: 12px; }
-/* What the line is: five words in a row, each as wide as it asks. */
-.line-kinds .segmented > button { flex: 1 1 auto; }
 /* Over the keys, before what takes a digit back: percent or amount, and what the one comes to as the other. */
 .line-sheet .keys-tools > .line-unit:first-child { flex: none; }
 .line-unit .segmented > button { min-width: 46px; }

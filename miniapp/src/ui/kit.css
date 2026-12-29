@@ -66,7 +66,7 @@
 .search input::-webkit-search-cancel-button { display: none; }
 .search-clear { display: grid; place-items: center; width: 32px; height: 32px; margin-right: -8px; }
 
-/* An amount can be held to copy it: the phone's own selection stays out of the way, and the amount lights up when it is taken.
+/* An amount can be held to copy it, and so can what an expense is called: the phone's own selection stays out of the way, and it lights up when it is taken.
    In a line that says what costs how much, a finger next to the amount means the amount too: there nothing is selected. */
 [data-copy], .paper-line, .paper-total, .shared-parts li, .breakdown li, .split-part li { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 [data-copy].held { border-radius: 8px; background: var(--accent-soft); box-shadow: 0 0 0 5px var(--accent-soft); color: var(--accent); }
@@ -91,6 +91,10 @@
 .segmented > button[aria-checked="true"] { color: var(--ink); }
 .segmented > button > span:last-child { position: relative; }
 .segmented[data-tight="4"] > button { min-width: 0; }
+/* In two rows: two and two, or three over two. Those of a row are all of one width. */
+.segmented[data-rows] { flex-wrap: wrap; gap: 3px; }
+.segmented[data-rows] > button { flex: 1 0 calc(50% - 4px); min-width: 0; }
+.segmented[data-rows="3"] > button { flex-basis: calc(33.3% - 4px); }
 .segmented[data-tight="4"] > button > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
 .segmented-thumb { position: absolute; inset: 0; border-radius: 12px; background: var(--card); box-shadow: 0 1px 4px rgb(60 40 20 / 0.12); }
 :root[data-shade="dark"] .segmented-thumb { background: var(--press); }

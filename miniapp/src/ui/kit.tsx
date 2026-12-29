@@ -286,9 +286,10 @@ export function Swipe({ label, icon, danger = false, onSwipe, children }: {
 
 /**
  * A few choices side by side, all of them read whole. How long their words
- * are depends on the language, and how much room there is on the phone: a
- * row that would run over its end is set tighter, and then a little smaller.
- * What is too long even so, a name perhaps, is cut in its place.
+ * are depends on the language, and how much room there is on the phone. Four
+ * that would stand close to one another go in two rows, and five always do.
+ * Fewer are set tighter where they would run over the end, and then a little
+ * smaller. What is too long even so, a name perhaps, is cut in its place.
  */
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void; label: string;
@@ -296,15 +297,18 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
   const id = useId();
   const row = useRef<HTMLDivElement>(null);
   const said = options.map((option) => option.label).join("\n");
+  const count = options.length;
   useLayoutEffect(() => {
     const element = row.current!;
     const fit = () => {
       const [first, last] = [element.firstElementChild as HTMLElement, element.lastElementChild as HTMLElement];
+      delete element.dataset.rows;
       for (const tight of ["", "1", "2", "3", "4"]) {
         if (tight) element.dataset.tight = tight;
         else delete element.dataset.tight;
         // The row has three pixels to spare at either side.
-        if (last.offsetLeft + last.offsetWidth - first.offsetLeft <= element.clientWidth - 6) return;
+        if (count < 5 && last.offsetLeft + last.offsetWidth - first.offsetLeft <= element.clientWidth - 6) return;
+        if (count > 3) { element.dataset.rows = String(Math.ceil(count / 2)); return; }
       }
     };
     fit();
@@ -313,7 +317,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     const watch = new ResizeObserver(fit);
     watch.observe(element);
     return () => watch.disconnect();
-  }, [said]);
+  }, [said, count]);
   return (
     <div ref={row} className="segmented" role="radiogroup" aria-label={label}>
       {options.map((option) => (

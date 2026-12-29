@@ -1804,7 +1804,7 @@ await run({
     await becomes(typedIn(page, ".line-sheet"), "10%", "as a percent again");
     await sheet.locator(".keypad-done").click();
     await becomes(text(app.locator(".paper-total")), "Total €92.57", "the tip is on the receipt");
-    await becomes(text(app.locator(".paper-line.charge").last()), "Tip 10% Shared by everyone in proportion €8.42", "with its percent, and how it is shared");
+    await becomes(text(app.locator(".paper-line.charge").last()), "Tip 10% €8.42", "with its percent; how it is shared is asked later, and nothing is said of it here");
     same(await app.locator(".receipt-mismatch").count(), 0, "what is added by hand is no mistake in the receipt");
 
     // With a tip there, what is added next is what paying cost: a percent of all of it, the tip too.
@@ -1840,7 +1840,7 @@ await run({
     await sheet.locator("#line-name").blur();
     await sheet.locator(".keypad-done").click();
     await becomes(text(app.locator(".paper-total")), "Total €94.42", "both are on the receipt");
-    await becomes(text(app.locator(".paper-line.charge").last()), "Card fee 2% Shared by everyone in proportion €1.85", "the fee under its name");
+    await becomes(text(app.locator(".paper-line.charge").last()), "Card fee 2% €1.85", "the fee under its name");
 
     // A line goes: what was given as a percent follows the receipt. The service the receipt printed was an amount, and stays one.
     await app.locator(".paper-line", { hasText: "Lemonade" }).click();
@@ -1874,7 +1874,7 @@ await run({
     await clearNotes(page);
     await app.getByRole("button", { name: "Edit", exact: true }).click();
     await app.locator(".compose-receipt").click();
-    await becomes(text(app.locator(".paper-line.charge", { hasText: "Tip" })), "Tip 10% Shared by everyone in proportion €7.97", "the tip is still ten percent");
+    await becomes(text(app.locator(".paper-line.charge", { hasText: "Tip" })), "Tip 10% €7.97", "the tip is still ten percent");
     await app.locator(".paper-line.charge", { hasText: "Tip" }).click();
     await sheet.locator(".keypad").waitFor();
     await becomes(typedIn(page, ".line-sheet"), "10%", "it opens as the percent it is");
@@ -2963,6 +2963,22 @@ await run({
     await hold(app.locator(".hero-head h1"));
     await page.mouse.up();
     await becomes(clipboard, "67.74", "the total");
+    // What an expense is called as well, on the card of a split and on one's own; only the words light up, not all of the line they stand on.
+    for (const name of ["Trattoria Gatto", "Coffee and a croissant"]) {
+      await (await far(app, name)).click();
+      const called = app.locator(".split-head h1").last();
+      await hold(called);
+      same(await called.evaluate((element) => {
+        const words = document.createRange();
+        words.selectNodeContents(element);
+        return Math.abs(element.getBoundingClientRect().width - words.getBoundingClientRect().width) < 2;
+      }), true, `${name}: no wider than its words`);
+      await page.mouse.up();
+      await toasted(app, `Copied ${name}`);
+      same(await clipboard(), name, "what it is called");
+      await app.getByRole("button", { name: "Back", exact: true }).last().click();
+      await app.locator(".split-head").waitFor({ state: "detached" });
+    }
 
     // A handful of friends are all on the first page: nothing to search, and no page of everyone to go to.
     const near = () => app.locator(".home-page .section").first().locator(".list .row .row-title").allInnerTexts();
@@ -5139,18 +5155,28 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "the words of a row of choices stay inside it, in the languages where they are longest and on the narrowest phone": async () => {
+  "the words of a row of choices have room around them, in the languages where they are longest and on the narrowest phone": async () => {
     const sample = { ru: "Попробовать на примере", es: "Probar con un ejemplo", de: "Mit Beispiel testen", fr: "Essayer avec un exemple" };
-    /** What is wrong with the row in front: a word over the next one or over an end of the row, and one that is cut. */
+    /**
+     * What is wrong with the choices in front: a word closer to the next one in its row than a finger's width allows, or closer to an end of
+     * the row than half of that; one that is cut; letters that aren't as large as anywhere.
+     */
     const wrong = async (row) => row.evaluate((element) => {
       const said = [...element.children].map((button) => button.lastElementChild);
       const [ends, whole] = [said.map((word) => word.getBoundingClientRect()), element.getBoundingClientRect()];
-      return said.flatMap((word, i) => [
-        ...(ends[i].right > (ends[i + 1]?.left ?? whole.right) ? [`"${word.innerText}" runs over`] : []),
-        ...(ends[i].left < whole.left ? [`"${word.innerText}" begins too early`] : []),
-        ...(word.scrollWidth > word.clientWidth && word.clientWidth > 0 ? [`"${word.innerText}" is cut`] : []),
-      ]);
+      return said.flatMap((word, i) => {
+        const beside = ends[i + 1]?.top === ends[i].top ? ends[i + 1].left - 20 : whole.right - 10;
+        return [
+          ...(ends[i].right > beside ? [`"${word.innerText}" is ${Math.round(ends[i].right - beside)} too close to what is beside it`] : []),
+          ...(ends[i].left < whole.left + 10 ? [`"${word.innerText}" begins too early`] : []),
+          ...(word.scrollWidth > word.clientWidth && word.clientWidth > 0 ? [`"${word.innerText}" is cut`] : []),
+          ...(getComputedStyle(word).fontSize === "15px" ? [] : [`"${word.innerText}" is small`]),
+        ];
+      });
     });
+    /** How many rows the choices stand in. */
+    const rows = (row) => row.evaluate((element) => new Set([...element.children].map((button) => button.getBoundingClientRect().top)).size);
+    const tall = (what) => what.evaluate((element) => Math.round(element.getBoundingClientRect().height));
     await Promise.all(Object.entries(sample).map(async ([language, words]) => {
       const page = await open(url, { where: { locale: language, timezoneId: "UTC" } });
       await page.setViewportSize({ width: 320, height: 640 });
@@ -5169,6 +5195,19 @@ await run({
       await kinds.waitFor();
       same(await kinds.locator("[role=radio]").count(), 5, `${language}: five kinds of a line`);
       await becomes(() => wrong(kinds), [], `${language}: the kinds of a line`);
+      same(await rows(kinds), 2, `${language}: they stand in two rows`);
+      // Whatever is chosen, nothing under it moves; and all of it is on the smallest of screens.
+      const sheet = app.locator(".sheet");
+      const at = await tall(sheet);
+      for (const i of [4, 1, 2, 3]) {
+        await kinds.locator("[role=radio]").nth(i).click();
+        await becomes(() => kinds.locator("[role=radio][aria-checked=true]").evaluate((one) => [...one.parentElement.children].indexOf(one)), i, `${language}: another kind`);
+        same(await tall(sheet), at, `${language}: the sheet is as high as before`);
+      }
+      await page.setViewportSize({ width: 320, height: 568 });
+      await becomes(() => sheet.locator(".keypad").evaluate((keys) => keys.getBoundingClientRect().bottom <= innerHeight), true, `${language}: with all of its keys on the screen`);
+      same(await kinds.evaluate((row) => row.getBoundingClientRect().top > document.querySelector(".app").getBoundingClientRect().top + 40), true, `${language}: and what the line is called over them`);
+      await page.setViewportSize({ width: 320, height: 640 });
       await page.keyboard.press("Escape");
       await becomes(() => app.locator(".sheet").count(), 0, `${language}: the sheet is gone`);
 
@@ -5181,10 +5220,10 @@ await run({
       await shared.waitFor();
       same(await shared.locator("[role=radio]").count(), 4, `${language}: four ways to share a charge`);
       await becomes(() => wrong(shared), [], `${language}: how a charge is shared`);
-      // On a wider screen the letters are as large as anywhere.
+      // On a wider screen all four have room side by side.
       await page.setViewportSize({ width: 430, height: 780 });
-      await becomes(() => shared.evaluate((row) => getComputedStyle(row.firstElementChild).fontSize), "15px", `${language}: where there is room, nothing is smaller`);
-      await becomes(() => wrong(shared), [], `${language}: and everything still fits`);
+      await becomes(() => rows(shared), 1, `${language}: where there is room, they stand in one row`);
+      await becomes(() => wrong(shared), [], `${language}: and there is as much of it around each`);
       same(page.errors, [], `${language}: errors`);
       await page.context().close();
     }));
@@ -5642,6 +5681,58 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a category is chosen while its name is still being typed: the browser moves the bubbles and the bits by itself, however much the page has to do, and the keyboard goes at once": async () => {
+    const { page, app } = await alex({ keys: 336 });
+    const [field, kind] = [app.locator(".compose .bubbles"), app.locator(".compose-kind")];
+    /** From the next tap on: what is typed into right after it, what the browser was told to move and how much larger that gets, and what is still moved by hand until the field is gone. */
+    const watched = () => page.evaluate(() => {
+      const seen = window.seen = { canvases: 0, bits: [], byHand: 0 };
+      const field = document.querySelector(".compose .bubbles");
+      const body = new MutationObserver((all) => {
+        for (const node of all.flatMap(({ addedNodes }) => [...addedNodes])) {
+          if (node.matches("canvas")) seen.canvases += 1;
+          else seen.bits.push([...node.querySelectorAll("i")].filter((bit) => bit.getAnimations().length === 1).length);
+        }
+      });
+      body.observe(document.body, { childList: true });
+      addEventListener("pointerup", () => setTimeout(() => {
+        const large = ({ transform }) => Number(transform.match(/scale\(([\d.]+)\)/)[1]);
+        seen.typed = document.activeElement?.id ?? "";
+        seen.went = Object.fromEntries([...field.querySelectorAll(".category:not([inert])")].map((one) => {
+          const ways = one.getAnimations().filter((way) => way.effect.getKeyframes().every(({ transform }) => transform)).map((way) => way.effect.getKeyframes());
+          return [one.getAttribute("aria-label"), ways.map((frames) => Math.round((100 * large(frames.at(-1))) / large(frames[0]))).join()];
+        }));
+        new MutationObserver((all) => { seen.byHand += all.length; }).observe(field, { subtree: true, attributes: true, attributeFilter: ["style"] });
+      }), { once: true, capture: true });
+    });
+    /** One of them is tapped; what came of it once the field is gone. */
+    const choose = async (name) => {
+      await rest(page, ".compose .category:not([inert])");
+      await watched();
+      await field.getByRole("button", { name, exact: true }).click();
+      await field.waitFor({ state: "detached" });
+      const { went, ...seen } = await page.evaluate(() => window.seen);
+      const { [name]: chosen, ...others } = went;
+      return { ...seen, chosen, others: [...new Set(Object.values(others))] };
+    };
+    const [swells, gone] = ["124", ["0"]];
+    await add(app);
+    await page.keyboard.type("12");
+    await kind.click();
+    await rest(page, ".compose .category");
+    await field.locator(".category.find").click();
+    await app.locator(".look").waitFor();
+    await page.keyboard.type("re");
+    await becomes(() => field.locator(".category:not([inert])").count(), 3, "Rent, Repairs, and the way to a new one");
+    same(await choose("Rent"), { canvases: 0, bits: [18], byHand: 0, typed: "", chosen: swells, others: gone }, "looked up");
+    await becomes(text(kind), "🏠 Rent", "it is chosen");
+    same(await app.locator(".compose").evaluate((node) => node.closest(".layer").style.getPropertyValue("--keyboard")), "", "no room is kept for the keyboard");
+    await kind.click();
+    await rest(page, ".compose .category");
+    same(await choose("Food"), { canvases: 0, bits: [18], byHand: 0, typed: "", chosen: swells, others: gone }, "from the whole field");
+    await becomes(text(kind), "🍽️ Food", "and the other one");
+    same(page.errors, [], "errors");
+  },
   "looking a category up is the field itself turned into it: the glass flies up and is the line, the bubbles stay the same ones, and nothing opens over them": async () => {
     // Under a keyboard as tall as that of a large iPhone.
     const { page, app } = await alex({ keys: 336 });
@@ -6062,6 +6153,70 @@ await run({
     await becomes(steps, besides, "let go of it, the sheet is back, and the shares are out of sight");
     await pull(220, 520, 200, 4);
     await becomes(steps, [["Who to split with", -26], [SHARES, 0]], "pulled all the way it leads to the shares");
+    same(page.errors, [], "errors");
+  },
+
+  "as the steps of a split turn to a sheet and back, no frame shows an earlier one across the cats": async () => {
+    const { page, app, pull } = await touched();
+    /**
+     * From now on every frame is looked at. The whole step in front of the others is what covers them, wherever it has come to: what
+     * sticks out at its right, over the sheet, was left there. The sheets themselves lie under the cats.
+     */
+    const watch = () => page.evaluate(() => {
+      window.seen = new Set();
+      window.frames = 0;
+      const look = () => {
+        window.frames += 1;
+        const steps = [...document.querySelectorAll(".flow > .layer")];
+        const whole = steps.filter((layer) => !layer.classList.contains("low")).map((layer) => [layer.querySelector(".step-title")?.textContent, layer.getBoundingClientRect().right]);
+        const edge = Math.max(1, whole.at(-1)?.[1] ?? 0);
+        if (steps.at(-1)?.classList.contains("low")) for (const [name, right] of whole) if (right > edge + 1) window.seen.add(`${name}, ${Math.round(right - edge)} px of it`);
+        window.looking = requestAnimationFrame(look);
+      };
+      look();
+    });
+    const seen = async () => {
+      const [frames, found] = await page.evaluate(() => { cancelAnimationFrame(window.looking); return [window.frames, [...window.seen]]; });
+      same(frames > 5, true, "it was looked at while they turned");
+      return found;
+    };
+    const front = () => step(app).locator(".step-title").innerText();
+    const [REVIEW, WHO] = ["Review the split", "Who paid"];
+    await (await far(app, "Trattoria Gatto")).click();
+    await app.getByRole("button", { name: "Edit" }).click();
+    await app.locator(".compose .way-line").click();
+    await becomes(front, REVIEW, "the last of the whole steps");
+    await arrived(app, ".flow > .layer:not([inert])");
+    await page.waitForTimeout(500);
+
+    await watch();
+    await next(app);
+    await becomes(front, WHO, "the sheet over the cats");
+    await page.waitForTimeout(700);
+    same(await seen(), [], "on the way there");
+    await watch();
+    await page.keyboard.press("Escape");
+    await becomes(front, REVIEW, "a step back");
+    await page.waitForTimeout(700);
+    same(await seen(), [], "on the way back");
+    // There, back and there again, each before the last has ended.
+    await watch();
+    await next(app);
+    await page.waitForTimeout(90);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(90);
+    await next(app);
+    await becomes(front, WHO, "the sheet again");
+    await page.waitForTimeout(700);
+    same(await seen(), [], "with no rest between");
+    // Under a finger: half of the way and let go, and then all of it.
+    await watch();
+    await pull(120, 560, 90, 0);
+    await page.waitForTimeout(700);
+    if (await front() === WHO) await pull(120, 560, 230, 0);
+    await becomes(front, REVIEW, "pulled back");
+    await page.waitForTimeout(700);
+    same(await seen(), [], "under a finger");
     same(page.errors, [], "errors");
   },
 

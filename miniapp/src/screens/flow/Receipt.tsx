@@ -41,10 +41,8 @@ export function ScanSheet({ onScanned, onType, onBusy, given }: {
  * line changes its name, its price or what kind of line it is, and one on
  * the day it was bought puts that right.
  */
-export function ReceiptStep({ lines, bought, currency, printed, next, needed, byItems, onChange, onBought, onNext, onFriends }: {
+export function ReceiptStep({ lines, bought, currency, printed, next, needed, onChange, onBought, onNext, onFriends }: {
   lines: readonly SplitLine[]; bought: string | null | undefined; currency: string;
-  /** The receipt is shared line by line: service, tips and discounts follow what each person had. */
-  byItems: boolean;
   /** The receipt's own total, when it was read. */
   printed: Minor | null;
   /** What the button forward says. */
@@ -95,7 +93,6 @@ export function ReceiptStep({ lines, bought, currency, printed, next, needed, by
           <Tap key={line.id} className="paper-line charge" aria-label={`${line.name}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setEditing(line)}>
             <span className="paper-name">
               {line.name || t.split.service[line.kind as "fee"]}{percentNote(line) && <small className="line-percent"> {percentNote(line)}</small>}
-              {byItems && <small>{t.receipt.charges}</small>}
             </span>
             <Money amount={line.amount} currency={currency} />
           </Tap>

@@ -1,6 +1,6 @@
-// Hold an amount to copy it, as the iPhone app did. One listener for the
-// whole app: anything that carries `data-copy` answers a long press with
-// that text on the clipboard.
+// Hold an amount to copy it, as the iPhone app did, or what an expense is
+// called. One listener for the whole app: anything that carries `data-copy`
+// answers a long press with that text on the clipboard.
 
 import { type RefObject, useEffect } from "react";
 import { t } from "../i18n/index.ts";
@@ -12,7 +12,14 @@ const HOLD_MS = 450;
 const SLIP_PX = 10;
 /** A finger is wider than a line of small letters: right next to an amount it means the amount as well. */
 const NEAR_PX = 10;
+/** So much of what was copied is said: enough to know it by, on a line or two. */
+const SAID = 40;
 const AROUND = [[0, 0], [0, -NEAR_PX], [0, NEAR_PX], [-NEAR_PX, 0], [NEAR_PX, 0]] as const;
+
+const short = (text: string): string => {
+  const letters = [...text];
+  return letters.length > SAID ? `${letters.slice(0, SAID - 1).join("").trimEnd()}…` : text;
+};
 
 /** What does something of its own when it is pressed. */
 const pressed = (at: Element | null) => at?.closest("button, a, input, textarea") ?? null;
@@ -75,7 +82,7 @@ export function useCopyOnHold(root: RefObject<HTMLElement | null>): void {
       };
       app.addEventListener("click", swallow, { capture: true, once: true });
       setTimeout(() => app.removeEventListener("click", swallow, { capture: true }), 400);
-      void copyText(text).then(() => toast(t.copied(text)), () => {});
+      void copyText(text).then(() => toast(t.copied(short(text))), () => {});
     };
     app.addEventListener("pointerdown", down);
     app.addEventListener("pointermove", move);

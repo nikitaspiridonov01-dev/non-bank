@@ -143,7 +143,7 @@ export function InviteScreen({ token }: { token: string }) {
           <Header plain />
           <div className="invite-head">
             <span className="split-emoji"><Pic emoji={split.emoji} size={48} /></span>
-            <h1>{split.title}</h1>
+            <h1 data-copy={split.title}>{split.title}</h1>
             <p>{t.invite.from(from)} · {day(split.date)}</p>
             <b data-copy={plainAmount(split.total, split.currency)}>{money(split.total, split.currency)}</b>
           </div>

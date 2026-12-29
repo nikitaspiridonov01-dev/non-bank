@@ -202,6 +202,13 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       if (others.includes(under)) under.aside = waits(isLow(under.step) && !under.raised, over.step);
       else lay(under, over.step);
     }
+    // A whole step that makes room for a sheet takes along what waits under it. Over the sheet the cats are seen again, and that one would
+    // stand across them, pale and half aside, for as long as it takes to be rid of it. One that is not on the page yet is out of sight at once.
+    if (isLow(over.step)) for (const one of new Set([...others, ...next])) {
+      if (one === over || one === front || one.aside >= 0 || (isLow(one.step) && !one.raised)) continue;
+      one.aside = -OUT;
+      if (!others.includes(one)) one.place.rest(-OUT);
+    }
     // The run that comes from under a sheet is a new one, with one step in it.
     setOthers((now) => (sheeted ? [] : [...now.filter((one) => one !== front).slice(-AT_ONCE), front]));
     setPath(next);
@@ -393,7 +400,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
         return null;
       case "receipt":
         return (
-          <ReceiptStep lines={work.lines} bought={work.bought} currency={currency} printed={printed} needed={place.then === "split"} byItems={place.then === "split" || work.mode === "items"}
+          <ReceiptStep lines={work.lines} bought={work.bought} currency={currency} printed={printed} needed={place.then === "split"}
             next={place.then === "split" ? t.flow.next : t.done} onFriends={own && place.then === "done" ? () => keepReceipt("split") : undefined}
             onChange={(lines) => setWork(withLines(work, lines))} onBought={(bought) => setWork({ ...work, bought })} onNext={() => keepReceipt(place.then)} />
         );

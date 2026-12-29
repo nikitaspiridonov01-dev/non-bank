@@ -60,8 +60,6 @@ export function MoveScreen({ id }: { id: string }) {
   const category = categoryOf(state.categories, shown.category);
   const off = kind === "skip";
   const title = titleOf(shown);
-  const worth = convert(Math.abs(net), move.currency, main, state.rates);
-  const text = money(net, move.currency, "always");
   const network = networkOf(move.network);
   const say = (action: Promise<unknown>) => void action.catch((error: unknown) => { haptic.error(); toast(explain(error)); });
   // Whether it counts is said of every transfer that goes the same way with the same address: the switch says so, and how many more it was.
@@ -88,6 +86,12 @@ export function MoveScreen({ id }: { id: string }) {
   const taker = net < 0 ? who ?? move.to[0]?.address : move.to.find(({ address }) => own.has(address))?.address ?? move.to[0]?.address;
   // From one of the user's addresses to another: the two are told apart by what they are called.
   const inner = giver !== undefined && taker !== undefined && own.has(giver) && own.has(taker);
+  // Nothing was spent there: what is worth saying is how much went across, not the nothing it came to. What a network gives back to whoever paid didn't go anywhere.
+  const across = !inner || !off ? 0 : move.to.reduce((sum, { address, amount }) => (move.from.some((side) => side.address === address) ? sum : sum + amount), 0);
+  const sum = across || net;
+  const sign = across > 0 ? "never" as const : "always" as const;
+  const worth = convert(Math.abs(sum), move.currency, main, state.rates);
+  const text = money(sum, move.currency, sign);
   const end = (address: string | undefined): End => (
     // Nobody at the other end: what was paid went to the network.
     address === undefined ? { cat: strangerCat(move.network), name: network.name }
@@ -96,9 +100,12 @@ export function MoveScreen({ id }: { id: string }) {
   const from = end(giver);
   const to = end(taker);
 
+  /** A watched wallet is the user's whatever is said; anything else can be told to be theirs, or not after all. */
+  const said = (address: string) => known.get(address)?.mine === true && !picture.wallets.some(({ wallet }) => wallet.address === address);
+  // With the user at both ends nobody is left to ask about, but for the one that is theirs by their own word: that can be taken back, here as where it was said.
+  const claimed = who !== undefined ? undefined : [move.from, move.to].flatMap((list) => (list.length === 1 ? list : [])).find(({ address }) => said(address))?.address;
   const sides = (list: Shown["move"]["from"]) => list.map(({ address, amount }) => {
-    // A watched wallet is the user's whatever is said; anything else can be told to be theirs, or not after all.
-    const asked = !own.has(address) || known.get(address)?.mine === true;
+    const asked = !own.has(address) || said(address);
     // The address written short is its name while it has no other: then it isn't said twice.
     const written = short(move.network, address);
     const named = called(address) !== written;
@@ -118,7 +125,7 @@ export function MoveScreen({ id }: { id: string }) {
           <Header plain />
           <CardHead emoji={category.emoji} title={title} kind={off ? undefined : category} when={move.pending ? w.pending : dayAndTime(move.time)} />
           <p className={net > 0 && !off ? "card-amount plus" : "card-amount"} style={{ fontSize: fit(text, 48) }}>
-            <Money amount={net} currency={move.currency} sign="always" />
+            <Money amount={sum} currency={move.currency} sign={sign} />
           </p>
           <p className="wallet-worth"><span data-copy={worth !== null && worth > 0 ? plainAmount(worth, main) : undefined}>{worth !== null && worth > 0 ? w.atTodaysRate(money(worth, main)) : "\u00a0"}</span></p>
           <Toss from={from} to={to} coin={move.currency} />
@@ -132,6 +139,10 @@ export function MoveScreen({ id }: { id: string }) {
                 title={called(who) === short(move.network, who) ? w.whoTitle : called(who)}
                 note={others.length > 1 ? `${short(move.network, who)} ${w.several(others.length - 1)}` : short(move.network, who)}
                 right={<Icon name="next" size={18} />} onClick={() => setAsking(who)} />
+            )}
+            {claimed && (
+              <Row className="move-who" left={<span className="tile"><Cat id={me} size={30} /></span>} title={w.whoMine} note={short(move.network, claimed)}
+                right={<Icon name="next" size={18} />} onClick={() => setAsking(claimed)} />
             )}
             {net !== 0 && (
               <Row className="move-counts" left={<span className="tile"><Icon name={off ? "minus" : "check"} size={20} /></span>}
@@ -268,7 +279,7 @@ function Who({ address, said, people, onSay }: {
           {friends.map((person) => row(person.id, <Cat id={person.id} size={30} />, person.name, undefined, { ...nobody, friend: person.id }, !said.mine && !said.name && said.friend === person.id))}
           {byName}
         </div>
-        {!name && (said.name || said.friend || said.mine) && <Tap className="link who-forget" onClick={() => onSay(nobody)}>{w.whoForget}</Tap>}
+        {!name && (said.name || said.friend || said.mine) && <Tap className="link who-forget" onClick={() => onSay(nobody)}>{said.mine ? w.whoNotMine : w.whoForget}</Tap>}
       </div>
     </>
   );

@@ -4451,6 +4451,21 @@ await run({
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await move.waitFor({ state: "detached" });
     await becomes(async () => (await rows()).map(([off]) => off), ["", "", "", "off", "off", "", "", ""], "and so do the others");
+
+    // An address said to be one's own: nothing was spent there, and how much went across is all there is to say. That can be taken back later, at the same place.
+    await other.locator(".move-row", { hasText: "−USDC 15" }).click();
+    await becomes(text(move.locator(".card-amount")), "−USDC 15", "a payment at the cafe");
+    await move.locator(".move-who").click();
+    await sheet.locator(".who-list .row", { hasText: "It’s my own address" }).click();
+    await becomes(text(move.locator(".card-amount")), "USDC 15", "from one to the other");
+    await becomes(text(move.locator(".move-who")), "It’s my own address 0xcafe…cafe", "whose the other end was said to be");
+    await becomes(async () => (await rows()).slice(0, 2), [["off", "Between your wallets Ethereum −USDC 20 €18.70"], ["off", "Between your wallets Base −USDC 15 €14.02"]], "so for every transfer there");
+    await move.locator(".move-who").click();
+    same((await sheet.locator(".who-list .row.on").innerText()).split("\n")[0], "It’s my own address", "what was said is ticked");
+    await sheet.getByRole("button", { name: "It isn’t my address" }).click();
+    await becomes(text(move.locator(".card-amount")), "−USDC 15", "a payment again");
+    await becomes(text(move.locator(".move-who")), "Who is this? 0xcafe…cafe", "to somebody unknown");
+    await becomes(async () => (await rows()).slice(0, 2).map(([off]) => off), ["", ""], "both count again");
     same(page.errors, [], "errors");
   },
 
@@ -8402,6 +8417,58 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "the page of a group stands in line in any language: its name over what is under it, both keys within the page, and the sign of a button by its words": async () => {
+    const all = [["en-US", 393], ["ru-RU", 393], ["ru-RU", 360], ["ru-RU", 320], ["de-DE", 375], ["es-ES", 393], ["fr-FR", 393], ["fr-FR", 320]];
+    for (const two of [all.slice(0, 4), all.slice(4)]) {
+      await Promise.all(two.map(async ([locale, width]) => {
+        // As in Telegram, whose own button leads back: there is none next to the name.
+        const page = await open(`${url}?framed`, { where: { locale, timezoneId: "UTC", viewport: { width, height: 800 } } });
+        const app = page.locator(".app");
+        const place = await group(app, "Weekend crew");
+        const lines = () => place.evaluate((place) => {
+          const box = place.getBoundingClientRect();
+          /** Where the words of an element are, not its box. */
+          const words = (node) => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const { left, right } = range.getBoundingClientRect();
+            return { left: Math.round(left - box.left), right: Math.round(right - box.left) };
+          };
+          const cards = place.querySelector(".split-page .list").getBoundingClientRect();
+          const keys = [...place.querySelectorAll(".friend-actions .pixel-key-face")];
+          return {
+            starts: [...new Set([".header h1", ".friend-head p", ".friend-head b", ".section h2", ".group-spent p", ".group-spent span"].flatMap((one) => [...place.querySelectorAll(one)].slice(0, one === ".group-spent span" ? 1 : 9).map((node) => words(node).left)))],
+            keys: keys.map((key) => Math.round(key.getBoundingClientRect().height)).filter((tall) => tall !== 51),
+            edges: [Math.round(keys[0].getBoundingClientRect().left - cards.left), Math.round(cards.right - keys.at(-1).getBoundingClientRect().right)],
+            tight: keys.filter((key) => words(key).left - (key.getBoundingClientRect().left - box.left) < 5 || key.getBoundingClientRect().right - box.left - words(key).right < 5).length,
+          };
+        });
+        const straight = { starts: [20], keys: [], edges: [0, 0], tight: 0 };
+        same(await lines(), straight, `${locale}, ${width} wide`);
+
+        // A new one of two friends the user has shared something with before: the way to add it is a button, with a plus in front of its words, on one line where there is room for one.
+        await page.keyboard.press("Escape");
+        await place.waitFor({ state: "detached" });
+        await app.locator(".home-page .section", { has: page.locator(".group-tile") }).locator("header .link").click();
+        await app.locator(".group-add").click();
+        await app.locator("#group-name").fill("Double Spending");
+        for (const who of ["Boris", "Mila"]) await app.locator(".layer.group .roster .row", { hasText: who }).click();
+        await app.locator(".layer.group .footer .button").click();
+        const bring = app.locator(".layer:has(.group-scene)").last().locator(".empty .button");
+        await bring.waitFor();
+        const sign = await bring.evaluate((button) => {
+          const range = document.createRange();
+          range.selectNodeContents(button.querySelector("span").lastChild);
+          const [first, ...more] = range.getClientRects();
+          const mark = button.querySelector(".button-sign").getBoundingClientRect();
+          return { gap: Math.round(first.left - mark.right), level: Math.round(Math.abs(first.top + first.height / 2 - mark.top - mark.height / 2)) <= 1, lines: 1 + new Set(more.map(({ top }) => top)).size };
+        });
+        same(sign, { gap: 8, level: true, lines: width < 360 ? 2 : 1 }, `${locale}, ${width} wide: the plus stands by the first word`);
+        same(page.errors, [], "errors");
+      }));
+    }
+  },
+
   "a group has a page of its own: what is owed in it, what was shared there, and what was shared before and can be added; in all everyone owes what they owed": async () => {
     const { page, app } = await alex();
     const owed = await everyone(app)();
@@ -8410,7 +8477,8 @@ await run({
     const place = await group(app, "Weekend crew");
     const [mila, crew] = ["Mila owes you €32", ["You paid Boris back", "Concert tickets", "Weekend house"]];
     await becomes(said(place), { head: "You owe €6", people: ["Boris you owe €38", mila], awake: ["Mila", "You", "Boris"], shared: crew }, "one sum for all of it, and under it who owes whom");
-    same([await text(place.locator(".group-spent"))(), await loose(page)], ["€456 together, your share €152", []], "what it all came to; every amount can be copied");
+    same([await text(place.locator(".group-spent"))(), await loose(page)], ["All time, before anything was paid back Spent together €456 Your share €152", []],
+      "what it all came to, said to be another thing than what is owed; every amount can be copied");
 
     // What only these three shared, and is in no group, can be counted here too: all of it, unless something is left out.
     await place.locator(".group-bring").click();
@@ -9265,9 +9333,18 @@ await run({
     /** What there is for any of the other apps, and for those that something is made for, under their names. */
     const apps = () => screen.locator(".access-half .section").evaluateAll((all) => all.map((one) => [one.querySelector("h2").innerText, ...[...one.querySelectorAll(".row-title")].map((title) => title.innerText)]));
     same([await text(screen.locator("h2").first())(), await apps()], ["Your expenses in other apps", [
-      ["For any app", "Today’s total", "This month’s expenses", "Who owes whom"], ["Google Sheets", "Formula for an empty sheet"], ["For developers", "All expenses", "This month’s expenses"],
+      ["For any app", "Today’s total", "This month’s expenses", "Who owes whom"], ["Google Sheets", "Formula for an empty sheet"], ["CSV and JSON", "All expenses", "This month’s expenses"],
+      ["Period and filters", "Period", "Filter by category", "Search"],
     ]], "and for the other apps");
-    same(/^For example, in Shortcuts on iPhone, paste the link/.test(await text(screen.locator(".pay-limits li").first())()), true, "one of which is told of as an example");
+    /** What a tap on each of them copies, as it stands on the page. */
+    const fields = () => screen.locator(".access-field code").allInnerTexts();
+    const shown = ["https://non-bank.app/api/••••••/spent/today", "https://non-bank.app/api/••••••/expenses/month", "https://non-bank.app/api/••••••/debts",
+      '=IMPORTDATA("https://non-bank.app/api/••••••/expenses/all.csv",",","en_US")', "https://non-bank.app/api/••••••/expenses/all.csv", "https://non-bank.app/api/••••••/expenses/month.json"];
+    same(await fields(), shown, "whole, with dots for what isn't there yet");
+    same(await screen.locator(".access-half .pay-limits li").first().innerText(), "The dots are your private key. It’s copied in full.", "which are explained");
+    same(/^For example, in Shortcuts on iPhone, paste the link/.test(await text(screen.locator(".access-half .pay-limits li").nth(1))()), true, "one of the apps is told of as an example");
+    same(await screen.locator(".access-part > code").allInnerTexts(), ["/expenses/last-month", "/expenses/month?category=food", "/expenses/month?search=coffee"], "what can be changed in a link");
+    same([await screen.locator(".access-periods code").count(), /the title, the note, a friend’s name or the group’s name/.test(await text(screen.locator(".access-part").last())())], [13, true], "every period, and where a word is looked for");
     same(await text(screen.locator(".access-closed"))(), "There’s none yet: it’s made when you copy something here. Whoever has it can read your expenses, nothing more.", "nobody can read anything");
     await half("AI");
 
@@ -9321,6 +9398,7 @@ await run({
       return link;
     };
     await half("API");
+    same([await fields(), (await screen.innerText()).includes(secret)], [shown, false], "the page itself never shows the secret");
     same(await one("Today’s total"), `https://non-bank.app/api/${secret}/spent/today`, "a sum for a shortcut");
     same(await one("All expenses"), `https://non-bank.app/api/${secret}/expenses/all.csv`, "a table");
     same(await one("Formula for an empty sheet", "the formula"), `=IMPORTDATA("https://non-bank.app/api/${secret}/expenses/all.csv",",","en_US")`, "the same as a spreadsheet takes it");

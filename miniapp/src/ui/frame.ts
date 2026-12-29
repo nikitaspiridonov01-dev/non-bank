@@ -14,10 +14,33 @@ let place: HTMLElement | null = null;
 let host: HTMLElement | null = null;
 let frame: Frame = frameOf({ wide: innerWidth, tall: innerHeight, told: room.tall() });
 const listeners = new Set<() => void>();
-const listen = (changed: () => void) => {
-  listeners.add(changed);
-  return () => { listeners.delete(changed); };
+const heard = (all: Set<() => void>) => (changed: () => void) => {
+  all.add(changed);
+  return () => { all.delete(changed); };
 };
+const listen = heard(listeners);
+
+/**
+ * Whether what is typed into is a sheet, or was until a moment ago, with its
+ * keyboard still on its way out. Telegram paints with one colour all that the
+ * window doesn't reach then: the place of the keyboard, seen at its round
+ * corners and as it goes. That is to be of what stands right above it.
+ */
+let sheeted = false;
+const watching = new Set<() => void>();
+function above(next: boolean): void {
+  if (next === sheeted) return;
+  sheeted = next;
+  for (const changed of watching) changed();
+}
+/**
+ * While a keyboard goes the window is still low for a moment, and nothing is
+ * typed that the phone would move the page for. The app is drawn whole then,
+ * past the end of the window: a web view that has grown again shows it at
+ * once, not only when the page has heard of its new size. See #root in
+ * styles/base.css.
+ */
+const whole = (is: boolean) => void place?.parentElement?.toggleAttribute("data-whole", is);
 
 /** The place of the app as it is right now. */
 function look(): Seen {
@@ -228,6 +251,7 @@ function isField(node: unknown): node is HTMLElement {
 
 let waiting = 0;
 let resting = 0;
+let settling = 0;
 
 // The page hears of a field before the phone asks where it is: what is done here is in place by then.
 document.addEventListener("focusin", (event) => {
@@ -238,6 +262,8 @@ document.addEventListener("focusin", (event) => {
   if (host && host !== to) leave(host);
   host = to;
   if (host) sizes.observe(host);
+  above(to?.classList.contains("sheet") ?? false);
+  whole(false);
   if (!frame.typing) {
     clearTimeout(waiting);
     set(focused(frame, look(), guess(field)));
@@ -307,10 +333,15 @@ function gone(): void {
   if (from) leave(from);
   set(blurred(frame, performance.now()));
   inset();
+  whole(true);
+  clearTimeout(settling);
   // The window is whole again by now. If it isn't, it is the window itself that got lower.
-  window.setTimeout(() => {
+  settling = window.setTimeout(() => {
     measure();
     home();
+    if (frame.typing) return;
+    whole(false);
+    above(false);
   }, SETTLES_MS + 30);
 }
 
@@ -488,6 +519,8 @@ document.addEventListener("keydown", (event) => {
   restKeys();
 });
 
+/** Whether it is a sheet that stands on the keyboard. */
+export const onSheet = { now: () => sheeted, listen: heard(watching) };
 /** How much of the bottom of the app the keyboard covers, and a way to hear when that changes. */
 export const keyboard = { now: () => frame.keys, listen };
 /** Whether the app is laid out for a short phone. */

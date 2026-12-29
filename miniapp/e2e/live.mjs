@@ -1474,6 +1474,64 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "on an iPhone what Telegram paints where a keyboard is has the colour of what stands right above it, and the app is drawn there as soon as the keyboard goes": async () => {
+    const page = await enter(6702, "Olga", undefined, undefined, undefined, "ios");
+    await page.locator(".fab").waitFor();
+    const color = (name) => page.evaluate((name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim(), name);
+    const [paper, card, low] = [await color("--page"), await color("--card"), await color("--low")];
+    same(new Set([paper, card, low]).size, 3, "a page, a sheet and the sky of the first page are of colours of their own");
+    const painted = () => page.evaluate(() => window.telegramCalls.filter(([name]) => name === "setBackgroundColor").at(-1)?.[1]);
+    const past = () => page.evaluate(() => {
+      const [root, app] = [document.querySelector("#root"), document.querySelector(".app")];
+      return { drawn: root.hasAttribute("data-whole"), app: app.offsetHeight, scrolled: scrollY + root.scrollTop };
+    });
+    const [covered, standing] = [{ drawn: false, app: 780, scrolled: 0 }, { drawn: true, app: 780, scrolled: 0 }];
+    /** The keyboard comes: Telegram says so, and makes the window lower a moment later. */
+    const comes = async () => {
+      await page.evaluate(() => window.telegramSays({ tall: 780 - 320, bottom: 0 }));
+      await page.waitForTimeout(200);
+      await page.setViewportSize({ width: 390, height: 460 });
+    };
+    /** It has gone: the window is whole. */
+    const gone = async () => {
+      await page.evaluate(() => window.telegramSays({ tall: 780, bottom: 34 }));
+      await page.setViewportSize({ width: 390, height: 780 });
+    };
+    await becomes(painted, low, "the first page is sky down to its lower edge");
+
+    await page.getByRole("button", { name: "Settings" }).click();
+    await page.locator(".settings").waitFor();
+    await becomes(painted, paper, "a screen");
+    await page.locator(".settings-name").click();
+    await page.locator("#my-name").waitFor();
+    await becomes(painted, card, "a sheet stands on the keyboard: at its round corners the sheet is seen");
+    await comes();
+    same(await past(), covered, "nothing is drawn under the keyboard: there would be something to scroll the page by");
+    await page.locator("#my-name").press("Escape");
+    await page.locator(".sheet").waitFor({ state: "detached" });
+    // The window is still low: the keyboard is on its way out, and what it uncovers is the app.
+    same(await past(), standing, "the app is drawn past the end of the window");
+    await gone();
+    await becomes(async () => [await painted(), await past()], [paper, covered], "a moment later all is as before the keyboard");
+
+    // A screen that is typed into: the sheet's colour under it is what was seen as something put there.
+    await setting(page, "Categories").click();
+    await page.locator(".layer").last().getByRole("button", { name: "New", exact: true }).click();
+    const field = page.locator("#category-title");
+    await becomes(() => page.evaluate(() => document.activeElement?.id), "category-title", "its name is typed at once");
+    await comes();
+    same([await painted(), await past()], [paper, covered], "the page goes on at the corners of the keyboard");
+    await field.evaluate((one) => one.blur());
+    await becomes(past, standing, "left: drawn whole while the keyboard goes");
+    // Taken again before it has gone: the keyboard is back.
+    await field.click();
+    same(await past(), covered, "taken again, nothing is drawn under the keyboard");
+    await field.evaluate((one) => one.blur());
+    await gone();
+    await becomes(past, covered, "and it is over");
+    same(page.errors, [], "errors");
+  },
+
   "an iPhone tells of a payment at its owner's address: the app says that it got through, the expense comes by itself, and the bot's message leads to it for good": async () => {
     const page = await enter(7401, "Nora");
     const copied = await ownClipboard(page);

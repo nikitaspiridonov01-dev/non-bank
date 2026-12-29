@@ -7,6 +7,11 @@ import { a } from "./words.ts";
 
 /** What each link is called by, and what stands at its end. The pages behind them: packages/server/src/access/pages.ts. */
 export const ENDS = { today: "/spent/today", month: "/expenses/month", debts: "/debts", table: "/expenses/all.csv", data: "/expenses/month.json" } as const;
+/** What can stand in a link where it says which days: every name there is for some, and examples by numbers, of the month before this one. What each of them means: packages/server/src/access/period.ts. */
+export function periods(now = Date.now()): string[] {
+  const month = new Date(now - 31 * 86_400_000).toISOString().slice(0, 7);
+  return ["today", "yesterday", "week", "last-week", "month", "last-month", "year", "last-year", "all", month.slice(0, 4), month, `${month}-28`, `${month}-01..${month}-15`];
+}
 /** The one an AI service connects by. */
 export const CONNECTOR = "/mcp";
 

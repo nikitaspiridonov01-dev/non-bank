@@ -61,8 +61,8 @@ type ButtonProps = TapProps & { kind?: "main" | "quiet" | "danger" | "ink"; icon
 export function Button({ kind = "main", icon, busy = false, children, className = "", disabled, ...rest }: ButtonProps) {
   return (
     <Tap className={`button ${kind} ${className}`} disabled={disabled || busy} aria-busy={busy} {...rest}>
-      {busy ? <span className="spinner" /> : icon && <Icon name={icon} size={20} />}
-      <span>{children}</span>
+      {/* The sign is in the line with the words, not beside all of them: where they take two lines, it stays by the first of them. */}
+      <span>{(busy || icon) && <i className="button-sign">{busy ? <span className="spinner" /> : <Icon name={icon!} size={20} />}</i>}{children}</span>
     </Tap>
   );
 }

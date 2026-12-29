@@ -155,6 +155,8 @@ html { overscroll-behavior: none; }
 /* The app stands as tall as its window is with no keyboard (ui/frame.ts). While the keyboard is up the window is
    lower than the app: what doesn't fit is cut off, and there is nothing the page could be scrolled by. */
 #root { overflow: hidden; overflow: clip; }
+/* But for the moment a keyboard takes to go: the window is on its way to be whole again, and what it doesn't show yet is there already. */
+#root[data-whole] { overflow: visible; }
 body {
   background: var(--page);
   color: var(--ink);
@@ -270,7 +272,8 @@ input:focus { outline: none; }
 .header.bare, .header.step-head.bare { min-height: 0; }
 .header h1 { flex: 1; padding: 0 4px; font: 600 19px/1.2 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 340px) { .header h1 { font-size: 17px; } }
-.header > span:first-child { width: 12px; }
+/* With no button of the app's own before it, the title begins where all of the page does. */
+.header > span:first-child { width: 8px; }
 .header-actions { display: flex; }
 /* What is scrolled goes under a title that stays softly, as under everything else that stays: over the air there is above a list. */
 .header:not(.plain, .step-head, .bare) { position: relative; z-index: 2; }
@@ -295,7 +298,7 @@ input:focus { outline: none; }
 :where(:root[data-short]) .header { min-height: max(46px, calc(var(--top) + 40px)); }
 :where(:root[data-short]) .keypad { gap: 5px; }
 :where(:root[data-short]) .keypad > button { height: 41px; border-radius: 13px; font-size: 21px; }
-:where(:root[data-short]) .button { min-height: 46px; }
+:where(:root[data-short]) .button { min-height: 46px; padding-block: 2px; }
 :where(:root[data-short]) .typed { height: 50px; scale: 0.82; margin-block: -4px; }
 :where(:root[data-short]) .segmented > button { min-height: 34px; }
 :where(:root[data-short]) .sheet { --most: 97%; --under-title: 6px; }

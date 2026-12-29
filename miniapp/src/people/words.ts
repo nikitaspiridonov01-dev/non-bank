@@ -63,11 +63,13 @@ const en = {
   groupRest: (n: number) => `${n} more`,
   /** Next to the debt of someone who took part in something here, and isn't in the group, or isn't any more. */
   groupLeft: "not in the group",
-  /** Under the heading of what was shared: what all of it came to, and the user's part. */
-  groupSpent: (all: string, mine: string) => `${all} together, your share ${mine}`,
+  /** Under the heading of what was shared: what all of it ever came to, and the user's part of that. It isn't what is owed, which stands at the top of the page: so it says what it leaves out. */
+  groupSpent: { about: "All time, before anything was paid back", all: "Spent together", mine: "Your share" },
   groupNone: "Nothing shared here yet",
   groupNoneNote: "What you add here counts in the group, and in your overall total too.",
   groupBring: (n: number) => (n === 1 ? "Add an earlier split" : `Add ${n} earlier splits`),
+  /** The same on a button, which has room for one short line. */
+  groupBringSome: (n: number) => (n === 1 ? "Add an earlier split" : "Add earlier splits"),
   groupBringTitle: (name: string) => `Add to ${name}`,
   groupBringNote: "Only people of the group took part in these. They stay as they are, and from now on count in the group too.",
   groupBringYes: (n: number) => `Add ${n} ${n === 1 ? "split" : "splits"}`,

@@ -9,6 +9,23 @@
 /* A name to look for over there, or the end of a link, stays in one piece. */
 .access-page .pay-limits strong, .access-claude p strong { white-space: nowrap; }
 .access-claude .pay-steps p { text-wrap: pretty; }
+/* What a tap copies, in sight under its name: the end that tells one link from another stands out, and the dots are where the secret is. */
+.access-copied { flex-wrap: wrap; row-gap: 8px; padding-bottom: 12px; }
+.access-copied + .access-copied::before { left: 14px; }
+.access-field { flex: 1 0 100%; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: var(--fill); }
+.access-field > svg { flex: none; color: var(--ink-2); }
+.access-field > code { flex: 1; }
+:is(.access-field, .access-part) > code { font: 500 12px/18px ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink-2); overflow-wrap: anywhere; }
+:is(.access-field, .access-part) > code > b { font-weight: 650; color: var(--accent); }
+:root[data-shade="dark"] :is(.access-field, .access-part) > code > b { color: var(--on-field-2); }
+.access-field i { font-style: normal; letter-spacing: 0.04em; opacity: 0.75; }
+/* What can be changed in a link: an example, and what comes of it. */
+.access-part { display: grid; gap: 3px; padding: 12px 14px; }
+.access-part + .access-part::before { left: 14px; }
+.access-part > p { font-size: 14px; line-height: 19px; color: var(--ink-2); text-wrap: pretty; }
+.access-part strong { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.access-periods { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.access-periods > code { padding: 0 7px; border-radius: 7px; background: var(--fill); font: 500 12px/22px ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); }
 /* What the link is, under its name. */
 .access-about { padding: 0 4px; font-size: 15px; line-height: 21px; color: var(--ink-2); text-wrap: pretty; }
 .access-about + .list { margin-top: 12px; }
@@ -18,9 +35,11 @@
 .access-claude .ask-keys { margin-top: 10px; }
 .access-claude .ask-keys .button { margin-top: 0; }
 /* What it does, and what for. */
-.access-claude .ask-keys .access-url { gap: 10px; padding-block: 8px; text-align: start; }
-.access-url svg { flex: none; }
-.access-url small { display: block; font: 500 13px/17px var(--text); opacity: 0.8; }
+.access-claude .ask-keys .access-url { padding-block: 8px; text-align: start; }
+/* Two lines of different kinds, and the sign beside both. */
+.access-url > span { display: grid; grid-template-columns: auto auto; column-gap: 10px; align-items: center; }
+.access-url .button-sign { grid-row: span 2; margin: 0; }
+.access-url small { font: 500 13px/17px var(--text); opacity: 0.8; }
 .access-claude > .pay-heard { background: var(--fill); box-shadow: none; }
 /* The page as a machine sees it: every line as it is, and a wide one goes on under itself. */
 .access-note { padding-bottom: 12px; font-size: 14px; line-height: 19px; }

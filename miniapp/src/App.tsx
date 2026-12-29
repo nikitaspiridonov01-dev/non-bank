@@ -20,7 +20,7 @@ import { SplitScreen } from "./screens/SplitScreen.tsx";
 import { language, onSettings, onTheme, paintBars, ready, theme } from "./telegram.ts";
 import { Cat } from "./ui/Cat.tsx";
 import "./ui/anchor.ts";
-import { stands } from "./ui/frame.ts";
+import { onSheet, stands } from "./ui/frame.ts";
 import { useCopyOnHold } from "./ui/hold.ts";
 import { Icon } from "./ui/Icon.tsx";
 import { Empty, Tap } from "./ui/kit.tsx";
@@ -60,8 +60,10 @@ export function App({ store, start }: { store: Store; start: string | null }) {
   useEffect(() => {
     document.documentElement.dataset.shade = shade;
     const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-    // The first page is sky down to its lower edge.
-    paintBars(color(sky), color(top === null ? "--low" : "--card"));
+    // Under the app is what the window leaves to a keyboard, see `onSheet`. The first page is sky down to its lower edge.
+    const paint = () => paintBars(color(sky), color(onSheet.now() ? "--card" : top === null ? "--low" : "--page"));
+    paint();
+    return onSheet.listen(paint);
   }, [shade, sky, top]);
   useLayoutEffect(() => boards(store.state.me.id), [store]);
 

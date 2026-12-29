@@ -5,11 +5,13 @@
   gap: 8px;
   min-height: 52px;
   width: 100%;
-  padding: 0 20px;
+  padding: 5px 20px;
   border-radius: 18px;
   font: 600 17px/1.2 var(--display);
   text-align: center;
 }
+.button > span { text-wrap: balance; }
+.button-sign { display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; vertical-align: -0.244em; line-height: 0; }
 .button.main { background: var(--accent); color: var(--on-accent); }
 .button.ink { background: var(--ink); color: var(--page); }
 .button.quiet { background: var(--accent-soft); color: var(--accent); }
@@ -188,7 +190,8 @@
 .empty { display: grid; justify-items: center; gap: 6px; padding: 36px 32px; text-align: center; }
 .empty h2 { margin-top: 12px; font: 600 20px/1.25 var(--display); }
 .empty p { max-width: 30ch; color: var(--ink-2); }
-.empty .button { margin-top: 14px; width: auto; }
+/* It may be a little wider than the words over it: what it says stays on one line then. */
+.empty .button { margin: 14px -24px 0; width: auto; }
 
 .toasts { position: absolute; left: 16px; right: 16px; bottom: calc(var(--bottom) + 84px); z-index: 30; display: grid; justify-items: center; pointer-events: none; }
 .toast { grid-area: 1 / 1; display: flex; align-items: center; gap: 14px; max-width: 100%; padding: 13px 18px; border-radius: 18px; background: var(--ink); color: var(--page); font-size: 15px; pointer-events: auto; box-shadow: 0 8px 30px rgb(0 0 0 / 0.2); }

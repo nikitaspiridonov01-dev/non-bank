@@ -93,6 +93,8 @@ const en = {
   whoName: "A shop, a person, an exchange",
   whoCall: "Call it that",
   whoForget: "Forget who it is",
+  /** The same where the address was said to be the user's own. */
+  whoNotMine: "It isn’t my address",
   whoMine: "It’s my own address",
   whoMineNote: "Transfers between your own addresses aren’t spending.",
   several: (n: number) => many(n, "and # more address", "and # more addresses"),

@@ -16,7 +16,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { t } from "../i18n/index.ts";
 import type { Group, Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { type Sum, day, money, plainAmount } from "../lib/format.ts";
+import { day, money, plainAmount } from "../lib/format.ts";
 import { fitting, standings } from "../lib/groups.ts";
 import { byDay } from "../lib/near.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -29,7 +29,7 @@ import { haptic, requestWriteAccess } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Avatar, Cat } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
-import { Button, Empty, IconButton, Money, Row, Rows, Said, Section, Sheet, Swipe, Tap, Tile } from "../ui/kit.tsx";
+import { Button, Empty, IconButton, Money, Row, Rows, Section, Sheet, Swipe, Tap, Tile } from "../ui/kit.tsx";
 import { Long } from "../ui/Long.tsx";
 import { hop } from "../ui/moves.ts";
 import { Pic } from "../ui/Pic.tsx";
@@ -137,7 +137,6 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
   const own = spent.reduce<ByCurrency>((sums, { currency, members }) => addSums(sums, { [currency]: members.find((member) => member.id === me.id)?.owed ?? 0 }), {});
   const only = Object.keys(total).length === 1 ? Object.keys(total)[0]! : settings.currency;
   const [cost, mine] = [inCurrency(total, only, rates), inCurrency(own, only, rates)];
-  const said: Sum[] = [[cost.amount, only], [mine.amount, only]];
 
   return (
     <div className="layer">
@@ -187,15 +186,16 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
           <Section title={t.friend.together}>
             {shared.length === 0 ? (
               <Empty picture={<Pic emoji="🧾" size={56} />} title={f.groupNone} note={f.groupNoneNote}>
-                {free.length > 0 && <Button kind="quiet" icon="plus" onClick={bring}>{f.groupBring(free.length)}</Button>}
+                {free.length > 0 && <Button kind="quiet" icon="plus" onClick={bring}>{f.groupBringSome(free.length)}</Button>}
               </Empty>
             ) : (
               <>
                 {cost.amount > 0 && (
-                  <p className="group-spent">
-                    <Said sums={said} text={f.groupSpent(money(cost.amount, only), money(mine.amount, only))} />
-                    {cost.missing.length > 0 && ` · ${t.notCounted(cost.missing.join(", "))}`}
-                  </p>
+                  <div className="group-spent">
+                    <p>{f.groupSpent.about}{cost.missing.length > 0 && ` · ${t.notCounted(cost.missing.join(", "))}`}</p>
+                    <span>{f.groupSpent.all}<b><Money amount={cost.amount} currency={only} /></b></span>
+                    <span>{f.groupSpent.mine}<b><Money amount={mine.amount} currency={only} /></b></span>
+                  </div>
                 )}
                 <Long groups={days} head={({ date }) => day(date)}>
                   {(split: Split) => <SplitRow split={split} onClick={() => nav.open({ name: "split", id: split.id })} />}

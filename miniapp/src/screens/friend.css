@@ -34,9 +34,19 @@
   .friend-actions { gap: 8px; }
   .friend-actions .pixel-key-face { gap: 6px; padding: 0 9px; }
 }
+/* In Russian the words of both are long: together they were wider than the page, and the second key stood out beyond the cards under it. */
+@media (max-width: 420px) {
+  .friend-actions:lang(ru) { gap: 8px; }
+  .friend-actions .pixel-key-face:lang(ru) { gap: 7px; padding: 0 9px; font-size: 16px; }
+}
+@media (max-width: 370px) {
+  .friend-actions .pixel-key-face:lang(ru) { gap: 5px; padding: 0 6px; font-size: 15px; }
+  .friend-actions .settle-key-coin:lang(ru) svg { width: 27px; height: 27px; }
+}
 @media (max-width: 340px) {
   .friend-actions .pixel-key-face { gap: 5px; padding: 0 6px; font-size: 15px; }
   .friend-actions .settle-key-coin svg { width: 27px; height: 27px; }
+  .friend-actions .pixel-key-face:lang(ru) { font-size: 14px; }
 }
 
 /* A key with stepped corners and an edge under it, like the ones amounts are typed with: pressed, its face goes down onto the edge. */

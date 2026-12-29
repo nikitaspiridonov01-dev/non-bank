@@ -10,7 +10,7 @@ import { fill } from "../src/demo/story.ts";
 import { CAST, World } from "../src/demo/world.ts";
 import { AGAIN_MS, Copier, SOON_MS, type Source, copierOf } from "../src/access/copier.ts";
 import { copyOf } from "../src/access/copy.ts";
-import { claudeWindow, formula, request } from "../src/access/request.ts";
+import { ENDS, claudeWindow, formula, periods, request } from "../src/access/request.ts";
 import { setLanguage } from "../src/i18n/index.ts";
 import { feed } from "../src/lib/feed.ts";
 
@@ -283,6 +283,21 @@ describe("what is given away", () => {
     const at = 60_000 * 36 * 36;
     expect(links(at)).toEqual([`${link}?v=100`, `${link}/expenses/month?v=100`, `${link}/expenses/last-month?v=100`, `${link}/expenses/year?v=100`, `${link}/debts?v=100`, `${link}/mcp`]);
     expect(links(at + 60_000)[0]).toBe(`${link}?v=101`);
+  });
+
+  it("names every period a link can be about, with days of last month for an example, and what is asked for by each of them comes", async () => {
+    expect(periods(Date.UTC(2027, 0, 20))).toEqual(["today", "yesterday", "week", "last-week", "month", "last-month", "year", "last-year", "all", "2026", "2026-12", "2026-12-28", "2026-12-01..2026-12-15"]);
+    const { store, json } = await app();
+    await copierOf(store).bring();
+    for (const one of periods()) expect(Object.keys(await json(`/expenses/${one}.json`)), one).toContain("expenses");
+    // And those that are told apart by what is added at the end.
+    const all = (await json("/expenses/all.json")).expenses as { title: string; category: string }[];
+    const food = (await json("/expenses/all.json?category=food")).expenses as { category: string }[];
+    expect([food.length > 0, food.length < all.length, food.every(({ category }) => category === "Food")]).toEqual([true, true, true]);
+    const found = (await json("/expenses/all.json?search=coffee")).expenses as { title: string }[];
+    expect([found.length > 0, found.length < all.length]).toEqual([true, true]);
+    expect((await json("/expenses/all.json?category=food&search=coffee")).expenses.length).toBeLessThanOrEqual(Math.min(food.length, found.length));
+    expect(Object.values(ENDS)).toContain("/spent/today");
   });
 
   it("fetches the table into a spreadsheet, with a formula written the way sheets of that language write theirs", async () => {

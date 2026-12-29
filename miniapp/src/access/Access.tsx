@@ -14,15 +14,16 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from "react"
 import { newId } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { t } from "../i18n/index.ts";
+import { categoryTitle } from "../lib/categories.ts";
 import { stamp } from "../lib/format.ts";
 import { Header } from "../nav.tsx";
 import { copyText, haptic, openPage } from "../telegram.ts";
 import { Icon, type IconName } from "../ui/Icon.tsx";
-import { Button, Confirm, Named, Row, Section, Segmented, Sheet } from "../ui/kit.tsx";
+import { Button, Confirm, Named, Row, Section, Segmented, Sheet, Tap } from "../ui/kit.tsx";
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { copierOf } from "./copier.ts";
-import { CONNECTOR, ENDS, claudeWindow, formula, request } from "./request.ts";
+import { CONNECTOR, ENDS, claudeWindow, formula, periods, request } from "./request.ts";
 import { Talk, useTalk } from "./Talk.tsx";
 import { a } from "./words.ts";
 import "../exchange/exchange.css";
@@ -198,7 +199,7 @@ export function AccessScreen() {
               <Hints lines={[a.chatgpt]} />
             </div>
           ) : (
-            <ForApps key="api" onLink={(one) => void take(`${given()}${ENDS[one]}`, a.link)} onFormula={() => void take(formula(given()), a.formula)} />
+            <ForApps key="api" base={link.base} onLink={(one) => void take(`${given()}${ENDS[one]}`, a.link)} onFormula={() => void take(formula(given()), a.formula)} />
           )}
           <Section title={a.access}>
             <p className={secret === "" ? "access-about access-closed" : "access-about"}>{secret === "" ? a.closed : a.about}</p>
@@ -231,35 +232,74 @@ export function AccessScreen() {
   );
 }
 
-/** The second half: what goes into any app, and what is made for one of them, each with what to do with it there. */
-function ForApps({ onLink, onFormula }: { onLink: (one: keyof typeof ENDS) => void; onFormula: () => void }) {
-  const { any, sheets, own } = a.api;
+/** What stands on the page in the place of the secret: a picture of the screen, sent to somebody, would give it away. */
+const DOTS = "••••••";
+
+/**
+ * The second half: what goes into any app, and what is made for one of them,
+ * each with what to do with it there. Every row shows what a tap on it
+ * copies, as it is but for the secret; and at the end, what can be changed
+ * in it. `base`: what all the links begin with.
+ */
+function ForApps({ base, onLink, onFormula }: { base: string; onLink: (one: keyof typeof ENDS) => void; onFormula: () => void }) {
+  const { any, sheets, raw, narrow } = a.api;
   const [, , [, today]] = useTalk();
-  const row = (icon: IconName, [title, note]: readonly [string, string], onClick: () => void) =>
-    <Row left={<span className="tile"><Icon name={icon} /></span>} title={title} note={note} right={<Icon name="copy" size={18} />} onClick={onClick} />;
+  const categories = useApp((state) => state.categories);
+  const link = (one: keyof typeof ENDS, icon: IconName, title: string, note?: string) => (
+    <Copied icon={icon} title={title} note={note} onClick={() => onLink(one)}>{base}<wbr /><i>{DOTS}</i><wbr /><b>{ENDS[one]}</b></Copied>
+  );
+  const [before, after] = formula(DOTS).split(DOTS) as [string, string];
+  // Where it takes another line, its last part goes there whole.
+  const last = after.lastIndexOf('"', after.length - 3);
+  // An example that is one: with a category of theirs.
+  const category = `category=${categoryTitle(categories.find(({ id }) => id === "food") ?? categories[0]!).toLowerCase().replace(/\s+/g, "+")}`;
+  const search = `search=${narrow.word}`;
+  const part = ([title, note]: readonly [string, string], example: ReactNode, more?: ReactNode) => (
+    <div className="access-part"><b className="row-title">{title}</b><code>{example}</code><p><Named>{note}</Named></p>{more}</div>
+  );
   return (
     <div className="access-half">
       <h2>{a.api.head}</h2>
       <p>{a.api.note}</p>
       <Section title={any.name}>
         <div className="list">
-          {row("clock", [any.today, any.says(today)], () => onLink("today"))}
-          {row("calendar", any.month, () => onLink("month"))}
-          {row("people", any.debts, () => onLink("debts"))}
+          {link("today", "clock", any.today, any.says(today))}
+          {link("month", "calendar", ...any.month)}
+          {link("debts", "people", ...any.debts)}
         </div>
       </Section>
-      <Hints lines={[any.how]} />
+      <Hints lines={[a.api.dots, any.how]} />
       <Section title={sheets.name}>
-        <div className="list">{row("table", sheets.formula, onFormula)}</div>
-      </Section>
-      <Section title={own.name}>
         <div className="list">
-          {row("file", own.table, () => onLink("table"))}
-          {row("code", own.data, () => onLink("data"))}
+          <Copied icon="table" title={sheets.formula[0]} note={sheets.formula[1]} onClick={onFormula}><b>{before}</b>{base}<wbr /><i>{DOTS}</i><wbr />{after.slice(0, last)}<wbr />{after.slice(last)}</Copied>
         </div>
       </Section>
-      <Hints lines={[own.how]} />
+      <Section title={raw.name}>
+        <div className="list">
+          {link("table", "file", raw.table)}
+          {link("data", "code", raw.data)}
+        </div>
+      </Section>
+      <Section title={narrow.name}>
+        <div className="list">
+          {part(narrow.period, <>/expenses/<b>last-month</b></>, <p className="access-periods">{periods().map((one) => <code key={one}>{one}</code>)}</p>)}
+          {part(narrow.category, <>/expenses/month<b>?{category}</b></>)}
+          {part(narrow.search, <>/expenses/month<b>?{search}</b></>)}
+        </div>
+      </Section>
+      <Hints lines={[narrow.how(`?${category}&${search}`)]} />
     </div>
+  );
+}
+
+/** Something to take along, with all of it in sight under its name. Read out, its name is enough. */
+function Copied({ icon, title, note, onClick, children }: { icon: IconName; title: string; note?: string | undefined; onClick: () => void; children: ReactNode }) {
+  return (
+    <Tap className="row access-copied" whileTap={{ scale: 0.985 }} onClick={onClick}>
+      <span className="tile"><Icon name={icon} /></span>
+      <span className="row-text"><span className="row-title">{title}</span>{note && <span className="row-note">{note}</span>}</span>
+      <span className="access-field" aria-hidden="true"><code>{children}</code><Icon name="copy" size={18} /></span>
+    </Tap>
   );
 }
 

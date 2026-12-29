@@ -75,12 +75,14 @@ Begin with a few sentences about this month: how much I’m spending, on what, a
 
   /**
    * The second half: links for other apps. A tap copies one. Each row says
-   * what comes by it. The first of them go anywhere, and are told of so; what
-   * is made for one app only stands under its name.
+   * what comes by it, and shows the link. The first of them go anywhere, and
+   * are told of so; what is made for one app only stands under its name.
    */
   api: {
     head: "Your expenses in other apps",
-    note: "Paste one of these links into another app, and it shows the same numbers as Non Bank. Tap\u00a0to\u00a0copy.",
+    note: "Use these links in your integrations: they answer with the same numbers as Non Bank. Tap\u00a0to\u00a0copy.",
+    /** What stands in the links where the secret is. */
+    dots: "The dots are your private key. It’s copied in full.",
     any: {
       name: "For any app",
       today: "Today’s total",
@@ -95,11 +97,16 @@ Begin with a few sentences about this month: how much I’m spending, on what, a
       /** An empty one: it won't write over what is there. */
       formula: ["Formula for an empty sheet", "Paste it into a cell: all your expenses appear and stay up to date"],
     },
-    own: {
-      name: "For developers",
-      table: ["All expenses", "CSV"],
-      data: ["This month’s expenses", "JSON"],
-      how: "The period in a link can be another one: *today*, *week*, *month*, *last-month*, *year* or *2026-11*. At its end you can add *?category=food* or *?search=coffee*.",
+    raw: { name: "CSV and JSON", table: "All expenses", data: "This month’s expenses" },
+    /** What can be changed in a link, and added to it, each with an example over it. After the period stand all there are. What is searched: packages/server/src/access/pages.ts, `chosen`. */
+    narrow: {
+      name: "Period and filters",
+      period: ["Period", "Which days you want. In place of *last-month* you can write:"],
+      category: ["Filter by category", "Only the expenses of one category. Write its name as it is in the app."],
+      search: ["Search", "Only the expenses with this word in the title, the note, a friend’s name or the group’s name."],
+      /** What is looked for in the example. */
+      word: "coffee",
+      how: (both: string) => `Filters go at the very end of a link with expenses or their sum. Both together: *${both}*`,
     },
   },
   /** As in "Copied the link". */

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { importIos as readIos, balances, mergeMembers } from "../../core/src/index.ts";
 import { BotError } from "../src/index.ts";
@@ -339,6 +340,27 @@ describe("the bot", () => {
     await write(shy, "/help@test_bot");
     await write(shy, "what?");
     expect(world.sent).toHaveLength(1);
+  });
+
+  it("sends the moving pictures for BotFather alone, in a size it takes: they are only to be forwarded", async () => {
+    const asked: Record<string, unknown>[] = [];
+    const { call } = world.bot;
+    world.bot.call = (method, params) => { asked.push({ method, ...params }); return call(method, params); };
+    for (const what of ["link", "description"]) {
+      asked.length = 0;
+      await write(boris, `/start ${what}`);
+      expect(asked).toEqual([{ method: "sendAnimation", chat_id: 2, animation: `https://site.test/app/bot/${what}.mp4`, width: 960, height: 540, duration: 6 }]);
+      // The file is what it is said to be: a film of that size, without sound.
+      const file = readFileSync(new URL(`../../../miniapp/public/bot/${what}.mp4`, import.meta.url));
+      const film = file.indexOf("avc1", file.indexOf("stsd"));
+      expect([film > 0, file.readUInt16BE(film + 28), file.readUInt16BE(film + 30), file.includes("mp4a")]).toEqual([true, 960, 540, false]);
+    }
+    // Anything else after /start is a greeting.
+    for (const more of [" ", " constructor", " Link"]) {
+      asked.length = 0;
+      await write(boris, `/start${more}`);
+      expect(asked[0]).toMatchObject({ method: "sendAnimation", animation: "https://site.test/app/bot/hello.mp4" });
+    }
   });
 
   it("greets in words alone when Telegram can't have the picture", async () => {

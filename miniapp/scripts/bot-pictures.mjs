@@ -10,6 +10,8 @@
 //   ../docs/bot/description.gif   follows (docs/telegram-bots.md): the first scene for the empty chat, the same as a
 //   ../docs/bot/description.png   still picture, and the icon of the screen Telegram shows while the app opens
 //   ../docs/bot/loading.svg
+//   public/bot/link.mp4           the two that move, as the bot sends them to its owner, who forwards them to @BotFather:
+//   public/bot/description.mp4    from a phone or a Mac a GIF gets there as a video or in another size (bot.ts)
 //
 // They are kept in the repository: run it again when the picture changes.
 
@@ -211,11 +213,14 @@ writeFileSync(file("../../docs/bot/loading.svg"), `<svg xmlns="http://www.w3.org
 
 /** Of a film to a picture that moves, with as few colours as it has. */
 const MOVING = ["-vf", "split[a][b];[a]palettegen=stats_mode=full:max_colors=128[p];[b][p]paletteuse=dither=none:diff_mode=rectangle"];
+/** Of a film without sound, which is what Telegram calls a GIF. */
+const SILENT = ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "slow", "-movflags", "+faststart", "-an"];
 await Promise.all([
   still(SEESAW, 0.95, 1, "../../docs/bot/description.png"), still(FLIGHT, 0, 1, "../../docs/bot/link.png"), still(FLIGHT, 0, 2, "../public/bot/night.png"), photo(),
   small(`<path fill="${NIGHT}" d="M0 0h192v192h-192z"/>`, `<g transform="translate(44 47) scale(13)"><path fill="${ORANGE}" d="${BALLOON}"/><path fill="${PEACH}" d="${LIGHT}"/></g>`, "../public/bot/app.png"),
   small(EVENING, `<g transform="translate(${(192 - FIRE_SIZE * 10) / 2} 18) scale(10)">${FIRE}</g>`, "../public/bot/group.png"),
-  film(SEESAW, 30, 2, ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "slow", "-crf", "20", "-movflags", "+faststart", "-an"], "../public/bot/hello.mp4"),
+  film(SEESAW, 30, 2, [...SILENT, "-crf", "20"], "../public/bot/hello.mp4"),
+  film(FLIGHT, 30, 1.5, [...SILENT, "-crf", "16"], "../public/bot/link.mp4"), film(SEESAW, 30, 1.5, [...SILENT, "-crf", "16"], "../public/bot/description.mp4"),
   film(SEESAW, 20, 1, MOVING, "../../docs/bot/description.gif"), film(FLIGHT, 20, 1, MOVING, "../../docs/bot/link.gif"),
 ]);
 await browser.close();

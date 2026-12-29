@@ -51,6 +51,17 @@ export interface Bot {
 /** What stands over the bot's first message: cats on a seesaw who throw each other a coin (miniapp/scripts/bot-pictures.mjs). It is one of the app's files. */
 const HELLO = { path: "/app/bot/hello.mp4", width: 1280, height: 720, duration: 6 };
 
+/**
+ * Moving pictures that only @BotFather takes, and only from the bot's owner:
+ * the one a link to the app is shown with, and the one of an empty chat with
+ * the bot (docs/telegram-bots.md). Telegram's own apps send a GIF as a video
+ * or in another size, and BotFather takes neither. What the bot has sent is
+ * forwarded as it is: t.me/<bot>?start=link, and then on to @BotFather.
+ */
+const TO_FORWARD: ReadonlyMap<string, string> = new Map([["link", "/app/bot/link.mp4"], ["description", "/app/bot/description.mp4"]]);
+/** BotFather takes 320 by 180, 640 by 360 and this. */
+const FORWARDED = { width: 960, height: 540, duration: 6 };
+
 const MAX_ATTEMPTS = 5;
 /** How many times the database is asked for one message: to take it, and to cross it off. */
 const MESSAGE_CALLS = 2;
@@ -188,13 +199,17 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
     return;
   }
   const [command = ""] = (message.text ?? "").split(/[\s@]/);
+  const forwarded = command === "/start" && platform.site ? TO_FORWARD.get((message.text ?? "").split(" ")[1] ?? "") : undefined;
   const open: Button[] = [{ text: w.openApp, open: "home" }];
   const under = (buttons: Button[]) => ({
     chat_id: message.chat.id, parse_mode: "HTML", ...(buttons.length > 0 ? { reply_markup: keyboard(platform, buttons) } : {}),
   });
   const say = (text: string, buttons = open) => bot.call("sendMessage", { ...under(buttons), text });
 
-  if (command === "/start") {
+  if (forwarded !== undefined) {
+    // Alone, without a word or a button: all of the message goes to BotFather.
+    await bot.call("sendAnimation", { chat_id: message.chat.id, animation: `${platform.site}${forwarded}`, ...FORWARDED });
+  } else if (command === "/start") {
     const hello = w.start(escape(message.from.first_name));
     const { path, ...size } = HELLO;
     // Telegram fetches the picture from our site by itself. If it can't, the words are said without it.

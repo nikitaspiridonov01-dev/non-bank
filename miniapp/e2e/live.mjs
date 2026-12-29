@@ -1615,14 +1615,23 @@ await run({
     same((await fetch(`${site}/app/nothing.js`)).status, 404, "no other files");
 
     // Someone writes to the bot for the first time: Telegram finds the picture of its answer at the address it is given.
-    await fetch(`${site}/tg/webhook`, {
+    const writes = (text) => fetch(`${site}/tg/webhook`, {
       method: "POST", headers: { "content-type": "application/json", "x-telegram-bot-api-secret-token": "a-secret-only-for-this-local-test-00" },
-      body: JSON.stringify({ message: { message_id: 1, from: { id: who(5991), first_name: "Olja", language_code: "ru" }, chat: { id: who(5991), type: "private" }, text: "/start" } }),
+      body: JSON.stringify({ message: { message_id: 1, from: { id: who(5991), first_name: "Olja", language_code: "ru" }, chat: { id: who(5991), type: "private" }, text } }),
     });
+    await writes("/start");
     const [hello, button] = ["sendAnimation", "setChatMenuButton"].map((name) => botCalls.find(({ method, params }) => method === name && params.chat_id === who(5991))?.params);
     const picture = await fetch(hello.animation);
     same([hello.caption.startsWith("Привет, Olja!"), picture.status, picture.headers.get("content-type"), (await picture.arrayBuffer()).byteLength > 100_000], [true, 200, "video/mp4", true], "hello, with a picture");
     same(button.menu_button, { type: "web_app", text: "Открыть", web_app: { url } }, "the button next to the text field, in her language");
+
+    // What the bot's owner forwards to BotFather is there as well.
+    for (const what of ["link", "description"]) {
+      await writes(`/start ${what}`);
+      const { animation, ...rest } = botCalls.filter(({ method, params }) => method === "sendAnimation" && params.chat_id === who(5991)).at(-1).params;
+      const film = await fetch(animation);
+      same([animation, rest, film.status, film.headers.get("content-type")], [`${site}/app/bot/${what}.mp4`, { chat_id: who(5991), width: 960, height: 540, duration: 6 }, 200, "video/mp4"], `the picture for the ${what}`);
+    }
   },
 
   "nobody gets in without Telegram's signature": async () => {

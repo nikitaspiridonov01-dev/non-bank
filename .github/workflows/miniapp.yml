@@ -10,6 +10,9 @@ name: miniapp
 #   BOT_TEST_KEY                the test bot's token from @BotFather
 #                               (or TELEGRAM_BOT_TOKEN_STAGING, which wins)
 #   TELEGRAM_OWNER_IDS          optional: Telegram ids that may use /stats
+#   ALCHEMY_KEY                 optional: opens what happened at an address on
+#                               Base, Polygon, BNB Chain and others; without
+#                               it their balances are read and nothing else
 #   CLOUDFLARE_API_TOKEN        as in backend-deploy, and "D1: Edit"
 #   CLOUDFLARE_ACCOUNT_ID
 
@@ -33,14 +36,19 @@ on:
         description: "Put the bot's picture up again (a bot without one gets it by itself)"
         type: boolean
         default: false
+      transfers:
+        description: "Only ask which networks ALCHEMY_KEY opens"
+        type: boolean
+        default: false
 
 concurrency:
-  group: miniapp-${{ github.ref }}-${{ github.event_name }}
+  group: miniapp-${{ github.ref }}-${{ github.event_name }}${{ inputs.transfers && '-transfers' || '' }}
   # A newer push makes the old checks pointless; a deploy is never cut short.
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   code:
+    if: ${{ !inputs.transfers }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -57,7 +65,18 @@ jobs:
         working-directory: backend
         run: npm ci --no-audit --no-fund && npm test
 
+  # What the key opens can only be asked with the key, and that is only here.
+  transfers:
+    if: ${{ inputs.transfers }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node backend/scripts/transfers.mjs
+        env:
+          ALCHEMY_KEY: ${{ secrets.ALCHEMY_KEY }}
+
   browser:
+    if: ${{ !inputs.transfers }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

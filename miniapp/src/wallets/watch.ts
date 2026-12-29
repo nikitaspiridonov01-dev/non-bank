@@ -1,7 +1,7 @@
 // The addresses the user watches, kept up to date: what their log says
 // about them, what this device remembers of each, and what the networks'
-// indexes tell when they are asked. Screens read one picture of it all, and
-// are told when it changes.
+// indexes tell when they are asked, some of them by our server. Screens
+// read one picture of it all, and are told when it changes.
 //
 // Nothing of what happened at an address is written to the user's log: it
 // can be asked for again at any time, and would fill the log. What is
@@ -10,7 +10,8 @@
 
 import { GENERAL, categoryOf } from "@nonbank/core";
 import {
-  type Ask, AskError, type Family, type Holding, KNOWN_KEY, type Known, MARK_KEY, type Mark, type Move, type Network, type Shown, WALLET_KEY, type Wallet,
+  type Ask, AskError, type AskServer, type Family, type Holding, KNOWN_KEY, type Known, MARK_KEY, type Mark, type Move, type Network, type Shown, type Used,
+  WALLET_KEY, type Wallet,
   alike, decodeKnown, decodeMark, decodeWallet, encodeKnown, encodeMark, encodeWallet, inBooks, look, marksAnything, mergeMoves, saysAnything, touches, walletId,
 } from "@nonbank/core/chains";
 import type { Desk, Store } from "../data/store.ts";
@@ -30,6 +31,8 @@ export interface Seen {
   holdings: Holding[];
   /** Networks that told what is held and not what happened. */
   silent: Network[];
+  /** Networks where nobody can ask what happened. */
+  unread: Network[];
 }
 
 export interface Picture {
@@ -55,13 +58,29 @@ interface Kept {
   holdings: Holding[];
   moves: Move[];
   silent: Network[];
+  unread: Network[];
+  /** What our server told last of each network that is for it to ask about. */
+  told: Heard;
 }
+
+type Heard = Partial<Record<Network, {
+  /** What the address held there, and how much it had sent, when that was told (see `Used` in the core). */
+  state: string;
+  /** In milliseconds. */
+  at: number;
+  /** Nothing had changed there since the time before: an index can be a little behind the node that tells what is held. */
+  sure: boolean;
+  /** That nobody can ask there was what it told. */
+  unread: boolean;
+}>>;
 
 /** As many of the latest moves of a wallet as a device keeps. */
 const MOST = 300;
 /** What was learnt this long ago is asked for again when the app comes to the front, and when a wallet is looked at. */
 export const OLD_MS = 10 * 60_000;
 export const SEEN_MS = 60_000;
+/** What came and left again doesn't show in what is held: once in this long our server is asked what happened even where nothing seems to have. */
+const UNSEEN_MS = 24 * 3_600_000;
 /** The indexes are free to ask, and ask in return not to be asked too often: this long is left between two questions to one of them. */
 const GAPS: Readonly<Record<string, number>> = { "tonapi.io": 1100, "api.routescan.io": 600, "api.trongrid.io": 1200 };
 const GAP_MS = 120;
@@ -176,7 +195,11 @@ export class Watcher {
       const text = await this.#desk.local.get(`wallet.${wallet.id}`);
       const kept = text ? JSON.parse(text) as Partial<Kept> : null;
       if (kept && typeof kept.at === "number" && Array.isArray(kept.holdings) && Array.isArray(kept.moves) && !this.#kept.has(wallet.id)) {
-        this.#kept.set(wallet.id, { at: kept.at, holdings: kept.holdings, moves: kept.moves, silent: Array.isArray(kept.silent) ? kept.silent : [] });
+        // The rest came with later versions of the app.
+        const { silent, unread, told } = kept;
+        this.#kept.set(wallet.id, {
+          at: kept.at, holdings: kept.holdings, moves: kept.moves, silent: Array.isArray(silent) ? silent : [], unread: Array.isArray(unread) ? unread : [], told: told ?? {},
+        });
         this.#tell();
       }
     } catch {
@@ -199,14 +222,17 @@ export class Watcher {
     this.#tell();
     await Promise.all(due.map(async (wallet) => {
       try {
-        const seen = await look(this.#ask, wallet.family, wallet.address, Math.floor(Date.now() / 1000));
+        const told: Heard = { ...this.#kept.get(wallet.id)?.told };
+        const seen = await look(this.#ask, wallet.family, wallet.address, Math.floor(Date.now() / 1000), (address, used) => this.#askServer(address, used, told));
         await this.#desk.quiet();
         // No longer watched by the time the answer came: nothing of it is kept.
         if (!this.#wallets.some(({ id }) => id === wallet.id)) return void this.#busy.delete(wallet.id);
         const before = this.#kept.get(wallet.id);
         // A network that didn't tell what happened this time keeps what it told before.
         const still = (before?.moves ?? []).filter((move) => seen.silent.includes(move.network));
-        const kept: Kept = { at: Date.now(), holdings: seen.holdings, silent: seen.silent, moves: mergeMoves(before?.moves ?? [], [...seen.moves, ...still], MOST) };
+        const kept: Kept = {
+          at: Date.now(), holdings: seen.holdings, silent: seen.silent, unread: seen.unread ?? [], told, moves: mergeMoves(before?.moves ?? [], [...seen.moves, ...still], MOST),
+        };
         this.#kept.set(wallet.id, kept);
         this.#failed.delete(wallet.id);
         void this.#desk.local.set(`wallet.${wallet.id}`, JSON.stringify(kept)).catch(() => {});
@@ -216,6 +242,28 @@ export class Watcher {
       this.#busy.delete(wallet.id);
       this.#tell();
     }));
+  }
+
+  /**
+   * Has our server ask what happened, on the networks where that takes a
+   * key. It has one for everybody, with only so many questions a day: they
+   * are for the networks where something may have happened, and what the
+   * address holds there tells that by itself. Something new is asked about
+   * twice, the second time when the app next looks at this wallet.
+   */
+  async #askServer(address: string, used: readonly Used[], told: Heard): ReturnType<AskServer> {
+    const now = Date.now();
+    const due = used.filter(({ network, state }) => {
+      const last = told[network];
+      return !last?.sure || last.state !== state || now - last.at >= UNSEEN_MS;
+    });
+    const networks = due.map(({ network }) => network);
+    const { moves, silent, unread } = networks.length === 0 ? { moves: [], silent: [], unread: [] }
+      : await this.#desk.api("wallet_moves", { address, networks }).catch(() => ({ moves: [], silent: networks, unread: [] }));
+    for (const { network, state } of due) {
+      if (!silent.includes(network)) told[network] = { state, at: now, sure: told[network]?.state === state, unread: unread.includes(network) };
+    }
+    return { moves, silent, unread: used.flatMap(({ network }) => (told[network]?.unread && !silent.includes(network) ? [network] : [])) };
   }
 
   picture = (): Picture => {
@@ -243,7 +291,7 @@ export class Watcher {
         const kept = this.#kept.get(wallet.id);
         return {
           wallet, at: kept?.at ?? 0, busy: this.#busy.has(wallet.id), failed: this.#failed.has(wallet.id),
-          holdings: kept?.holdings ?? [], silent: kept?.silent ?? [],
+          holdings: kept?.holdings ?? [], silent: kept?.silent ?? [], unread: kept?.unread ?? [],
         };
       }),
       moves, byId: new Map(moves.map((shown) => [shown.move.id, shown])), own, known, marks,

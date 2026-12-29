@@ -23,6 +23,7 @@ import { logEvent } from "./log.ts";
 import { readersHealth } from "./router.ts";
 import { botCaller, botPicture, initDataOf, verifyInitData } from "./telegram.ts";
 import { thinker } from "./think.ts";
+import { indexOf } from "./transfers.ts";
 
 export interface MiniAppEnv {
   DB: D1Database;
@@ -39,6 +40,10 @@ export interface MiniAppEnv {
   TELEGRAM_API_URL?: string;
   /** Cloudflare's models, on the Worker's own binding: what an expense is by its title (think.ts). */
   AI?: Ai;
+  /** Opens what happened at an address on Base and others (transfers.ts). Without it the app reads only their balances. `wrangler secret put ALCHEMY_KEY`. */
+  ALCHEMY_KEY?: string;
+  /** Where that index is, if not at Alchemy: for a test. */
+  ALCHEMY_URL?: string;
 }
 
 /** A language as its code: "ru", "pt-BR". */
@@ -156,6 +161,7 @@ export const DB_CALLS_PER_RUN = 44;
 export function platformOf(env: MiniAppEnv, site = ""): Platform {
   let asked = 0;
   const think = env.AI && thinker(env.AI);
+  const transfers = env.ALCHEMY_KEY ? indexOf(env.ALCHEMY_KEY, { at: env.ALCHEMY_URL || undefined }) : null;
   return {
     db: d1(env.DB, () => { asked += 1; }), now: () => Date.now(), random: (bytes) => crypto.getRandomValues(bytes),
     bot: env.TELEGRAM_BOT_USERNAME ?? "", site,
@@ -165,6 +171,13 @@ export function platformOf(env: MiniAppEnv, site = ""): Platform {
     ...(think && {
       think: (system: string, question: string) => think(system, question).catch((error: unknown) => {
         logEvent(env, "warn", { route: "think", error: message(error) });
+        throw error;
+      }),
+    }),
+    // To the user it is a network that told nothing this time; the address isn't in what is logged.
+    ...(transfers && {
+      transfers: (network, questions) => transfers(network, questions).catch((error: unknown) => {
+        logEvent(env, "warn", { route: "transfers", network, error: message(error) });
         throw error;
       }),
     }),

@@ -150,6 +150,14 @@ jobs:
           put TELEGRAM_WEBHOOK_SECRET "$TELEGRAM_WEBHOOK_SECRET"
           if [ -n "$OWNER_IDS" ]; then put TELEGRAM_OWNER_IDS "$OWNER_IDS"; fi
           node scripts/bot.mjs setup "$SITE" ${{ inputs.photo && '--photo' || '' }}
+      - name: The key of the index of transfers
+        if: inputs.deploy == 'staging'
+        env:
+          ALCHEMY_KEY: ${{ secrets.ALCHEMY_KEY }}
+        run: |
+          # What happened at a wallet on Base, Polygon and others is asked with it (src/transfers.ts).
+          if [ -n "$ALCHEMY_KEY" ]; then printf %s "$ALCHEMY_KEY" | npx wrangler secret put ALCHEMY_KEY --env staging > /dev/null && echo "ALCHEMY_KEY is set"
+          else echo "::warning::No secret ALCHEMY_KEY: on Base, Polygon and others only the balances are read"; fi
       - name: Is it alive
         if: inputs.deploy == 'staging'
         run: |

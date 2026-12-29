@@ -1,7 +1,8 @@
 // Where what an address holds, and what happened to it, is read from: the
 // public indexes of the networks, asked from the user's own device, with no
 // key and no server of ours in between. Each answers in its own words; here
-// they are all put into the app's (see moves.ts).
+// they are all put into the app's (see moves.ts). Of some networks nobody
+// tells what happened without a key: about those our server asks.
 //
 //   TON        tonapi.io
 //   Bitcoin    mempool.space, and blockstream.info should that not answer
@@ -9,10 +10,11 @@
 //   TRON       api.trongrid.io
 //   Ethereum and its kin   a public node of each for what is held (publicnode.com);
 //              api.routescan.io for what happened, on the two of them it serves
-//              without a key, Ethereum and Avalanche: on the rest only what is
-//              held is read (see `holdsOnly` in networks.ts)
+//              without a key, Ethereum and Avalanche; our own server for the
+//              rest (see `byServer` in networks.ts)
 //   Solana     a public node, which tells only how much of the coin itself there is
 
+import { stableId } from "../id.ts";
 import type { Minor } from "../money.ts";
 import { type Family, tronAddress } from "./address.ts";
 import { type Move, type Side, moveId, toApp } from "./moves.ts";
@@ -48,7 +50,18 @@ export interface Look {
   moves: Move[];
   /** Networks that told what is held but not what happened this time: their index didn't answer. One that is never asked what happened isn't among them. */
   silent: Network[];
+  /** Networks the address was used on where nobody reads what happened: the server has no key for them. One that is never asked what happened isn't among these either. */
+  unread?: Network[];
 }
+
+/** A network the address was used on, and what can be told of it from outside: `state` is another whenever what the address holds there is, or how many transactions it has sent. */
+export interface Used {
+  network: Network;
+  state: string;
+}
+
+/** Asks our server what happened at an address, on the networks where that takes a key (`byServer`). */
+export type AskServer = (address: string, used: readonly Used[]) => Promise<Pick<Required<Look>, "moves" | "silent" | "unread">>;
 
 /** How many of the latest transactions are asked for. */
 const LATEST = 50;
@@ -79,14 +92,18 @@ function holdings(info: NetworkInfo, coin: Minor, tokens: readonly Holding[]): H
   ];
 }
 
-/** Everything there is to know about an address now. `now` is the time given to what isn't in a block yet. */
-export function look(ask: Ask, family: Family, address: string, now: number): Promise<Look> {
+/**
+ * Everything there is to know about an address now. `now` is the time given
+ * to what isn't in a block yet. Without `askServer` the networks that need
+ * it only tell what is held.
+ */
+export function look(ask: Ask, family: Family, address: string, now: number, askServer?: AskServer): Promise<Look> {
   switch (family) {
     case "ton": return lookTon(ask, address);
     case "btc": return lookCoins(ask, "btc", address, now, ["https://mempool.space/api", "https://blockstream.info/api"]);
     case "ltc": return lookCoins(ask, "ltc", address, now, ["https://litecoinspace.org/api"]);
     case "tron": return lookTron(ask, address);
-    case "evm": return lookEvm(ask, address);
+    case "evm": return lookEvm(ask, address, askServer);
     case "sol": return lookSol(ask, address);
   }
 }
@@ -282,10 +299,13 @@ const newestFirst = (moves: Move[]): Move[] => moves.sort((a, b) => b.time - a.t
 /** `balanceOf(address)`, as a contract of a token is asked. */
 const balanceOf = (address: string) => `0x70a08231${address.slice(2).padStart(64, "0")}`;
 
-async function lookEvm(ask: Ask, address: string): Promise<Look> {
+/** What one network of the kin told. With `used`, what happened there is for our server to ask. */
+type Told = Look & { used?: Used };
+
+async function lookEvm(ask: Ask, address: string, askServer?: AskServer): Promise<Look> {
   let failure: unknown;
   // Every network at once: each has a node of its own to ask, and whoever asks sees that the one index they share isn't asked too often.
-  const seen = await Promise.all(networksOf("evm").map(async (info): Promise<Look | null> => {
+  const seen = await Promise.all(networksOf("evm").map(async (info): Promise<Told | null> => {
     const contracts = Object.entries(TOKENS[info.id]);
     let results: Map<number, string>;
     try {
@@ -305,20 +325,25 @@ async function lookEvm(ask: Ask, address: string): Promise<Look> {
     const held = contracts.map(([, [currency, decimals]], i): Holding => ({ network: info.id, currency, amount: toApp(units(i + 2), decimals, currency) }));
     const used = BigInt(units(1)) > 0n || coin > 0 || held.some(({ amount }) => amount > 0);
     // An address is good on every one of them, and has been used on few: the others are passed over, but for the first.
-    if (!used) return info.id === "eth" ? { holdings: holdings(info, coin, held), moves: [], silent: [] } : { holdings: [], moves: [], silent: [] };
-    // Where there is nobody to ask what happened, what is held is all there is to tell.
-    if (info.holdsOnly) return { holdings: holdings(info, coin, held), moves: [], silent: [] };
+    if (!used) return { holdings: info.id === "eth" ? holdings(info, coin, held) : [], moves: [], silent: [] };
+    const all = holdings(info, coin, held);
+    if (info.byServer) return { holdings: all, moves: [], silent: [], used: { network: info.id, state: stableId("s", units(1), units(0), ...contracts.map((_, i) => units(i + 2))) } };
     try {
-      return { holdings: holdings(info, coin, held), moves: await movesEvm(ask, info, address), silent: [] };
+      return { holdings: all, moves: await movesEvm(ask, info, address), silent: [] };
     } catch {
-      return { holdings: holdings(info, coin, held), moves: [], silent: [info.id] };
+      return { holdings: all, moves: [], silent: [info.id] };
     }
   }));
   const answered = seen.filter((one) => one !== null);
   if (answered.length === 0) throw failure;
+  // The server is asked about all of them at once, when it is known which they are.
+  const rest = answered.flatMap((one) => one.used ?? []);
+  const networks = rest.map(({ network }) => network);
+  const told = rest.length === 0 || !askServer ? { moves: [], silent: [], unread: networks }
+    : await askServer(address, rest).catch(() => ({ moves: [], silent: networks, unread: [] }));
   return {
-    holdings: answered.flatMap((one) => one.holdings), silent: answered.flatMap((one) => one.silent),
-    moves: newestFirst(answered.flatMap((one) => one.moves)),
+    holdings: answered.flatMap((one) => one.holdings), silent: [...answered.flatMap((one) => one.silent), ...told.silent],
+    moves: newestFirst([...answered.flatMap((one) => one.moves), ...told.moves]), ...(told.unread.length > 0 && { unread: told.unread }),
   };
 }
 

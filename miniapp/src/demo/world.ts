@@ -2,7 +2,7 @@
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
-import { type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, splitPicture } from "@nonbank/server";
+import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, splitPicture } from "@nonbank/server";
 import smallApp from "../../public/bot/app.png?inline";
 import smallGroup from "../../public/bot/group.png?inline";
 import night from "../../public/bot/night.png?inline";
@@ -10,7 +10,7 @@ import { type Api, ApiFailure, zone } from "../data/api.ts";
 import { type Paid, type Scanned, type Services, Store } from "../data/store.ts";
 import { spoken, t } from "../i18n/index.ts";
 import { Emitter } from "../lib/emitter.ts";
-import { SAMPLE_WALLETS, demoFetch } from "./chain.ts";
+import { SAMPLE_WALLETS, demoFetch, demoIndex } from "./chain.ts";
 import { type MemoryDb, memoryDatabase } from "./database.ts";
 import { SAMPLE_FILES } from "./files.ts";
 import { RECEIPT, evening, receiptLines } from "./receipt.ts";
@@ -137,6 +137,8 @@ export class World {
   /** How long a request takes. */
   latency = 0;
   #sent = 0;
+  /** The index the server asks what happened at an address. */
+  index: AskIndex = demoIndex;
   /** How many payments the iPhone has told of. */
   #told = 0;
   readonly #storage = new Map<Who, { cloud: CloudStore; phone: Map<string, string> }>();
@@ -153,7 +155,7 @@ export class World {
     this.close = db.close;
     this.#platform = {
       db, now: () => Date.now() + this.#shift, random: (bytes) => crypto.getRandomValues(bytes), bot: "nonbank_bot", site: "https://non-bank.app",
-      think: mind,
+      think: mind, transfers: (network, questions) => this.index(network, questions),
     };
     this.#bot = {
       owners: [],

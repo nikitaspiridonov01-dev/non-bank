@@ -1,10 +1,13 @@
 // The part about wallets: what the user's log says, what this device
 // remembers and what the networks' indexes tell, as one picture. The indexes
-// answer here as they do in the demo, in their own shapes.
+// answer here as they do in the demo, in their own shapes, and so does the
+// one our server asks.
 
 import { CC_API, GENERAL } from "@nonbank/core";
-import { KNOWN_KEY, MARK_KEY, type Recognised, WALLET_KEY, recognise } from "@nonbank/core/chains";
+import { KNOWN_KEY, MARK_KEY, type Network, type Recognised, WALLET_KEY, recognise } from "@nonbank/core/chains";
+import { NotOpen } from "@nonbank/server";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { type Api, ApiFailure } from "../src/data/api.ts";
 import { Store } from "../src/data/store.ts";
 import { SAMPLE_WALLETS, demoFetch } from "../src/demo/chain.ts";
 import { fill } from "../src/demo/story.ts";
@@ -29,16 +32,27 @@ afterEach(() => world.close());
 /**
  * Alex's phone, with a network that tells what it was asked and can be cut:
  * `busy` is how many of the next questions are told that there are too many,
- * and `refuse` says which are told so whenever they are asked.
+ * and `refuse` says which are told so whenever they are asked. `server` is
+ * about which networks our server was asked, each time it was, and `sent`
+ * how many transactions more than in the demo the address sent on Base.
  * `open` is the app opened once more on the same phone: what the log and the
  * device hold is still there.
  */
 function phone() {
-  const network = { on: true, busy: 0, refuse: (_url: string): boolean => false, asked: [] as string[], waits: [] as number[], quiet: async () => {} };
+  const network = {
+    on: true, busy: 0, refuse: (_url: string): boolean => false, asked: [] as string[], waits: [] as number[], quiet: async () => {}, server: [] as Network[][], deaf: false, sent: 0,
+  };
   const { cloud, local } = world.storage("alex");
   const open = async () => {
     const store = new Store({
-      api: world.api(CAST.alex), user: CAST.alex, cloud, local, scan: async () => { throw new Error(); }, quiet: () => network.quiet(),
+      api: (async (method, input) => {
+        if (method === "wallet_moves") {
+          network.server.push(input!.networks as Network[]);
+          if (network.deaf) throw new ApiFailure("offline");
+        }
+        return world.api(CAST.alex)(method, input);
+      }) as Api,
+      user: CAST.alex, cloud, local, scan: async () => { throw new Error(); }, quiet: () => network.quiet(),
       fetch: async (url, body) => {
         const { host } = new URL(url);
         // The rates come the same way: they aren't what is counted here.
@@ -50,7 +64,11 @@ function phone() {
           network.busy -= 1;
           return { ok: false, status: 429, json: async () => ({}) };
         }
-        return demoFetch(url, body);
+        const answer = await demoFetch(url, body);
+        if (network.sent === 0 || host !== "base-rpc.publicnode.com") return answer;
+        const said = await answer.json() as { id: number; result: string }[];
+        const count = (JSON.parse(body!) as { id: number; method: string }[]).find(({ method }) => method === "eth_getTransactionCount")!.id;
+        return { ...answer, json: async () => said.map((one) => (one.id === count ? { ...one, result: `0x${(Number(one.result) + network.sent).toString(16)}` } : one)) };
       },
     });
     await store.start();
@@ -61,8 +79,22 @@ function phone() {
   return { network, local, open };
 }
 
+/** Does something as if it were this much later: by then an index that was left alone is asked again. */
+async function later(ms: number, act: () => Promise<unknown>): Promise<void> {
+  const real = Date.now;
+  Date.now = () => real() + ms;
+  try {
+    await act();
+  } finally {
+    Date.now = real;
+  }
+}
+const MINUTE = 60_000;
+
 const lines = (store: Store, prefix: string) => [...store.desk.log.list<unknown>(prefix)].map(([key]) => key);
 const titles = (watcher: Watcher) => watcher.picture().moves.map((shown) => titleOf(shown));
+/** What happened on one network. */
+const on = (watcher: Watcher, network: Network) => watcher.picture().moves.filter(({ move }) => move.network === network);
 
 describe("a watched address", () => {
   it("is asked about once it is added, and shows what it holds and what happened there", async () => {
@@ -124,11 +156,16 @@ describe("a watched address", () => {
       { network: "eth", currency: "ETH", amount: 85000 }, { network: "eth", currency: "USDC", amount: 25000 },
       { network: "base", currency: "ETH", amount: 6200 }, { network: "base", currency: "USDC", amount: 8000 },
     ]);
-    expect(watcher.picture().moves.map(({ move, net }) => [move.network, move.currency, net])).toEqual([
-      ["eth", "USDC", -2000], ["eth", "ETH", -12189], ["eth", "USDC", 25000], ["eth", "ETH", 100000],
+    const told = watcher.picture().moves.map(({ move, net, kind, why }) => [move.network, move.currency, net, why ?? kind]);
+    // The two halves of a trade are of one moment.
+    expect([...told.slice(0, 3), ...told.slice(3, 5).sort(), ...told.slice(5)]).toEqual([
+      ["eth", "USDC", -2000, "expense"], ["base", "USDC", -1500, "expense"], ["eth", "ETH", -12189, "expense"],
+      ["base", "ETH", 6300, "swap"], ["base", "USDC", -1000, "swap"],
+      ["eth", "USDC", 25000, "income"], ["base", "USDC", 10500, "income"], ["eth", "ETH", 100000, "income"],
     ]);
-    // Of Base only what is held is read: nobody is asked what happened there, and that is no silence of this time.
-    expect(seen!.silent).toEqual([]);
+    expect([seen!.silent, seen!.unread]).toEqual([[], []]);
+    // What happened on Base our server asks: the phone has no key for its index. Where the address was never used nobody is asked.
+    expect(network.server).toEqual([["base"]]);
     // What was paid for the transfer of a token is in another coin: it is shown, and isn't part of what the token cost.
     expect(watcher.picture().moves[0]!.fee).toEqual({ amount: 468, currency: "ETH" });
     expect(network.asked).toContain("api.routescan.io");
@@ -206,12 +243,15 @@ describe("what the user says", () => {
     const { store, watcher } = await phone().open();
     await watcher.add(EVM.family, EVM.address, "");
     await watcher.settled();
-    const [, , usdc, eth] = watcher.picture().moves;
+    const [, , usdc, eth] = on(watcher, "eth");
     expect([usdc!.who, eth!.who]).toEqual([SENDER, SENDER]);
+    // The same sender is known on Base as well: who an address is doesn't depend on the network.
+    const base = on(watcher, "base").at(-1)!;
+    expect(base.who).toBe(SENDER);
 
     await watcher.mark(usdc!.move.id, { category: "rent" });
-    // The other transfer from the same sender is under it too.
-    expect(watcher.picture().byId.get(eth!.move.id)!.category).toBe("rent");
+    // The other transfers from the same sender are under it too.
+    expect([eth, base].map((one) => watcher.picture().byId.get(one!.move.id)!.category)).toEqual(["rent", "rent"]);
     expect(lines(store, KNOWN_KEY)).toEqual([KNOWN_KEY + SENDER]);
     await watcher.mark(eth!.move.id, { category: GENERAL });
     expect([usdc, eth].map((one) => watcher.picture().byId.get(one!.move.id)!.category)).toEqual(["rent", GENERAL]);
@@ -223,21 +263,21 @@ describe("what the user says", () => {
     await watcher.mark(usdc!.move.id, { title: undefined });
     expect(titleOf(watcher.picture().byId.get(usdc!.move.id)!)).toBe(titleOf(usdc!));
 
-    // Whether it counts is said of both that came from this sender: nobody says it again for each.
+    // Whether it counts is said of all that came from this sender: nobody says it again for each.
     const counted = watcher.feed().entries.length;
-    const kinds = () => [usdc, eth].map((one) => watcher.picture().byId.get(one!.move.id)!.kind);
+    const kinds = () => [usdc, eth, base].map((one) => watcher.picture().byId.get(one!.move.id)!.kind);
     await watcher.mark(usdc!.move.id, { counts: false });
     expect(watcher.picture().byId.get(usdc!.move.id)).toMatchObject({ kind: "skip", note: "for March" });
     expect(watcher.picture().byId.get(usdc!.move.id)!.why).toBeUndefined();
-    expect(kinds()).toEqual(["skip", "skip"]);
-    expect(watcher.feed().entries.length).toBe(counted - 2);
+    expect(kinds()).toEqual(["skip", "skip", "skip"]);
+    expect(watcher.feed().entries.length).toBe(counted - 3);
     // It is kept with the address, next to what it is usually paid for: the marks of the two say only what else was said of them.
     expect(watcher.picture().known.get(SENDER)).toEqual({ category: "rent", counts: { in: false } });
     expect(lines(store, MARK_KEY).sort()).toEqual([MARK_KEY + usdc!.move.id, MARK_KEY + eth!.move.id].sort());
     expect([usdc, eth].map((one) => watcher.picture().marks.get(one!.move.id)!.counts)).toEqual([undefined, undefined]);
-    // Said the other way of the other one, both count again.
+    // Said the other way of another one, all of them count again.
     await watcher.mark(eth!.move.id, { counts: true });
-    expect(kinds()).toEqual(["income", "income"]);
+    expect(kinds()).toEqual(["income", "income", "income"]);
     expect(watcher.feed().entries.length).toBe(counted);
     expect(watcher.picture().known.get(SENDER)).toEqual({ category: "rent", counts: { in: true } });
   });
@@ -246,7 +286,7 @@ describe("what the user says", () => {
     const { store, watcher } = await phone().open();
     await watcher.add(EVM.family, EVM.address, "");
     await watcher.settled();
-    const [, , usdc, eth] = watcher.picture().moves;
+    const [, , usdc, eth] = on(watcher, "eth");
     // As a copy of the app from before kept it: each transfer with a word of its own, one of them with nothing else to say.
     await store.note([[MARK_KEY + usdc!.move.id, [0, "", null, ""]], [MARK_KEY + eth!.move.id, [1, "", null, "kept"]]]);
     expect([usdc, eth].map((one) => watcher.picture().byId.get(one!.move.id)!.kind)).toEqual(["skip", "income"]);
@@ -339,17 +379,6 @@ describe("what a device remembers", () => {
 });
 
 describe("an index that is busy", () => {
-  /** The same watcher a minute later: by then an index that was left alone is asked again. */
-  const later = async (act: () => Promise<void>) => {
-    const real = Date.now;
-    Date.now = () => real() + 60_000;
-    try {
-      await act();
-    } finally {
-      Date.now = real;
-    }
-  };
-
   it("is left alone once it has said so twice: what is held is shown, and what happened is said not to be known", async () => {
     const { network, open } = phone();
     const { watcher } = await open();
@@ -359,7 +388,7 @@ describe("an index that is busy", () => {
     const [seen] = watcher.picture().wallets;
     expect(seen).toMatchObject({ failed: false, busy: false, silent: ["eth"] });
     expect(seen!.holdings.length).toBe(4);
-    expect(watcher.picture().moves).toEqual([]);
+    expect([on(watcher, "eth").length, on(watcher, "base").length]).toEqual([0, 4]);
     // It was asked once, and once more after a while.
     const times = () => network.asked.filter((host) => host === "api.routescan.io").length;
     expect(times()).toBe(2);
@@ -369,9 +398,9 @@ describe("an index that is busy", () => {
 
     // It answers again: asked for by hand a while later, what happened is there.
     network.refuse = () => false;
-    await later(() => watcher.refresh());
+    await later(MINUTE, () => watcher.refresh());
     expect(watcher.picture().wallets[0]).toMatchObject({ silent: [] });
-    expect(watcher.picture().moves.length).toBe(4);
+    expect(on(watcher, "eth").length).toBe(4);
   });
 
   it("doesn't take away what a network told before when it tells only what is held this time", async () => {
@@ -391,9 +420,76 @@ describe("an index that is busy", () => {
     expect([kept.moves.length, kept.silent]).toEqual([6, ["ton"]]);
 
     network.refuse = () => false;
-    await later(() => watcher.refresh());
+    await later(MINUTE, () => watcher.refresh());
     expect(watcher.picture().wallets[0]).toMatchObject({ failed: false, silent: [] });
     expect(watcher.picture().moves.length).toBe(6);
+  });
+});
+
+describe("a network that is for our server to ask about", () => {
+  const added = async () => {
+    const { network, local, open } = phone();
+    const { store, watcher } = await open();
+    const id = await watcher.add(EVM.family, EVM.address, "");
+    await watcher.settled();
+    return { network, local, open, store, watcher, key: `${store.state.me.id}.wallet.${id}` };
+  };
+
+  it("is asked about while something new may have happened there, and once a day: what is known of it stays in between", async () => {
+    const { network, open, watcher } = await added();
+    expect([network.server.length, on(watcher, "base").length]).toEqual([1, 4]);
+    // An index can be a little behind the node that told what is held: the next look asks once more.
+    await watcher.refresh();
+    expect(network.server.length).toBe(2);
+    // Nothing has changed since: the nodes say so by themselves, now and when the app is opened anew.
+    await watcher.refresh();
+    const again = await open();
+    await again.watcher.refresh();
+    expect(network.server.length).toBe(2);
+    expect([on(watcher, "base").length, on(again.watcher, "base").length, again.watcher.picture().wallets[0]!.unread]).toEqual([4, 4, []]);
+
+    // The address sent something: it is asked about, twice.
+    network.sent = 1;
+    for (let i = 0; i < 3; i += 1) await again.watcher.refresh();
+    expect(network.server.length).toBe(4);
+    // What came and left again shows in nothing that is held: a day later it is asked in any case, once.
+    await later(24 * 60 * MINUTE, async () => {
+      await again.watcher.refresh();
+      await again.watcher.refresh();
+    });
+    expect(network.server).toEqual(Array.from({ length: 5 }, () => ["base"]));
+  });
+
+  it("is said not to have told what happened when the server can't be reached, and keeps what it told before", async () => {
+    const { network, watcher } = await added();
+    network.deaf = true;
+    network.sent = 1;
+    await watcher.refresh();
+    expect(watcher.picture().wallets[0]).toMatchObject({ failed: false, silent: ["base"], unread: [] });
+    expect(on(watcher, "base").length).toBe(4);
+    // It isn't taken for an answer: the next look asks again.
+    network.deaf = false;
+    await watcher.refresh();
+    expect(watcher.picture().wallets[0]).toMatchObject({ silent: [] });
+    expect(network.server.length).toBe(3);
+  });
+
+  it("shows only what is held where the server has no key for it, and says so without asking each time", async () => {
+    world.index = async () => { throw new NotOpen("not enabled"); };
+    const { network, watcher } = await added();
+    for (let i = 0; i < 3; i += 1) await watcher.refresh();
+    expect(watcher.picture().wallets[0]).toMatchObject({ failed: false, silent: [], unread: ["base"] });
+    expect(watcher.picture().wallets[0]!.holdings.length).toBe(4);
+    expect([on(watcher, "eth").length, on(watcher, "base").length, network.server.length]).toEqual([4, 0, 2]);
+  });
+
+  it("is asked about by a phone that remembers a wallet from before the server could be asked", async () => {
+    const { network, local, open, key } = await added();
+    const { told: _told, unread: _unread, ...kept } = JSON.parse((await local.get(key))!) as { at: number; moves: { network: Network }[]; told: unknown; unread: unknown };
+    await local.set(key, JSON.stringify({ ...kept, moves: kept.moves.filter((move) => move.network !== "base"), at: Date.now() - OLD_MS - 1000 }));
+    const { watcher } = await open();
+    expect(network.server.length).toBe(2);
+    expect([on(watcher, "eth").length, on(watcher, "base").length]).toEqual([4, 4]);
   });
 });
 

@@ -14,6 +14,9 @@ import { signedIn, standIn } from "./telegram.mjs";
 const TOKEN = "123456:local-test-token";
 const PORT = 8822;
 const BOT_API_PORT = 8823;
+const INDEX_PORT = 8824;
+/** What opens the index of transfers: only the server is to know it. */
+const INDEX_KEY = "a-key-only-for-this-local-test-000";
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
 const BACKEND = fileURLToPath(new URL("../../backend/", import.meta.url));
 
@@ -59,6 +62,32 @@ const botApi = createServer(async (req, res) => {
 await new Promise((resolve) => botApi.listen(BOT_API_PORT, "127.0.0.1", resolve));
 const documents = (chat) => botCalls.filter(({ method, params }) => method === "sendDocument" && params.chat_id === String(chat)).map(({ params }) => params);
 
+// The index of transfers the server asks: about one address, on three networks, each with an answer of its own kind.
+
+const WATCHED = "0x3333333333333333333333333333333333333333";
+/** @type {{ url: string, key: string, body: string }[]} */
+const indexCalls = [];
+const index = createServer(async (req, res) => {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  const body = Buffer.concat(chunks).toString();
+  indexCalls.push({ url: req.url ?? "", key: req.headers.authorization ?? "", body });
+  const say = (status, said) => {
+    res.writeHead(status, { "content-type": "application/json" });
+    res.end(JSON.stringify(said));
+  };
+  // One the key doesn't open, and one that has a bad day.
+  if (req.url === "/polygon") return say(403, { jsonrpc: "2.0", id: 1, error: { code: -32600, message: "MATIC_MAINNET is not enabled for this app." } });
+  if (req.url !== "/base") return say(500, { error: "out of order" });
+  const dollars = (n, days, from, to, amount) => ({
+    hash: `0x${String(n).repeat(64)}`, uniqueId: `0x${String(n).repeat(64)}:log:${n}`, category: "erc20", from, to, value: amount,
+    rawContract: { value: `0x${(amount * 1e6).toString(16)}`, address: "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913", decimal: "0x6" }, metadata: { blockTimestamp: new Date(Date.now() - days * 86_400_000).toISOString() },
+  });
+  const [came, left] = [[dollars(1, 3, `0x${"4".repeat(40)}`, WATCHED, 200)], [dollars(2, 2, WATCHED, `0x${"5".repeat(40)}`, 50)]];
+  say(200, JSON.parse(body).map(({ id, params: [{ toAddress }] }) => ({ jsonrpc: "2.0", id, result: { transfers: toAddress ? came : left } })));
+});
+await new Promise((resolve) => index.listen(INDEX_PORT, "127.0.0.1", resolve));
+
 // The Worker
 
 const folder = mkdtempSync(join(tmpdir(), "nonbank-e2e-"));
@@ -87,6 +116,8 @@ TELEGRAM_BOT_TOKEN = "${TOKEN}"
 TELEGRAM_BOT_USERNAME = "test_bot"
 TELEGRAM_WEBHOOK_SECRET = "a-secret-only-for-this-local-test-00"
 TELEGRAM_API_URL = "http://127.0.0.1:${BOT_API_PORT}"
+ALCHEMY_KEY = "${INDEX_KEY}"
+ALCHEMY_URL = "http://127.0.0.1:${INDEX_PORT}"
 `);
 const wrangler = [join(BACKEND, "node_modules/wrangler/bin/wrangler.js")];
 const options = { cwd: BACKEND, env: { ...process.env, CI: "1", WRANGLER_SEND_METRICS: "false" }, stdio: ["ignore", "pipe", "pipe"] };
@@ -96,6 +127,7 @@ let output = "";
 for (const stream of [worker.stdout, worker.stderr]) stream.on("data", (data) => { output += data; });
 const stop = () => {
   botApi.close();
+  index.close();
   try { process.kill(-worker.pid); } catch { /* already gone */ }
 };
 process.on("exit", stop);
@@ -999,8 +1031,8 @@ await run({
     const wallet = page.locator(".layer.wallet");
     await becomes(text(wallet.locator(".card-amount")), "$500", "what it holds, as the nodes told the phone");
     const nodes = asked.filter(([host]) => host.endsWith(".publicnode.com"));
-    same([nodes.length, [...new Set(nodes.map((one) => one.slice(1).join(" | ")))]], [7, ["POST | application/json | eth_getBalance eth_getTransactionCount eth_call"]],
-      "each of the seven networks was asked once, the way a node is asked");
+    same([nodes.length, [...new Set(nodes.map((one) => one.slice(1).join(" | ")))]], [10, ["POST | application/json | eth_getBalance eth_getTransactionCount eth_call"]],
+      "each of the ten networks was asked once, the way a node is asked");
     // Twice refused, the index is left alone: the balance is there, and the page says what isn't.
     await becomes(text(wallet.locator(".wallet-says").first()), "Ethereum: the latest transfers couldn’t be fetched just now.", "what the busy index costs");
     same([asked.filter(([host]) => host === "api.routescan.io").map(([, , action]) => action), await wallet.getByRole("heading", { name: "Transfers", exact: true }).count()], [["txlist", "txlist"], 0],
@@ -1030,6 +1062,56 @@ await run({
     await becomes(text(page.locator(".feed .row").first()), "🙂 From bc1qar…5mdq +BTC 0.0015 $75", "with what happened");
     await page.waitForTimeout(600);
     same(asked.length, before, "from the phone's own memory");
+    same(page.errors, [], "errors");
+  },
+
+  "what happened at an address on Base is asked by the server, whose key stays there: the phone is told, network by network, what came of it": async () => {
+    const page = await enter(7302, "Walter", undefined, undefined, (route) => route.fulfill({
+      contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ base: "USD", updated_at: new Date().toISOString(), rates: { USD: 1, EUR: 0.9, USDC: 1, ETH: 0.0005, POL: 4 } }),
+    }));
+    /** What the app asked the server about wallets, all that came back to it from anywhere, and how much the index had been asked before. */
+    const [asked, answers, earlier] = [[], [], indexCalls.length];
+    page.on("request", (request) => { if (request.url().endsWith("/v2/wallet_moves")) asked.push(JSON.parse(request.postData())); });
+    page.on("response", (response) => { if (response.url().includes("/v2/")) answers.push(response.text().catch(() => "")); });
+    // The nodes: used on three networks, of the ten; dollars on one of them, and only the network's own coin on the others.
+    await page.route(/^https:\/\/[a-z0-9-]+\.publicnode\.com\//, (route) => {
+      const node = new URL(route.request().url()).host.split(".")[0];
+      const used = ["base-rpc", "polygon-bor-rpc", "arbitrum-one-rpc"].includes(node);
+      const said = JSON.parse(route.request().postData()).map(({ id, method, params: [call] }) => ({
+        jsonrpc: "2.0", id, result: !used ? "0x0" : method === "eth_getTransactionCount" ? "0x2" : method === "eth_getBalance" ? "0x16345785d8a0000" // a tenth of a coin
+          : node === "base-rpc" && call.to === "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913" ? `0x${(150e6).toString(16)}` : "0x0",
+      }));
+      return route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(said) });
+    });
+    await page.getByRole("button", { name: "Settings" }).click();
+    await setting(page, "Crypto wallets").click();
+    await page.getByRole("button", { name: "Add an address" }).click();
+    await page.locator("#wallet-address").fill(WATCHED);
+    await page.locator(".sheet .wallet-form").getByRole("button", { name: "Add", exact: true }).click();
+    const wallet = page.locator(".layer.wallet");
+    await becomes(() => wallet.locator(".move-row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())),
+      ["🙂 To 0x5555…5555 Base −USDC 50 $50", "🙂 From 0x4444…4444 Base +USDC 200 $200"], "what happened on Base");
+    same(await wallet.locator(".wallet-says").evaluateAll((all) => all.map((line) => line.innerText.replace(/\s+/g, " ").trim()).slice(0, 2)),
+      ["Arbitrum: the latest transfers couldn’t be fetched just now.", "Polygon: only the balance is read for now, transfers aren’t."], "and what isn't known of the others, and why");
+
+    // The app told the server the address and where it was used, once. The server had the key for the index, and nobody else has seen it.
+    same(asked, [{ address: WATCHED, networks: ["base", "arbitrum", "polygon"] }], "what the server was asked");
+    const calls = indexCalls.slice(earlier);
+    same([calls.map(({ url }) => url).sort(), calls.every(({ key }) => key === `Bearer ${INDEX_KEY}`)], [["/arb", "/base", "/polygon"], true], "what it asked in its turn, and with what");
+    const heard = (await Promise.all(answers)).join("\n");
+    same([heard.includes("0x4444"), heard.includes(INDEX_KEY), heard.includes(String(INDEX_PORT))], [true, false, false], "what the phone heard of it");
+
+    // Looked at again, what may have come late is asked about once more, and after that nobody is troubled while nothing changes. The one with a bad day is asked each time.
+    const refresh = wallet.locator(".wallet-fresh .link");
+    for (const networks of [["base", "arbitrum", "polygon"], ["arbitrum"], ["arbitrum"]]) {
+      const before = asked.length;
+      await refresh.click();
+      await becomes(async () => asked.length, before + 1, "asked again");
+      await becomes(text(refresh), "Refresh", "and answered");
+      same(asked.at(-1).networks, networks, "only about what may have something new");
+    }
+    same(await wallet.locator(".move-row").count(), 2, "what is known of Base stays");
     same(page.errors, [], "errors");
   },
 

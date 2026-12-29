@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
+import { NETWORKS } from "../../packages/core/src/chains/index.ts";
 import worker, { type Env } from "../src/index.ts";
 import { DB_CALLS_PER_RUN } from "../src/miniapp.ts";
 import { PROVIDERS } from "../src/router.ts";
@@ -1171,6 +1172,90 @@ describe("scanning a receipt from the Mini App", () => {
 
   it("still asks the iPhone app for App Attest", async () => {
     expect((await setup().fetch(scan(undefined, "device-0000001"))).status).toBe(403);
+  });
+});
+
+describe("POST /v2/wallet_moves", () => {
+  const anna = initData(1, "Anna");
+  const ME = "0x1111111111111111111111111111111111111111";
+  const KEY = "a-key_of-the-project-0123456789";
+  const none = { transfers: [] };
+  /** The index: what it is asked and how, and what it says to each network. */
+  let asked: { url: string; headers: Record<string, string>; body: { id: number; method: string }[] }[];
+  let says: (node: string, body: { id: number }[], time: number) => Response;
+  const all = (body: { id: number }[]) => Response.json(body.map(({ id }) => ({ jsonrpc: "2.0", id, result: none })));
+  beforeEach(() => {
+    asked = [];
+    says = (_, body) => all(body);
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      const node = /^https:\/\/([a-z]+)-mainnet\.g\.alchemy\.com\/v2$/.exec(url)?.[1];
+      if (!node) throw new Error(`unexpected request to ${url}`);
+      const body = JSON.parse(String(init.body));
+      asked.push({ url, headers: init.headers as Record<string, string>, body });
+      return says(node, body, asked.filter((one) => one.url === url).length);
+    });
+  });
+
+  it("asks the index of each network with the project's key in a header, and tells what happened there", async () => {
+    says = (node, body) => Response.json(body.map(({ id }) => ({
+      jsonrpc: "2.0", id,
+      result: node !== "arb" || id !== 2 ? none : { transfers: [{
+        hash: "0xa", uniqueId: "0xa:external", category: "external", from: ME, to: "0x2222222222222222222222222222222222222222", value: 0.5,
+        rawContract: { value: "0x6f05b59d3b20000", address: null, decimal: "0x12" }, metadata: { blockTimestamp: "2026-12-20T10:00:00.000Z" },
+      }] },
+    })).reverse());
+    const app = setup({ ALCHEMY_KEY: KEY });
+    const { status, body } = await app.call(anna, "wallet_moves", { address: ME, networks: ["base", "arbitrum", "optimism", "polygon", "bnb", "gnosis", "robinhood"] });
+    expect(status).toBe(200);
+    expect(body.result).toMatchObject({ silent: [], unread: [], moves: [{ network: "arbitrum", hash: "0xa", currency: "ETH", from: [{ address: ME, amount: 500_000 }], time: Date.UTC(2026, 11, 20, 10) / 1000 }] });
+    expect(asked.map(({ url }) => /\/\/([a-z]+)-/.exec(url)![1])).toEqual(["base", "arb", "opt", "polygon", "bnb", "gnosis", "robinhood"]);
+    for (const { url, headers, body } of asked) {
+      expect([url.includes(KEY), headers.authorization, headers["content-type"], body.map(({ id }) => id)]).toEqual([false, `Bearer ${KEY}`, "application/json", [1, 2]]);
+    }
+  });
+
+  it("tells a network the key doesn't open from one that is busy or fails, and logs why without the key or the address", async () => {
+    const lines: string[] = [];
+    const log = vi.spyOn(console, "error").mockImplementation((line: string) => void lines.push(line));
+    says = (node, body) => {
+      if (node === "polygon") return Response.json({ jsonrpc: "2.0", id: 1, error: { code: -32600, message: "MATIC_MAINNET is not enabled for this app. Visit this page to enable the network: https://dashboard.alchemy.com/apps/ab12cd34ef/networks" } }, { status: 403 });
+      if (node === "bnb") return new Response(`Must be authenticated! ${KEY}`, { status: 401 });
+      if (node === "opt") return Response.json(body.map(({ id }) => (id === 1 ? { jsonrpc: "2.0", id, result: none } : { jsonrpc: "2.0", id, error: { code: -32000, message: "took too long" } })));
+      return all(body);
+    };
+    const app = setup({ LOG_LEVEL: "info", ALCHEMY_KEY: KEY });
+    const { body } = await app.call(anna, "wallet_moves", { address: ME, networks: ["base", "polygon", "bnb", "optimism"] });
+    log.mockRestore();
+    expect(body).toEqual({ result: { moves: [], silent: ["bnb", "optimism"], unread: ["polygon"] } });
+    expect(lines.map((line) => JSON.parse(line)).sort((a, b) => (a.network < b.network ? -1 : 1))).toMatchObject([
+      { level: "warn", route: "transfers", network: "bnb", error: "401 Must be authenticated! ***" },
+      { level: "warn", route: "transfers", network: "optimism", error: expect.stringContaining("took too long") },
+      { level: "warn", route: "transfers", network: "polygon", error: expect.stringContaining("apps/***/networks") },
+    ]);
+    expect(lines.join("\n")).not.toMatch(new RegExp(`${KEY}|${ME}|ab12cd34ef`));
+  });
+
+  it("asks once more a moment later when it is told that it asks too often, of the whole or of one of the questions", async () => {
+    vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date", "setTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 200 });
+    says = (node, body, time) => (time > 1 && node !== "gnosis" ? all(body)
+      : node === "base" ? Response.json(body.map(({ id }) => ({ jsonrpc: "2.0", id, error: { code: 429, message: "exceeded its compute units per second capacity" } }))) : new Response("slow down", { status: 429 }));
+    const app = setup({ ALCHEMY_KEY: KEY });
+    expect((await app.call(anna, "wallet_moves", { address: ME, networks: ["base", "arbitrum", "gnosis"] })).body).toEqual({ result: { moves: [], silent: ["gnosis"], unread: [] } });
+    expect(asked).toHaveLength(6);
+  });
+
+  it("asks nobody without a key, and says of every network that nobody reads it", async () => {
+    const app = setup({ ALCHEMY_KEY: undefined });
+    expect(await app.call(anna, "wallet_moves", { address: ME, networks: ["base", "unichain"] })).toMatchObject({ status: 200, body: { result: { moves: [], silent: [], unread: ["base", "unichain"] } } });
+    expect(asked).toEqual([]);
+    expect((await app.call(null, "wallet_moves", { address: ME, networks: ["base"] })).status).toBe(401);
+  });
+
+  it("knows a node for every network the app leaves to it", async () => {
+    const app = setup({ ALCHEMY_KEY: KEY });
+    const networks = NETWORKS.filter(({ byServer }) => byServer).map(({ id }) => id);
+    expect((await app.call(anna, "wallet_moves", { address: ME, networks })).body.result.unread).toEqual([]);
+    expect(asked).toHaveLength(networks.length);
   });
 });
 

@@ -749,7 +749,6 @@ const ru: Strings = {
 
 const FAMILY: Readonly<Record<Family, string>> = { ton: "TON", btc: "Bitcoin", ltc: "Litecoin", tron: "TRON", evm: "Ethereum", sol: "Solana" };
 const EVM = networksOf("evm");
-const listed = new Intl.ListFormat("ru", { style: "long", type: "conjunction" });
 
 const wallets: PartWords["wallets"] = {
   title: "Кошельки",
@@ -777,7 +776,7 @@ const wallets: PartWords["wallets"] = {
     btc: "Только этот адрес. Приложение-кошелёк может брать новый для каждого платежа.",
     ltc: "Только этот адрес. Приложение-кошелёк может брать новый для каждого платежа.",
     tron: "TRX и USDT.",
-    evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} и ещё ${EVM.length - 2}. Переводы — в ${listed.format(EVM.filter(({ holdsOnly }) => !holdsOnly).map(({ name }) => name))}.`,
+    evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} и ещё ${EVM.length - 2}: монеты этих сетей, USDT, USDC и некоторые другие.`,
     sol: "Пока только баланс SOL: без токенов и переводов.",
   },
   unnamed: (family) => `Кошелёк ${FAMILY[family]}`,

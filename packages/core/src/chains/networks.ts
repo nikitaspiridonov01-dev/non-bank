@@ -3,7 +3,9 @@
 
 import type { Family } from "./address.ts";
 
-export type Network = "ton" | "btc" | "ltc" | "tron" | "sol" | "eth" | "bnb" | "polygon" | "arbitrum" | "optimism" | "base" | "avalanche";
+export type Network =
+  | "ton" | "btc" | "ltc" | "tron" | "sol"
+  | "eth" | "bnb" | "polygon" | "arbitrum" | "optimism" | "base" | "avalanche" | "gnosis" | "unichain" | "robinhood";
 
 export interface NetworkInfo {
   id: Network;
@@ -16,11 +18,14 @@ export interface NetworkInfo {
   chain?: number;
   node?: string;
   /**
-   * Set where only what an address holds is read: nobody tells, without a
-   * key, what happened at it. The index asked for Ethereum and its kin (see
-   * sources.ts) says "chain not supported" of these, and the ones that
-   * do serve them want an account. Solana's public nodes keep a few days.
+   * Set where what happened at an address is told only to those with a key.
+   * The keyless index asked for Ethereum and its kin (see sources.ts) says
+   * "chain not supported" of these. Our own server has a key for another
+   * one, and asks it for the phone (packages/server/src/wallets.ts); what
+   * the address holds the phone reads for itself, as everywhere.
    */
+  byServer?: true;
+  /** Set where only what an address holds is read: Solana's public nodes keep what happened for a few days. */
   holdsOnly?: true;
 }
 
@@ -32,12 +37,16 @@ export const NETWORKS: readonly NetworkInfo[] = [
   { id: "tron", family: "tron", name: "TRON", coin: "TRX", decimals: 6 },
   { id: "sol", family: "sol", name: "Solana", coin: "SOL", decimals: 9, holdsOnly: true },
   { id: "ltc", family: "ltc", name: "Litecoin", coin: "LTC", decimals: 8 },
-  { id: "bnb", family: "evm", name: "BNB Chain", coin: "BNB", decimals: 18, chain: 56, node: "bsc-rpc", holdsOnly: true },
-  { id: "base", family: "evm", name: "Base", coin: "ETH", decimals: 18, chain: 8453, node: "base-rpc", holdsOnly: true },
-  { id: "arbitrum", family: "evm", name: "Arbitrum", coin: "ETH", decimals: 18, chain: 42161, node: "arbitrum-one-rpc", holdsOnly: true },
-  { id: "optimism", family: "evm", name: "Optimism", coin: "ETH", decimals: 18, chain: 10, node: "optimism-rpc", holdsOnly: true },
-  { id: "polygon", family: "evm", name: "Polygon", coin: "POL", decimals: 18, chain: 137, node: "polygon-bor-rpc", holdsOnly: true },
+  { id: "bnb", family: "evm", name: "BNB Chain", coin: "BNB", decimals: 18, chain: 56, node: "bsc-rpc", byServer: true },
+  { id: "base", family: "evm", name: "Base", coin: "ETH", decimals: 18, chain: 8453, node: "base-rpc", byServer: true },
+  { id: "arbitrum", family: "evm", name: "Arbitrum", coin: "ETH", decimals: 18, chain: 42161, node: "arbitrum-one-rpc", byServer: true },
+  { id: "optimism", family: "evm", name: "Optimism", coin: "ETH", decimals: 18, chain: 10, node: "optimism-rpc", byServer: true },
+  { id: "polygon", family: "evm", name: "Polygon", coin: "POL", decimals: 18, chain: 137, node: "polygon-bor-rpc", byServer: true },
   { id: "avalanche", family: "evm", name: "Avalanche", coin: "AVAX", decimals: 18, chain: 43114, node: "avalanche-c-chain-rpc" },
+  // Its coin, xDAI, is DAI brought over a bridge one for one.
+  { id: "gnosis", family: "evm", name: "Gnosis", coin: "DAI", decimals: 18, chain: 100, node: "gnosis-rpc", byServer: true },
+  { id: "unichain", family: "evm", name: "Unichain", coin: "ETH", decimals: 18, chain: 130, node: "unichain-rpc", byServer: true },
+  { id: "robinhood", family: "evm", name: "Robinhood Chain", coin: "ETH", decimals: 18, chain: 4663, node: "robinhood-rpc", byServer: true },
 ];
 
 export const networkOf = (id: Network): NetworkInfo => NETWORKS.find((network) => network.id === id)!;
@@ -113,4 +122,17 @@ export const TOKENS: Readonly<Record<Network, Readonly<Record<string, Token>>>> 
     "0x9702230a8ea53601f5cd2dc00fdbc13d4df4a8c7": DOLLARS,
     "0xb97ef9ef8734c71904d8002f8b6bc66dd9c48a6e": CIRCLE,
   },
+  gnosis: {
+    "0x4ecaba5870353805a9f068101a40e0f32ed605c6": DOLLARS,
+    // Circle's dollars came there over two bridges, and are two tokens.
+    "0x2a22f9c3b484c3629090feed35f17ff8f88f76f0": CIRCLE,
+    "0xddafbb505ad214d7b80b1f830fccc89b60fb7a83": CIRCLE,
+    // Its first contract still tells the same of itself: asked about both, the same euros would be counted twice.
+    "0x420ca0f9b9b604ce0fd9c18ef134c705e5fa3430": ["EURe", 18],
+  },
+  unichain: {
+    "0x078d782b760474a361dda0af3839290b0ef57ad6": CIRCLE,
+    "0x9151434b16b9763660705744891fa906f660ecc5": DOLLARS,
+  },
+  robinhood: { "0x5fc5360d0400a0fd4f2af552add042d716f1d168": ["USDG", 6] },
 };

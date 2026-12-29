@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, Upload, call, deliver, handleUpdate, type Update } from "../src/index.ts";
+import { type AskIndex, type Method, type Result, type Bot, BotError, type Db, type Platform, type TelegramUser, Upload, call, deliver, handleUpdate, type Update } from "../src/index.ts";
 
 /** What makes the Mini App's tables, step by step: the first nine steps are of the iPhone app. */
 const MIGRATIONS = new URL("../../../backend/migrations/", import.meta.url);
@@ -48,6 +48,8 @@ export class World {
   stopBatchAfter: number | null = null;
   /** The model of the host: what it is asked, and what it says. None unless a test gives one. */
   mind: ((system: string, question: string) => Promise<string>) | null = null;
+  /** The index of transfers on the networks that want a key for it. None unless a test gives one. */
+  index: AskIndex | null = null;
 
   readonly db: Db;
   readonly platform: Platform;
@@ -56,6 +58,7 @@ export class World {
   constructor() {
     this.sqlite.exec(SCHEMA);
     const mind = () => this.mind ?? undefined;
+    const index = () => this.index ?? undefined;
     const run = (sql: string, params: Record<string, string | number | null> = {}) => {
       this.queries += 1;
       // Databases refuse parameters a statement doesn't use, so tests do as well.
@@ -87,6 +90,7 @@ export class World {
       db: this.db, now: () => this.ms, random: (bytes) => crypto.getRandomValues(bytes), bot: "test_bot", site: "https://site.test",
       // A host with no model has none; a test that wants one sets `mind`.
       get think() { return mind(); },
+      get transfers() { return index(); },
     };
     this.bot = {
       owners: [1],

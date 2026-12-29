@@ -9,8 +9,6 @@ import type { Loose } from "../i18n/parts.ts";
 
 const many = (n: number, one: string, other: string) => (n === 1 ? one : other).replace("#", String(n));
 
-/** "Ethereum", "Ethereum and Avalanche", "Ethereum, Base and Avalanche". */
-const both = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)!}`);
 const EVM = networksOf("evm");
 
 const FAMILY: Readonly<Record<Family, string>> = { ton: "TON", btc: "Bitcoin", ltc: "Litecoin", tron: "TRON", evm: "Ethereum", sol: "Solana" };
@@ -47,7 +45,7 @@ const en = {
     btc: "Only this address. A wallet app may use a new one for every payment.",
     ltc: "Only this address. A wallet app may use a new one for every payment.",
     tron: "TRX and USDT.",
-    evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} and ${EVM.length - 2} more. Transfers on ${both(EVM.filter(({ holdsOnly }) => !holdsOnly).map(({ name }) => name))}.`,
+    evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} and ${EVM.length - 2} more: their coins, USDT, USDC and a few others.`,
     sol: "Only the SOL balance for now: no tokens and no transfers.",
   } satisfies Record<Family, string>,
   unnamed: (family: Family) => `${FAMILY[family]} wallet`,

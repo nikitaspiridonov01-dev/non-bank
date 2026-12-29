@@ -1,10 +1,13 @@
 // What the public indexes of the networks would answer about three wallets,
 // made up for the demo: one on TON, one of Bitcoin, one of Ethereum and its
-// kin, which holds something on Base too, where only what is held is read. Each answer has the shape its index gives it, so the app reads them
-// the way it reads the real ones (packages/core/src/chains/sources.ts).
+// kin, which was used on Base too, where the server asks what happened. Each
+// answer has the shape its index gives it, so the app and the server read
+// them the way they read the real ones (packages/core/src/chains/sources.ts,
+// packages/server/src/wallets.ts).
 // About any other address the indexes are silent here: the demo asks nobody.
 
 import { shown } from "@nonbank/core/chains";
+import type { AskIndex } from "@nonbank/server";
 import type { Services } from "../data/store.ts";
 import { savedCc } from "./cc.ts";
 
@@ -77,6 +80,7 @@ const EVM = "0x52908400098527886e0f7030069857d2e4169ee7";
 const EVM_SHOP = `0x${hex("5b0f", 40)}`;
 const EVM_FROM = `0x${hex("c11e47", 40)}`;
 const EVM_CAFE = `0x${hex("cafe", 40)}`;
+const EVM_DEX = `0x${hex("dec5", 40)}`;
 const USDC = { "ethereum-rpc": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48", "base-rpc": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913" } as const;
 const WEI = 10n ** 18n;
 const ether = (amount: number) => `0x${((BigInt(Math.round(amount * 1e6)) * WEI) / 1_000_000n).toString(16)}`;
@@ -95,7 +99,7 @@ function node(host: string, body: string | undefined): unknown {
 function routescan(chain: string, action: string, now: number): unknown {
   const at = (days: number) => String(now - Math.round(days * DAY));
   const gas = { gasUsed: "21000", gasPrice: "9000000000", isError: "0" };
-  // The index serves two of the seven networks: of the others it says so, in the words it has for it.
+  // The index serves two of the ten networks: of the others it says so, in the words it has for it.
   if (chain !== "1" && chain !== "43114") return { status: "0", message: "chain not supported", result: null };
   const rows = chain !== "1" ? [] : action === "txlist" ? [
     // The call of the token's contract that the payment at the cafe was made by: it moved no coin, and cost a little of it.
@@ -108,6 +112,26 @@ function routescan(chain: string, action: string, now: number): unknown {
   ];
   return { status: rows.length > 0 ? "1" : "0", message: rows.length > 0 ? "OK" : "No transactions found", result: rows };
 }
+
+/** The index our server asks about the networks that one doesn't serve. On Base the address was used three times: it was paid, exchanged a little for the network's own coin, and paid at the same cafe as on Ethereum. */
+export const demoIndex: AskIndex = async (network, questions) => {
+  const now = Math.floor(Date.now() / 1000);
+  const transfer = (n: number, days: number, part: string, from: string, to: string, value: bigint, contract: string | null = null) => {
+    const hash = `0x${hex(`ba5e${n}`, 64)}`;
+    return {
+      hash, uniqueId: `${hash}:${part}`, category: contract ? "erc20" : part.split(":")[0]!, from, to, rawContract: { value: `0x${value.toString(16)}`, address: contract },
+      metadata: { blockTimestamp: new Date((now - Math.round(days * DAY)) * 1000).toISOString() },
+    };
+  };
+  const dollars = (n: number, days: number, log: number, from: string, to: string, amount: number) => transfer(n, days, `log:${log}`, from, to, BigInt(amount * 1e6), USDC["base-rpc"]);
+  const all = network !== "base" ? [] : [
+    dollars(1, 2.3, 12, EVM, EVM_CAFE, 15), dollars(2, 6.8, 31, EVM, EVM_DEX, 10), transfer(2, 6.8, "internal:0_1", EVM_DEX, EVM, BigInt(ether(0.0063))), dollars(3, 9.5, 4, EVM_FROM, EVM, 105),
+  ];
+  return (questions as { params: [{ toAddress?: string; fromAddress?: string }] }[]).map(({ params: [{ toAddress, fromAddress }] }) => {
+    if ((toAddress ?? fromAddress) !== EVM) throw new Error("nothing is known here of any other");
+    return { transfers: all.filter(({ from, to }) => (toAddress ? to === toAddress : from === fromAddress)) };
+  });
+};
 
 /** The addresses to try, as their owners would paste them. */
 export const SAMPLE_WALLETS: readonly string[] = [shown({ family: "ton", address: TON }), BTC, EVM];

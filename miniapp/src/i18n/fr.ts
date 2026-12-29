@@ -749,7 +749,6 @@ const fr: Strings = {
 
 const FAMILY: Readonly<Record<Family, string>> = { ton: "TON", btc: "Bitcoin", ltc: "Litecoin", tron: "TRON", evm: "Ethereum", sol: "Solana" };
 const EVM = networksOf("evm");
-const listed = new Intl.ListFormat("fr", { style: "long", type: "conjunction" });
 
 const wallets: PartWords["wallets"] = {
   title: "Portefeuilles",
@@ -777,7 +776,7 @@ const wallets: PartWords["wallets"] = {
     btc: "Cette adresse seulement. Une appli de portefeuille peut en changer à chaque paiement.",
     ltc: "Cette adresse seulement. Une appli de portefeuille peut en changer à chaque paiement.",
     tron: "TRX et USDT.",
-    evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} et ${EVM.length - 2} autres. Transferts sur ${listed.format(EVM.filter(({ holdsOnly }) => !holdsOnly).map(({ name }) => name))}.`,
+    evm: `${EVM.slice(0, 2).map(({ name }) => name).join(", ")} et ${EVM.length - 2} autres\u00a0: leurs monnaies, USDT, USDC et quelques autres.`,
     sol: "Seulement le solde en SOL pour l’instant\u00a0: ni jetons ni transferts.",
   },
   unnamed: (family) => `Portefeuille ${FAMILY[family]}`,

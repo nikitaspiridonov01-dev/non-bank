@@ -76,6 +76,31 @@ X...XX..X..X
 .X...XXX..X.
 ..XX....XX..
 
+monerium
+....XXXX..
+...XX..XX.
+..XX......
+XXXXXXX...
+..XX......
+XXXXXXX...
+..XX......
+...XX..XX.
+....XXXX..
+
+global
+....XXXX....
+..XXXXXXXX..
+.XXXXXX...X.
+.XXXXX....X.
+XXXXX.....XX
+XXXX........
+XXXX...XXXXX
+XXX....XXXXX
+.XX...XXXXX.
+.XX..XXXXXX.
+..XXXXXXXX..
+....XXXX....
+
 gram
 ..XXXXXXXX..
 .XXXXXX..XX.
@@ -393,7 +418,7 @@ const KNOWN: Readonly<Record<string, readonly [hue: number, full: number, light:
   GRAM: [205, 89, 56, "gram"], SOL: [258, 30, 10, "solana"], BNB: [42, 92, 48, "bnb"], XRP: [210, 12, 14, "xrp"], TRX: [350, 100, 47, "tron"],
   DOGE: [45, 55, 52, "doge"], LTC: [217, 50, 41, "litecoin"], ADA: [222, 30, 94, "cardano", "#0033ad"],
   DAI: [40, 92, 57, "dai"], EURC: [211, 68, 47, "euro"], USDe: [0, 0, 10, "dollar"], XAUT: [43, 62, 50, "tether"], PAXG: [47, 80, 45],
-  PYUSD: [0, 0, 10], FDUSD: [0, 0, 10], TUSD: [223, 100, 55], USDP: [162, 100, 26],
+  PYUSD: [0, 0, 10], FDUSD: [0, 0, 10], TUSD: [223, 100, 55], USDP: [162, 100, 26], EURe: [201, 100, 40, "monerium"], USDG: [84, 48, 17, "global", "#c8e46e"],
   LINK: [224, 71, 51, "link"], AVAX: [357, 77, 58, "avalanche"], DOT: [0, 0, 10, "polkadot"], SUI: [211, 100, 65, "sui"], POL: [266, 100, 50, "polygon"],
   BCH: [89, 55, 50, "bitcoin"], WBTC: [30, 20, 95, "bitcoin", "#f09242"], ETC: [120, 20, 9, "ether", "#3ab83a", "#127a1c"], ZEC: [40, 85, 55, "zcash"],
   ICP: [250, 25, 95, "infinity"], PEPE: [112, 38, 41, "frog"], NOT: [0, 0, 10, "notcoin"], HBAR: [0, 0, 10, "hedera"], OP: [356, 100, 51, "optimism"],

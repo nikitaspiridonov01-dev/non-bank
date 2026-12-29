@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Ask, AskError, type Move, look, networkOf, networksOf, tronAddress } from "../../src/chains/index.ts";
+import { type Ask, AskError, type AskServer, type Move, TOKENS, look, networkOf, networksOf, tronAddress } from "../../src/chains/index.ts";
 
 /** An index that answers what it is given for an address beginning, and keeps what it was asked. */
 function index(answers: Record<string, unknown>): { ask: Ask; asked: string[] } {
@@ -222,7 +222,7 @@ describe("an address of Ethereum and its kin", () => {
   };
   const scan = (chain: number, action: string) => `https://api.routescan.io/v2/network/mainnet/evm/${chain}/etherscan/api?module=account&action=${action}&`;
   const nodes = (parts: Record<string, unknown>): Record<string, unknown> => Object.fromEntries(
-    ["ethereum-rpc", "bsc-rpc", "base-rpc", "arbitrum-one-rpc", "optimism-rpc", "polygon-bor-rpc", "avalanche-c-chain-rpc"]
+    ["ethereum-rpc", "bsc-rpc", "base-rpc", "arbitrum-one-rpc", "optimism-rpc", "polygon-bor-rpc", "avalanche-c-chain-rpc", "gnosis-rpc", "unichain-rpc", "robinhood-rpc"]
       .map((name) => [`https://${name}.publicnode.com`, parts[name] ?? node(0n, 0)]),
   );
   /** `ask` with a body, which the plain index above doesn't pass on. */
@@ -269,14 +269,16 @@ describe("an address of Ethereum and its kin", () => {
       { network: "base", currency: "ETH", amount: 10_000 }, { network: "avalanche", currency: "AVAX", amount: 3000 },
     ]);
     expect(seen.silent).toEqual([]);
+    // With no server to ask, of Base there is no more to tell than what is held.
+    expect(seen.unread).toEqual(["base"]);
     expect(seen.moves.map(brief)).toEqual([
       { currency: "ETH", time: 9000, from: [`${ME} 1500000`], to: [`${SHOP} 1500000`], fee: `42 ETH ${ME}` },
       { currency: "ETH", time: 8000, from: [`${SHOP} 250000`], to: [`${ME} 250000`], fee: `21 ETH ${SHOP}` },
       { currency: "USDT", time: 7000, from: [`${ME} 1250`], to: [`${SHOP} 1250`], fee: `200 ETH ${ME}` },
     ]);
     expect(seen.moves.map(({ network }) => network)).toEqual(["eth", "eth", "eth"]);
-    // Seven nodes, and the index only for the networks the address was used on that it serves: of Base nobody is asked what happened.
-    expect(asked.filter((url) => url.includes("publicnode"))).toHaveLength(7);
+    // Ten nodes, and the index only for the networks the address was used on that it serves: of Base it is never asked what happened.
+    expect(asked.filter((url) => url.includes("publicnode"))).toHaveLength(10);
     expect(asked.filter((url) => url.includes("routescan")).map((url) => /evm\/(\d+)\/.*action=(\w+)/.exec(url)!.slice(1).join(" ")).sort())
       .toEqual(["1 tokentx", "1 txlist", "43114 tokentx", "43114 txlist"]);
     expect(asked.find((url) => url.includes("routescan"))).toContain(`address=${ME}&page=1&offset=50&sort=desc`);
@@ -287,9 +289,63 @@ describe("an address of Ethereum and its kin", () => {
     expect(seen).toEqual({ holdings: [{ network: "eth", currency: "ETH", amount: 0 }], moves: [], silent: [] });
   });
 
-  it("asks what happened only where the index serves the network", () => {
+  it("asks the keyless index what happened only where it serves the network, and leaves the rest to the server", () => {
     // Asked on 26 December 2026, the index said "chain not supported" of Base, BNB Chain, Polygon and Arbitrum, and its own list of networks has no Optimism either.
-    expect(networksOf("evm").filter(({ holdsOnly }) => !holdsOnly).map(({ chain }) => chain)).toEqual([1, 43114]);
+    expect(networksOf("evm").filter(({ byServer }) => !byServer).map(({ chain }) => chain)).toEqual([1, 43114]);
+    expect(networksOf("evm").filter(({ byServer }) => byServer).map(({ chain }) => chain)).toEqual([56, 8453, 42161, 10, 137, 100, 130, 4663]);
+    // Whatever is held on any of them can be told, and what happened to it.
+    expect(networksOf("evm").every(({ holdsOnly }) => !holdsOnly)).toBe(true);
+  });
+
+  it("asks the server once, about all the networks the address was used on, and tells whether anything there has changed since", async () => {
+    const base = { ...nodes({ "base-rpc": node(10_000_000_000_000_000n, 3, { "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": 5_000_000n }), "gnosis-rpc": node(2_000_000_000_000_000_000n, 1) }) };
+    const move: Move = { id: "m1", network: "base", hash: "0xf", time: 500, currency: "USDC", from: [{ address: SHOP, amount: 500 }], to: [{ address: ME, amount: 500 }] };
+    const told: Parameters<AskServer>[] = [];
+    const server: AskServer = async (...about) => { told.push(about); return { moves: [move], silent: [], unread: ["gnosis"] }; };
+    const seen = await look(asking(base).ask, "evm", ME, 9999, server);
+    expect(seen).toEqual({
+      holdings: [
+        { network: "eth", currency: "ETH", amount: 0 }, { network: "base", currency: "ETH", amount: 10_000 }, { network: "base", currency: "USDC", amount: 500 },
+        // The coin of Gnosis is DAI brought there, and goes by its name.
+        { network: "gnosis", currency: "DAI", amount: 200 },
+      ],
+      moves: [move], silent: [], unread: ["gnosis"],
+    });
+    expect(told).toHaveLength(1);
+    expect(told[0]![0]).toBe(ME);
+    expect(told[0]![1].map(({ network }) => network)).toEqual(["base", "gnosis"]);
+
+    // Nothing has changed: the same is said of both. A token more on one of them, or a transaction sent: only of that one something else.
+    const states = async (answers: Record<string, unknown>) => {
+      await look(asking({ ...base, ...answers }).ask, "evm", ME, 9999, server);
+      return told.at(-1)![1].map(({ state }) => state);
+    };
+    const [onBase, onGnosis] = told[0]![1].map(({ state }) => state);
+    expect(onBase).not.toBe(onGnosis);
+    expect(await states({})).toEqual([onBase, onGnosis]);
+    const [more, same] = await states({ "https://base-rpc.publicnode.com": node(10_000_000_000_000_000n, 3, { "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913": 6_000_000n }) });
+    expect([more === onBase, same]).toEqual([false, onGnosis]);
+    const [still, sent] = await states({ "https://gnosis-rpc.publicnode.com": node(2_000_000_000_000_000_000n, 2) });
+    expect([still, sent === onGnosis]).toEqual([onBase, false]);
+  });
+
+  it("says that the networks the server was asked about told nothing this time, when it can't be reached", async () => {
+    const answers = nodes({ "base-rpc": node(10_000_000_000_000_000n, 3), "ethereum-rpc": node(2_000_000_000_000_000_000n, 5), "robinhood-rpc": node(0n, 0, { "0x5fc5360d0400a0fd4f2af552add042d716f1d168": 1_500_000n }) });
+    const seen = await look(asking({ ...answers, [scan(1, "txlist")]: txlist, [scan(1, "tokentx")]: tokentx }).ask, "evm", ME, 9999, () => Promise.reject(new Error("offline")));
+    expect(seen.silent).toEqual(["base", "robinhood"]);
+    expect(seen.unread).toBeUndefined();
+    expect(seen.moves).toHaveLength(3);
+    expect(seen.holdings.slice(-2)).toEqual([{ network: "robinhood", currency: "ETH", amount: 0 }, { network: "robinhood", currency: "USDG", amount: 150 }]);
+  });
+
+  it("doesn't trouble the server about an address that was used only where the phone asks for itself", async () => {
+    let times = 0;
+    const seen = await look(asking(nodes({})).ask, "evm", ME, 9999, async () => { times += 1; return { moves: [], silent: [], unread: [] }; });
+    expect([times, seen.unread]).toEqual([0, undefined]);
+  });
+
+  it("knows each token by a contract written the way it is compared: in small letters", () => {
+    for (const { id } of networksOf("evm")) for (const contract of Object.keys(TOKENS[id])) expect(contract).toMatch(/^0x[0-9a-f]{40}$/);
   });
 
   it("says which networks told what is held but not what happened", async () => {
@@ -306,8 +362,9 @@ describe("an address of Ethereum and its kin", () => {
     expect(seen.holdings).toEqual([
       { network: "eth", currency: "ETH", amount: 1_000_000 }, { network: "bnb", currency: "BNB", amount: 300_000 }, { network: "avalanche", currency: "AVAX", amount: 3000 },
     ]);
-    // BNB Chain told what is held and is never asked the rest: that is no silence of this time.
+    // BNB Chain told what is held, and there is nobody to ask the rest: that is no silence of this time.
     expect(seen.silent).toEqual(["eth", "avalanche"]);
+    expect(seen.unread).toEqual(["bnb"]);
     expect(seen.moves).toEqual([]);
     expect(asked.some((url) => url.includes("/evm/56/"))).toBe(false);
   });

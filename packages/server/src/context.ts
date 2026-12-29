@@ -1,6 +1,7 @@
 import { randomId } from "../../core/src/index.ts";
 import type { Bot } from "./bot.ts";
 import type { Db, Statement } from "./db.ts";
+import type { AskIndex } from "./wallets.ts";
 
 /** The person calling, as Telegram vouches for them. */
 export interface TelegramUser {
@@ -35,6 +36,11 @@ export interface Platform {
    * work out by itself (see guess.ts). Without it nothing is guessed.
    */
   think?: (system: string, question: string) => Promise<string>;
+  /**
+   * The index of transfers of the networks that tell them only to those with
+   * a key (see wallets.ts). Without it what happened there is told to nobody.
+   */
+  transfers?: AskIndex;
   /**
    * More lines for the owners' /stats, in Telegram's HTML: what only the host
    * knows of how it is doing, like which models read receipts today.
@@ -119,6 +125,8 @@ export class Context {
   readonly telegram: Bot | null;
   /** See `Platform.think`. */
   readonly think: Platform["think"];
+  /** See `Platform.transfers`. */
+  readonly transfers: Platform["transfers"];
   readonly #random: Platform["random"];
 
   constructor(platform: Platform, user: TelegramUser, telegram: Bot | null = null) {
@@ -131,6 +139,7 @@ export class Context {
     this.bot = platform.bot;
     this.site = platform.site;
     this.think = platform.think;
+    this.transfers = platform.transfers;
     this.#random = platform.random;
   }
 

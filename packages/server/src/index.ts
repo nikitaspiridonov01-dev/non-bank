@@ -14,6 +14,7 @@ export type { MadeBy, Plan } from "./plans.ts";
 export { type PayLink, type Purchase, hearPhone } from "./purchases.ts";
 export type { Change, HistoryEntry, Split, SplitData, SplitDetails } from "./splits.ts";
 export type { SyncResult } from "./sync.ts";
+export { type AskIndex, NotOpen, type WalletMoves, movesTold, questionsAbout } from "./wallets.ts";
 export type { Invite, InvitePreview } from "./invites.ts";
 export type { Shared } from "./share.ts";
 export { type WebDebt, type WebPerson, type WebSplit, countWebVisit, markPaidOnWeb, openWebSplit } from "./web.ts";

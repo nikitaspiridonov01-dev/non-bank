@@ -23,7 +23,7 @@ import "./wallets.css";
 
 /** As many transfers as an index gives at once (see `look` in the core). */
 const FULL = 50;
-/** The coins that float by the cat: the ones the wallet holds most of. */
+/** The coins that float by the cat: the ones the wallet holds most of, on all its networks together. */
 const AFLOAT = 3;
 
 /** The time, told anew now and then: for what says how long ago something was. */
@@ -65,7 +65,7 @@ export function WalletScreen({ id }: { id: string }) {
       </div>
     );
   }
-  const { wallet, holdings, silent, at, busy, failed } = seen;
+  const { wallet, holdings, silent, unread, at, busy, failed } = seen;
   const name = walletName(wallet);
   const coin = coinOf(wallet.family);
   const some = held(holdings);
@@ -73,16 +73,18 @@ export function WalletScreen({ id }: { id: string }) {
   const total = worth.known ? money(worth.sum, worth.currency) : first ? money(first.amount, first.currency) : "";
   // By what each is worth; what has no rate comes after what has.
   const value = (amount: number, currency: string) => convert(amount, currency, main, rates) ?? -1;
-  const afloat = [...some].filter(({ amount }) => amount > 0).sort((a, b) => value(b.amount, b.currency) - value(a.amount, a.currency)).slice(0, AFLOAT);
+  const sums = new Map<string, number>();
+  for (const { amount, currency } of some) if (amount > 0) sums.set(currency, (sums.get(currency) ?? 0) + amount);
+  const afloat = [...sums].sort(([one, a], [other, b]) => value(b, other) - value(a, one)).slice(0, AFLOAT).map(([currency]) => currency);
   const moves = days.reduce((sum, { items }) => sum + items.length, 0);
   // One address on several networks has what it holds on each under the network's name.
   const several = networksOf(wallet.family).length > 1;
   const places = new Map<Network, Holding[]>();
   for (const holding of some) places.set(holding.network, [...(places.get(holding.network) ?? []), holding]);
   const names = (networks: readonly Network[]) => networks.map((network) => networkOf(network).name).join(", ");
-  // The networks whose index didn't answer this time, and those the address was used on where nobody is ever asked what happened.
+  // The networks whose index didn't answer this time, and those the address was used on where there is nobody to ask what happened.
   const quiet = silent.filter((network) => !networkOf(network).holdsOnly);
-  const plain = [...new Set(holdings.map(({ network }) => network))].filter((network) => networkOf(network).holdsOnly);
+  const plain = [...new Set(holdings.map(({ network }) => network))].filter((network) => networkOf(network).holdsOnly || unread.includes(network));
 
   const copy = async () => {
     await copyText(written(wallet));
@@ -138,7 +140,7 @@ export function WalletScreen({ id }: { id: string }) {
               <span ref={cat}><Cat id={me} size={70} asleep={at === 0} /></span>
             </button>
             <span className="wallet-afloat" aria-hidden="true">
-              {(afloat.length > 0 ? afloat.map(({ currency }) => currency) : [coin]).map((code, i) => (
+              {(afloat.length > 0 ? afloat : [coin]).map((code, i) => (
                 <i key={code} className={afloat.length === 0 ? "none" : ""} style={{ "--n": i } as React.CSSProperties}><Drawn art={BOOK.art(code)} size={i === 0 ? 44 : 33} /></i>
               ))}
             </span>

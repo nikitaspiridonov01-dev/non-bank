@@ -4199,7 +4199,7 @@ await run({
     same([await add.isDisabled(), await at()], [true, stood], "and can't be added");
     await form.locator("#wallet-address").fill("");
     // What is said about an address is two lines at most, the longest of them too: the room holds it, and the button stays.
-    for (const [chip, says] of [["Bitcoin", "Bitcoin Only this address. A wallet app may use a new one for every payment."], ["Ethereum", "Ethereum Ethereum, BNB Chain and 5 more. Transfers on Ethereum and Avalanche."]]) {
+    for (const [chip, says] of [["Bitcoin", "Bitcoin Only this address. A wallet app may use a new one for every payment."], ["Ethereum", "Ethereum Ethereum, BNB Chain and 8 more: their coins, USDT, USDC and a few others."]]) {
       await form.locator(".wallet-kinds").getByRole("button", { name: chip, exact: true }).click();
       await becomes(text(form.locator(".wallet-found")), says, `an address of ${chip} is known for one`);
       same(await at(), stood, `and nothing has moved for ${chip}`);
@@ -4387,40 +4387,45 @@ await run({
     await becomes(text(other.locator(".card-amount")), "€443.68", "on every network together");
     same(await other.locator(".wallet-place").evaluateAll((all) => all.map((place) => place.innerText.replace(/\s+/g, " ").trim())),
       ["Ethereum Ethereum ETH ETH 0.085 €126.02 USD Coin USDC USDC 250 €233.69", "Base Ethereum ETH ETH 0.0062 €9.19 USD Coin USDC USDC 80 €74.78"], "what it holds on each network");
-    // Nobody tells, without a key, what happened on Base: that is said once, in place of a list that would never come.
-    same(await text(other.locator(".wallet-says").first())(), "Base: only the balance is read for now, transfers aren’t.", "a network of which only what is held is read");
+    // By the cat float the coins it holds, each once, however many networks it is on.
+    same(await other.locator(".wallet-afloat i").count(), 2, "dollars and ether");
+    // What happened on Base our server asks, with a key: there is nothing left to excuse, only when it was all last asked about.
+    same(await other.locator(".wallet-says").evaluateAll((all) => all.map((line) => line.className)), ["wallet-says wallet-fresh"], "no network is said to tell only what is held");
     same(await text(other.locator(".move-row").first())(), "🙂 To 0xcafe…cafe Ethereum −USDC 20 €18.70", "a transfer says which network it was on");
     await other.locator(".move-row").first().click();
     await becomes(text(move.locator(".card-amount")), "−USDC 20", "a token sent");
     same(await move.locator(".move-details .row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())).then((rows) => rows.slice(0, 2)),
       ["Network Ethereum", "Network fee ETH 0.000468"], "what the network took is in its own coin, and isn't part of what was spent");
 
-    // Two transfers came from one address. Whether they count is said once: of one of them, for both.
+    // Three transfers came from one address, on two networks. Whether they count is said once: of one of them, for all.
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await move.waitFor({ state: "detached" });
     const rows = () => other.locator(".move-row").evaluateAll((all) => all.map((row) => [row.classList.contains("off") ? "off" : "", row.innerText.replace(/\s+/g, " ").trim()]));
     same(await rows(), [
-      ["", "🙂 To 0xcafe…cafe Ethereum −USDC 20 €18.70"], ["", "🙂 To 0x5b0f…5b0f Ethereum −ETH 0.012189 €18.07"],
-      ["", "🙂 From 0xc11e…c11e Ethereum +USDC 250 €233.69"], ["", "🙂 From 0xc11e…c11e Ethereum +ETH 0.10 €148.26"],
-    ], "two were sent, to two addresses, and two came from one");
+      ["", "🙂 To 0xcafe…cafe Ethereum −USDC 20 €18.70"], ["", "🙂 To 0xcafe…cafe Base −USDC 15 €14.02"], ["", "🙂 To 0x5b0f…5b0f Ethereum −ETH 0.012189 €18.07"],
+      ["off", "Exchange Base −USDC 10 €9.35"], ["off", "Exchange Base +ETH 0.0063 €9.34"],
+      ["", "🙂 From 0xc11e…c11e Ethereum +USDC 250 €233.69"], ["", "🙂 From 0xc11e…c11e Base +USDC 105 €98.15"], ["", "🙂 From 0xc11e…c11e Ethereum +ETH 0.10 €148.26"],
+    ], "three were sent, to two addresses, three came from one, and what was changed for another coin is neither spent nor earned");
     await other.locator(".move-row", { hasText: "+ETH 0.10" }).click();
-    await becomes(text(move.locator(".card-amount")), "+ETH 0.10", "one of the two that came");
+    await becomes(text(move.locator(".card-amount")), "+ETH 0.10", "one of the three that came");
     same(await text(move.locator(".move-counts"))(), "Count as income The same for every transfer from this address.", "the switch says whom else it speaks for");
     await move.locator(".move-counts .switch").click();
-    await toasted(app, "The same for 1 more transfer");
+    await toasted(app, "The same for 2 more transfers");
     await becomes(() => move.locator(".move-kind").count(), 0, "it doesn't count now");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await move.waitFor({ state: "detached" });
-    await becomes(async () => (await rows()).map(([off]) => off), ["", "", "off", "off"], "neither of the two from that address counts, and what was sent is as it was");
-    // Said of the other one, it is taken back for both.
-    await other.locator(".move-row", { hasText: "+USDC 250" }).click();
-    await becomes(text(move.locator(".card-amount")), "+USDC 250", "the other of the two");
+    await becomes(async () => (await rows()).map(([off]) => off), ["", "", "", "off", "off", "off", "off", "off"], "none of the three from that address counts, and what was sent is as it was");
+    // Said of another one, it is taken back for all: on Base it is the same address.
+    await other.locator(".move-row", { hasText: "+USDC 105" }).click();
+    await becomes(text(move.locator(".card-amount")), "+USDC 105", "another of the three");
+    same(await move.locator(".move-details .row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim())).then((rows) => rows.slice(0, 2)),
+      ["Network Base", "Transaction 0xba5e…ba5e"], "where it was; what the network took nobody tells there, and nothing is said of it");
     same(await move.locator(".move-counts .switch").getAttribute("aria-checked"), "false", "it knows what was said of the first");
     await move.locator(".move-counts .switch").click();
     await becomes(() => move.locator(".move-kind").count(), 1, "it counts again");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await move.waitFor({ state: "detached" });
-    await becomes(async () => (await rows()).map(([off]) => off), ["", "", "", ""], "and so does the first");
+    await becomes(async () => (await rows()).map(([off]) => off), ["", "", "", "off", "off", "", "", ""], "and so do the others");
     same(page.errors, [], "errors");
   },
 

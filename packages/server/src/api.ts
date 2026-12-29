@@ -20,6 +20,7 @@ import { shareApp, shareSplit } from "./share.ts";
 import { getSplit, saveSplit, setDeleted } from "./splits.ts";
 import { sync, visit } from "./sync.ts";
 import { tipLink } from "./tips.ts";
+import { walletMoves } from "./wallets.ts";
 import { createDebtLink } from "./webdebts.ts";
 
 const METHODS = {
@@ -61,6 +62,7 @@ const METHODS = {
   tip_link: tipLink,
   pay_link: payLink,
   pay_taken: takePurchases,
+  wallet_moves: walletMoves,
 } as const;
 
 export type Method = keyof typeof METHODS;

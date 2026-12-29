@@ -46,6 +46,11 @@ migrations_dir = "migrations"
 # TELEGRAM_OWNER_IDS (comma-separated Telegram ids that may use /stats).
 # TELEGRAM_API_URL is only for a Bot API that isn't Telegram's own (a local
 # Bot API server, or the stand-in of miniapp/e2e/live.mjs): leave it unset.
+# What happened at a wallet on Base, Polygon, BNB Chain and others is told
+# only to those with a key (src/transfers.ts); without it the app shows the
+# balances there and says that transfers aren't read:
+#   wrangler secret put ALCHEMY_KEY             # alchemy.com, the free plan
+# ALCHEMY_URL is only for a stand-in of that index: leave it unset.
 [vars]
 ENV = "production"
 PER_DEVICE_DAILY_LIMIT = "60"

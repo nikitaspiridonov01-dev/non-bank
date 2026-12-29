@@ -906,7 +906,7 @@ const people: PartWords["people"] = {
   groupPeople: "Membres",
   groupRest: (n) => `${n} de plus`,
   groupLeft: "n’est pas dans le groupe",
-  groupSpent: { about: "Depuis le début, hors remboursements", all: "Dépensé ensemble", mine: "Votre part" },
+  groupSpent: { about: "Depuis le début, hors remboursements", all: "Dépensé ensemble", mine: "Vous avez dépensé" },
   groupNone: "Aucun partage ici pour l’instant",
   groupNoneNote: "Ce que vous ajoutez ici compte dans le groupe, et aussi dans votre total général.",
   groupBring: (n) => (n === 1 ? "Ajouter un ancien partage" : `Ajouter ${n} anciens partages`),

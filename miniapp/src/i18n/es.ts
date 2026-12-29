@@ -902,7 +902,7 @@ const people: PartWords["people"] = {
   groupPeople: "Participantes",
   groupRest: (n) => `${n} más`,
   groupLeft: "no está en el grupo",
-  groupSpent: { about: "Desde el inicio, sin contar los pagos de deudas", all: "Gastado en común", mine: "Tu parte" },
+  groupSpent: { about: "Desde el inicio, sin contar los pagos de deudas", all: "Gastado en común", mine: "Has gastado" },
   groupNone: "Aquí aún no hay repartos",
   groupNoneNote: "Lo que añadas aquí cuenta en el grupo y también en tu total general.",
   groupBring: (n) => (n === 1 ? "Añadir un reparto anterior" : `Añadir ${n} repartos anteriores`),

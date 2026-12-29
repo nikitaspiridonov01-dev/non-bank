@@ -911,7 +911,7 @@ const people: PartWords["people"] = {
   groupPeople: "Mitglieder",
   groupRest: (n) => `${n} weitere`,
   groupLeft: "nicht in der Gruppe",
-  groupSpent: { about: "Seit Beginn, ohne Rückzahlungen", all: "Zusammen ausgegeben", mine: "Dein Anteil" },
+  groupSpent: { about: "Seit Beginn, ohne Rückzahlungen", all: "Zusammen ausgegeben", mine: "Du hast ausgegeben" },
   groupNone: "Hier ist noch nichts geteilt",
   groupNoneNote: "Was du hier hinzufügst, zählt in der Gruppe und auch in deiner Gesamtsumme.",
   groupBring: (n) => (n === 1 ? "Früheren Split hinzufügen" : `${n} frühere Splits hinzufügen`),

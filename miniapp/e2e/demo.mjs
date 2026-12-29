@@ -8477,7 +8477,7 @@ await run({
     const place = await group(app, "Weekend crew");
     const [mila, crew] = ["Mila owes you €32", ["You paid Boris back", "Concert tickets", "Weekend house"]];
     await becomes(said(place), { head: "You owe €6", people: ["Boris you owe €38", mila], awake: ["Mila", "You", "Boris"], shared: crew }, "one sum for all of it, and under it who owes whom");
-    same([await text(place.locator(".group-spent"))(), await loose(page)], ["All time, before anything was paid back Spent together €456 Your share €152", []],
+    same([await text(place.locator(".group-spent"))(), await loose(page)], ["All time, before anything was paid back Spent together €456 You spent €152", []],
       "what it all came to, said to be another thing than what is owed; every amount can be copied");
 
     // What only these three shared, and is in no group, can be counted here too: all of it, unless something is left out.

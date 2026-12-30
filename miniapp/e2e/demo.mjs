@@ -9402,7 +9402,8 @@ await run({
       const [ring, whole, soft] = [own.querySelector(".show-ring").getBoundingClientRect(), own.getBoundingClientRect(), parseFloat(getComputedStyle(own, "::after").height) * 0.6];
       const [x, y] = [ring.left + ring.width / 2, ring.top + ring.height / 2];
       const under = document.elementsFromPoint(x, y).find((one) => !hand.contains(one));
-      const clear = own.dataset.end === "top" ? y < whole.bottom - soft : y > whole.top + soft;
+      // What the paw is cut off by there is a little above that end: a hair of it was left at the very edge.
+      const clear = own.dataset.end === "top" ? y < whole.bottom - soft && hand.parentElement.getBoundingClientRect().bottom < whole.bottom - 1.5 : y > whole.top + soft;
       // Where the taps are written down as well, the line that is lit is the one of this tap.
       const [accent, lines] = [getComputedStyle(own).getPropertyValue("--accent"), [...own.parentElement.querySelectorAll(".pay-taps > li")]];
       const lit = lines.flatMap((line, i) => (getComputedStyle(line).getPropertyValue("--plate") === accent ? [i] : [])).join();

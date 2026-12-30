@@ -618,7 +618,7 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
       {drawn && (
         <>
           <div className="show-phone"><div className="show-screen"><div className="show-all" ref={screen}><Screen key={round} at={at} me={me} /></div></div></div>
-          <div className="show-hand" ref={hand} data-is="there"><i className="show-ring" /><Paw me={me} /></div>
+          <div className="show-reach"><div className="show-hand" ref={hand} data-is="there"><i className="show-ring" /><Paw me={me} /></div></div>
         </>
       )}
     </div>

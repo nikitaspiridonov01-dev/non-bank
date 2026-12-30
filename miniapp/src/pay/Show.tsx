@@ -4,10 +4,12 @@
 // and all the rest are grey lines: nothing else asks to be read.
 //
 // Only one of them plays at a time, the one that is looked at. The others
-// stand still and show where to begin.
+// stand still and show where to begin; one that has just been looked at
+// stays as it is until it is out of sight, or it would jump there while
+// the page is being scrolled.
 
 import { pixelCat } from "@nonbank/core";
-import { type ReactNode, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Cat, isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { between } from "../ui/idle.ts";
@@ -55,16 +57,22 @@ const Play = () => <svg viewBox="0 0 24 24"><path fill="currentColor" d="M7 5.2v
 /** The picture the shortcut goes by, after the app it opens things with. */
 const Compass = () => (
   <svg className="show-app" viewBox="0 0 24 24">
-    <rect width="24" height="24" rx="5.5" fill="#fff" /><circle cx="12" cy="12" r="9.4" fill="#1d8bf8" />
+    <rect x="0.25" y="0.25" width="23.5" height="23.5" rx="5.3" fill="#fff" stroke="#000" strokeOpacity="0.16" strokeWidth="0.5" /><circle cx="12" cy="12" r="9.4" fill="#1d8bf8" />
     <path fill="#fff" d="M6.5 17.5l4.2-6.8 2.6 2.6z" /><path fill="#ff4a3d" d="M17.5 6.5l-6.8 4.2 2.6 2.6z" />
   </svg>
 );
 const Toggle = ({ on, tap }: { on: boolean; tap?: number }) => <i className="show-toggle" data-on={on} data-tap={tap} />;
 
-/** A page of theirs, there while as many taps are done as `from` to `to` says. It comes from the side over the one before it; "below": as a sheet; "under": at once, behind a sheet that goes; "far": another app opens. */
-const Page = ({ at, from = 0, to = Infinity, comes, children }: { at: number; from?: number; to?: number; comes?: "below" | "under" | "far"; children: ReactNode }) => (
-  <div className="show-page" data-comes={comes} data-is={at < from ? "next" : at > to ? "past" : undefined}>{children}</div>
-);
+/** A page of theirs, there while as many taps are done as `from` to `to` says. It comes from the side over the one before it; "below": as a sheet, and what it lies over grows dark; "low": as one that leaves more of that in sight, and that is only pulled down once it has shown what was chosen in it; "under": at once, behind a sheet that goes; "over": in the place of the one before it; "far": another app opens. */
+const Page = ({ at, from = 0, to = Infinity, comes, children }: { at: number; from?: number; to?: number; comes?: "below" | "low" | "under" | "over" | "far"; children: ReactNode }) => {
+  const is = at < from ? "next" : at > to ? "past" : undefined;
+  return (
+    <>
+      {(comes === "below" || comes === "low") && <i className="show-shade" data-comes={comes} data-is={is} />}
+      <div className="show-page" data-comes={comes} data-is={is}>{children}</div>
+    </>
+  );
+};
 
 /** All the shortcuts there are. `ours`: one of them is, with the number of the tap on its dots, or just added. */
 const Library = ({ ours, plus }: { ours?: number | "new" | undefined; plus?: number }) => (
@@ -82,9 +90,9 @@ const Head = () => (
   <div className="show-head"><i className="show-round"><Icon name="back" /></i><Compass /><span>Non Bank</span><i className="show-round"><Icon name="down" /></i></div>
 );
 
-/** A block of a shortcut: what it does, in a sentence, with what can be changed in it in blue. `open`: what else there is to it is unfolded under it; `off`: what is said over it while it is switched off, or nothing of the kind. */
-const Block = ({ sign, open = false, off, more, children }: { sign: keyof typeof SIGNS; open?: boolean; off?: ReactNode; more?: ReactNode; children: ReactNode }) => (
-  <div className="show-block" data-sign={sign} data-off={Boolean(off) || undefined} data-open={open || undefined}>
+/** A block of a shortcut: what it does, in a sentence, with what can be changed in it in blue. `more`: what else there is to it, in rows, as many of which are unfolded under it as `rows` says; `off`: what is said over it while it is switched off, or nothing of the kind. */
+const Block = ({ sign, rows = 0, off, more, children }: { sign: keyof typeof SIGNS; rows?: number; off?: ReactNode; more?: ReactNode; children: ReactNode }) => (
+  <div className="show-block" data-sign={sign} data-off={Boolean(off) || undefined} data-open={rows > 0 || undefined} style={{ "--rows": rows } as CSSProperties}>
     {sign === "card" && <div className="show-off"><div><Sign name="later" />{off}</div></div>}
     <div className="show-says"><i className="show-sign"><Sign name={sign} /></i>{children}<i className="show-gone"><Icon name="close" /></i></div>
     {more && <div className="show-more">{more}</div>}
@@ -94,12 +102,12 @@ const Arrow = ({ tap }: { tap?: number }) => <i className="show-arrow" data-tap=
 
 /** The block that starts the shortcut: a card held to a terminal. */
 const Trigger = ({ off = false, open = false, arrow, toggle }: { off?: boolean; open?: boolean; arrow?: number; toggle?: number }) => (
-  <Block sign="card" off={off && <Word is={p.there.off} long={13} />} open={open} more={toggle !== undefined && (
+  <Block sign="card" off={off && <Word is={p.there.off} long={13} />} rows={!open ? 0 : off ? 3 : 4} more={toggle !== undefined && (
     <>
       <div><Line long={7} /><Line long={9} /></div>
       <div><Line long={6} /><Line long={8} /></div>
       <div><Word is={p.there.on} /><Toggle on={!off} tap={toggle} /></div>
-      <div className="show-notify"><Word is={p.there.notify} long={7} /><Toggle on={false} /></div>
+      <div><Word is={p.there.notify} long={7} /><Toggle on={false} /></div>
     </>
   )}>
     <Word is={p.there.before} long={9} /> <u>{p.there.card}</u> <Word is={p.there.after} long={6} /> <Arrow tap={arrow} />
@@ -140,6 +148,76 @@ const List = ({ sign, name, tap, above, below }: { sign?: keyof typeof SIGNS; na
     {below.map((long) => <div key={long}>{sign && <i className="show-app" />}<Line long={long} /></div>)}
   </div>
 );
+
+/** Something that is sent along: what it is called, and what is in it, or that there is nothing in it yet. `types`: its name is just being typed. */
+const Field = ({ name, is, sign, tap, shown = true, types = false, late = false }: { name: string; is?: string | null; sign?: keyof typeof SIGNS | undefined; tap?: number | undefined; shown?: boolean; types?: boolean; late?: boolean }) => (
+  <div className="show-field" data-shown={shown || undefined}>
+    <i className="show-round" data-sign="minus"><Icon name="minus" /></i>
+    <strong data-types={(shown && types) || undefined}>{name}</strong>
+    <span data-late={late || undefined}>{is == null ? <em data-tap={tap}>{p.there.text}</em> : <u data-tap={tap}>{sign && <Sign name={sign} />}{is || <Line long={9} />}</u>}</span>
+  </div>
+);
+/** The last row under them, with which there is one more. `other`: the same for something nobody needs here. */
+const Add = ({ tap, other = false }: { tap?: number; other?: boolean }) => (
+  <div className="show-add" data-other={other || undefined}><i className="show-round" data-sign="plus" data-tap={tap}><Icon name="plus" /></i><Word is={other ? "" : p.there.field} long={12} /></div>
+);
+
+/** The keys: two rows of them, as one drawing. */
+const LETTERS = [10, 9].map((count, row) => Array.from({ length: count }, (_, i) => `M${(10 - count) * 5 + i * 10 + 1.9} ${row * 15 + 0.5}h6.2q1.4 0 1.4 1.4v9.2q0 1.4-1.4 1.4h-6.2q-1.4 0-1.4-1.4v-9.2q0-1.4 1.4-1.4z`).join("")).join("");
+/** They come from below, and over them stands what can be put in instead of letters. */
+const Keys = ({ shown, children }: { shown: boolean; children: ReactNode }) => (
+  <div className="show-keys" data-shown={shown || undefined}>
+    <div className="show-bar"><div>{children}</div><i className="show-round"><Icon name="close" /></i></div>
+    <div className="show-letters"><svg viewBox="0 0 100 30"><path d={LETTERS} /></svg></div>
+  </div>
+);
+
+/**
+ * What the iPhone knows of a payment is put into a field: the most that is
+ * to be done by hand, tap by tap. Since iOS 27 it is chosen from the whole
+ * shortcut, where it stands under the first block; before that, `straight`,
+ * it stands over the keys itself.
+ */
+const Fill = ({ at, straight = false }: { at: number; straight?: boolean }) => {
+  /** As far as it is on the longer way, and the number that a tap of that has here. */
+  const now = straight && at > 1 ? at + 1 : at;
+  const nth = (tap: number) => (straight && tap > 1 ? tap - 1 : tap);
+  const [name, sign] = straight ? [p.there.input] : [p.there.payment, "card"] as const;
+  const types = now === 1 || now === 3;
+  return (
+    <>
+      <Page at={at}>
+        <Head />
+        <div className="show-blocks">
+          <Block sign="get" rows={4} more={(
+            <>
+              <div><span>{p.action.body}</span><u>JSON</u></div>
+              <Field name="shop" sign={sign} is={now > 4 ? p.action.shop : now > 2 ? name : null} tap={nth(now < 3 ? 0 : 3)} />
+              <Field name="sum" sign={sign} is={now > 4 ? p.action.sum : null} late />
+              <Add />
+            </>
+          )}><span>{p.action.get}</span> <u className="show-blank" /></Block>
+        </div>
+        <Keys shown={types}>{straight ? <><Line long={3} /><strong data-tap={1}>{name}</strong></> : <><strong data-tap={1}>{p.there.variable}</strong><Line long={6} /></>}</Keys>
+      </Page>
+      {!straight && (
+        <Page at={at} from={2} to={2} comes="over">
+          <div className="show-head" data-asks><i className="show-round"><Icon name="back" /></i><span>{p.there.variable}</span><i className="show-round"><Icon name="close" /></i></div>
+          <div className="show-blocks"><Trigger /><div className="show-given"><u data-tap={2}><Sign name="card" />{name}</u></div><Rest /></div>
+        </Page>
+      )}
+      <Page at={now} from={4} to={4} comes="low">
+        <div className="show-title">{sign && <Sign name={sign} />}<strong>{name}</strong></div>
+        <div className="show-list">
+          <div><Line long={11} /></div>
+          <div data-tap={nth(4)}><span>{p.action.shop}</span><i className="show-tick" data-on={now > 4}><Icon name="check" /></i></div>
+          <div><span>{p.action.sum}</span></div>
+          <div><Line long={6} /></div>
+        </div>
+      </Page>
+    </>
+  );
+};
 
 /** Where all of it leads: back here, and the iPhone is heard. */
 const Ours = ({ me }: { me: string }) => (
@@ -241,7 +319,7 @@ const SCENES: Partial<Record<Step, Scene>> = {
       <Page at={at}>
         <Head />
         <div className="show-blocks">
-          <Block sign="get" open={at > 0} more={(
+          <Block sign="get" rows={at > 2 ? 2 : at > 0 ? 1 : 0} more={(
             <>
               <div><span>{p.action.method}</span><u data-tap={1}>{at > 2 ? "POST" : "GET"}</u></div>
               <div className="show-body" data-shown={at > 2 || undefined}><span>{p.action.body}</span><u>JSON</u></div>
@@ -252,6 +330,28 @@ const SCENES: Partial<Record<Step, Scene>> = {
       </Page>
     ),
   },
+  names: {
+    taps: 4, end: "top", tall: 28,
+    Screen: ({ at }) => (
+      <Page at={at}>
+        <Head />
+        <div className="show-blocks">
+          <Block sign="get" rows={at > 3 ? 5 : at > 1 ? 4 : 3} more={(
+            <>
+              <Add other />
+              <div><span>{p.action.body}</span><u>JSON</u></div>
+              <Field name="shop" shown={at > 1} types />
+              <Field name="sum" shown={at > 3} types />
+              <Add tap={at < 2 ? 0 : 2} />
+            </>
+          )}><span>{p.action.get}</span> <u className="show-blank" /></Block>
+        </div>
+        <div className="show-menu" data-of={at < 2 ? 1 : 2} data-shown={at === 1 || at === 3 || undefined}><span data-tap={at < 2 ? 1 : 3}>{p.there.text}</span><Line long={6} /><Line long={5} /><Line long={7} /></div>
+      </Page>
+    ),
+  },
+  payment: { taps: 5, end: "top", tall: 28, Screen: ({ at }) => <Fill at={at} /> },
+  fields: { taps: 4, end: "top", tall: 28, Screen: ({ at }) => <Fill at={at} straight /> },
   automation: {
     taps: 3, end: "bottom", tall: 22,
     Screen: ({ at }) => (
@@ -353,6 +453,10 @@ const WIDE_TAP = 3;
 const OVER = 80;
 const UNDER = 30;
 
+/** A place in a picture, from its corner, in dots. */
+type Spot = readonly [x: number, y: number];
+const shift = ([x, y]: Spot) => `translate(${x}px, ${y}px)`;
+
 /** Stops the one that plays. */
 let stop: (() => void) | null = null;
 
@@ -371,11 +475,15 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
   /** It goes from its beginning each time this changes; 0: it stands still. */
   const [playing, play] = useState(0);
   const turns = useRef(0);
+  /** It has played since it was as it is at first: with nothing tapped, and the paw where it begins. */
+  const used = useRef(false);
+  const spot = useRef<Spot>([0, 0]);
+  const going = useRef<Animation | null>(null);
 
   useEffect(() => between(() => { setDrawn(true); return false; }), []);
 
   /** Where a tap goes, from the corner of the picture, in its own dots: a screen that is just coming may be drawn smaller for a moment. */
-  const place = (tap: number): string | null => {
+  const place = (tap: number): Spot | null => {
     const mark = root.current!.querySelector<HTMLElement>(`[data-tap="${tap}"]`);
     const own = root.current!.getBoundingClientRect();
     if (!mark || own.width === 0) return null;
@@ -383,9 +491,18 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
     const dot = own.width / root.current!.offsetWidth;
     const x = it.width * 10 > own.width * WIDE_TAP ? it.right - own.width * 0.13 : it.left + it.width / 2;
     const y = it.top + it.height * ("low" in mark.dataset ? 0.75 : 0.5);
-    return `translate(${Math.round((x - own.left) / dot)}px, ${Math.round((y - own.top) / dot)}px)`;
+    return [Math.round((x - own.left) / dot), Math.round((y - own.top) / dot)];
   };
-  const put = (where: string | null) => { if (where) hand.current!.style.transform = where; };
+  /** The paw goes there: at once, or in as many ms from where it is seen now. */
+  const put = (where: Spot | null, ms = 0, easing = "cubic-bezier(0.45, 0, 0.2, 1)") => {
+    if (!where) return;
+    const paw = hand.current!;
+    const { m41, m42 } = new DOMMatrixReadOnly(ms > 0 ? getComputedStyle(paw).transform : undefined);
+    going.current?.cancel();
+    going.current = ms > 0 ? paw.animate({ transform: [shift([m41, m42]), shift(where)] }, { duration: ms, easing, fill: "backwards" }) : null;
+    paw.style.transform = shift(where);
+    spot.current = where;
+  };
 
   // As large as its place is, and the paw where it begins.
   useLayoutEffect(() => {
@@ -393,7 +510,7 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
     const own = root.current!;
     const fit = () => {
       own.style.fontSize = `${own.offsetWidth / WIDE}px`;
-      put(place(0));
+      if (!used.current) put(place(0));
     };
     fit();
     const watch = new ResizeObserver(fit);
@@ -407,7 +524,15 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
     turns.current += 1;
     play(turns.current);
   };
-  const [still] = useState(() => () => { stop = null; play(0); });
+  /** As it is, for as long as one can see it: what is on it and the paw stay where they are. */
+  const [still] = useState(() => () => { stop = null; turns.current += 1; play(0); });
+  /** And back at its beginning as soon as nobody sees that. */
+  const rewind = () => {
+    if (!used.current) return;
+    used.current = false;
+    hand.current!.dataset.is = "there";
+    set((now) => ({ at: 0, round: now.round + 1 }));
+  };
 
   // The one that has come into sight last plays: whole, from under what lies over the page at the top and at the bottom. It goes on until another one does, or it is out of sight.
   useEffect(() => {
@@ -423,7 +548,11 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
       if (seen.at(-1)!.intersectionRatio > whole - 0.0001 && stop !== still && !(first && stop)) start();
       first = false;
     }, { root: box, rootMargin: `-${OVER}px 0px -${UNDER}px`, threshold: whole });
-    const goes = new IntersectionObserver((seen) => { if (!seen.at(-1)!.isIntersecting && stop === still) still(); }, { root: box });
+    const goes = new IntersectionObserver((seen) => {
+      if (seen.at(-1)!.isIntersecting) return;
+      if (stop === still) still();
+      rewind();
+    }, { root: box });
     comes.observe(own);
     goes.observe(own);
     return () => {
@@ -439,12 +568,9 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
     const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let timer = 0;
     // Once it is stopped, nobody waits any more.
-    const wait = (ms: number) => new Promise<void>((go) => { timer = window.setTimeout(go, ms); });
-    const go = (to: string, ms: number, easing = "cubic-bezier(0.45, 0, 0.2, 1)") => {
-      if (!calm) over.animate({ transform: [over.style.transform, to] }, { duration: ms, easing, fill: "backwards" });
-      over.style.transform = to;
-    };
-    const aside = (by: number, ms: number) => go(`${over.style.transform} translateY(${by}px)`, ms, "ease-out");
+    const wait = (ms: number) => new Promise<void>((go) => { timer = window.setTimeout(() => { if (turns.current === playing) go(); }, ms); });
+    const go = (where: Spot | null, ms: number, easing?: string) => put(where, calm ? 0 : ms, easing);
+    const aside = (by: number, ms: number) => go([spot.current[0], spot.current[1] + by], ms, "ease-out");
     const again = async () => {
       screen.current!.toggleAttribute("data-cut", true);
       await wait(CUT_MS);
@@ -453,15 +579,15 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
       screen.current!.toggleAttribute("data-cut", false);
     };
     void (async () => {
-      let first = own.dataset.at === "0";
+      let first = !used.current;
+      used.current = true;
       for (;;) {
         if (!first) await again();
         for (let tap = 0; tap < taps; tap += 1) {
           // Another screen lies over this one, or the user is in the other app, doing what is shown.
           while (document.hidden || own.closest("[inert]")) await wait(500);
           if (!first) {
-            const to = place(tap);
-            if (to) go(to, GLIDE_MS);
+            go(place(tap), GLIDE_MS);
             await wait(calm ? 0 : GLIDE_MS);
           }
           first = false;
@@ -480,13 +606,12 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
     })();
     return () => {
       clearTimeout(timer);
-      over.dataset.is = "there";
+      if (over.dataset.is === "down") over.dataset.is = "there";
       screen.current?.toggleAttribute("data-cut", false);
-      set((now) => (now.at === 0 ? now : { at: 0, round: now.round + 1 }));
     };
   }, [playing]);
-  // Standing still, it shows where to begin.
-  useLayoutEffect(() => { if (drawn && playing === 0) put(place(0)); }, [playing, round]);
+  // At its beginning, it shows where that is.
+  useLayoutEffect(() => { if (drawn && !used.current) put(place(0)); }, [round]);
 
   return (
     <div ref={root} className="show" data-end={end} data-at={at} data-plays={playing > 0 || undefined} style={{ aspectRatio: `${WIDE} / ${tall}` }} aria-hidden="true" onClick={start}>

@@ -84,26 +84,29 @@
 .swipe-action { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; padding-right: 18px; background: var(--accent); color: var(--on-accent); font: 600 15px/1 var(--display); }
 .swipe-action.danger { background: var(--danger); color: #fff; }
 
-.segmented { --room: 10px; --letters: 15px; display: flex; padding: 3px; border-radius: 15px; background: var(--fill); }
+.segmented { --room: 10px; --letters: 15px; position: relative; display: flex; padding: 3px; border-radius: 15px; background: var(--fill); }
 /* Long words, or a narrow screen (see Segmented): it is the space around the words that goes first, then a little of the letters. */
 .segmented[data-tight="1"] { --room: 5px; }
 .segmented[data-tight="2"] { --room: 3px; --letters: 14px; }
 .segmented[data-tight="3"], .segmented[data-tight="4"] { --room: 2px; --letters: 13px; }
 .segmented > button { position: relative; flex: 1; min-width: max-content; min-height: 38px; padding: 0 var(--room); border-radius: 12px; font: 500 var(--letters)/1 var(--display); text-align: center; white-space: nowrap; color: var(--ink-2); }
 .segmented > button[aria-checked="true"] { color: var(--ink); }
-.segmented > button > span:last-child { position: relative; }
 .segmented[data-tight="4"] > button { min-width: 0; }
 /* In two rows: two and two, or three over two. Those of a row are all of one width. */
 .segmented[data-rows] { flex-wrap: wrap; gap: 3px; }
 .segmented[data-rows] > button { flex: 1 0 calc(50% - 4px); min-width: 0; }
 .segmented[data-rows="3"] > button { flex-basis: calc(33.3% - 4px); }
-.segmented[data-tight="4"] > button > span:last-child { display: block; overflow: hidden; text-overflow: ellipsis; }
-.segmented-thumb { position: absolute; inset: 0; border-radius: 12px; background: var(--card); box-shadow: 0 1px 4px rgb(60 40 20 / 0.12); }
-:root[data-shade="dark"] .segmented-thumb { background: var(--press); }
+.segmented[data-tight="4"] > button > span { display: block; overflow: hidden; text-overflow: ellipsis; }
+/* Under the chosen one, and beneath the words of all of them: the script says where (Segmented). */
+.segmented-plate { position: absolute; border-radius: 12px; background: var(--card); box-shadow: 0 1px 4px rgb(60 40 20 / 0.12); transform-origin: 0 0; }
+:root[data-shade="dark"] .segmented-plate { background: var(--press); }
 
 .switch { display: flex; flex: none; width: 50px; height: 30px; padding: 3px; border-radius: 15px; background: var(--press); }
-.switch.on { justify-content: flex-end; background: var(--accent); }
+.switch.on { background: var(--accent); }
 .switch > span { width: 24px; height: 24px; border-radius: 12px; background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.2); }
+.switch.on > span { transform: translateX(20px); }
+.switch, .segmented > button { transition: background-color 0.2s, color 0.2s; }
+.switch > span { transition: transform 0.24s cubic-bezier(0.3, 0.8, 0.25, 1); }
 
 /* Keys as blocks of pixels: a face with stepped corners on an edge of its own, onto which it goes down when pressed. */
 .keypad { --px: 3px; --edge: var(--press); display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }

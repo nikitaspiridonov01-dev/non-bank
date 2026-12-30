@@ -138,6 +138,27 @@ export function comeFrom(element: HTMLElement | null, by: number, how: KeyframeA
   coming.set(element, element.animate([{ transform: `translateY(${by + left}px)` }, { transform: "translateY(0)" }], how));
 }
 
+const lying = new WeakMap<Element, Animation>();
+/**
+ * Lays something over another thing in the same box, just as large. With
+ * `ms` it is seen going there, from where it is seen now, perhaps halfway to
+ * where it was sent before. What is measured is how the two are laid out: a
+ * screen that slides in just then doesn't count.
+ */
+export function layOver(element: HTMLElement, mark: HTMLElement, ms = 0): void {
+  const before = lying.get(element);
+  const way = before?.playState === "running" ? new DOMMatrixReadOnly(getComputedStyle(element).transform) : new DOMMatrixReadOnly();
+  const [wide, tall] = [element.offsetWidth * way.a, element.offsetHeight * way.d];
+  const [x, y] = [element.offsetLeft + way.m41 - mark.offsetLeft, element.offsetTop + way.m42 - mark.offsetTop];
+  before?.cancel();
+  Object.assign(element.style, { left: `${mark.offsetLeft}px`, top: `${mark.offsetTop}px`, width: `${mark.offsetWidth}px`, height: `${mark.offsetHeight}px` });
+  if (ms === 0 || calm.matches || wide === 0 || (x === 0 && y === 0)) return;
+  lying.set(element, element.animate(
+    [{ transform: `translate(${x}px, ${y}px) scale(${wide / mark.offsetWidth}, ${tall / mark.offsetHeight})` }, { transform: "translate(0, 0) scale(1, 1)" }],
+    { duration: ms, easing: "cubic-bezier(0.3, 0.8, 0.25, 1)", fill: "backwards" },
+  ));
+}
+
 /** What can't be done like this says so: it shakes its head. */
 export function shakeHead(element: Element | null): void {
   if (!element || calm.matches) return;

@@ -133,12 +133,12 @@ describe("the languages the app speaks", () => {
 
   it.each(Object.keys(LANGUAGES))("call what is to be tapped on an iPhone the same in %s where a step tells of it and where its picture shows it", async (code) => {
     const { load } = LANGUAGES[code]!;
-    const { steps, there } = load ? (await load()).parts.pay : p;
+    const { steps, taps, there, action } = load ? (await load()).parts.pay : p;
     // Signs, what is typed in, and what the Wallet app is called on an iPhone that calls it by its English name.
-    const shown = new Set<string>([...Object.values(there), "•••", "ⓘ", "▶", "+", "URL", "Wallet"]);
-    const names = (["ready", "switch", "locked", "join", "shortcut", "fetch", "cards"] as const)
-      .flatMap((step) => [...steps[step].join(" ").matchAll(/\*([^*]+)\*/g)].map(([, name]) => `${step}: ${name}`));
-    expect(names.length).toBeGreaterThan(12);
+    const shown = new Set<string>([...Object.values(there), action.shop, action.sum, "shop", "sum", "•••", "ⓘ", "▶", "+", "URL", "Wallet"]);
+    const names = (["ready", "switch", "locked", "join", "shortcut", "fetch", "cards", "names", "fields", "payment"] as const)
+      .flatMap((step) => [...[...steps[step], ...(step === "fields" || step === "payment" ? taps[step] : [])].join(" ").matchAll(/\*([^*]+)\*/g)].map(([, name]) => `${step}: ${name}`));
+    expect(names.length).toBeGreaterThan(26);
     expect(names.filter((name) => !shown.has(name.split(": ")[1]!))).toEqual([]);
   });
 

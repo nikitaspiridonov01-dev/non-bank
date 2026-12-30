@@ -29,9 +29,11 @@ const en = {
     shortcut: ["Start a shortcut", "Open Shortcuts, then *+*, *Automation* and *Wallet*. *Any Card* is right as it is."],
     fetch: ["Add *Get Contents of URL*", "Find it by its name, and paste the address where it says *URL*."],
     open: ["Open it with the arrow", "*Show More*, at the end of its line. The method is *POST*, the request body is *JSON*."],
-    fields: ["Add two text fields", "Call them *shop* and *sum*, as below. For what is in them, choose *Shortcut Input* over the keys, tap those words and pick *Merchant* or *Amount*."],
-    /** The same on iOS 27, where what the automation knows of the payment has another name. */
-    payment: ["Add two text fields", "Call them *shop* and *sum*, as below. For what is in them, choose *Transaction* over the keys, tap that word and pick *Merchant* or *Amount*."],
+    names: ["Add two text fields", "At the bottom, under the request body, tap *Add new field*, pick *Text*, and call the field *shop*. Add the second one the same way: *sum*."],
+    /** The hardest of them: `taps` says how, tap by tap. */
+    fields: ["Put a variable into each", "With every payment, the iPhone puts the shop or the sum in its place."],
+    /** The same on iOS 27, where it is chosen in another place. */
+    payment: ["Put a variable into each", "With every payment, the iPhone puts the shop or the sum in its place."],
     locked: ["Let it run while locked", "Tap *ⓘ* at the bottom, then *Privacy*, and switch *Allow Running When Locked* on."],
     run: ["Press *▶* once", "The iPhone asks whether it may: *Always Allow*. Then *Done*, or the tick at the top. Here you’ll see that it got through."],
     /** The ready shortcut, with the automation in it: these, and `locked`, instead of all the others. */
@@ -40,10 +42,30 @@ const en = {
     /** It opens the app by itself then, with this page, and the iPhone is connected. */
     join: ["Press *▶* in it once", "The iPhone asks whether it may, perhaps more than once: *Always Allow* each time. Telegram opens, and your iPhone is connected."],
   },
+  /** Two of the steps tap by tap, one line for each as the picture goes through them (Show.tsx), and one more for the second field. */
+  taps: {
+    fields: [
+      "Tap the empty place to the right of *shop*.",
+      "In the row over the keys, tap *Shortcut Input*.",
+      "Those words are in the field now. Tap them there.",
+      "Pick *Merchant*, and close the list.",
+      "The same with *sum*, only pick *Amount*.",
+    ],
+    payment: [
+      "Tap the empty place to the right of *shop*.",
+      "At the start of the row over the keys, tap *Select Variable*.",
+      "The whole shortcut opens. Right under its top block, tap *Transaction*.",
+      "*Transaction* is in the field now. Tap it there.",
+      "Pick *Merchant*, and pull the list down.",
+      "The same with *sum*, only pick *Amount*.",
+    ],
+  },
+  /** Over the action as it is then. */
+  like: "It should look like this:",
   /** The button of the ready shortcut, and the way from it to the steps by hand and back. */
   add: "Add to Shortcuts",
   byHand: "Set it up manually",
-  given: "Take the ready shortcut",
+  given: "Take the ready shortcut for iOS 27",
   copy: "Copy the address",
   /** As in "Copied the address". */
   address: "the address",
@@ -64,6 +86,8 @@ const en = {
     privacy: "Privacy", locked: "Allow Running When Locked",
     automation: "Automation", start: "New Automation", wallet: "Wallet", now: "Run Immediately", next: "Next", make: "Create New Shortcut",
     fetch: "Get Contents of URL",
+    /** The row that adds a field, and what kind of field it is to be. What stands over the keys: the way to all the variables, and the one that was there before iOS 27. What that is called since. */
+    field: "Add new field", text: "Text", variable: "Select Variable", input: "Shortcut Input", payment: "Transaction",
   },
 
   /** What the app has heard from the phone, under the steps. */

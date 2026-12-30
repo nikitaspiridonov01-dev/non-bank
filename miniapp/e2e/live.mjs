@@ -1603,7 +1603,7 @@ await run({
     // only the address is still on its way, and has its place.
     await page.locator(".pay-by-hand").click();
     const whole = await stands();
-    same([whole.slice(0, 3), await page.locator(".pay-coming").count()], [["Purchases add themselves", 7, 1], 1], "nothing is missing but the address");
+    same([whole.slice(0, 3), await page.locator(".pay-coming").count()], [["Purchases add themselves", 8, 1], 1], "nothing is missing but the address");
     const copy = page.getByRole("button", { name: "Copy the address" });
     await copy.click();
     await becomes(() => copy.getAttribute("aria-busy"), "true", "tapped too soon, the button says that it is on its way");

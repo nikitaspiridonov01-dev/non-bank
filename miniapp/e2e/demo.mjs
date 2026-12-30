@@ -5229,7 +5229,7 @@ await run({
      * the row than half of that; one that is cut; letters that aren't as large as anywhere.
      */
     const wrong = async (row) => row.evaluate((element) => {
-      const said = [...element.children].map((button) => button.lastElementChild);
+      const said = [...element.querySelectorAll("[role=radio]")].map((button) => button.lastElementChild);
       const [ends, whole] = [said.map((word) => word.getBoundingClientRect()), element.getBoundingClientRect()];
       return said.flatMap((word, i) => {
         const beside = ends[i + 1]?.top === ends[i].top ? ends[i + 1].left - 20 : whole.right - 10;
@@ -5242,7 +5242,7 @@ await run({
       });
     });
     /** How many rows the choices stand in. */
-    const rows = (row) => row.evaluate((element) => new Set([...element.children].map((button) => button.getBoundingClientRect().top)).size);
+    const rows = (row) => row.evaluate((element) => new Set([...element.querySelectorAll("[role=radio]")].map((button) => button.getBoundingClientRect().top)).size);
     const tall = (what) => what.evaluate((element) => Math.round(element.getBoundingClientRect().height));
     await Promise.all(Object.entries(sample).map(async ([language, words]) => {
       const page = await open(url, { where: { locale: language, timezoneId: "UTC" } });
@@ -5268,7 +5268,7 @@ await run({
       const at = await tall(sheet);
       for (const i of [4, 1, 2, 3]) {
         await kinds.locator("[role=radio]").nth(i).click();
-        await becomes(() => kinds.locator("[role=radio][aria-checked=true]").evaluate((one) => [...one.parentElement.children].indexOf(one)), i, `${language}: another kind`);
+        await becomes(() => kinds.locator("[role=radio][aria-checked=true]").evaluate((one) => [...one.parentElement.querySelectorAll("[role=radio]")].indexOf(one)), i, `${language}: another kind`);
         same(await tall(sheet), at, `${language}: the sheet is as high as before`);
       }
       await page.setViewportSize({ width: 320, height: 568 });
@@ -9269,7 +9269,7 @@ await run({
     same(await done(), ["Add the ready shortcut", "Press ▶ in it once"], "what is done for certain");
     // Whoever would rather do it by hand is shown how, from the beginning of it.
     await app.getByRole("button", { name: "Set it up manually" }).click();
-    await becomes(steps, ["Copy your address", "Start a shortcut", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Let it run while locked", "Press ▶ once"], "the same by hand");
+    await becomes(steps, ["Copy your address", "Start a shortcut", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Put a variable into each", "Let it run while locked", "Press ▶ once"], "the same by hand");
     same(await app.locator(".pay-steps, .pay-given").evaluateAll((both) => both.map((one) => [one.className.split(" ").at(-1), one.getBoundingClientRect().top > 60])),
       [["pay-given", true], ["pay-steps", true]], "seen from its first step, under the way back");
     same(await done(), [], "nobody knows how far they are with that");
@@ -9278,13 +9278,35 @@ await run({
     const address = await copied();
     same(/^https:\/\/non-bank\.app\/pay\/[0-9A-Za-z]{22}$/.test(address), true, `an address of the user's own: ${address}`);
     same(await text(app.locator(".pay-action"))(), `Get contents of ${address.replace("https://", "")} Method POST Request Body JSON shop Merchant sum Amount`, "the action as it has to look");
-    same(await text(app.locator(".pay-steps > li").nth(4).locator("p").first())(), "Call them shop and sum, as below. For what is in them, choose Transaction over the keys, tap that word and pick Merchant or Amount.", "what the payment is called there");
-    await app.getByRole("button", { name: "Take the ready shortcut" }).click();
-    await becomes(async () => (await steps()).length, 4, "and back");
+    // The hardest of them is told tap by tap: where the payment is to be found, and what of it goes where.
+    const taps = () => app.locator(".pay-taps > li").allInnerTexts();
+    same(await text(app.locator(".pay-steps > li").nth(4).locator("p").first())(), "At the bottom, under the request body, tap Add new field, pick Text, and call the field shop. Add the second one the same way: sum.", "first the fields");
+    same(await taps(), [
+      "Tap the empty place to the right of shop.",
+      "At the start of the row over the keys, tap Select Variable.",
+      "The whole shortcut opens. Right under its top block, tap Transaction.",
+      "Transaction is in the field now. Tap it there.",
+      "Pick Merchant, and pull the list down.",
+      "The same with sum, only pick Amount.",
+    ], "and then what goes into them, on iOS 27");
+    // The way back is there with the other iOS as well: nothing under it moves when that is looked at.
+    const top = () => app.locator(".pay-steps").evaluate((list) => Math.round(list.getBoundingClientRect().top));
+    const stood = await top();
+    await app.getByRole("radio", { name: "iOS 17–26" }).click();
+    await becomes(taps, [
+      "Tap the empty place to the right of shop.",
+      "In the row over the keys, tap Shortcut Input.",
+      "Those words are in the field now. Tap them there.",
+      "Pick Merchant, and close the list.",
+      "The same with sum, only pick Amount.",
+    ], "before iOS 27 it stands over the keys itself");
+    same(await top(), stood, "the list begins where the other one did");
+    await app.getByRole("button", { name: "Take the ready shortcut for iOS 27" }).click();
+    await becomes(async () => [(await steps()).length, await app.getByRole("radio", { name: "iOS 27" }).getAttribute("aria-checked")], [4, "true"], "and back, to the iOS that it is for");
     // Up to iOS 26 an automation can't be given along.
     await app.getByRole("radio", { name: "iOS 17–26" }).click();
-    await becomes(steps, ["Copy your address", "Start an automation", "Tick your cards", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Press ▶ once"], "on iOS 17 to 26");
-    same(await app.locator(".pay-by-hand").count(), 0, "there is only this way");
+    await becomes(steps, ["Copy your address", "Start an automation", "Tick your cards", "Add Get Contents of URL", "Open it with the arrow", "Add two text fields", "Put a variable into each", "Press ▶ once"], "on iOS 17 to 26");
+    same(await app.locator(".pay-by-hand, .pay-given").count(), 0, "there is only this way");
     // The first payment gets through while the steps are on the screen.
     await paid(page, app, SHOPS[0]);
     await becomes(head, "It’s on", "it works");
@@ -9351,9 +9373,18 @@ await run({
     await becomes(tapped, "1", "on its way again", 9000);
     await second.click();
     await becomes(async () => [await tapped(), (await plays())[1]], ["0", true], "tapped itself, it begins anew");
+    await becomes(tapped, "2", "and goes on", 9000);
     await bring(0);
     await becomes(plays, [true, false, false, false], "another one has come into sight, and only that one plays");
-    same(await tapped(), "0", "the one from before shows where to begin");
+    const where = () => second.locator(".show-hand").evaluate((hand) => new DOMMatrix(getComputedStyle(hand).transform).toString());
+    await still(second.locator(".show-hand"));
+    const left = [await tapped(), await where()];
+    same(left[0] === "0", false, `the one from before stays as it is, for as long as one can see it: ${left}`);
+    await page.waitForTimeout(1500);
+    same([await tapped(), await where()], left, "neither what is on it moves nor the paw");
+    // Further up, it is out of sight.
+    await app.locator(".pay-page").evaluate((page) => { page.closest(".scroll").scrollTop = 0; });
+    await becomes(tapped, "0", "and then it shows where to begin");
     same(page.errors, [], "errors");
   },
 
@@ -9372,7 +9403,10 @@ await run({
       const [x, y] = [ring.left + ring.width / 2, ring.top + ring.height / 2];
       const under = document.elementsFromPoint(x, y).find((one) => !hand.contains(one));
       const clear = own.dataset.end === "top" ? y < whole.bottom - soft : y > whole.top + soft;
-      return { at, tap: [own.querySelector(`[data-tap="${at}"]`).contains(under), clear, hand.getAnimations().length].join() };
+      // Where the taps are written down as well, the line that is lit is the one of this tap.
+      const [accent, lines] = [getComputedStyle(own).getPropertyValue("--accent"), [...own.parentElement.querySelectorAll(".pay-taps > li")]];
+      const lit = lines.flatMap((line, i) => (getComputedStyle(line).getPropertyValue("--plate") === accent ? [i] : [])).join();
+      return { at, tap: [own.querySelector(`[data-tap="${at}"]`).contains(under), clear, hand.getAnimations().length, lines.length === 0 || lit === at].join() };
     };
     /** Goes through all the pictures of a way, and gives how many taps each has. */
     const through = async (way, count) => {
@@ -9388,16 +9422,73 @@ await run({
           else if (at === "0" && seen.size > 0) break;
           await page.clock.runFor(250);
         }
-        same([...new Set(seen.values())], ["true,true,0"], `what is tapped in picture ${taps.length + 1} of ${way} is what is meant, is seen, and got there at once: ${JSON.stringify([...seen])}`);
+        same([...new Set(seen.values())], ["true,true,0,true"], `what is tapped in picture ${taps.length + 1} of ${way} is what is meant, is seen, got there at once, and is what is said just then: ${JSON.stringify([...seen])}`);
         taps.push(seen.size);
       }
       return taps;
     };
     same(await through("the ready shortcut", 4), [2, 4, 3, 2], "with the shortcut that is given along");
     await app.getByRole("button", { name: "Set it up manually" }).click();
-    same(await through("iOS 27 by hand", 5), [3, 3, 3, 3, 2], "by hand");
+    same(await through("iOS 27 by hand", 7), [3, 3, 3, 4, 5, 3, 2], "by hand");
     await app.getByRole("radio", { name: "iOS 17–26" }).click();
-    same(await through("an earlier iOS", 5), [3, 3, 3, 3, 2], "and as it was before");
+    same(await through("an earlier iOS", 7), [3, 3, 3, 3, 4, 4, 2], "and as it was before");
+    same(page.errors, [], "errors");
+  },
+
+  "a row of choices has one plate, which passes beneath their words on its way from one to another, wherever it is sent from": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "AI and API").click();
+    const row = app.locator(".access-page .segmented");
+    await row.waitFor();
+    /** Chooses one, holds the plate up on its way there, and says where it is, how many there are, and which of the words it covers. */
+    const onItsWay = (name, ms) => row.evaluate(async (row, [name, ms]) => {
+      const choices = [...row.querySelectorAll("[role=radio]")];
+      const from = choices.findIndex((one) => one.getAttribute("aria-checked") === "true");
+      choices.find((one) => one.textContent === name).click();
+      await new Promise(requestAnimationFrame);
+      const plate = row.querySelector(".segmented-plate");
+      const [way] = plate.getAnimations();
+      way.pause();
+      way.currentTime = ms;
+      const [is, was, next] = [plate, choices[from], choices[1 - from]].map((one) => one.getBoundingClientRect().left);
+      const covered = choices.map((one) => one.lastElementChild).filter((word) => {
+        const it = word.getBoundingClientRect();
+        const pile = document.elementsFromPoint(it.left + it.width / 2, it.top + it.height / 2);
+        return pile.includes(plate) && pile.indexOf(plate) < pile.indexOf(word);
+      });
+      const said = [(is - was) / (next - was) > 0.05 && (is - was) / (next - was) < 0.95, row.querySelectorAll(".segmented-plate").length, covered.length];
+      way.play();
+      return said;
+    }, [name, ms]);
+    /** Where it lies in the end: just under the one that is chosen. */
+    const lies = () => row.evaluate((row) => {
+      const [plate, chosen] = [row.querySelector(".segmented-plate"), row.querySelector("[aria-checked=true]")].map((one) => one.getBoundingClientRect());
+      return ["left", "top", "width", "height"].map((side) => Math.round(plate[side] - chosen[side])).join();
+    });
+    same(await lies(), "0,0,0,0", "under the first one from the beginning");
+    same(await onItsWay("API", 60), [true, 1, 0], "to the right");
+    await becomes(lies, "0,0,0,0", "it is there");
+    same(await onItsWay("AI", 60), [true, 1, 0], "and back");
+    await becomes(lies, "0,0,0,0", "it is back");
+    // Sent back before it has got there, it turns where it is.
+    const turned = await row.evaluate(async (row) => {
+      const [first, second] = row.querySelectorAll("[role=radio]");
+      const plate = row.querySelector(".segmented-plate");
+      const left = () => plate.getBoundingClientRect().left;
+      second.click();
+      await new Promise(requestAnimationFrame);
+      const [way] = plate.getAnimations();
+      way.pause();
+      way.currentTime = 90;
+      const before = left();
+      way.play();
+      first.click();
+      await new Promise(requestAnimationFrame);
+      return Math.abs(left() - before) < second.getBoundingClientRect().width / 3;
+    });
+    same(turned, true, "it doesn’t jump");
+    await becomes(lies, "0,0,0,0", "and lies where it began");
     same(page.errors, [], "errors");
   },
 
@@ -9421,7 +9512,7 @@ await run({
     };
     const [iphone, mac] = ["(iPhone; CPU iPhone OS 18_7 like Mac OS X)", "(Macintosh; Intel Mac OS X 10_15_7)"].map((where) => `Mozilla/5.0 ${where} AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148`);
     same(await chosen(iphone, true), ["iOS 27", 4], "an iPhone with iOS 27: hardly anything to do");
-    same(await chosen(iphone, false), ["iOS 17–26", 7], "one with an earlier iOS: all of it by hand");
+    same(await chosen(iphone, false), ["iOS 17–26", 8], "one with an earlier iOS: all of it by hand");
     // Telegram on a computer says nothing about the iPhone in the pocket, and its own age doesn't matter.
     same(await chosen(mac, false), ["iOS 27", 4], "an old Mac");
   },

@@ -19,6 +19,13 @@
 .pay-steps b strong { font-weight: inherit; color: var(--accent); }
 :root[data-shade="dark"] .pay-steps b strong { color: var(--on-field-2); }
 .pay-steps .button { margin-top: 10px; min-height: 46px; font-size: 16px; }
+/* A step that is told tap by tap. While its picture plays, the line it is at is the one that is lit: the last one belongs to what comes when all the taps are done. */
+.pay-taps { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; counter-reset: tap; font-size: 14px; line-height: 19px; color: var(--ink-2); }
+.pay-taps > li { --plate: var(--fill); --digit: var(--ink-2); position: relative; padding-left: 28px; counter-increment: tap; }
+.pay-taps > li::before { content: counter(tap); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 19px; height: 19px; border-radius: 6px; background: var(--plate); font: 600 12px/1 var(--display); color: var(--digit); }
+.pay-taps > li, .pay-taps > li::before { transition: color 0.25s, background-color 0.25s; }
+:is(.pay-steps > li:has(> .show[data-plays][data-at="0"]) .pay-taps > :nth-child(1), .pay-steps > li:has(> .show[data-plays][data-at="1"]) .pay-taps > :nth-child(2), .pay-steps > li:has(> .show[data-plays][data-at="2"]) .pay-taps > :nth-child(3), .pay-steps > li:has(> .show[data-plays][data-at="3"]) .pay-taps > :nth-child(4), .pay-steps > li:has(> .show[data-plays][data-at="4"]) .pay-taps > :nth-child(5), .pay-steps > li:has(> .show[data-plays][data-at="5"]) .pay-taps > :nth-child(6)) { --plate: var(--accent); --digit: var(--on-accent); color: var(--ink); }
+.pay-steps > li > .pay-like { margin-top: 14px; }
 /* The way back to the ready shortcut stands over the steps that were asked for instead of it. It comes into sight with the switch over it. */
 .pay-page > .pay-given { justify-self: start; min-height: 44px; margin: 0 4px; scroll-margin-top: calc(var(--top) + 86px); }
 .pay-given + .pay-steps { margin-top: 0; }

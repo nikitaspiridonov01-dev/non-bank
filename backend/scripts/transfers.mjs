@@ -8,10 +8,14 @@
 // or in GitHub: Actions → miniapp → Run workflow → "transfers". It prints
 // how many transfers came and what is said of each, never the key. It runs
 // the server's own code as it is, so Node has to be 22.18 or later.
+//
+// It asks no faster than the server does, and so takes about a minute: once
+// it didn't, and the owner of the key had a letter about it.
 
 import { TOKEN_PROGRAM, tokenAccount } from "../../packages/core/src/chains/index.ts";
 import { movesSolana } from "../../packages/server/src/solana.ts";
 import { questionsAbout } from "../../packages/server/src/wallets.ts";
+import { costOf, turnFor } from "../src/transfers.ts";
 
 const key = (process.env.ALCHEMY_KEY ?? "").trim();
 if (!key) throw new Error("ALCHEMY_KEY is not set");
@@ -35,7 +39,11 @@ const NETWORKS = [
   ["plasma", "plasma", "0xb8ce59fc3717ada4c02eadf9682a9e934f625ebb"],
 ];
 
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** What is asked of the index of all networks has no name to know its cost by, and is taken for a dear one. */
 async function ask(url, body, headers = {}) {
+  await pause(turnFor(costOf(Array.isArray(body) ? body : [body])));
   const began = Date.now();
   try {
     const answer = await fetch(url, {
@@ -139,7 +147,6 @@ console.log(`  ${beat.status} | the first block at ${Number(now?.timestamp) - Nu
 // Solana's node speaks otherwise: what happened at an account comes whole, with all that anybody held in each transaction. It is asked
 // for here with the server's own question, and read by the server's own code: how many transfers it finds, of what, and how long that takes.
 console.log("\nSolana");
-const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const NODE = "https://solana-mainnet.g.alchemy.com/v2";
 const solana = async (body) => {
   // The key has only so many units a second, and what was asked above has used them up for a while.
@@ -156,7 +163,6 @@ const FOUNDER = "86xCnPeV69n6t3DnyGvkKobf9FdN2H9oiVDdaMpo2MMY";
 const DOLLARS = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const purse = tokenAccount(FOUNDER, DOLLARS, TOKEN_PROGRAM);
 const count = (moves, by) => moves.reduce((sums, move) => ({ ...sums, [by(move)]: (sums[by(move)] ?? 0) + 1 }), {});
-await pause(10_000);
 const kept = await solana({ jsonrpc: "2.0", id: 1, method: "getTokenAccountsByOwner", params: [FOUNDER, { mint: DOLLARS }, { encoding: "jsonParsed" }] });
 console.log(`  its dollars: ${kept.said?.result ? (kept.said.result.value ?? []).some(({ pubkey }) => pubkey === purse) ? "are where they were worked out to be" : "aren't there" : refused(kept)}`);
 for (const [what, at] of [["the wallet itself", FOUNDER], ["where its dollars are", purse], ["a wallet nobody used", "8hqQd2eXvUd2sLTYyGLTjGJzXfYGqSmjGwvWnaWZ1111"]]) {

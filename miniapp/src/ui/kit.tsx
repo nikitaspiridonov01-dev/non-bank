@@ -1,6 +1,6 @@
 import type { Minor } from "@nonbank/core";
 import { AnimatePresence, type HTMLMotionProps, PresenceContext, motion, useMotionValue, usePresence, useTransform } from "motion/react";
-import { type ContextType, type ReactNode, type Ref, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ContextType, type ReactNode, type Ref, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { t } from "../i18n/index.ts";
 import { useBack } from "../lib/back.ts";
@@ -11,7 +11,7 @@ import { haptic } from "../telegram.ts";
 import { letGo, restKeys, typing } from "./frame.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import { Pic } from "./Pic.tsx";
-import { run, shakeHead } from "./moves.ts";
+import { layOver, run, shakeHead } from "./moves.ts";
 import { keep } from "./pull.ts";
 import { Rise, pullable } from "./rise.ts";
 import { underway } from "./slide.ts";
@@ -284,24 +284,38 @@ export function Swipe({ label, icon, danger = false, onSwipe, children }: {
   );
 }
 
+/** How long the plate under the chosen one takes to the next. */
+const PLATE_MS = 260;
 /**
  * A few choices side by side, all of them read whole. How long their words
  * are depends on the language, and how much room there is on the phone. Four
  * that would stand close to one another go in two rows, and five always do.
  * Fewer are set tighter where they would run over the end, and then a little
  * smaller. What is too long even so, a name perhaps, is cut in its place.
+ *
+ * There is one plate, and it lies under all of them: on its way to the next
+ * it passes beneath the words, and none of them is covered. The browser
+ * moves it by itself, whatever the page has to draw for the new choice.
  */
 export function Segmented<T extends string>({ value, options, onChange, label }: {
   value: T; options: readonly { value: T; label: string }[]; onChange: (value: T) => void; label: string;
 }) {
-  const id = useId();
   const row = useRef<HTMLDivElement>(null);
+  const plate = useRef<HTMLSpanElement>(null);
   const said = options.map((option) => option.label).join("\n");
   const count = options.length;
+  /** Under the one that is chosen now, if any is. */
+  const lay = (ms: number) => {
+    // Another font may come when the row is gone already.
+    if (!row.current || !plate.current) return;
+    const chosen = row.current.querySelector<HTMLElement>("[aria-checked=true]");
+    plate.current.hidden = !chosen;
+    if (chosen) layOver(plate.current, chosen, ms);
+  };
   useLayoutEffect(() => {
     const element = row.current!;
-    const fit = () => {
-      const [first, last] = [element.firstElementChild as HTMLElement, element.lastElementChild as HTMLElement];
+    const spread = () => {
+      const [first, last] = [element.children[1] as HTMLElement, element.lastElementChild as HTMLElement];
       delete element.dataset.rows;
       for (const tight of ["", "1", "2", "3", "4"]) {
         if (tight) element.dataset.tight = tight;
@@ -311,6 +325,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
         if (count > 3) { element.dataset.rows = String(Math.ceil(count / 2)); return; }
       }
     };
+    const fit = () => { spread(); lay(0); };
     fit();
     // Letters of another font are not as wide.
     void document.fonts.ready.then(fit);
@@ -318,12 +333,13 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     watch.observe(element);
     return () => watch.disconnect();
   }, [said, count]);
+  useLayoutEffect(() => lay(PLATE_MS), [value]);
   return (
     <div ref={row} className="segmented" role="radiogroup" aria-label={label}>
+      <span ref={plate} className="segmented-plate" />
       {options.map((option) => (
         <Tap key={option.value} role="radio" aria-checked={option.value === value} feel={option.value === value ? null : "select"}
           onClick={() => onChange(option.value)}>
-          {option.value === value && <motion.span layoutId={id} className="segmented-thumb" transition={spring.quick} />}
           <span>{option.label}</span>
         </Tap>
       ))}
@@ -334,7 +350,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
   return (
     <Tap className={on ? "switch on" : "switch"} role="switch" aria-checked={on} aria-label={label} feel="select" onClick={() => onChange(!on)}>
-      <motion.span layout transition={spring.quick} />
+      <span />
     </Tap>
   );
 }

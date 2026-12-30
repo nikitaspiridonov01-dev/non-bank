@@ -1,7 +1,7 @@
 /* A piece of an iPhone in which a step is tapped through by a paw (Show.tsx). All of it is measured by its width: 1em is ten dots on most phones, and the same part of it on the others. The colors are the iPhone's own, by day and by night. */
-.show { --there: #f2f2f7; --there-card: #fff; --there-over: #fff; --there-asks: #fff; --there-ink: #111114; --there-line: rgb(60 60 67 / 0.17); --there-word: rgb(60 60 67 / 0.17); --there-blue: #007aff; --there-chip: rgb(0 122 255 / 0.1); --there-green: #34c759; --there-off: #dcdce1; --there-round: rgb(118 118 128 / 0.13); --there-rim: #17171a; --there-glass: rgb(255 255 255 / 0.94); --there-shade: rgb(0 0 0 / 0.13);
+.show { --there: #f2f2f7; --there-card: #fff; --there-over: #fff; --there-asks: #fff; --there-ink: #111114; --there-pale: rgb(60 60 67 / 0.5); --there-line: rgb(60 60 67 / 0.17); --there-word: rgb(60 60 67 / 0.17); --there-blue: #007aff; --there-chip: rgb(0 122 255 / 0.1); --there-green: #34c759; --there-off: #dcdce1; --there-round: rgb(118 118 128 / 0.13); --there-rim: #17171a; --there-glass: rgb(255 255 255 / 0.94); --there-shade: rgb(0 0 0 / 0.13); --there-keys: #d3d5dc; --there-key: #fff;
   position: relative; width: 100%; max-width: 340px; margin-top: 12px; overflow: hidden; contain: layout paint; font: 400 13px/1.25 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: var(--there-ink); user-select: none; -webkit-user-select: none; }
-:root[data-shade="dark"] .show { --there: #000; --there-card: #2c2c2e; --there-over: #1c1c1e; --there-asks: #343438; --there-ink: #fff; --there-line: rgb(255 255 255 / 0.13); --there-word: rgb(255 255 255 / 0.2); --there-blue: #0a84ff; --there-chip: rgb(10 132 255 / 0.17); --there-green: #30d158; --there-off: #58585c; --there-round: rgb(255 255 255 / 0.13); --there-rim: #35353b; --there-glass: rgb(44 46 50 / 0.96); --there-shade: rgb(0 0 0 / 0.4); }
+:root[data-shade="dark"] .show { --there: #000; --there-card: #2c2c2e; --there-over: #1c1c1e; --there-asks: #343438; --there-ink: #fff; --there-pale: rgb(235 235 245 / 0.42); --there-line: rgb(255 255 255 / 0.13); --there-word: rgb(255 255 255 / 0.2); --there-blue: #0a84ff; --there-chip: rgb(10 132 255 / 0.17); --there-green: #30d158; --there-off: #58585c; --there-round: rgb(255 255 255 / 0.13); --there-rim: #35353b; --there-glass: rgb(44 46 50 / 0.96); --there-shade: rgb(0 0 0 / 0.4); --there-keys: #242428; --there-key: #57575c; }
 .show i { font-style: normal; }
 .show svg { display: block; flex: none; width: 1.7em; height: 1.7em; }
 /* The iPhone: its rim, and its screen. The end that isn't seen goes softly into the page, and is over a little before the page has covered it: the two ends rounded to dots one by one left a hair of the rim. */
@@ -11,23 +11,28 @@
 .show-screen { position: relative; height: 100%; overflow: hidden; border-radius: inherit; background: var(--there); }
 .show[data-end="top"] .show-screen { border-radius: 3.6em 3.6em 0 0; }
 .show[data-end="bottom"] .show-screen { border-radius: 0 0 3.6em 3.6em; }
-.show::after { content: ""; position: absolute; inset: auto 0 0; height: 3.6em; background: linear-gradient(transparent, var(--page) 92%); pointer-events: none; }
-.show[data-end="bottom"]::after { inset: 0 0 auto; background: linear-gradient(var(--page) 8%, transparent); }
-/* Its pages: the next one comes from the side, a sheet from below. */
+/* It reaches over the edge for the same reason: a hair of the paw was left there. */
+.show::after { content: ""; position: absolute; inset: auto 0 -2px; height: 3.7em; background: linear-gradient(transparent, var(--page) 90%); pointer-events: none; }
+.show[data-end="bottom"]::after { inset: -2px 0 auto; background: linear-gradient(var(--page) 10%, transparent); }
+/* Its pages: the next one comes from the side, a sheet from below. What a sheet lies over is darkened by a page of its own: a shadow as large as that would have to be painted anew in every frame. */
 .show-page { position: absolute; inset: 0; background: var(--there); }
 .show-page[data-is="next"] { transform: translateX(100%); visibility: hidden; }
 .show-page[data-is="past"] { transform: translateX(-25%); visibility: hidden; }
-.show-page[data-comes="below"] { top: 3.4em; border-radius: 2.8em 2.8em 0 0; background: var(--there); box-shadow: 0 0 0 40em var(--there-shade); overflow: hidden; }
-:root[data-shade="dark"] .show-page[data-comes="below"], :root[data-shade="dark"] .show-page[data-comes="below"] .show-page { background: var(--there-over); }
-.show-page[data-comes="below"][data-is] { transform: translateY(102%); box-shadow: 0 0 0 40em transparent; }
-.show-page[data-comes="under"][data-is] { transform: none; }
+.show-shade { position: absolute; inset: 0; background: var(--there-shade); pointer-events: none; }
+.show-shade[data-is] { opacity: 0; }
+.show-page:is([data-comes="below"], [data-comes="low"]) { top: 3.4em; border-radius: 2.8em 2.8em 0 0; overflow: hidden; }
+.show-page[data-comes="low"] { top: 8.6em; }
+:root[data-shade="dark"] .show-page:is([data-comes="below"], [data-comes="low"]), :root[data-shade="dark"] .show-page[data-comes="below"] .show-page { background: var(--there-over); }
+.show-page:is([data-comes="below"], [data-comes="low"])[data-is] { transform: translateY(102%); }
+.show-page:is([data-comes="under"], [data-comes="over"])[data-is] { transform: none; }
+.show-page[data-comes="over"][data-is] { opacity: 0; }
 .show-page[data-comes="far"][data-is] { transform: scale(0.8); opacity: 0; }
 /* What isn't to be read, and what is. */
 .show-line { display: inline-block; height: 0.9em; border-radius: 0.45em; background: var(--there-word); vertical-align: -0.05em; }
 .show-says, .show-list > div, .show-more > div, .show-title, .show-head, .show-offer { font-size: 1.3em; }
 .show :is(.show-says, .show-list > div, .show-more > div, .show-title, .show-head, .show-offer) .show-line { height: 0.7em; font-size: 0.77em; }
 .show-app { flex: none; display: grid; place-items: center; width: 1.9em; height: 1.9em; border-radius: 0.45em; background: var(--there-word); }
-svg.show-app { background: none; filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.5)); }
+svg.show-app { background: none; }
 .show-app[data-sign] { background: var(--there-blue); color: #fff; }
 .show-app[data-sign="get"] { background: var(--there-green); }
 .show .show-app[data-sign] svg { width: 1.3em; height: 1.3em; }
@@ -39,9 +44,14 @@ svg.show-app { background: none; filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.5))
 .show-title > :last-child:not(:first-child, .show-line) { margin-left: auto; }
 .show-head { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.45em; height: 3.6em; padding-top: 0.5em; font-weight: 600; }
 .show-head > .show-round:first-child { position: absolute; left: 1em; }
-.show-head > .show-round:last-child:not(:first-child) { width: 1.2em; height: 1.2em; }
-.show-head > .show-round:last-child:not(:first-child) svg { width: 0.8em; height: 0.8em; }
+.show-head:not([data-asks]) > .show-round:last-child:not(:first-child) { width: 1.2em; height: 1.2em; }
+.show-head:not([data-asks]) > .show-round:last-child:not(:first-child) svg { width: 0.8em; height: 0.8em; }
+.show-head[data-asks] > .show-round:last-child { position: absolute; right: 1em; }
 .show-head > .show-app { width: 1.5em; height: 1.5em; }
+/* One that can be pulled down has something to take hold of. */
+.show-page[data-comes="low"]::before { content: ""; position: absolute; left: 50%; top: 0.9em; width: 3.6em; height: 0.45em; margin-left: -1.8em; border-radius: 0.25em; background: var(--there-word); }
+.show-page[data-comes="low"] > .show-title { gap: 0.5em; padding-top: 0.9em; }
+.show .show-page[data-comes="low"] > .show-title > strong { margin-left: 0; font-weight: 600; }
 /* The shortcuts there are. */
 .show-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 1em; padding: 0.2em 1.4em; }
 .show-tile { position: relative; display: grid; align-content: space-between; height: 7.6em; padding: 1em 1.1em; border-radius: 2em; background: var(--there-card); }
@@ -62,6 +72,12 @@ svg.show-app { background: none; filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.5))
 .show-block { position: relative; border-radius: 2em; background: var(--there-card); }
 .show-block + .show-block { margin-top: 1em; }
 .show-block + .show-block::before { content: ""; position: absolute; left: 50%; top: -1em; width: 0.15em; height: 1em; background: var(--there-word); }
+/* What a block hands on hangs between it and the next one. Where that is what is chosen from, nothing else is bright. */
+.show-given { position: relative; z-index: 1; display: grid; justify-items: center; margin: 1em 0; font-size: 1.35em; }
+.show-given::before, .show-given::after { content: ""; position: absolute; left: 50%; top: -1em; width: 0.11em; height: 1em; background: var(--there-word); }
+.show-given::after { top: 100%; }
+.show .show-given > u { padding: 0.25em 0.6em; font-weight: 600; }
+.show-page[data-comes="over"] .show-block { opacity: 0.42; }
 .show-says { position: relative; padding: 0.55em 2.3em 0.55em 0.95em; font-size: 1.42em; line-height: 1.62; }
 .show-sign { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; margin-right: 0.55em; border-radius: 0.32em; background: var(--there-green); color: #fff; vertical-align: -0.32em; }
 .show .show-sign svg { width: 0.95em; height: 0.95em; }
@@ -70,29 +86,49 @@ svg.show-app { background: none; filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.5))
 .show [data-sign="card"] > .show-says .show-sign svg { width: 1.3em; height: 1.3em; }
 .show u { padding: 0.1em 0.42em; border-radius: 0.4em; background: var(--there-chip); color: var(--there-blue); text-decoration: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .show-address { white-space: nowrap; }
+.show u > svg { display: inline-block; width: 1.2em; height: 1.2em; margin-right: 0.3em; vertical-align: -0.26em; }
 .show u.show-blank { display: inline-block; width: 5em; height: 1.25em; padding: 0; vertical-align: -0.28em; }
 .show-gone { position: absolute; right: 0.75em; top: 0.78em; display: grid; place-items: center; width: 1.3em; height: 1.3em; border-radius: 50%; background: var(--there-round); opacity: 0.6; }
 .show .show-gone svg { width: 0.85em; height: 0.85em; }
 .show-arrow { display: inline-grid; place-items: center; width: 1.3em; height: 1.3em; border: 0.11em solid var(--there-blue); border-radius: 50%; color: var(--there-blue); vertical-align: -0.28em; }
 .show .show-arrow svg { width: 0.9em; height: 0.9em; }
 .show-block[data-open] .show-arrow { transform: rotate(90deg); }
-/* What there is under it once the arrow has been tapped: rows, each as high as the others. */
-.show-more { height: 0; overflow: hidden; border-radius: 0 0 2em 2em; }
+/* What there is under it once the arrow has been tapped: rows, each as high as the others, and as many of them as `--rows` says. */
+.show-more { height: calc(var(--rows) * 2.99em); overflow: hidden; border-radius: 0 0 2em 2em; }
 .show-more > div { display: flex; align-items: center; justify-content: space-between; gap: 1em; height: 2.3em; padding: 0 1.05em; border-top: 0.08em solid var(--there-line); }
-.show-block[data-open] > .show-more { height: 8.97em; }
+/* What is sent along, each with its name and with what is in it, and the row that brings one more. */
+.show-more > :is(.show-field, .show-add) { justify-content: flex-start; gap: 0.75em; }
+.show-more > .show-field:not([data-shown]) { height: 0; opacity: 0; }
+.show-more .show-round { width: 1.3em; height: 1.3em; color: #fff; }
+.show .show-more .show-round svg { width: 0.95em; height: 0.95em; stroke-width: 3; }
+.show-round[data-sign="minus"] { background: #ff453a; }
+.show-round[data-sign="plus"] { background: var(--there-green); }
+.show-add { color: var(--there-pale); }
+.show-add[data-other] { opacity: 0.6; }
+.show-field > strong { flex: none; width: 3.6em; font-weight: 400; }
+.show-field > span { flex: 1; }
+.show-field > span > u { font-size: 0.92em; white-space: nowrap; }
+.show-field em { display: block; padding: 0.4em 0; font-style: normal; color: var(--there-pale); }
+/* The keys, and the row over them with what can be put in instead of letters. Both reach over the end of what is seen. */
+.show-keys { position: absolute; inset: auto 0 0; height: 9.6em; display: grid; grid-template-rows: auto 1fr; gap: 0.7em; }
+.show-keys:not([data-shown]) { transform: translateY(102%); visibility: hidden; }
+.show-bar { display: flex; align-items: center; gap: 0.8em; padding: 0 1.2em; }
+.show-bar > div { flex: 1; display: flex; align-items: center; gap: 1.3em; height: 3.4em; padding: 0 1.4em; border-radius: 1.7em; background: var(--there-asks); box-shadow: 0 0 0 0.08em var(--there-line), 0 0.3em 1.4em rgb(0 0 0 / 0.16); overflow: hidden; }
+.show-bar strong { flex: none; font-size: 1.2em; font-weight: 500; }
+.show-bar .show-line { flex: none; height: 0.9em; }
+.show-bar > .show-round { width: 3.4em; height: 3.4em; background: var(--there-asks); box-shadow: 0 0 0 0.08em var(--there-line), 0 0.3em 1.4em rgb(0 0 0 / 0.16); }
+.show-letters { padding: 1em 0.9em 0; border-radius: 2em 2em 0 0; background: var(--there-keys); }
+.show .show-letters svg { width: 100%; height: auto; fill: var(--there-key); }
 /* An automation that is off is only the outline of one, and that is said over it. */
-.show-off { height: 0; overflow: hidden; opacity: 0; }
+.show-off { height: 0; overflow: hidden; opacity: 0; visibility: hidden; }
 .show-off > div { display: flex; align-items: center; gap: 0.6em; height: 2.7em; margin: 0.75em 0.8em 0; padding: 0 1.1em; border-radius: 1.4em; background: var(--there-round); }
 .show .show-off svg { width: 1.6em; height: 1.6em; }
-.show-block[data-off] { background: none; }
-.show-block[data-off]::after { content: ""; position: absolute; inset: 0; border: 0.14em dashed var(--there-word); border-radius: inherit; pointer-events: none; }
-.show-block[data-off] > .show-off { height: 3.3em; opacity: 1; }
+.show-block[data-off] { background: transparent; }
+.show-block[data-sign="card"]::after { content: ""; position: absolute; inset: 0; border: 0.14em dashed var(--there-word); border-radius: inherit; opacity: 0; pointer-events: none; }
+.show-block[data-off]::after { opacity: 1; }
+.show-block[data-off] > .show-off { height: 3.3em; opacity: 1; visibility: visible; }
 .show-block[data-off] > .show-says .show-sign { color: #85858b; }
-.show-block:not([data-off])[data-open]:has(.show-notify) > .show-more { height: 11.96em; }
-.show-body { opacity: 0; }
-.show-body[data-shown] { opacity: 1; }
-.show-block[data-open] > .show-more:has(.show-body) { height: 2.99em; }
-.show-block[data-open] > .show-more:has(.show-body[data-shown]) { height: 5.98em; }
+.show-body:not([data-shown]) { opacity: 0; }
 /* Switches and ticks. */
 .show-toggle { flex: none; position: relative; width: 3.3em; height: 1.55em; border-radius: 0.8em; background: var(--there-off); }
 .show-toggle::after { content: ""; position: absolute; left: 0.14em; top: 0.14em; width: 1.9em; height: 1.27em; border-radius: 0.64em; background: #fff; }
@@ -135,6 +171,9 @@ svg.show-app { background: none; filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.5))
 .show-menu { position: absolute; right: 2.4em; top: 14.4em; display: grid; gap: 0.55em; width: 12em; padding: 1em 1.4em; border-radius: 1.8em; background: var(--there-asks); box-shadow: 0 0 0 0.08em var(--there-line), 0 0.6em 2.4em rgb(0 0 0 / 0.2); opacity: 0; visibility: hidden; transform: scale(0.7); transform-origin: 90% 0; }
 .show-menu[data-shown] { opacity: 1; visibility: visible; transform: none; }
 .show-menu > span { font-size: 1.3em; }
+/* What a new field is to hold is asked right under the row that brings it: the second time that is one row further down. */
+.show-menu[data-of] { right: auto; left: 4.4em; top: 17.6em; transform-origin: 0 0; }
+.show-menu[data-of="2"] { top: 20.6em; }
 /* Back here, where all of it leads. */
 .show-ours { position: absolute; inset: 0; padding: 7em 2em 0; background: var(--page); color: var(--ink); display: grid; align-content: start; gap: 0.9em; }
 .show-ours > .show-line { background: var(--fill); }
@@ -156,9 +195,13 @@ svg.show-app { background: none; filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.5))
 .show-all { position: absolute; inset: 0; }
 .show-all[data-cut] { opacity: 0; }
 @media (prefers-reduced-motion: no-preference) {
-  .show-page { transition: transform 0.42s cubic-bezier(0.25, 0.7, 0.2, 1), opacity 0.3s, visibility 0.42s, box-shadow 0.42s; }
+  .show-page, .show-keys { transition: transform 0.42s cubic-bezier(0.25, 0.7, 0.2, 1), opacity 0.3s, visibility 0.42s; }
   .show-page[data-comes="under"] { transition: none; }
-  .show-more, .show-off { transition: height 0.36s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.25s; }
+  .show-shade { transition: opacity 0.42s; }
+  /* What was chosen is ticked there before it goes. */
+  [data-comes="low"][data-is="past"] { transition-delay: 0.55s; }
+  .show-more, .show-off, .show-field { transition: height 0.36s cubic-bezier(0.3, 0.7, 0.2, 1), opacity 0.25s, visibility 0.36s; }
+  .show-block, .show-block::after { transition: background-color 0.3s, opacity 0.3s; }
   .show-arrow, .show-toggle::after, .show-paw { transition: transform 0.24s cubic-bezier(0.3, 0.7, 0.2, 1); }
   .show-toggle, .show-tick, .show-sign, .show-body, .show-tabs > i { transition: background-color 0.24s, color 0.24s, opacity 0.24s; }
   .show-ask, .show-menu { transition: opacity 0.2s, transform 0.24s, visibility 0.2s; }
@@ -166,7 +209,14 @@ svg.show-app { background: none; filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 0.5))
   .show-ring { transition: transform 0.3s ease-out, opacity 0.3s; }
   .show-all { transition: opacity 0.18s; }
   .show-tile[data-new] { animation: show-new 0.5s 0.3s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
+  /* The second field is filled in by itself, once the sheet over it is gone. */
+  .show-field > [data-late] > u { display: inline-block; animation: show-new 0.4s 1.5s cubic-bezier(0.3, 1.5, 0.6, 1) backwards; }
+  .show-field > [data-types] { animation: show-types 0.5s 0.35s steps(5) backwards; }
+  /* A picture is drawn when there is time for it, and then it comes softly. */
+  .show-phone, .show-hand { animation: show-comes 0.25s; }
 }
 /* Whoever asked for less movement has every change made over an instant all the same (base.css), which begins with how it was: the paw would be put where a thing has just been. */
 @media (prefers-reduced-motion: reduce) { .show, .show *, .show *::before, .show *::after { transition-property: none; } }
 @keyframes show-new { from { transform: scale(0.6); opacity: 0; } }
+@keyframes show-types { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes show-comes { from { opacity: 0; } }

@@ -44,8 +44,8 @@ type Version = keyof PayWords["versions"];
  * comes with it when the shortcut is given along ready-made.
  */
 const WAYS: Record<Version | "ready", readonly Step[]> = {
-  earlier: ["copy", "automation", "cards", "fetch", "open", "fields", "run"],
-  latest: ["copy", "shortcut", "fetch", "open", "payment", "locked", "run"],
+  earlier: ["copy", "automation", "cards", "fetch", "open", "names", "fields", "run"],
+  latest: ["copy", "shortcut", "fetch", "open", "names", "payment", "locked", "run"],
   ready: ["ready", "switch", "locked", "join"],
 };
 /** Those of the ready shortcut that are done for certain once it has got through. Whether its automation is on, nobody can tell from here. */
@@ -127,11 +127,11 @@ export function PayScreen({ phone }: { phone: string | null }) {
   const { shortcut } = store.desk;
   /** There is a ready one to go for. */
   const offered = READY !== null || shortcut !== null;
-  /** The steps are those of the ready one. Whoever was brought here by it has it already, wherever they got it. */
-  const given = version === "latest" && (offered || phone !== null);
-  /** The other list instead. The one for the few is asked for at the very end of the page: it is shown from its beginning, with the way back over it. */
-  const swap = () => {
-    flushSync(() => setByHand(!byHand));
+  /** There is a ready one. Whoever was brought here by it has it already, wherever they got it. */
+  const given = offered || phone !== null;
+  /** All the steps instead. They are for the few, and asked for at the very end of the page: they are shown from the beginning, with the way back over them. */
+  const seeAll = () => {
+    flushSync(() => setByHand(true));
     page.current!.querySelector(".pay-given")?.scrollIntoView({ block: "nearest" });
   };
   const [stopping, setStopping] = useState(false);
@@ -226,7 +226,8 @@ export function PayScreen({ phone }: { phone: string | null }) {
     await ask({ quiet: !on });
   };
   const heard = whose === "other" ? whose : link && link.heardAt > (again?.since ?? 0) ? link.heard : null;
-  const way = given && !byHand ? "ready" : version;
+  // It takes iOS 27 to be given an automation along with a shortcut.
+  const way = given && !byHand && version === "latest" ? "ready" : version;
 
   return (
     <div className="layer">
@@ -251,12 +252,13 @@ export function PayScreen({ phone }: { phone: string | null }) {
                   <p>{p.once}</p>
                   <Segmented value={version} onChange={setVersion} label={p.which}
                     options={(["earlier", "latest"] as const).map((value) => ({ value, label: p.versions[value] }))} />
-                  {given && byHand && <Tap className="link pay-given" onClick={swap}>{p.given}</Tap>}
+                  {/* It is there with either version, though it is for one: what stands under it would jump otherwise, each time the other one is looked at. */}
+                  {given && byHand && <Tap className="link pay-given" onClick={() => { setByHand(false); setVersion("latest"); }}>{p.given}</Tap>}
                   <Steps way={way} me={me.id} url={shown.url} waits={wanted && !shown.url} through={heard === "trial"} onCopy={() => void copy()} onAdd={offered ? add : null} />
                 </>
               )}
             <ul className="pay-limits">{p.limits.map((line) => <li key={line}><Named>{line}</Named></li>)}</ul>
-            {shown !== null && !works && way === "ready" && <Tap className="pay-by-hand" onClick={swap}>{p.byHand}</Tap>}
+            {shown !== null && !works && way === "ready" && <Tap className="pay-by-hand" onClick={seeAll}>{p.byHand}</Tap>}
           </div>
         )}
       </div>
@@ -267,6 +269,9 @@ export function PayScreen({ phone }: { phone: string | null }) {
     </div>
   );
 }
+
+/** What is to be tapped in a step that takes more than a sentence, one line for each. */
+const linesOf = (step: Step): readonly string[] => (step === "payment" || step === "fields" ? p.taps[step] : []);
 
 /** `url` is empty until it is known; `waits`: somebody has tapped to copy it, and it is on its way; `through`: the phone has got through, with nothing paid yet. */
 function Steps({ way, me, url, waits, through, onCopy, onAdd }: {
@@ -282,8 +287,9 @@ function Steps({ way, me, url, waits, through, onCopy, onAdd }: {
           <p><Named>{p.steps[step][1]}</Named></p>
           {step === "copy" && <Button icon="copy" busy={waits} onClick={onCopy}>{p.copy}</Button>}
           {step === "ready" && onAdd && <Button icon="plus" kind={done(step) ? "quiet" : "main"} onClick={onAdd}>{p.add}</Button>}
-          {(step === "fields" || step === "payment") && <Action url={url} />}
+          {linesOf(step).length > 0 && <ol className="pay-taps">{linesOf(step).map((line) => <li key={line}><Named>{line}</Named></li>)}</ol>}
           {isShown(step) && <Show step={step} me={me} />}
+          {(step === "fields" || step === "payment") && <><p className="pay-like">{p.like}</p><Action url={url} /></>}
         </li>
       ))}
     </ol>

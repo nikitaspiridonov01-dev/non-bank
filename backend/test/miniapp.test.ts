@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { NETWORKS } from "../../packages/core/src/chains/index.ts";
 import worker, { type Env } from "../src/index.ts";
 import { DB_CALLS_PER_RUN } from "../src/miniapp.ts";
+import { costOf, spent } from "../src/transfers.ts";
 import { PROVIDERS } from "../src/router.ts";
 import { verifyInitData } from "../src/telegram.ts";
 import { WEB_WORDS } from "../src/webwords.ts";
@@ -1190,17 +1191,34 @@ describe("POST /v2/wallet_moves", () => {
   const KEY = "a-key_of-the-project-0123456789";
   const none = { transfers: [] };
   /** The index: what it is asked and how, and what it says to each network. */
-  let asked: { url: string; headers: Record<string, string>; body: { id: number; method: string }[] }[];
+  let asked: { at: number; url: string; headers: Record<string, string>; body: { id: number; method: string }[] }[];
   let says: (node: string, body: { id: number }[], time: number) => Response;
   const all = (body: { id: number }[]) => Response.json(body.map(({ id }) => ({ jsonrpc: "2.0", id, result: none })));
+  /** Moves the clock on whenever there is nothing left to do but wait for it, until the work is done. Says how long that was by the clock, in seconds. */
+  const through = async <T>(work: () => Promise<T>): Promise<[T, number]> => {
+    // Only the date is held still in the other tests, and a clock that is held can't be held otherwise.
+    vi.useRealTimers();
+    const reallyLater = setTimeout;
+    vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date", "setTimeout"] });
+    let over = false;
+    const going = work().finally(() => { over = true; });
+    while (!over) {
+      await new Promise((resolve) => reallyLater(resolve, 8));
+      if (vi.getTimerCount() > 0) await vi.advanceTimersToNextTimerAsync();
+    }
+    const took = (Date.now() - NOW * 1000) / 1000;
+    vi.useRealTimers();
+    return [await going, took];
+  };
   beforeEach(() => {
     asked = [];
+    spent.length = 0;
     says = (_, body) => all(body);
     vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
       const node = /^https:\/\/([a-z]+)-mainnet\.g\.alchemy\.com\/v2$/.exec(url)?.[1];
       if (!node) throw new Error(`unexpected request to ${url}`);
       const body = JSON.parse(String(init.body));
-      asked.push({ url, headers: init.headers as Record<string, string>, body });
+      asked.push({ at: Date.now(), url, headers: init.headers as Record<string, string>, body });
       return says(node, body, asked.filter((one) => one.url === url).length);
     });
   });
@@ -1244,13 +1262,39 @@ describe("POST /v2/wallet_moves", () => {
     expect(lines.join("\n")).not.toMatch(new RegExp(`${KEY}|${ME}|ab12cd34ef`));
   });
 
-  it("asks once more a moment later when it is told that it asks too often, of the whole or of one of the questions", async () => {
-    vi.useFakeTimers({ now: NOW * 1000, toFake: ["Date", "setTimeout"], shouldAdvanceTime: true, advanceTimeDelta: 200 });
-    says = (node, body, time) => (time > 1 && node !== "gnosis" ? all(body)
+  it("asks again a moment later when it is told that it asks too often, of the whole or of one of the questions: twice, and later the second time", async () => {
+    says = (node, body, time) => (time > ({ base: 1, arb: 2 }[node] ?? 9) ? all(body)
       : node === "base" ? Response.json(body.map(({ id }) => ({ jsonrpc: "2.0", id, error: { code: 429, message: "exceeded its compute units per second capacity" } }))) : new Response("slow down", { status: 429 }));
     const app = setup({ ALCHEMY_KEY: KEY });
-    expect((await app.call(anna, "wallet_moves", { address: ME, networks: ["base", "arbitrum", "gnosis"] })).body).toEqual({ result: { moves: [], silent: ["gnosis"], unread: [] } });
-    expect(asked).toHaveLength(6);
+    const [{ body }] = await through(() => app.call(anna, "wallet_moves", { address: ME, networks: ["base", "arbitrum", "gnosis"] }));
+    expect(body).toEqual({ result: { moves: [], silent: ["gnosis"], unread: [] } });
+    const when = (node: string) => asked.filter(({ url }) => url.includes(`//${node}-`)).map(({ at }) => at - NOW * 1000);
+    expect([when("base").length, when("arb").length, when("gnosis").length]).toEqual([2, 3, 3]);
+    const [first, second, third] = when("gnosis") as [number, number, number];
+    expect([second - first >= 1200, second - first < 2500, third - second >= 3000, third - second < 6100]).toEqual([true, true, true, true]);
+  });
+
+  it("asks no faster than the key allows, whoever wants to know: what doesn't fit waits for its turn, and what would come too late isn't asked at all", async () => {
+    const eight = NETWORKS.filter((one) => one.byServer && one.family === "evm").map(({ id }) => id);
+    const app = setup({ ALCHEMY_KEY: KEY });
+    const look = (user: string, digit: string) => app.call(user, "wallet_moves", { address: `0x${digit.repeat(40)}`, networks: eight }).then(({ body }) => body.result.silent as string[]);
+    /** The most that was spent within any ten seconds. */
+    const most = () => Math.max(...asked.map(({ at }) => asked.filter((one) => one.at >= at && one.at < at + 10_000).reduce((all, { body }) => all + costOf(body), 0)));
+
+    // One wallet is asked about at once.
+    const [alone, soon] = await through(() => look(anna, "1"));
+    expect([eight.length, alone, asked.length, soon < 1]).toEqual([8, [], 8, true]);
+
+    // Of two at the same time, a part of the second waits: the app hasn't given up by then.
+    [asked, spent.length] = [[], 0];
+    const [both, later] = await through(() => Promise.all([look(anna, "1"), look(initData(2, "Boris"), "2")]));
+    expect([both, asked.length, most() <= 3000, later > 10, later < 14]).toEqual([[[], []], 16, true, true, true]);
+
+    // Of four, not all have a turn in time. Those are told of as they always are: another time.
+    [asked, spent.length] = [[], 0];
+    const [four, last] = await through(() => Promise.all(["1", "2", "3", "4"].map((digit, i) => look(initData(i + 1, "Vera"), digit))));
+    const missed = four.flat().length;
+    expect([missed > 0, asked.length + missed, most() <= 3000, last < 14]).toEqual([true, 32, true, true]);
   });
 
   it("asks nobody without a key, and says of every network that nobody reads it", async () => {

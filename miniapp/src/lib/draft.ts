@@ -35,7 +35,10 @@ export interface Draft {
   lines: readonly SplitLine[];
   /** When it was bought, as the receipt says: kept and shown with its lines, and not the date above. */
   bought?: string | null | undefined;
-  /** The group it belongs to, null once it was taken out of one. Undefined for one that has never been in any. */
+  /**
+   * The group a hand has said for it, where the people are picked. Null once that was taken back, undefined where nothing was ever said: then
+   * it is in the group whose rule takes it, if one does (lib/place.ts).
+   */
   group?: string | null | undefined;
 }
 

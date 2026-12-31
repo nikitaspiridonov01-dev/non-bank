@@ -1,16 +1,21 @@
-// Which splits come into a group by themselves.
+// Which group a split is in.
 //
 // A split is of a group when somebody says so. A group can take that work
-// off its people with a rule: every split of exactly its people is one of
-// it, or every split between people of it, with nobody from outside. The
-// server puts such splits into the group as they are saved (its groups.ts),
-// and the app shows that before it is saved, by the same reckoning: the one
-// here.
+// off whoever sees it with a rule: every split of exactly its people is one
+// of it, or every split between people of it, with nobody from outside. The
+// rule is each one's own. It says which splits *they* have in the group,
+// and it holds at every moment: with another rule, or other people in the
+// group, splits come into it and leave it by themselves. So nothing of it is
+// written down. The server keeps the rule and what a hand has said
+// (`split_people.group_id`), and where a split stands is worked out here,
+// by whoever looks (`placeOf`).
 //
 // A split is in one group. Where the rules of several would take it, the
 // one that names its people most closely has it: a group of exactly these
 // people before a larger one they are part of, the smaller before the
-// larger, and of two that are alike the one that was there first.
+// larger, and of two that are alike the one that was there first. A hand
+// can say otherwise, and then that holds whatever the rules come to be, as
+// long as someone of that group is in the split at all.
 
 /**
  * How splits come into a group. "marked": only those that are said to be of
@@ -61,10 +66,64 @@ export function groupByRule(people: Iterable<string>, groups: readonly GroupWith
   return best?.id;
 }
 
-/** The order in which groups are asked: as the server asks them. */
+/** The order in which groups are asked: the one that names the people most closely first. */
 function before(a: { id: string; exact: boolean; size: number; at: number }, b: typeof a): boolean {
   if (a.exact !== b.exact) return a.exact;
   if (a.size !== b.size) return a.size < b.size;
   if (a.at !== b.at) return a.at < b.at;
   return a.id < b.id;
+}
+
+/**
+ * A group holds what is shared with someone of it, also with someone more or
+ * someone less: that much a hand may put into it. With none of its people
+ * in a split, the split is not of that group, whatever was said before. A
+ * group nobody else is in yet has nobody to lose: what was put into it
+ * stays there.
+ */
+export function holdsGroup({ people: inside }: Pick<GroupWithRule, "people">, people: ReadonlySet<string>, me: string): boolean {
+  let others = 0;
+  for (const person of inside) {
+    if (person === me) continue;
+    if (people.has(person)) return true;
+    others++;
+  }
+  return others === 0;
+}
+
+/** Where a split stands among the groups of whoever looks at it. */
+export interface Place {
+  /** The group it is in. */
+  group: string | undefined;
+  /** A hand has put it there, where the rules alone would have it elsewhere, or nowhere. */
+  byHand: boolean;
+  /**
+   * Every group it can be in as things are: those whose rules take it, the
+   * nearest first, and the one a hand has said. With more than one of them
+   * there is something to choose.
+   */
+  among: string[];
+}
+
+/**
+ * The group a split is in for `me`: the one a hand has said, as long as it
+ * holds the split (`holdsGroup`), and else the one whose rule takes it.
+ * `people` is everyone in the split, whoever made it among them; `marked`
+ * is what a hand has said, as the server keeps it; `groups` are the ones
+ * `me` sees, each with the rule they have given it. Money handed back comes
+ * into no group by a rule: it pays what is open wherever that is, unless a
+ * hand has said where.
+ */
+export function placeOf(split: { kind: string; people: Iterable<string>; marked?: string | null | undefined }, groups: readonly GroupWithRule[], me: string): Place {
+  const people = new Set(split.people);
+  const taking = split.kind !== "expense" ? [] : groups.filter((group) => fitsRule(people, group))
+    .map(({ id, people: inside, at }) => { const size = new Set(inside).size; return { id, exact: size === people.size, size, at }; })
+    .sort((a, b) => (before(a, b) ? -1 : 1)).map(({ id }) => id);
+  const said = split.marked ? groups.find(({ id }) => id === split.marked) : undefined;
+  const hand = said && holdsGroup(said, people, me) ? said.id : undefined;
+  return {
+    group: hand ?? taking[0],
+    byHand: hand !== undefined && hand !== taking[0],
+    among: hand === undefined || taking.includes(hand) ? taking : [...taking, hand],
+  };
 }

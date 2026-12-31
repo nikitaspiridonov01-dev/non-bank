@@ -21,7 +21,9 @@
 /* How it was divided, and whether it comes back: a quiet line under the part that is open. */
 .split-how { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 8px; margin: -8px 20px -6px; }
 .split-mode { flex: 1 0 100%; font-size: 14px; text-align: center; color: var(--ink-2); }
-.split-repeats, .split-group { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; min-height: 36px; padding: 0 12px; border-radius: 999px; font: 550 14px/1.2 var(--text); }
+.split-repeats, .split-group, .split-among { display: flex; align-items: center; justify-content: center; gap: 6px; width: fit-content; min-height: 36px; padding: 0 12px; border-radius: 999px; font: 550 14px/1.2 var(--text); }
+/* More than one group would have it: the key that lets a hand say which one, in the colours of a group and only outlined. */
+.split-among { flex: none; color: var(--on-camp-2); box-shadow: inset 0 0 0 1.5px var(--camp-2); white-space: nowrap; }
 .split-repeats { color: var(--accent); background: var(--accent-soft); }
 :root[data-shade="dark"] .split-repeats { color: var(--on-field); }
 

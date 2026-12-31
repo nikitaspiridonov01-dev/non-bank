@@ -1,5 +1,6 @@
 import { DEFAULT_CATEGORIES, type Expense, type Rates } from "@nonbank/core";
-import type { Plan, Split } from "@nonbank/server";
+import type { Plan } from "@nonbank/server";
+import type { Split } from "../src/data/store.ts";
 import { describe, expect, it } from "vitest";
 import { feed, monthTotals, planned, timeline } from "../src/lib/feed.ts";
 

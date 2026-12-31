@@ -134,8 +134,12 @@ export const LEFT_GROUP = "~";
  * group pays what is owed there. Money handed over outside of any group
  * pays what is open between the two, wherever it comes from: once a friend
  * has paid all there was between them and `me`, they owe nothing in any
- * group either. So the parts always add up to the balance with a person,
- * and both of the two see the same.
+ * group either. So the parts always add up to the balance with a person.
+ *
+ * Which group a split is in is each one's own (rules.ts): what one of the
+ * two owes in a group, the other may owe outside of it. So money handed
+ * over in a group, where less than that is owed there, pays what else is
+ * open between the two, and only the rest of it stays in the group.
  */
 export function groupBalances(splits: Iterable<SplitOfGroup>, me: string, now: number = Math.floor(Date.now() / 1000)): Map<string, Map<string, ByCurrency>> {
   const pairs = new Map<string, Map<string, Open>>();
@@ -151,7 +155,7 @@ export function groupBalances(splits: Iterable<SplitOfGroup>, me: string, now: n
       const open = sums.get(currency)!;
       const amount = t.to === me ? t.amount : -t.amount;
       if (kind === "expense") owe(open, group || NO_GROUP, amount);
-      else if (group) add(open, group, amount);
+      else if (group) payIn(open, group, amount);
       else payOff(open, amount);
     }
   }
@@ -200,6 +204,14 @@ function owe(open: Open, group: string, amount: Minor): void {
   const left = against(ahead, amount);
   if (left !== amount) add(open, AHEAD, amount - left);
   add(open, group, left);
+}
+
+/** Money handed over in a group: for what is owed there first, then for what is open elsewhere. What is left of it is ahead in that group. */
+function payIn(open: Open, group: string, amount: Minor): void {
+  const owed = open.get(group) ?? 0;
+  const there = owed !== 0 && owed > 0 !== amount > 0 ? Math.sign(amount) * Math.min(Math.abs(owed), Math.abs(amount)) : 0;
+  add(open, group, there);
+  add(open, group, against(open, amount - there));
 }
 
 function payOff(open: Open, amount: Minor): void {

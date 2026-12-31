@@ -12,7 +12,7 @@
 import { LEFT_GROUP, MAX_GROUPS, MAX_GROUP_PEOPLE } from "../../core/src/index.ts";
 import { type Context, appLink, groupLink, pictureLink } from "./context.ts";
 import { ApiError } from "./errors.ts";
-import { GROUP, ruledIn, sees, stamped } from "./groups.ts";
+import { GROUP, sees, stamped } from "./groups.ts";
 import { ID, type Input, PERSON, matching } from "./input.ts";
 import { LIFETIME, RENEW, link } from "./invites.ts";
 import type { GroupJoined } from "./messages.ts";
@@ -130,15 +130,20 @@ export async function joinGroup(ctx: Context, input: Input): Promise<Joining> {
             SELECT id, :me, :user, 1 FROM groups WHERE id = :id AND NOT EXISTS (SELECT 1 FROM group_people WHERE group_id = :id AND user_id = :user)`,
       params: { id, me: ctx.me, user: ctx.user.id },
     },
-    { sql: "UPDATE group_people SET joined = 1 WHERE group_id = :id AND user_id = :user", params: { id, user: ctx.user.id } },
-    // Its splits are in it for them as well now, and what they had in it when they left it once.
+    // Which splits come into it by themselves is each one's own to say. They begin with the rule of whoever let them in.
+    {
+      sql: `UPDATE group_people
+               SET joined = 1, rule = coalesce((SELECT max(theirs.rule) FROM group_people theirs
+                                                 WHERE theirs.group_id = :id AND theirs.user_id = :owner AND theirs.joined = 1), 'marked')
+             WHERE group_id = :id AND user_id = :user`,
+      params: { id, user: ctx.user.id, owner },
+    },
+    // What a hand has put into it is in it for them as well now, and what they had in it when they left it once.
     {
       sql: `UPDATE split_people SET group_id = :id, changed_at = :ms
              WHERE user_id = :user AND gone = 0 AND (group_id = :left OR split_id IN (SELECT split_id FROM split_people WHERE group_id = :id AND gone = 0))`,
       params: { id, left: LEFT_GROUP + id, user: ctx.user.id, ms: ctx.ms },
     },
-    // And what its rule takes: of theirs, and of the others where the group is of other people with them in it.
-    ruledIn(ctx, id),
     stamped(ctx, id),
     ...(owner === ctx.user.id ? [] : [{
       sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at) VALUES (:key, :owner, 'group_joined', :ref, :user, :now) ON CONFLICT (key) DO NOTHING`,

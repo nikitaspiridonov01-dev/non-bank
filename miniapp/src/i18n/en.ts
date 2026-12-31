@@ -198,6 +198,8 @@ export const en = {
     },
     receipt: "Receipt",
     wholeReceipt: (n: number) => many(n, { one: "The whole receipt, # line", other: "The whole receipt, # lines" }),
+    /** On the card of a split that several groups would have: a key that opens the choice between them. */
+    among: (n: number) => `${n} groups`,
     /** Under the first lines of a receipt, when there are more: the way to all of it. */
     moreLines: (n: number) => many(n, { one: "# more line", other: "# more lines" }),
     history: "History",
@@ -272,8 +274,6 @@ export const en = {
     before: "Called so before",
     who: "Who is in it",
     /** The group next to the way of sharing, said aloud: the expense is in it, or was taken out of it here. A tap is the other one. */
-    groupOn: (name: string) => `In the group ${name}. Tap to take it out`,
-    groupOff: (name: string) => `Not in the group ${name}. Tap to put it back`,
     scan: "Scan a receipt",
     /** The button under a receipt that is nobody else's, and under one of money that came in. */
     addOwn: "Add as my own expense",
@@ -359,6 +359,8 @@ export const en = {
       /** Under the name of a friend who has not opened the app yet. */
       notHere: "not here yet",
       hint: "A friend doesn’t need Telegram for this: they open your link, pick their name and see their share.",
+      /** A tap on the key of a group whose rule has what these people share: a hand can't take it out. */
+      ruled: "This group adds such splits automatically. You can change that on the group’s page.",
       selected: (n: number) => many(n, { one: "# selected", other: "# selected" }),
     },
     shares: { title: "How much is each share?" },

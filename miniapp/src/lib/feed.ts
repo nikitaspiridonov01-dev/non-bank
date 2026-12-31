@@ -1,7 +1,8 @@
 // The user's own spending: personal expenses, and their share of splits.
 
 import { type Category, type Expense, type Minor, type Rates, type Repeat, type TableRow, categoryOf, convert, nextOccurrence } from "@nonbank/core";
-import type { Plan, Split } from "@nonbank/server";
+import type { Plan } from "@nonbank/server";
+import type { Split } from "../data/store.ts";
 import { madeByPlan, planNext } from "./plan.ts";
 
 export interface Entry {

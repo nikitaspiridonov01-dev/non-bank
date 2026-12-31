@@ -5,6 +5,9 @@
 import { type ByCurrency, addSums, groupBalances, groupByRule } from "@nonbank/core";
 import type { Group, Split, State } from "../data/store.ts";
 import { overview, useApp } from "../data/view.ts";
+import { withMe } from "./place.ts";
+
+export { crowdOf, withMe } from "./place.ts";
 
 /** All of them, by name. */
 export const useGroups = (): readonly Group[] => useApp((state) => state.groups);
@@ -66,18 +69,19 @@ export function byUse(groups: readonly Group[], splits: readonly Split[], now: n
 }
 
 /**
- * A group is of its people: what is shared is of it as long as someone of
- * the group is among those it is shared with, also with someone more or
- * someone less. With none of them it is no longer of that group, whatever
- * was said before. A group nobody else is in yet has nobody to lose: what
- * was put into it stays there.
+ * A group is of its people: what a hand has put into it is of it as long as
+ * someone of the group is among those it is shared with, also with someone
+ * more or someone less. With none of them it is no longer of that group,
+ * whatever was said before. A group nobody else is in yet has nobody to
+ * lose: what was put into it stays there. (`holdsGroup` of core, for a
+ * group as the screens have it: without the user.)
  */
 export const holds = (group: Pick<Group, "people">, people: readonly string[]): boolean =>
   group.people.length === 0 || group.people.some((id) => people.includes(id));
 
 /**
  * The group whose rule takes a split of these people by itself, as the
- * server will when the split is saved: the one that names them most
+ * lists will have it once the split is saved: the one that names them most
  * closely (`groupByRule` of core). `people` is everyone in the split,
  * whoever made it among them; the user is in every group they see.
  */
@@ -85,9 +89,3 @@ export function ruling(groups: readonly Group[], people: Iterable<string>, me: s
   const id = groupByRule(people, withMe(groups, me));
   return id === undefined ? undefined : groups.find((group) => group.id === id);
 }
-
-/** The groups as a rule counts their people: the user is in every one they see. */
-export const withMe = (groups: readonly Group[], me: string) => groups.map(({ id, rule, people, at }) => ({ id, rule, at, people: [me, ...people] }));
-
-/** Everyone in a split, as the rule of a group counts them: whoever paid or owes in it, and whoever made it. */
-export const crowdOf = ({ members, createdBy }: Pick<Split, "members" | "createdBy">): string[] => [...new Set([...members.map(({ id }) => id), createdBy])];

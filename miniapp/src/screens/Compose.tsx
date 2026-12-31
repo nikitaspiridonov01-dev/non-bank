@@ -14,6 +14,7 @@ import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShare
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
 import { holds, ruling } from "../lib/groups.ts";
+import { saidOf } from "../lib/place.ts";
 import type { Guess } from "../lib/guess.ts";
 import { type Later, READY_MS, later } from "../lib/later.ts";
 import { type Named, filedBefore, namedBefore, namesFor } from "../lib/names.ts";
@@ -36,7 +37,6 @@ import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
 import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
-import { CurrencySheet } from "./Currencies.tsx";
 import { DateSheet, DayLeaf, leafWord } from "./DateSheet.tsx";
 import { Bench } from "./Bench.tsx";
 import "./flow/looks.ts";
@@ -49,6 +49,8 @@ const stepsPart = later(() => import("./flow/Flow.tsx"), true);
 const guessing = later(() => import("../lib/guess.ts"), true);
 /** The field a kind is picked from, or looked up in. */
 const fieldPart = later(() => import("./Field.tsx"), true);
+/** The list of currencies and coins: a sheet that opens by a tap on the sign of the sum. */
+const moneyPart = later(() => import("./Currencies.tsx"), true);
 
 type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | "unfinished" | null;
 
@@ -98,7 +100,7 @@ export function Compose({ split, expense, card = false, repeat, plan, people, gr
     if (split) store.details(split).then(setDetails, (error) => toast(explain(error)));
   }, [store, split]);
   if (split && !details) return <div className="layer"><Header /></div>;
-  if (details) return <Composer key={details.version} draft={fromSplit(details, details.lines)} saved={details} resume={resume} />;
+  if (details) return <Composer key={details.version} draft={fromSplit({ ...details, group: saidOf(details) }, details.lines)} saved={details} resume={resume} />;
   // Like an expense that repeats, it is shown on the day it comes next.
   if (plan) return <Composer draft={fromSplit({ ...plan.split, date: planNext(plan, Math.floor(Date.now() / 1000)) }, plan.lines)} plan={plan} resume={resume} />;
   // An expense that repeats is shown on the day it comes next: its rule is about that day.
@@ -401,28 +403,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const planning = mine || !saved;
   /**
    * The group that takes such a split by itself, by its rule: asked here as
-   * the server asks it when the split is saved (`ruling`). None for a split
-   * that a hand has kept out of groups.
+   * the lists ask it once the split is saved (`ruling`). The group itself
+   * is picked where the people are, and nowhere else: `draft.group` is what
+   * a hand has said there.
    */
-  const apart = saved?.apart === true;
   const maker = saved?.createdBy ?? me;
   const { groups } = state;
   const rules = useCallback((of: Draft) => ruling(groups, [...of.people, ...payersOf(of), maker], me), [groups, maker, me]);
-  /**
-   * A group holds what is shared with someone of it (`holds`). The one that
-   * was said for this is no longer its group once everyone of it is out of
-   * the expense: its key goes, and the expense is saved as one of no group.
-   */
-  const everyone = [...draft.people, ...payersOf(draft), maker];
-  const among = (id: string | null | undefined) => { const group = groups.find((one) => one.id === id); return group && holds(group, everyone) ? group : undefined; };
-  const lost = groups.some(({ id }) => id === draft.group) && !among(draft.group);
-  /** Nothing is said of a group for it, or what was said holds no more: the rule of one may have it. */
-  const ruled = mine || apart || (draft.group !== undefined && !lost) ? undefined : rules(draft);
-  /** The group it is one of, as long as it is shared: what is the user's own is of none. */
-  const inside = mine ? undefined : ruled ?? among(draft.group);
-  /** The one it was taken out of here. It is offered again in the same place, and so is the one whose rule would have it but for a hand. */
-  const [left, setLeft] = useState<string>();
-  const offered = mine || inside ? undefined : among(left) ?? (apart || draft.group === null ? rules(draft) : undefined);
   const coming = mine ? null : planFor(draft.date, rule, now());
   const name = (id: string) => short(nameOf(state, id));
 
@@ -572,10 +559,13 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     setBusy(true);
     fresh.current.at ||= now();
     keeping.saves(true);
-    // The group that stands next to the way is the one it is saved in, also where the rule of the group has put it there. One that has lost its
-    // people is no group of it: a split that was saved in it is taken out, and a new one says nothing of a group.
-    const group = ruled ? { group: ruled.id } : lost ? { group: saved?.group ? null : undefined } : {};
-    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind), ...group }, fresh.current.at);
+    // What a hand has said of its group is kept only where it says something else than the rules of the groups do, and only while someone of
+    // that group is in it (`holds`). Otherwise nothing is said: the split is where the rules have it, now and whenever they change. And it is
+    // sent only where it is something else than what the server keeps.
+    const everyone = [...draft.people, ...payersOf(draft), maker];
+    const said = groups.find((one) => one.id === draft.group && holds(one, everyone))?.id;
+    const group = said !== undefined && said !== rules(draft)?.id ? said : null;
+    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind), group: saved && group === saidOf(saved) ? undefined : group }, fresh.current.at);
     // Now, or by itself on its day, or both: this one now and the next ones by themselves.
     const { first, at } = saved ? { first: true, at: [] } : planFor(draft.date, rule, fresh.current.at);
     const planId = plan?.id ?? fresh.current.plan;
@@ -874,6 +864,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const Flow = stepsPart.now()?.Flow;
   const Unfinished = resume && unfinishedPart.now()?.Asks;
   const field = fieldPart.now();
+  const picker = moneyPart.now();
   /** A kind that isn't there is made on a screen of its own, on the spot: named after what was looked for, if anything was. */
   const newKind = (title = "") => nav.open({ name: "category", title, onSaved: (made) => chosenKind.current(made) });
 
@@ -923,25 +914,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
       <div className={calc && asPercent !== null && !kinds ? "compose-top offering" : "compose-top"}>
         {/* Which way is in the middle. Its name leads where a tap on the scene does, and so does the plate under the amount. Money that came in
-            is nobody else's: there it leads nowhere. The group the expense is of stands next to it: it is picked where the people are, or it
-            is the one whose rule takes what these people share. A tap takes the expense out of it, and one more puts it back: the key is as
-            wide either way, and nothing next to it moves. */}
+            is nobody else's: there it leads nowhere. */}
         <div className="way-head">
           <Tap className="way-name" aria-disabled={income || undefined} feel={income ? null : "tap"} whileTap={income ? {} : { scale: 0.97 }} onClick={share}>
             <span>{t.compose.slides[slide].name}</span>
           </Tap>
-          {inside && (
-            <Tap className="in-group way-group" feel="select" aria-pressed aria-label={t.compose.groupOn(inside.name)}
-              onClick={() => { setLeft(inside.id); change({ group: null }); }}>
-              <Icon name="people" size={14} /><span>{inside.name}</span><Icon name="close" size={11} />
-            </Tap>
-          )}
-          {offered && (
-            <Tap className="in-group way-group off" feel="select" aria-pressed={false} aria-label={t.compose.groupOff(offered.name)}
-              onClick={() => change({ group: offered.id })}>
-              <Icon name="people" size={14} /><span>{offered.name}</span><Icon name="plus" size={11} />
-            </Tap>
-          )}
         </div>
 
         {/* What it came to stands in the middle of the room between the ways and the keys, and right under it how that is shared: a finger that has
@@ -950,7 +927,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
           <div ref={sum} className="compose-amount">
             <div className="compose-sum">
             {/* After the sign of a sum nothing stands until a digit is typed: a nought there would read as one. */}
-            <TypedAmount parts={calc ? { ...parts, typed: calc.right === "" ? "" : parts.typed } : parts} currency={currency} onCurrency={() => setOpen("currency")} shaking={shaking} plus={income} lead={lead} />
+            <TypedAmount parts={calc ? { ...parts, typed: calc.right === "" ? "" : parts.typed } : parts} currency={currency} onCurrency={() => withPart(moneyPart, () => setOpen("currency"))} shaking={shaking} plus={income} lead={lead} />
             {/* Something is added or taken off: the second number may be meant as a percent of the first. That is asked under the sum, in a bubble that says the
                 whole of it, "80 − 15%?"; a tap is the answer, and the amount is what that comes to. It hangs under the line: nothing moves for it. */}
             <AnimatePresence initial={false}>
@@ -1029,7 +1006,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       <AnimatePresence>
         {flow && Flow && (
           <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} own={mine && !income} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
-            kept={flow.kept} keeping={keeping} covered={open !== null} rules={apart ? undefined : rules}
+            kept={flow.kept} keeping={keeping} covered={open !== null} rules={rules}
             onPreview={onPreview} onSheet={setSheet} byItems={(read) => turn({ ...book, draft: read }, way, "items", me).draft}
             onReceipt={(changes, read, on) => {
               if (changes.category !== undefined) printedKind.current = true;
@@ -1060,7 +1037,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
             onNote={(text) => change({ note: text })} onKeyDown={words.eraseIntoTitle} onAt={() => words.setAt("body")} onPick={pickName} onDone={() => closeWords()} />
         )}
       </AnimatePresence>
-      <CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change(inCurrency(draft, code))} onClose={() => setOpen(null)} />
+      {picker && <picker.CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change(inCurrency(draft, code))} onClose={() => setOpen(null)} />}
       <DateSheet open={open === "date"} value={draft.date} future={planning} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
         repeat={planning ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, note: dateNote() } : undefined} />
       <Sheet open={open === "leave"} onClose={() => setOpen(null)} title={t.compose.leave}>

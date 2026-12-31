@@ -21,6 +21,7 @@ import { Button, Sheet, THERE, Tap, useLetGo } from "../../ui/kit.tsx";
 import { type Pulling, usePull } from "../../ui/pull.ts";
 import { COMES_MS } from "../../ui/rise.ts";
 import { OUT, Place, SLIDE, Strip, pulledBack, underway } from "../../ui/slide.ts";
+import { toast } from "../../ui/toast.tsx";
 import { byUse, holds, useGroups } from "../../lib/groups.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
@@ -598,21 +599,23 @@ const alike = (some: readonly string[], others: readonly string[]) => some.lengt
  * and the companies of the last weeks are one tap each.
  *
  * A group is more than its people: what is shared with a tap on it is
- * counted in that group (`group`), also with someone more or someone less,
- * as long as someone of the group is in it at all. A second tap takes it
- * out of the group and leaves the people.
+ * counted in that group (`group`: what a hand has said), also with someone
+ * more or someone less, as long as someone of the group is in it at all. A
+ * second tap takes back what was said and leaves the people. Where nothing
+ * is said, the group whose rule takes these people has it (`ruled`): its
+ * key is lit by itself, and no tap puts it out, for a rule holds always.
  */
 function People({ title, note, hint, first, recent = false, listed = false, group: before, ruled, onTicked, onNext }: {
   title: string; note: string; hint?: string; first: readonly string[]; recent?: boolean;
-  /** The group it is of so far. */
+  /** The group a hand has said for it so far. */
   group?: string | null | undefined;
-  /** The group whose rule takes what these people share by itself, if one does: it is the group of the expense until something else is said. */
+  /** The group whose rule takes what these people share by itself, if one does: it is the group of the expense where a hand says nothing else. */
   ruled?: ((people: readonly string[]) => string | undefined) | undefined;
   /** They stand as the list has them, whoever was ticked first: those who paid take no turns, and are asked what they paid in the order they are always seen in. */
   listed?: boolean;
   /** Who is ticked, told with every tick: the expense shows them at once. And of which group they are, as for `onNext`. */
   onTicked?: ((people: readonly string[], group: string | null | undefined) => void) | undefined;
-  /** `group`: null once it was taken out of one, and undefined where there has never been any. */
+  /** `group`: what a hand has said. Null once that was taken back, and undefined where nothing was ever said. */
   onNext: (people: string[], group: string | null | undefined) => void;
 }) {
   const state = useApp((s) => s);
@@ -654,14 +657,19 @@ function People({ title, note, hint, first, recent = false, listed = false, grou
   const groups = useMemo(() => (recent ? byUse(every, splits, now).sort((a, b) => Number(b.id === before) - Number(a.id === before)).map((one) => ({ ...one, people: [me, ...one.people] })) : []),
     [recent, every, splits, now, before, me]);
   const lately = companies.filter((people) => !groups.some((one) => alike(one.people, people)));
-  /** Of no group: said, if it was of one, and left unsaid if it never was. */
+  /** Nothing said by hand: taken back, if something was said, and left unsaid if nothing ever was. */
   const none = before === undefined ? undefined : null;
-  /** The one that was tapped is the group of these as long as someone of it is ticked (`holds`): with none of them its key is no longer lit, and the expense shows none. */
-  const lost = every.some((one) => one.id === group && !holds(one, chosen));
-  /** The group it is in as things stand: the one that was tapped, or the one whose rule takes these people. */
-  const inside = group === undefined || lost ? ruled?.(chosen) : group;
-  /** Out of a group: where a rule would bring it right back, that is said, and stays said. */
-  const out = () => setGroup(ruled?.(chosen) === undefined ? none : null);
+  /** The one that was tapped is the group of these as long as someone of it is ticked (`holds`): with none of them what was said holds no more. */
+  const said = every.some((one) => one.id === group && holds(one, chosen)) ? group : undefined;
+  /** The group whose rule takes these people by itself. */
+  const auto = ruled?.(chosen);
+  /** The group it is in as things stand: the one that was tapped, or else the one whose rule takes these people. */
+  const inside = said ?? auto;
+  /** A tap on the key that is lit takes back what a hand has said. What a rule has stays: it holds at every moment, and where to change it is said. */
+  const out = (id: string) => {
+    if (auto === id) toast(t.flow.people.ruled);
+    setGroup(none);
+  };
   return (
     <Step title={title} note={note}
       footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen, group)}>{chosen.length > 0 ? `${t.flow.next} · ${t.flow.people.selected(chosen.length)}` : t.flow.next}</Button>}>
@@ -671,7 +679,7 @@ function People({ title, note, hint, first, recent = false, listed = false, grou
             const on = inside === id;
             return (
               <Tap key={id} className={on ? "recent-group named on" : "recent-group named"} aria-pressed={on} feel="select"
-                onClick={() => { if (on) return out(); setGroup(id); setPicked(people); }}>
+                onClick={() => { if (on) return out(id); setGroup(id); setPicked(people); }}>
                 {people.length > 1 ? <Avatars ids={people.filter((id) => id !== me)} size={30} max={3} /> : <Icon name="people" />}
                 <span>{name}</span>
               </Tap>

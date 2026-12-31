@@ -18,7 +18,7 @@ import type { Group, Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { day, money, plainAmount } from "../lib/format.ts";
 import { standings } from "../lib/groups.ts";
-import { fitting, taken } from "./taking.ts";
+import { fitting, moving } from "./taking.ts";
 import { byDay } from "../lib/near.ts";
 import { ALL_TIME, type Period, periodsOf, within } from "../lib/periods.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -149,14 +149,14 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
   // Between the user and one friend the rules that take anything are one. Somebody alone in a group shares nothing: there is no rule to say.
   const [first, ...others] = group.people;
   const pair = first !== undefined && others.length === 0 ? name(first) : null;
-  /** With another rule: how many of the splits there are the group takes at once, and the saving of it. */
-  const coming = (rule: GroupRule) => taken(splits, state.groups, group, rule, me.id).length;
-  const rule = async (picked: GroupRule, brought: number) => {
+  /** With another rule: how many of the splits there are come into the group at once or leave it, and the saving of it. */
+  const moved = (rule: GroupRule) => moving(splits, state.groups, group, rule, me.id);
+  const rule = async (picked: GroupRule, { coming, going }: { coming: number; going: number }) => {
     if (picked !== group.rule) {
       try {
         await store.changeGroup(id, { rule: picked });
         haptic.success();
-        toast(brought > 0 ? f.groupBrought(brought) : f.ruleSaved);
+        toast(coming > 0 ? f.groupBrought(coming) : going > 0 ? f.groupTaken(going) : f.ruleSaved);
       } catch (error) {
         haptic.error();
         return toast(explain(error));
@@ -263,7 +263,7 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
         <Bring group={group} splits={free} name={name} onDone={() => setBringing(false)} />
       </Sheet>
       <Sheet open={ruling} onClose={() => setRuling(false)} title={f.ruleTitle}>
-        <Rule before={group.rule} friend={pair} coming={coming} onSave={rule} />
+        <Rule before={group.rule} friend={pair} moving={moved} onSave={rule} />
       </Sheet>
     </div>
   );

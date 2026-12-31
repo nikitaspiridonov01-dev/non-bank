@@ -1,7 +1,6 @@
 import { compareIds } from "../../core/src/index.ts";
 import { type Context, personUser, userPerson } from "./context.ts";
 import { ApiError } from "./errors.ts";
-import { ruled } from "./groups.ts";
 import { PERSON, type Input, bad, matching, text } from "./input.ts";
 
 /** What the app may call someone it adds: the letters and digits the server would have picked. */
@@ -207,8 +206,6 @@ export async function deletePerson(ctx: Context, input: Input): Promise<Record<s
   const deleted = (await ctx.db.batch([
     { sql: `UPDATE groups SET changed_at = :ms WHERE id IN (SELECT group_id FROM (${inside}))`, params: { id, user: ctx.user.id, ms: ctx.ms } },
     { sql: `DELETE FROM group_people WHERE (group_id, person) IN (${inside})`, params: { id, user: ctx.user.id } },
-    // A group without them is a group of other people: its rule may take what it didn't.
-    ruled(ctx, "user_id = :user", { user: ctx.user.id }),
     // The link to what was shared with them has nobody to show anything to.
     { sql: `DELETE FROM invites WHERE owner = :user AND person IN (SELECT id FROM people WHERE ${column} AND owner = :user)`, params: { id, user: ctx.user.id } },
     { sql: `DELETE FROM people WHERE ${column} AND owner = :user`, params: { id, user: ctx.user.id } },

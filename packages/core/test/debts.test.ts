@@ -133,9 +133,23 @@ describe("balances by group", () => {
     expect(parts()).toEqual({});
     expect(parts(owes("A", 50, "trip"), owes("B", 20, "trip"), iOwe("A", 5, "flat"), owes("A", 7), owes("B", 1, null)))
       .toEqual({ trip: { A: 50, B: 20 }, flat: { A: -5 }, outside: { A: 7, B: 1 } });
-    // Money handed over in a group pays what is owed there, and nothing else.
+    // Money handed over in a group pays what is owed there.
     expect(parts(owes("A", 50, "trip"), owes("A", 7), paysMe("A", 50, "trip"))).toEqual({ outside: { A: 7 } });
-    expect(parts(owes("A", 50, "trip"), owes("A", 7), paysMe("A", 60, "trip"))).toEqual({ trip: { A: -10 }, outside: { A: 7 } });
+    expect(parts(owes("A", 50, "trip"), owes("A", 7), paysMe("A", 30, "trip"))).toEqual({ trip: { A: 20 }, outside: { A: 7 } });
+    // What is more than that pays what else is open between the two, and only what is left of it is ahead in the group.
+    expect(parts(owes("A", 50, "trip"), owes("A", 7), paysMe("A", 60, "trip"))).toEqual({ trip: { A: -3 } });
+    expect(parts(owes("A", 50, "trip"), paysMe("A", 60, "trip"))).toEqual({ trip: { A: -10 } });
+  });
+
+  it("add up the same for two people who have the same splits in different groups", () => {
+    // Each of the two has a rule of their own for a group (rules.ts): one has their splits in it, the other one outside of it.
+    const theirs = (group: string | undefined) => parts(owes("A", 50, group), owes("A", 30, group), paysMe("A", 80, "flat"));
+    expect(theirs("flat")).toEqual({});
+    // Handed over in the group, where nothing is owed for this one: it pays what is open outside.
+    expect(theirs(undefined)).toEqual({});
+    expect(parts(owes("A", 50), owes("A", 30, "trip"), paysMe("A", 60, "flat"))).toEqual({ trip: { A: 20 } });
+    // And where nothing is open at all, it is ahead in the group it was handed over in.
+    expect(parts(paysMe("A", 60, "flat"))).toEqual({ flat: { A: -60 } });
   });
 
   it("are all even once a friend has paid everything at once", () => {
@@ -163,9 +177,10 @@ describe("balances by group", () => {
     expect(parts(paysMe("A", 100), owes("A", 30, "trip"))).toEqual({ outside: { A: -70 } });
     expect(parts(paysMe("A", 100), owes("A", 30, "trip"), owes("A", 90, "flat"))).toEqual({ flat: { A: 20 } });
     expect(parts(owes("A", 50, "trip"), iOwe("A", 20, "flat"), paysMe("A", 40))).toEqual({ outside: { A: -10 } });
-    // It doesn't pay what the other one owes by it, nor what is handed over in a group.
+    // It doesn't pay what the other one owes by it.
     expect(parts(paysMe("A", 100), iOwe("A", 30, "trip"))).toEqual({ outside: { A: -100 }, trip: { A: -30 } });
-    expect(parts(paysMe("A", 100), iPay("A", 30, "trip"))).toEqual({ outside: { A: -100 }, trip: { A: 30 } });
+    // Money that goes back in a group is some of it handed back.
+    expect(parts(paysMe("A", 100), iPay("A", 30, "trip"))).toEqual({ outside: { A: -70 } });
   });
 
   it("go by the day a thing happened on, not by when it was written down, and leave out what is planned", () => {

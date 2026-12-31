@@ -5,7 +5,7 @@ import {
 import type { Context } from "./context.ts";
 import { type Statement, pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
-import { groupNew, readGroup, regroup, ruled } from "./groups.ts";
+import { groupNew, readGroup, regroup } from "./groups.ts";
 import { ID, type Input, PERSON, bad, integer, list, matching, object, oneOf, text } from "./input.ts";
 import { resolvePeople } from "./people.ts";
 import { type MadeBy, madeBy } from "./plans.ts";
@@ -40,10 +40,10 @@ export interface SplitData {
    */
   bought?: string | null;
   /**
-   * The group it is in, for whoever reads or saves it (groups.ts). In a
-   * save, null is none, said by hand: the rules of groups leave the split
-   * alone from then on. Without it the split stays where it is, and comes
-   * into a group whose rule takes it.
+   * The group a hand has put it into, for whoever reads or saves it
+   * (groups.ts): where it stands among their groups is worked out from
+   * that and from their rules (`placeOf` of core). In a save, null takes
+   * back what was said, and without it that stays as it is.
    */
   group?: string | null;
 }
@@ -56,8 +56,6 @@ export interface Split extends SplitData {
   createdAt: number;
   changedAt: number;
   hasLines: boolean;
-  /** A hand has said that it is of no group: no rule of a group takes it, and the app offers none by itself. */
-  apart?: true;
 }
 
 export type Change = [field: string, before: unknown, after: unknown];
@@ -82,8 +80,6 @@ export interface SplitRow {
   id: string; kind: SplitKind; mode: SplitMode; title: string; emoji: string; category: string; note: string;
   currency: string; total: number; date: number; members: string; lines: string | null; weights: string | null; bought: string | null;
   created_by: number; created_at: number; updated_by: number; changed_at: number; version: number; deleted_at: number | null;
-  /** 1: kept out of groups by hand, see `SplitData.group`. */
-  apart: number;
 }
 
 /** A split as one of the people in it has it: with the group it is in for them. */
@@ -97,7 +93,6 @@ export function toSplit(row: Omit<OwnRow, "lines" | "weights" | "bought"> & { ha
     version: row.version, createdBy: `u${row.created_by}`, createdAt: row.created_at, changedAt: row.changed_at,
     hasLines: row.has_lines === 1,
     ...(row.group_id && { group: row.group_id }),
-    ...(row.apart === 1 && { apart: true as const }),
   };
 }
 
@@ -249,24 +244,22 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
     currency: data.currency, total: data.total, date: data.date,
     members: JSON.stringify(data.members), lines: linked.length > 0 ? JSON.stringify(linked) : null,
     weights: data.weights ? JSON.stringify(data.weights) : null, bought: data.bought,
-    // Of no group, said by hand: that stays so, whatever is said of it later.
-    apart: data.group === null ? 1 : 0,
   };
   const save: Statement = before
     ? {
         sql: `UPDATE splits SET kind = :kind, mode = :mode, title = :title, emoji = :emoji, category = :category, note = :note,
                 currency = :currency, total = :total, date = :date, members = :members, lines = :lines, weights = :weights, bought = :bought,
-                updated_by = :user, changed_at = :ms, version = :version, write_id = :write, apart = max(apart, :apart)
+                updated_by = :user, changed_at = :ms, version = :version, write_id = :write
               WHERE id = :id AND version = :base AND deleted_at IS NULL`,
-        params: pick(values, "id write version base user ms kind mode title emoji category note currency total date members lines weights bought apart".split(" ")),
+        params: pick(values, "id write version base user ms kind mode title emoji category note currency total date members lines weights bought".split(" ")),
       }
     : {
         sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines, weights, bought,
-                created_by, created_at, updated_by, changed_at, version, write_id, apart)
+                created_by, created_at, updated_by, changed_at, version, write_id)
               VALUES (:id, :kind, :mode, :title, :emoji, :category, :note, :currency, :total, :date, :members, :lines, :weights, :bought,
-                :user, :now, :user, :ms, :version, :write, :apart)
+                :user, :now, :user, :ms, :version, :write)
               ON CONFLICT (id) DO NOTHING`,
-        params: pick(values, "id write version user now ms kind mode title emoji category note currency total date members lines weights bought apart".split(" ")),
+        params: pick(values, "id write version user now ms kind mode title emoji category note currency total date members lines weights bought".split(" ")),
       };
 
   // 0: the creator deleted their account, or it came from the web page.
@@ -276,18 +269,8 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
   const was = before?.group_id ?? null;
   const group = data.group === undefined ? was : data.group;
   if (before && changes.length === 0) {
-    // Only the group is another one: that is where the split is listed, and no change of it. No history, and no messages.
-    const kept = data.group === null && before.apart === 0;
-    if (group !== was || kept) {
-      await ctx.db.batch([
-        ...(group === was ? [] : [regroup(ctx, id, null, group, was)]),
-        // Kept out of groups by hand from now on. Everyone in it hears of that with their next look: their apps offer no group for it either.
-        ...(kept ? [
-          { sql: "UPDATE splits SET apart = 1 WHERE id = :id", params: { id } },
-          { sql: "UPDATE split_people SET changed_at = :ms WHERE split_id = :id AND gone = 0", params: { id, ms: ctx.ms } },
-        ] : []),
-      ]);
-    }
+    // Only what a hand says of its group is different: that is where the split is listed, and no change of it. No history, and no messages.
+    if (group !== was) await ctx.db.batch([regroup(ctx, id, null, group, was)]);
     return { version: base };
   }
   const added = before ? people.filter((person) => !known.has(person) && person !== `u${creator}`) : people;
@@ -310,10 +293,8 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
             ON CONFLICT (split_id, person) DO UPDATE SET gone = 0, user_id = excluded.user_id, changed_at = excluded.changed_at`,
       params: { id, write, ms: ctx.ms, people: JSON.stringify(people) },
     },
-    // Also where it stays in the group it was in: someone new in the split may see that group.
+    // Also where it stays in the group it was put into: someone new in the split may see that group.
     ...(group === null && was === null ? [] : [regroup(ctx, id, write, group, was)]),
-    // Whoever has it in no group may see one whose rule takes it, with the people it has now.
-    ...(data.kind === "expense" && data.group !== null ? [ruled(ctx, `split_id = :id AND ${guard}`, { id, write })] : []),
     remember(ctx, id, write, version, before ? "edited" : "created", changes),
     tell(ctx, id, write, data.kind === "payback" ? "payback" : "added", added),
     ...(before ? [tell(ctx, id, write, "edited", people.filter((p) => !added.includes(p))), tellRemoved(ctx, id, write)] : []),
@@ -340,7 +321,7 @@ export async function addSplits(
 ): Promise<number> {
   const write = ctx.newId();
   const rows = JSON.stringify(splits.map(({ id, data, lines }) => ({
-    ...data, id, members: JSON.stringify(data.members), lines: lines.length > 0 ? JSON.stringify(lines) : null, apart: data.group === null ? 1 : 0,
+    ...data, id, members: JSON.stringify(data.members), lines: lines.length > 0 ? JSON.stringify(lines) : null,
   })));
   const seen = JSON.stringify(splits.flatMap(({ id, data }) =>
     [...new Set([...data.members.map((m) => m.id), ctx.me])].map((person) => [id, person])));
@@ -350,9 +331,9 @@ export async function addSplits(
   const params = { write, user: ctx.user.id, now: ctx.now, ms: ctx.ms };
   const [saved = 0] = await ctx.db.batch([
     {
-      sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines, apart,
+      sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines,
               created_by, created_at, updated_by, changed_at, version, write_id)
-            SELECT ${["id", "kind", "mode", "title", "emoji", "category", "note", "currency", "total", "date", "members", "lines", "apart"].map(field).join(", ")},
+            SELECT ${["id", "kind", "mode", "title", "emoji", "category", "note", "currency", "total", "date", "members", "lines"].map(field).join(", ")},
                    :user, :now, :user, :ms, 1, :write
               FROM json_each(:rows) j WHERE true
             ON CONFLICT (id) DO NOTHING`,
@@ -375,9 +356,6 @@ export async function addSplits(
       params: { now: ctx.now, user: ctx.user.id, write, ids },
     },
     ...[...groups].map((group) => groupNew(ctx, splits.filter(({ data }) => data.group === group).map(({ id }) => id), write, group)),
-    // The rest of them, as far as the rule of a group takes them. Money handed back is of none by itself.
-    ...(splits.some(({ data }) => data.kind === "expense")
-      ? [ruled(ctx, "split_id IN (SELECT id FROM splits WHERE id IN (SELECT value FROM json_each(:ids)) AND write_id = :write)", { ids, write })] : []),
     ...after(write, ids),
   ]);
   return saved;
@@ -406,8 +384,6 @@ export async function setDeleted(ctx: Context, input: Input, deleted: boolean): 
     },
     remember(ctx, id, write, base + 1, deleted ? "deleted" : "restored", []),
     tell(ctx, id, write, deleted ? "deleted" : "restored"),
-    // Back again, it is a split like any other: one that the rule of a group may have come to take while it was gone.
-    ...(deleted ? [] : [ruled(ctx, "split_id = :id AND EXISTS (SELECT 1 FROM splits WHERE id = :id AND write_id = :write)", { id, write })]),
   ]);
   if (saved === 0) throw new ApiError("conflict");
   return { version: base + 1 };

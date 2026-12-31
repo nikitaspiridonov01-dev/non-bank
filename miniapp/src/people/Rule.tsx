@@ -1,11 +1,13 @@
 // Which splits a group takes by itself.
 //
-// A group has one rule for it (rules.ts of core). The app calls it adding
-// by itself: off, as every group begins; every split of all its people; or
-// every split among any of them. The rule is the group's, the same for
-// everyone in it. A key under the name of the group says which one it has
-// and opens the choice; a group that is only being made has the same key
-// under the field of its name.
+// Everyone has a rule of their own for a group (rules.ts of core). The app
+// calls it adding by itself: off, as every group begins; every split of all
+// its people; or every split among any of them. It says which splits the
+// user has in the group, and holds at every moment: with another rule,
+// splits come into the group and leave it. Nobody else's group changes by
+// it. A key under the name of the group says which one it is and opens the
+// choice; a group that is only being made has the same key under the field
+// of its name.
 
 import type { GroupRule } from "@nonbank/core";
 import { useMemo, useState } from "react";
@@ -31,18 +33,19 @@ export function RuleKey({ rule, friend, onClick }: { rule: GroupRule; friend: st
 
 /**
  * The choice itself, in a sheet. Between the user and one `friend` the two
- * rules that take anything are offered once. With `coming` the group is
- * there: the button says how many of the splits there are it takes at once
- * with what is picked, and `onSave` saves it. Without, the group is only
- * being made, and `onSave` is given what was picked.
+ * rules that take anything are offered once. With `moving` the group is
+ * there: the button says how many of the splits there are come into it or
+ * leave it with what is picked, and `onSave` saves it. Without, the group
+ * is only being made, and `onSave` is given what was picked.
  */
-export function Rule({ before, friend, coming, onSave }: {
-  before: GroupRule; friend: string | null; coming?: ((rule: GroupRule) => number) | undefined; onSave: (rule: GroupRule, coming: number) => unknown;
+export function Rule({ before, friend, moving, onSave }: {
+  before: GroupRule; friend: string | null;
+  moving?: ((rule: GroupRule) => { coming: number; going: number }) | undefined; onSave: (rule: GroupRule, moved: { coming: number; going: number }) => unknown;
 }) {
   const [picked, setPicked] = useState(before);
   const [busy, setBusy] = useState(false);
   const offered: readonly GroupRule[] = friend === null ? ["marked", "exact", "inside"] : ["marked", before === "inside" ? "inside" : "exact"];
-  const count = useMemo(() => (picked === before || !coming ? 0 : coming(picked)), [picked, before, coming]);
+  const count = useMemo(() => (picked === before || !moving ? { coming: 0, going: 0 } : moving(picked)), [picked, before, moving]);
   const save = async () => {
     setBusy(true);
     try {
@@ -66,7 +69,7 @@ export function Rule({ before, friend, coming, onSave }: {
         })}
       </div>
       <p className="leave-note">{f.ruleNote}</p>
-      <Button busy={busy} onClick={() => void save()}>{picked === before || !coming ? t.done : f.ruleSave(count)}</Button>
+      <Button busy={busy} onClick={() => void save()}>{picked === before || !moving ? t.done : f.ruleSave(count.coming, count.going)}</Button>
     </>
   );
 }

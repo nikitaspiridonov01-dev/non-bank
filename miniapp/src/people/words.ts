@@ -83,8 +83,9 @@ const en = {
   groupBringNote: "Only people of the group took part in these. They stay as they are, and from now on count in the group too.",
   groupBringYes: (n: number) => `Add ${n} ${n === 1 ? "split" : "splits"}`,
   groupBrought: (n: number) => `${n} ${n === 1 ? "split" : "splits"} added to the group`,
-  // Which splits come into a group by themselves: its rule (rules.ts of core). The link by the heading of what was shared says which one it
-  // has, in a word or two. Between the user and one friend the two rules that take anything are one: `pair`, with the name of that friend.
+  groupTaken: (n: number) => `${n} ${n === 1 ? "split" : "splits"} removed from the group`,
+  // Which splits come into a group by themselves: the rule the user has for it (rules.ts of core). The key under the name of the group says
+  // which one, in a word or two. Between the user and one friend the two rules that take anything are one: `pair`, with the name of that friend.
   ruleKey: { marked: "Auto-add: off", exact: "Auto-add: whole group", inside: "Auto-add: any members", pair: (who: string) => `Auto-add: splits with ${who}` },
   ruleTitle: "Add splits automatically",
   rules: {
@@ -93,9 +94,19 @@ const en = {
     inside: { name: "Splits of any members", note: "A split is added automatically when only members of the group are in it, even if not all of them." },
   },
   rulePair: { name: (who: string) => `Splits with ${who}`, note: (who: string) => `A split is added automatically when only you and ${who} are in it.` },
-  ruleNote: "The setting is the same for everyone in the group. Any split can be taken out of the group by hand.",
-  ruleSave: (n: number) => (n === 0 ? "Save" : `Save and add ${n === 1 ? "1 split" : `${n} splits`}`),
+  ruleNote: "This setting works only for you: the group stays as it is for the others. When you change it, splits come into the group or leave it by themselves.",
+  /** With another rule, so many splits come into the group, or so many leave it. */
+  ruleSave: (coming: number, going: number) => {
+    const n = coming || going;
+    return n === 0 ? "Save" : `Save and ${coming > 0 ? "add" : "remove"} ${n === 1 ? "1 split" : `${n} splits`}`;
+  },
   ruleSaved: "Saved",
+  // A split that the rules of several groups take: its card asks which one it counts in.
+  amongTitle: "This split fits several groups",
+  amongNote: "Choose where to count it, or change auto-add in the settings of the groups.",
+  /** Under each of them: how much of the group is in the split, or that a hand has put it there. */
+  among: { whole: "The whole group", part: (n: number, of: number) => `${n} of ${of} members`, hand: "Chosen by you" },
+  amongDone: (name: string) => `Now counts in ${name}`,
   // Others come into it by a link.
   groupInvite: "Invite",
   /** Until somebody has. */

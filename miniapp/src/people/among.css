@@ -1,0 +1,7 @@
+/* Where a split counts: the groups that would have it, one of them ticked. */
+.among-note { margin: 0 4px 14px; font: 400 15px/1.4 var(--text); color: var(--ink-2); text-wrap: pretty; }
+.among { margin-bottom: 6px; }
+.among .row { gap: 12px; height: auto; min-height: 60px; padding: 10px 14px; text-align: left; }
+.among-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--on-camp); background: var(--camp); }
+.among .check { border-radius: 50%; }
+.among > * + *::before { left: 62px; }

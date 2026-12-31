@@ -10,6 +10,7 @@ import { type Sum, day, dayAndTime, each, listOrCount, money, onReceipt, percent
 import { useLater } from "../lib/later.ts";
 import { lineWay, partOf as partOfLine, partText, percentNote } from "../lib/lines.ts";
 import { peoplePart } from "../lib/people.ts";
+import { placeAmong, withMe } from "../lib/place.ts";
 import { shareSize } from "../lib/podium.ts";
 import { upshot } from "../lib/upshot.ts";
 import { keptShare, shareWay } from "../lib/weights.ts";
@@ -47,6 +48,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   /** The sheet about the plan this split came from; "stopped" once it has been ended from here. */
   const [coming, setComing] = useState<"closed" | "open" | "stopped">("closed");
   const [trying, setTrying] = useState(false);
+  /** The sheet on which a hand says which group it counts in, where more than one would have it. */
+  const [placing, setPlacing] = useState(false);
   const hero = useRef<HTMLDivElement>(null);
   const share = useShareSplit();
   /** What the card says about where to pay comes with the pages of people, a moment after the app, and so does the sheet that changes a payment. */
@@ -160,6 +163,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   };
   /** The group it is one of, for the one who looks. */
   const group = state.groups.find((one) => one.id === split.group);
+  /** How many groups would have it: with more than one, a key next to the group opens the choice between them. */
+  const among = group ? placeAmong({ ...split, group: split.marked }, withMe(state.groups, state.me.id), state.me.id).among.length : 0;
   // A category of the friend who made the split may be unknown here: then its picture is all there is.
   const kind = state.categories.find((category) => category.id === split.category);
 
@@ -252,6 +257,11 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
                   <Icon name="people" size={16} /><span>{group.name}</span><Icon name="next" size={13} />
                 </Tap>
               )}
+              {among > 1 && (
+                <Tap className="split-among" feel="select" aria-haspopup="dialog" onClick={() => setPlacing(true)}>
+                  <Icon name="swap" size={15} />{t.split.among(among)}
+                </Tap>
+              )}
               {plan?.rule && coming !== "stopped" && (
                 <Tap className="split-repeats" feel="select" onClick={() => setComing("open")}>
                   <Icon name="repeat" size={15} />{t.plan.card.repeats(repeatLabel(plan.rule, split.date))}<Icon name="next" size={13} />
@@ -340,6 +350,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
         </div>
       </Sheet>
       {payback && part && <part.PaybackSheet split={changing ? split : null} onClose={() => setChanging(false)} />}
+      {part && among > 1 && <part.AmongSheet split={split} open={placing} onClose={() => setPlacing(false)} />}
       <Confirm open={deleting} onClose={() => setDeleting(false)} onYes={() => void remove()} title={payback ? t.split.cancelAsk : t.split.deleteAsk}
         note={payback ? t.split.cancelNote : t.split.deleteFor} yes={payback ? t.split.cancelYes : t.delete} no={payback ? t.split.cancelNo : undefined}
         icon={payback ? "undo" : "trash"} />

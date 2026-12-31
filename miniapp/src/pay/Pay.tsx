@@ -257,7 +257,8 @@ export function PayScreen({ phone }: { phone: string | null }) {
                   <Steps way={way} me={me.id} url={shown.url} waits={wanted && !shown.url} through={heard === "trial"} onCopy={() => void copy()} onAdd={offered ? add : null} />
                 </>
               )}
-            <ul className="pay-limits">{p.limits.map((line) => <li key={line}><Named>{line}</Named></li>)}</ul>
+            {/* A card that came to Wallet after the automation was made has to be ticked in it: only where cards are ticked at all. */}
+            <ul className="pay-limits">{[...(works && version === "earlier" ? [p.card] : []), ...p.limits].map((line) => <li key={line}><Named>{line}</Named></li>)}</ul>
             {shown !== null && !works && way === "ready" && <Tap className="pay-by-hand" onClick={seeAll}>{p.byHand}</Tap>}
           </div>
         )}

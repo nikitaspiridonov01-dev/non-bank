@@ -114,12 +114,15 @@ export function titled(text: string): string {
   return first.toLocaleUpperCase(t.locale) + text.slice(first.length);
 }
 
-/** A month over its calendar: "December 2026", «Декабрь 2026». Without what a language ends a year with in a sentence, " г.". */
-export function monthAndYear(month: Date): string {
+/** A month of another year inside a sentence: "December 2025", «декабрь 2025». Without what a language ends a year with there, " г.". */
+export function monthOfYear(month: Date): string {
   const parts = dates({ month: "long", year: "numeric" }).formatToParts(month);
   while (parts.at(-1)?.type === "literal") parts.pop();
-  return titled(parts.map((part) => part.value).join(""));
+  return parts.map((part) => part.value).join("");
 }
+
+/** A month over its calendar: "December 2026", «Декабрь 2026». */
+export const monthAndYear = (month: Date): string => titled(monthOfYear(month));
 
 /** A day of the week over its column of a calendar, 0 being Monday: as short as the language's own calendars have it (`weekdays` in the words). */
 export function weekdayHead(day: number): string {

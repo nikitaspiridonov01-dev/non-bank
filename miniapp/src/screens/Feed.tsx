@@ -8,7 +8,7 @@ import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
 import { useWallets } from "../lib/chain.ts";
 import { type Item, feed, monthTotals, planned, timeline } from "../lib/feed.ts";
 import { findable, sought } from "../lib/find.ts";
-import { day, daysFromToday, money, month as monthName, plainAmount } from "../lib/format.ts";
+import { day, daysFromToday, money, month as monthName, monthOfYear, plainAmount } from "../lib/format.ts";
 import { byDay } from "../lib/near.ts";
 import { useNav } from "../nav.tsx";
 import { haptic } from "../telegram.ts";
@@ -102,16 +102,17 @@ export function Feed() {
     <>
       <Section>
         <div className="month">
+          {/* A month of another year says which year: the arrows go back as far as there is anything. The line is as long as the card is
+              wide, so that the longest of them, "Gastado en septiembre de 2025", stays one line on a narrow phone as well. */}
+          <p className="month-title">{t.expenses.spent(first.getFullYear() === today.getFullYear() ? monthName(first.getTime() / 1000) : monthOfYear(first))}</p>
           <header>
-            <div>
-              <p>{t.expenses.spent(monthName(first.getTime() / 1000))}</p>
-              {/* Two buttons stand next to it: on a narrow phone it is set smaller by as much as the phone is narrower. */}
-              <h2 style={{ fontSize: `calc(${fit(spent, 34)} * min(1px, 100vw / 393))` }}><span data-copy={plainAmount(totals.spent, settings.currency)}><Rolling text={spent} /></span></h2>
-            </div>
+            {/* Two buttons stand next to it: on a narrow phone it is set smaller by as much as the phone is narrower. */}
+            <h2 style={{ fontSize: `calc(${fit(spent, 34)} * min(1px, 100vw / 393))` }}><span data-copy={plainAmount(totals.spent, settings.currency)}><Rolling text={spent} /></span></h2>
             <IconButton icon="back" label={monthName(first.getTime() / 1000 - 86_400)} onClick={() => turn(1)} />
-            <IconButton icon="next" label={t.today} disabled={back === 0} onClick={() => turn(-1)} />
+            {/* Each arrow is called by the month it leads to: "Today" is the key that leads straight back, in the line under them. */}
+            <IconButton icon="next" label={monthName(new Date(first.getFullYear(), first.getMonth() + 1, 1).getTime() / 1000)} disabled={back === 0} onClick={() => turn(-1)} />
           </header>
-          <Days key={back} totals={totals.days} currency={settings.currency} first={first} today={back === 0 ? today.getDate() : null} />
+          <Days key={back} totals={totals.days} currency={settings.currency} first={first} today={back === 0 ? today.getDate() : null} onNow={back > 0 ? () => turn(-back) : undefined} />
           {(totals.earned > 0 || totals.missing.length > 0) && (
             <p className="month-note">
               <Said sums={[[totals.earned, settings.currency]]}
@@ -197,7 +198,7 @@ export function lose({ currentTarget: chips }: React.UIEvent<HTMLElement>): void
 }
 
 /** A bar for every day. Slide along them to see what each day cost. */
-function Days({ totals, currency, first, today }: { totals: readonly number[]; currency: string; first: Date; today: number | null }) {
+function Days({ totals, currency, first, today, onNow }: { totals: readonly number[]; currency: string; first: Date; today: number | null; onNow: (() => void) | undefined }) {
   const [at, setAt] = useState<number | null>(null);
   const bars = useRef<HTMLDivElement>(null);
   const most = Math.max(...totals, 1);
@@ -209,7 +210,11 @@ function Days({ totals, currency, first, today }: { totals: readonly number[]; c
   const date = (i: number) => Math.floor(new Date(first.getFullYear(), first.getMonth(), i + 1, 12).getTime() / 1000);
   return (
     <div className="days">
-      <p className={at === null ? "days-label" : "days-label on"}>{at !== null && <>{day(date(at))} <b>{money(totals[at]!, currency)}</b></>}</p>
+      <div className="days-top">
+        <p className={at === null ? "days-label" : "days-label on"}>{at !== null && <>{day(date(at))} <b>{money(totals[at]!, currency)}</b></>}</p>
+        {/* From a month of before, one tap back to this one: in the line that is there anyway, so that nothing moves for it. */}
+        {onNow && <Tap className="days-now" onClick={onNow}><Icon name="undo" size={14} />{t.today}</Tap>}
+      </div>
       <div className="days-bars" ref={bars} onPointerDown={(event) => { event.currentTarget.setPointerCapture(event.pointerId); find(event); }}
         onPointerMove={(event) => { if (event.buttons > 0 || event.pointerType === "mouse") find(event); }}
         onPointerUp={() => setAt(null)} onPointerCancel={() => setAt(null)} onPointerLeave={() => setAt(null)}>

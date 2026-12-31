@@ -21,10 +21,10 @@
 :where(:root[data-short]) .group-form { padding-top: 12px; gap: 8px; }
 :where(:root[data-short]) .group-form h1 { font-size: 20px; }
 
-/* What makes another is a button, not one more of them: in the colour of one. Alone on the page it is as wide as the page and no taller than a button. */
-.group-tile.group-add { width: auto; min-width: 112px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 12px; background: var(--accent); color: var(--on-accent); text-align: center; }
-.group-tile.group-add b { white-space: normal; }
-.group-tile.group-add:first-child { flex: 1; flex-direction: row; height: 52px; font-size: 16px; }
+/* What makes another stands by the title of the page, where it is seen however many there are: a key in the colour that leads on. */
+.group-add { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 5px; height: 34px; margin-right: 8px; padding: 0 13px 0 9px; border-radius: 17px; background: var(--accent); color: var(--on-accent); font: 600 15px/1 var(--text); white-space: nowrap; }
+/* The rule of a new group, under the field of its name. */
+.group-form .group-rule { justify-self: start; margin: 0 0 4px; background: var(--card); color: var(--ink); box-shadow: var(--lift); }
 
 /* On the page of a friend: the groups they are in, the way into another, and the way to a note. */
 .friend-chips { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -15,12 +15,12 @@ const CATS = 5;
  * the same sky, what the user gets back from it or owes in it, and its
  * people on the ground. A finger moves the row along, a tap opens one.
  */
-export function GroupTiles({ children }: { children?: React.ReactNode }) {
+export function GroupTiles() {
   const nav = useNav();
   const state = useApp((s) => s);
   const { groups, splits, me } = state;
   const shown = useMemo(() => byUse(groups, splits, Date.now() / 1000), [groups, splits]);
-  if (groups.length === 0 && !children) return null;
+  if (groups.length === 0) return null;
   return (
     <div className="group-tiles">
       {shown.map(({ id, name, people }) => {
@@ -33,7 +33,6 @@ export function GroupTiles({ children }: { children?: React.ReactNode }) {
           </Tap>
         );
       })}
-      {children}
     </div>
   );
 }

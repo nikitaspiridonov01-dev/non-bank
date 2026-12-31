@@ -196,6 +196,15 @@ const setting = (page, title) => page.locator(".settings .row", { has: page.getB
 const text = (locator) => async () => (await locator.innerText()).replace(/\s+/g, " ").trim();
 /** The step in front: the one before it waits under it on the page. */
 const step = (page) => page.locator(".flow").last().locator(":scope > .layer:not([inert])");
+/** What the server has for somebody, asked by hand: each split with the group it lies in for them. */
+const onServer = (who) => () => who.evaluate(async () => {
+  const response = await fetch("/v2/sync", {
+    method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
+  });
+  const { result } = await response.json();
+  const names = Object.fromEntries((result.groups ?? []).map(({ id, name, rule }) => [id, `${name}, ${rule}`]));
+  return result.splits.map(({ title, group, apart }) => `${title}: ${group ? names[group] ?? "a group unknown" : "no group"}${apart ? ", kept apart" : ""}`).sort();
+});
 /** The sheet a receipt is asked for on, at the bottom of the expense. */
 const scanner = (page) => page.locator(".sheet", { has: page.locator(".scan-sheet") });
 /** A way of sharing: its scene is brought to the middle of the expense by its dot, and a tap on it there begins its steps. */
@@ -404,22 +413,13 @@ await run({
     await alex.locator(".layer.group .roster .row", { hasText: "Dan" }).click();
     await alex.locator(".layer.group .footer .button").click();
     const page = (who) => who.locator(".layer:has(.group-scene)").last();
-    /** What the server has for somebody, asked by hand: each split with the group it lies in for them. */
-    const onServer = (who) => () => who.evaluate(async () => {
-      const response = await fetch("/v2/sync", {
-        method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
-      });
-      const { result } = await response.json();
-      const names = Object.fromEntries((result.groups ?? []).map(({ id, name, rule }) => [id, `${name}, ${rule}`]));
-      return result.splits.map(({ title, group, apart }) => `${title}: ${group ? names[group] ?? "a group unknown" : "no group"}${apart ? ", kept apart" : ""}`).sort();
-    });
     await becomes(onServer(alex), ["Taxi: no group"], "what they shared is of no group yet");
 
     // Between two people one rule takes anything: it brings in what they shared before.
     await page(alex).locator(".group-rule").click();
-    same(await alex.locator(".group-rules .row-title").allInnerTexts(), ["Marked only", "Every split with Dan"], "the rules to choose from");
+    same(await alex.locator(".group-rules .row-title").allInnerTexts(), ["Off", "Splits with Dan"], "the rules to choose from");
     await alex.locator(".group-rules [data-rule=exact]").click();
-    await becomes(text(alex.locator(".group-rules ~ .button")), "Save · +1 split", "how much comes with it");
+    await becomes(text(alex.locator(".group-rules ~ .button")), "Save and add 1 split", "how much comes with it");
     await alex.locator(".group-rules ~ .button").click();
     await toasted(alex, "1 split added to the group");
     await becomes(onServer(alex), ["Taxi: Flat, exact"], "the server has put it into the group");
@@ -470,6 +470,30 @@ await run({
     await another(dan, "Alex", "10", "Eggs");
     await becomes(onServer(alex), ["Bread: Flat, exact", "Eggs: Flat, exact", "Milk: no group, kept apart", "Taxi: Flat, exact"], "and what Dan shares is of the group for Alex");
     same([alex.errors, dan.errors], [[], []], "errors");
+  },
+
+  // A group can be told its rule while it is made: the server makes it and takes what was shared before in one go. The same statement, tried on the real database from this side as well.
+  "a group that is made with its rule takes what its people shared before, on the server too": async () => {
+    const alex = await enter(5361, "Alex");
+    await split(alex, "Dan", "12", "Lunch");
+    await alex.evaluate(() => window.telegramBack());
+    await alex.locator(".layer.split").waitFor({ state: "detached" });
+    await alex.locator(".home-page .section header .link", { hasText: "Groups" }).click();
+    await alex.locator(".header .group-add").click();
+    await alex.locator("#group-name").fill("Office");
+    await alex.locator(".layer.group .roster .row", { hasText: "Dan" }).click();
+    const key = alex.locator(".layer.group .group-rule");
+    await becomes(text(key), "Auto-add: off", "a new group takes nothing by itself until it is told to");
+    await key.click();
+    same(await alex.locator(".group-rules .row-title").allInnerTexts(), ["Off", "Splits with Dan"], "the rules to choose from, before the group is there");
+    await alex.locator(".group-rules [data-rule=exact]").click();
+    await alex.locator(".group-rules ~ .button").click();
+    await becomes(text(key), "Auto-add: splits with Dan", "the key says what was picked");
+    await alex.locator(".layer.group .footer .button").click();
+    await toasted(alex, "1 split added to the group");
+    await becomes(onServer(alex), ["Lunch: Office, exact"], "the server has made the group with its rule, and put the split into it");
+    same(await text(alex.locator(".layer:has(.group-scene)").last().locator(".group-rule"))(), "Auto-add: splits with Dan", "and the page of the group says the rule");
+    same(alex.errors, [], "errors");
   },
 
   "a link that is no good any more says so, and one that is opened without a connection can be tried again": async () => {

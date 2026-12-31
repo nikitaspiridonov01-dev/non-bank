@@ -70,8 +70,8 @@ const en = {
   period: "Period",
   periodAll: "All time",
   periodDates: "Choose dates",
-  periodFirst: "Tap the first day",
-  periodLast: "Now the last day",
+  periodFirst: "From which day?",
+  periodLast: "To which day?",
   periodShow: "Show",
   periodNone: "Nothing was shared on these days",
   groupNone: "Nothing shared here yet",
@@ -85,17 +85,16 @@ const en = {
   groupBrought: (n: number) => `${n} ${n === 1 ? "split" : "splits"} added to the group`,
   // Which splits come into a group by themselves: its rule (rules.ts of core). The link by the heading of what was shared says which one it
   // has, in a word or two. Between the user and one friend the two rules that take anything are one: `pair`, with the name of that friend.
-  ruleShort: { marked: "Marked only", exact: "Whole group", inside: "Any members", pair: (who: string) => `All with ${who}` },
-  ruleTitle: "What comes into the group",
+  ruleKey: { marked: "Auto-add: off", exact: "Auto-add: whole group", inside: "Auto-add: any members", pair: (who: string) => `Auto-add: splits with ${who}` },
+  ruleTitle: "Add splits automatically",
   rules: {
-    marked: { name: "Marked only", note: "You pick the group yourself when you make a split." },
-    exact: { name: "Splits of the whole group", note: "A split comes in by itself when everyone of the group is in it, and nobody else." },
-    inside: { name: "Splits of any members", note: "A split between some of the group comes in too, as long as nobody from outside is in it." },
+    marked: { name: "Off", note: "You pick the group yourself when you make a split." },
+    exact: { name: "Splits of the whole group", note: "A split is added automatically when everyone in the group is in it, and nobody else." },
+    inside: { name: "Splits of any members", note: "A split is added automatically when only members of the group are in it, even if not all of them." },
   },
-  rulePair: { name: (who: string) => `Every split with ${who}`, note: (who: string) => `A split between just you and ${who} comes in by itself.` },
-  ruleNote: "The rule is the same for everyone in the group. What is in the group stays in it, and any split can be taken out by hand.",
-  /** The button under them. `n`: the splits there are already that the group takes with this rule. */
-  ruleSave: (n: number) => (n === 0 ? "Save" : `Save · +${n} ${n === 1 ? "split" : "splits"}`),
+  rulePair: { name: (who: string) => `Splits with ${who}`, note: (who: string) => `A split is added automatically when only you and ${who} are in it.` },
+  ruleNote: "The setting is the same for everyone in the group. Any split can be taken out of the group by hand.",
+  ruleSave: (n: number) => (n === 0 ? "Save" : `Save and add ${n === 1 ? "1 split" : `${n} splits`}`),
   ruleSaved: "Saved",
   // Others come into it by a link.
   groupInvite: "Invite",

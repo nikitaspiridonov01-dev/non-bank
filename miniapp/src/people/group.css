@@ -22,11 +22,15 @@
 
 /* By the heading of who is in it. */
 .group-invite { display: inline-flex; align-items: center; gap: 6px; }
-/* The rule of the group, by the heading of what it has taken: it gives way to the heading, and says less where there is no room. */
-.section > header:has(> .group-rule) > h2 { flex: none; }
-.group-rule { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; margin-left: 12px; }
+/* Which splits the group takes by itself: a key under its name, as wide as what it says. With it the page begins, and the fire stays at its foot. */
+.group-scene:has(> .group-rule) { justify-content: flex-start; }
+.group-scene:has(> .group-rule) > .group-fireside { margin-top: auto; }
+.group-rule { position: relative; flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; margin: -4px 0 12px -2px; padding: 0 7px 0 9px; border-radius: 14px; background: var(--field-3); color: var(--on-field); font: 600 13px/1 var(--text); }
 .group-rule > svg { flex: none; }
+.group-rule > svg:last-child { opacity: 0.55; }
 .group-rule > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A finger needs more than it shows. */
+.group-rule::before { content: ""; position: absolute; inset: -8px -4px; }
 /* The rules to pick one of: each says in a line or two what it takes, and the one that is picked has the round mark. */
 .group-rules { margin-bottom: 12px; }
 .group-rules .row { align-items: flex-start; height: auto; padding: 12px 14px; text-align: left; }

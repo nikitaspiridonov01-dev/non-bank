@@ -8,7 +8,8 @@ import { type Group, type Split, type SplitData, Store } from "../src/data/store
 import { fill } from "../src/demo/story.ts";
 import { type BotMessage, CAST, type Who, World } from "../src/demo/world.ts";
 import { fromSplit, toSplit } from "../src/lib/draft.ts";
-import { atOnce, byUse, crowdOf, fitting, ruling, standings, taken } from "../src/lib/groups.ts";
+import { atOnce, byUse, crowdOf, holds, ruling, standings } from "../src/lib/groups.ts";
+import { fitting, taken } from "../src/people/taking.ts";
 
 const [ALEX, MILA, BORIS] = ["u1001", "u1002", "u1003"];
 const CREW = "WeekendCrew1";
@@ -83,10 +84,29 @@ describe("what stands in a group", () => {
     expect(of({ a: { EUR: 1000 }, b: { EUR: -1000 } })).toEqual({ currency: "EUR", net: 0, owed: 1000 });
   });
 
-  it("stands first where something has happened lately", () => {
-    const groups = (["old", "new", "used", "ahead"] as const).map((id): Group => ({ id, name: id, at: { old: 10, new: 50, used: 5, ahead: 20 }[id], rule: "marked", people: [], joined: [] }));
-    const splits = [{ group: "used", date: 60 }, { group: "used", date: 30 }, { group: "ahead", date: 900 }, { group: null, date: 70 }, { group: "~old", date: 70 }] as Split[];
-    expect(byUse(groups, splits, 100).map(({ id }) => id)).toEqual(["used", "new", "ahead", "old"]);
+  it("stands first where it is used most", () => {
+    const day = 86400;
+    const now = 1000 * day;
+    const group = (id: string, made: number): Group => ({ id, name: id, at: now - made * day, rule: "marked", people: [], joined: [] });
+    const split = (of: string | null, ago: number) => ({ group: of, date: now - ago * day }) as Split;
+    // The flat is used every week. The trip was busier, but long ago. Two new ones have nothing in them, and one has a split that is still ahead.
+    const groups = [group("trip", 400), group("empty", 3), group("flat", 300), group("fresh", 1), group("once", 50), group("ahead", 2)];
+    const splits = [
+      ...[200, 201, 202, 203, 204].map((ago) => split("trip", ago)),
+      ...[2, 9, 16].map((ago) => split("flat", ago)),
+      split("once", 1), split("ahead", -5), split(null, 1), split("~trip", 1),
+    ];
+    expect(byUse(groups, splits, now).map(({ id }) => id)).toEqual(["flat", "once", "trip", "fresh", "ahead", "empty"]);
+    // What was used equally often of late: the one with more in it of all time, and then the one something happened in last.
+    expect(byUse([group("a", 9), group("b", 9)], [split("a", 100), split("a", 5), split("b", 2)], now).map(({ id }) => id)).toEqual(["a", "b"]);
+    expect(byUse([group("a", 9), group("b", 9)], [split("a", 5), split("b", 2)], now).map(({ id }) => id)).toEqual(["b", "a"]);
+  });
+
+  it("holds what is shared with someone of it", () => {
+    expect(holds({ people: ["a", "b"] }, ["me", "b", "x"])).toBe(true);
+    expect(holds({ people: ["a", "b"] }, ["me", "x"])).toBe(false);
+    // Nobody else is in it yet: it has nobody to lose.
+    expect(holds({ people: [] }, ["me", "x"])).toBe(true);
   });
 
   it("can take in what only its people shared, and what is in no other group", () => {

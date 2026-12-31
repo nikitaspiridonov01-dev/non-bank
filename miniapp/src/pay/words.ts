@@ -116,13 +116,15 @@ const en = {
   tell: "Message from the bot",
   tellNote: "After each purchase",
   again: "How to set it up",
-  againNote: "Another iPhone, another card",
+  againNote: "Same steps on another iPhone",
   off: "Turn it off",
   offTitle: "Turn off Apple Pay?",
   offNote: "New purchases won’t come any more. The ones in your list stay. Delete the automation in Shortcuts too.",
   offYes: "Turn off",
   start: "Set it up",
 
+  /** Before iOS 27 the cards are ticked one by one in the automation, and one that comes to Wallet later is not among them. */
+  card: "Added a card to *Wallet*? Tick it in the automation too: Shortcuts, *Automation*.",
   /** What to look at when nothing comes, and what becomes of what the phone sends. */
   limits: [
     "Nothing comes? In the iPhone’s settings, *Apps*, *Wallet*, mobile data has to be on.",

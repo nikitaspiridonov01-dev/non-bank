@@ -1,16 +1,19 @@
 /* What the month cost, on a card of its own above everything that happened. */
 .month { padding: 16px 16px 14px; border-radius: 22px; background: var(--card); box-shadow: var(--lift); }
-.month header { display: flex; align-items: flex-start; }
-.month header > div { flex: 1; min-width: 0; }
-.month header p { color: var(--ink-2); }
+.month-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.month header { display: flex; align-items: center; }
 /* As tall as its largest digits: a longer sum is set smaller and must not move the bars. */
-.month header h2 { display: flex; align-items: center; min-height: 40px; font: 650 34px/1.15 var(--display); letter-spacing: -0.02em; }
+.month header h2 { flex: 1; min-width: 0; display: flex; align-items: center; min-height: 44px; font: 650 34px/1.15 var(--display); letter-spacing: -0.02em; }
 .month .icon-button { background: var(--fill); margin-left: 8px; }
 .month .icon-button:disabled { opacity: 0.35; }
 .month-note { margin-top: 10px; font-size: 14px; color: var(--ink-2); }
 
-.days { margin-top: 6px; }
-.days-label { height: 24px; font-size: 14px; color: var(--ink-2); opacity: 0; }
+.days { margin-top: 4px; }
+.days-top { display: flex; align-items: center; gap: 10px; height: 26px; }
+.days-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--ink-2); opacity: 0; }
+.days-now { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px 0 8px; border-radius: 13px; background: var(--fill); font: 600 13px/1 var(--text); }
+/* A finger needs more than it shows. */
+.days-now::before { content: ""; position: absolute; inset: -9px -6px; }
 .days-label.on { opacity: 1; }
 .days-label b { font: 600 15px/1 var(--display); color: var(--ink); }
 .days-bars { display: flex; height: 66px; margin: 0 -2px; touch-action: pan-y; cursor: crosshair; }

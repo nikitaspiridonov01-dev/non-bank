@@ -21,7 +21,7 @@ import { Button, Sheet, THERE, Tap, useLetGo } from "../../ui/kit.tsx";
 import { type Pulling, usePull } from "../../ui/pull.ts";
 import { COMES_MS } from "../../ui/rise.ts";
 import { OUT, Place, SLIDE, Strip, pulledBack, underway } from "../../ui/slide.ts";
-import { byUse, useGroups } from "../../lib/groups.ts";
+import { byUse, holds, useGroups } from "../../lib/groups.ts";
 import { AddFriend, Roster, useFriendSearch, useRanked } from "../People.tsx";
 import { AmountsStep } from "./Amounts.tsx";
 import { ItemsStep, ReviewStep } from "./Items.tsx";
@@ -598,8 +598,9 @@ const alike = (some: readonly string[], others: readonly string[]) => some.lengt
  * and the companies of the last weeks are one tap each.
  *
  * A group is more than its people: what is shared with a tap on it is
- * counted in that group (`group`), also with someone more or someone less.
- * A second tap takes it out of the group and leaves the people.
+ * counted in that group (`group`), also with someone more or someone less,
+ * as long as someone of the group is in it at all. A second tap takes it
+ * out of the group and leaves the people.
  */
 function People({ title, note, hint, first, recent = false, listed = false, group: before, ruled, onTicked, onNext }: {
   title: string; note: string; hint?: string; first: readonly string[]; recent?: boolean;
@@ -645,7 +646,7 @@ function People({ title, note, hint, first, recent = false, listed = false, grou
   }, [recent, state.splits, state.people, me]);
   const names = (people: readonly string[]) => list(people.filter((id) => id !== me).map((id) => nameOf(state, id)));
   const same = (people: readonly string[]) => alike(people, chosen);
-  // The user's groups: a tap is the user and everyone of the group. The one it is of stands first, then the ones in use. A company of lately
+  // The user's groups: a tap is the user and everyone of the group. The one it is of stands first, then the ones used most. A company of lately
   // that is one of them is said once.
   const { splits } = state;
   const every = useGroups();
@@ -655,8 +656,10 @@ function People({ title, note, hint, first, recent = false, listed = false, grou
   const lately = companies.filter((people) => !groups.some((one) => alike(one.people, people)));
   /** Of no group: said, if it was of one, and left unsaid if it never was. */
   const none = before === undefined ? undefined : null;
+  /** The one that was tapped is the group of these as long as someone of it is ticked (`holds`): with none of them its key is no longer lit, and the expense shows none. */
+  const lost = every.some((one) => one.id === group && !holds(one, chosen));
   /** The group it is in as things stand: the one that was tapped, or the one whose rule takes these people. */
-  const inside = group === undefined ? ruled?.(chosen) : group;
+  const inside = group === undefined || lost ? ruled?.(chosen) : group;
   /** Out of a group: where a rule would bring it right back, that is said, and stays said. */
   const out = () => setGroup(ruled?.(chosen) === undefined ? none : null);
   return (

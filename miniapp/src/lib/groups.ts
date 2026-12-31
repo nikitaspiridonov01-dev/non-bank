@@ -2,7 +2,7 @@
 // and everyone who has come into it sees it; what stands in it is worked
 // out here, from the splits this device has, like every other balance.
 
-import { type ByCurrency, LEFT_GROUP, addSums, groupBalances, groupByRule } from "@nonbank/core";
+import { type ByCurrency, addSums, groupBalances, groupByRule } from "@nonbank/core";
 import type { Group, Split, State } from "../data/store.ts";
 import { overview, useApp } from "../data/view.ts";
 
@@ -40,12 +40,40 @@ export function atOnce(standing: Standing, { settings, rates }: Pick<State, "set
   return { currency, net, owed: open.reduce((sum, { amount }) => sum + Math.max(amount, 0), 0) };
 }
 
-/** Those come first in which something has happened lately. A new one, in which nothing has, begins with the day it was made. */
+/** How long ago still counts as using a group: three months. */
+const LATELY = 90 * 24 * 3600;
+
+/**
+ * Those come first that are used most: by what has come into them in the
+ * last three months, so that a trip of long ago doesn't stand before the
+ * flat of today; then by all there ever was in them; and then by when
+ * something last happened. A new one, in which nothing has, begins with
+ * the day it was made: it stands before the others nothing is in.
+ */
 export function byUse(groups: readonly Group[], splits: readonly Split[], now: number): Group[] {
-  const last = new Map(groups.map(({ id, at }) => [id, at]));
-  for (const { group, date } of splits) if (group && date <= now && date > (last.get(group) ?? Infinity)) last.set(group, date);
-  return [...groups].sort((a, b) => last.get(b.id)! - last.get(a.id)!);
+  const use = new Map(groups.map(({ id, at }) => [id, { lately: 0, ever: 0, last: at }]));
+  for (const { group, date } of splits) {
+    const one = group ? use.get(group) : undefined;
+    if (!one || date > now) continue;
+    one.ever++;
+    if (date > now - LATELY) one.lately++;
+    if (date > one.last) one.last = date;
+  }
+  return [...groups].sort((a, b) => {
+    const [mine, theirs] = [use.get(a.id)!, use.get(b.id)!];
+    return theirs.lately - mine.lately || theirs.ever - mine.ever || theirs.last - mine.last;
+  });
 }
+
+/**
+ * A group is of its people: what is shared is of it as long as someone of
+ * the group is among those it is shared with, also with someone more or
+ * someone less. With none of them it is no longer of that group, whatever
+ * was said before. A group nobody else is in yet has nobody to lose: what
+ * was put into it stays there.
+ */
+export const holds = (group: Pick<Group, "people">, people: readonly string[]): boolean =>
+  group.people.length === 0 || group.people.some((id) => people.includes(id));
 
 /**
  * The group whose rule takes a split of these people by itself, as the
@@ -58,25 +86,8 @@ export function ruling(groups: readonly Group[], people: Iterable<string>, me: s
   return id === undefined ? undefined : groups.find((group) => group.id === id);
 }
 
-const withMe = (groups: readonly Group[], me: string) => groups.map(({ id, rule, people, at }) => ({ id, rule, at, people: [me, ...people] }));
+/** The groups as a rule counts their people: the user is in every one they see. */
+export const withMe = (groups: readonly Group[], me: string) => groups.map(({ id, rule, people, at }) => ({ id, rule, at, people: [me, ...people] }));
 
 /** Everyone in a split, as the rule of a group counts them: whoever paid or owes in it, and whoever made it. */
 export const crowdOf = ({ members, createdBy }: Pick<Split, "members" | "createdBy">): string[] => [...new Set([...members.map(({ id }) => id), createdBy])];
-
-/**
- * The splits that a group would take by itself under `rule`, of those that
- * are in none: what comes into it the moment the rule is this one. Money
- * handed back comes into no group by itself, and neither does a split that
- * was taken out of its group by hand.
- */
-export function taken(splits: readonly Split[], groups: readonly Group[], group: Group, rule: Group["rule"], me: string): Split[] {
-  if (rule === "marked") return [];
-  const asked = withMe(groups.map((one) => (one.id === group.id ? { ...one, rule } : one)), me);
-  return splits.filter((split) => split.kind === "expense" && !split.group && !split.apart && groupByRule(crowdOf(split), asked) === group.id);
-}
-
-/** What was shared only between people who are in the group, and is in none: it can be brought into this one. */
-export function fitting(splits: readonly Split[], { people }: Pick<Group, "people">, me: string): Split[] {
-  const inside = new Set([me, ...people]);
-  return splits.filter(({ group, members }) => (!group || group.startsWith(LEFT_GROUP)) && members.length > 1 && members.every(({ id }) => inside.has(id)));
-}

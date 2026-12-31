@@ -13,7 +13,7 @@ import { paidByPhone } from "../lib/feed.ts";
 import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, payersOf, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
-import { ruling } from "../lib/groups.ts";
+import { holds, ruling } from "../lib/groups.ts";
 import type { Guess } from "../lib/guess.ts";
 import { type Later, READY_MS, later } from "../lib/later.ts";
 import { type Named, filedBefore, namedBefore, namesFor } from "../lib/names.ts";
@@ -408,13 +408,21 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const maker = saved?.createdBy ?? me;
   const { groups } = state;
   const rules = useCallback((of: Draft) => ruling(groups, [...of.people, ...payersOf(of), maker], me), [groups, maker, me]);
-  /** Nothing was ever said of a group for it: the rule of one may have it. */
-  const ruled = mine || apart || draft.group !== undefined ? undefined : rules(draft);
+  /**
+   * A group holds what is shared with someone of it (`holds`). The one that
+   * was said for this is no longer its group once everyone of it is out of
+   * the expense: its key goes, and the expense is saved as one of no group.
+   */
+  const everyone = [...draft.people, ...payersOf(draft), maker];
+  const among = (id: string | null | undefined) => { const group = groups.find((one) => one.id === id); return group && holds(group, everyone) ? group : undefined; };
+  const lost = groups.some(({ id }) => id === draft.group) && !among(draft.group);
+  /** Nothing is said of a group for it, or what was said holds no more: the rule of one may have it. */
+  const ruled = mine || apart || (draft.group !== undefined && !lost) ? undefined : rules(draft);
   /** The group it is one of, as long as it is shared: what is the user's own is of none. */
-  const inside = mine ? undefined : ruled ?? groups.find(({ id }) => id === draft.group);
+  const inside = mine ? undefined : ruled ?? among(draft.group);
   /** The one it was taken out of here. It is offered again in the same place, and so is the one whose rule would have it but for a hand. */
   const [left, setLeft] = useState<string>();
-  const offered = mine || inside ? undefined : groups.find(({ id }) => id === left) ?? (apart || draft.group === null ? rules(draft) : undefined);
+  const offered = mine || inside ? undefined : among(left) ?? (apart || draft.group === null ? rules(draft) : undefined);
   const coming = mine ? null : planFor(draft.date, rule, now());
   const name = (id: string) => short(nameOf(state, id));
 
@@ -564,8 +572,10 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     setBusy(true);
     fresh.current.at ||= now();
     keeping.saves(true);
-    // The group that stands next to the way is the one it is saved in, also where the rule of the group has put it there.
-    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind), ...(ruled && { group: ruled.id }) }, fresh.current.at);
+    // The group that stands next to the way is the one it is saved in, also where the rule of the group has put it there. One that has lost its
+    // people is no group of it: a split that was saved in it is taken out, and a new one says nothing of a group.
+    const group = ruled ? { group: ruled.id } : lost ? { group: saved?.group ? null : undefined } : {};
+    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind), ...group }, fresh.current.at);
     // Now, or by itself on its day, or both: this one now and the next ones by themselves.
     const { first, at } = saved ? { first: true, at: [] } : planFor(draft.date, rule, fresh.current.at);
     const planId = plan?.id ?? fresh.current.plan;

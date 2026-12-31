@@ -10,9 +10,11 @@
 // It is made and changed on a screen of its own, laid out like the one a
 // friend is added on: its name is typed at once, and whoever is ticked
 // comes to sit in the clearing at the top. Nobody has to be: the others can
-// be invited once the group is there.
+// be invited once the group is there. A new one is also told there which
+// splits it takes by itself (Rule.tsx); of one that is there, its own page
+// says that.
 
-import { MAX_GROUPS, MAX_GROUP_NAME, cleanGroupName } from "@nonbank/core";
+import { type GroupRule, MAX_GROUPS, MAX_GROUP_NAME, cleanGroupName } from "@nonbank/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { t } from "../i18n/index.ts";
@@ -28,6 +30,7 @@ import { Button, Confirm, IconButton, Sheet, Tap, spring, typedInto } from "../u
 import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Roster, useRanked } from "../screens/People.tsx";
+import { Rule, RuleKey } from "./Rule.tsx";
 import { f } from "./words.ts";
 import "./groups.css";
 
@@ -48,9 +51,14 @@ export function GroupEdit({ id, first = [] }: { id?: string; first?: readonly st
   const [people, setPeople] = useState<readonly string[]>(was?.people ?? first);
   const [busy, setBusy] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** Which splits a new one takes by itself, and whether that is being said. */
+  const [rule, setRule] = useState<GroupRule>("marked");
+  const [ruling, setRuling] = useState(false);
   const friends = useRanked().filter((person) => person !== me);
   const typed = cleanGroupName(name);
   const here = friends.filter((person) => people.includes(person));
+  /** With one friend the rules that take anything are one, said by the name of that friend. */
+  const only = useApp((state) => (here.length === 1 ? nameOf(state, here[0]!) : null));
   /** Someone else sees it as well: then it isn't the user's to delete, only to leave. */
   const shared = (was?.joined.length ?? 0) > 0;
 
@@ -64,9 +72,12 @@ export function GroupEdit({ id, first = [] }: { id?: string; first?: readonly st
         haptic.success();
         nav.close();
       } else {
-        const made = await store.createGroup(typed, here);
+        const made = await store.createGroup(typed, here, rule);
         haptic.success();
         nav.replace({ name: "group", id: made });
+        // What its rule has taken of the splits there were is said, as it is where a rule is changed.
+        const brought = store.state.splits.filter((split) => split.group === made).length;
+        if (brought > 0) toast(f.groupBrought(brought));
       }
     } catch (error) {
       haptic.error();
@@ -112,6 +123,8 @@ export function GroupEdit({ id, first = [] }: { id?: string; first?: readonly st
         <h1>{was ? f.group : f.groupNew}</h1>
         <input id="group-name" value={name} maxLength={MAX_GROUP_NAME} placeholder={f.groupName} autoComplete="off" autoCapitalize="words" enterKeyHint="done"
           ref={was ? undefined : typedInto} onChange={(event) => setName(event.target.value)} />
+        {/* The keys go for it: the sheet it opens has nothing to type. */}
+        {!was && <RuleKey rule={rule} friend={only} onClick={() => { restKeys(); setRuling(true); }} />}
       </form>
       {/* The keys lie over the foot of the screen, and nothing moves for them or for the finger that looks through the list over them:
           they went at its first touch once, and the list jerked in the hand. Who picks a friend is done with the name: then they go. */}
@@ -121,18 +134,25 @@ export function GroupEdit({ id, first = [] }: { id?: string; first?: readonly st
       <div className="footer">
         <Button busy={busy} disabled={!typed} onClick={() => void save()}>{!typed ? f.groupNeedsName : f.groupSave(here.length)}</Button>
       </div>
+      <Sheet open={ruling} onClose={() => setRuling(false)} title={f.ruleTitle}>
+        <Rule before={rule} friend={only} onSave={(picked) => { setRule(picked); setRuling(false); }} />
+      </Sheet>
       <Confirm open={leaving} icon={shared ? "exit" : "trash"} title={shared ? f.groupLeaveAsk(was?.name ?? "") : f.groupDeleteAsk(was?.name ?? "")}
         note={shared ? f.groupLeaveNote : f.groupDeleteNote} yes={shared ? f.groupLeaveYes : t.delete} onYes={() => void leave()} onClose={() => setLeaving(false)} />
     </div>
   );
 }
 
-/** After the groups there are, the way to another: a key among them, in the colour of one. */
+/**
+ * The way to another group: a key by the title of the page of friends, in
+ * the colour that leads on. It stood after the groups in their row once,
+ * and was out of sight as soon as there were two of them.
+ */
 export function NewGroup() {
   const nav = useNav();
   const groups = useGroups();
   if (groups.length >= MAX_GROUPS) return null;
-  return <Tap className="group-tile group-add" onClick={() => nav.open({ name: "groupEdit" })}><Icon name="plus" size={22} /><b>{f.groupNew}</b></Tap>;
+  return <Tap className="group-add" onClick={() => nav.open({ name: "groupEdit" })}><Icon name="plus" size={18} />{f.groupNew}</Tap>;
 }
 
 /**

@@ -14,7 +14,7 @@ import "./people.css";
 /**
  * Everyone the user splits with, on a page of their own: the first page
  * lists only those it has rows for. The groups stand over them, each with
- * a page of its own, and after them the way to another. Those with a debt
+ * a page of its own; the way to another is by the title. Those with a debt
  * come first, the largest first, as on the first page; a long list can be
  * searched by name, or by the name of a group.
  */
@@ -29,9 +29,9 @@ export function FriendsScreen() {
   const listed = (id: string) => search.shown.includes(id);
   return (
     <div className="layer">
-      <Header title={t.home.friends} />
+      <Header title={t.home.friends}><NewGroup /></Header>
       <div className="scroll friends-page">
-        <GroupTiles><NewGroup /></GroupTiles>
+        <GroupTiles />
         {search.field && <div className="home-find">{search.field}</div>}
         {people.length === 0 ? null : search.shown.length === 0 ? <p className="home-none">{t.nothingFound}</p> : (
           <div className="list">

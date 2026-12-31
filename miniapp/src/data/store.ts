@@ -853,13 +853,18 @@ export class Store {
   // Groups
 
   /** A group of friends. Like a friend, it can be made without a connection: it is kept here, and sent before the first split that is in it. */
-  async createGroup(name: string, people: readonly string[]): Promise<string> {
-    const made: UnsentGroup & Unsent = { kind: "group", id: newId(12), name, people: [...people], at: seconds() };
+  async createGroup(name: string, people: readonly string[], rule: GroupRule = "marked"): Promise<string> {
+    const made: UnsentGroup & Unsent = { kind: "group", id: newId(12), name, people: [...people], at: seconds(), ...(rule === "marked" ? {} : { rule }) };
     this.#unsent = [...this.#unsent, made];
     this.#showSplits();
     await this.#keepUnsent();
     await this.#send();
     if (made.refused) throw new ApiFailure(made.refused, made.detail);
+    // With a rule it takes what there is of the splits of its people at once: shown as this device makes it out, and then as the server has it.
+    if (rule !== "marked" && this.#groups.some(({ id }) => id === made.id)) {
+      this.#ruled();
+      void this.#afterwards().catch(() => {});
+    }
     return made.id;
   }
 

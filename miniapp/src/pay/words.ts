@@ -36,11 +36,14 @@ const en = {
     payment: ["Put a variable into each", "With every payment, the iPhone puts the shop or the sum in its place."],
     locked: ["Let it run while locked", "Tap *ⓘ* at the bottom, then *Privacy*, and switch *Allow Running When Locked* on."],
     run: ["Press *▶* once", "The iPhone asks whether it may: *Always Allow*. Then *Done*, or the tick at the top. Here you’ll see that it got through."],
+    /** The same on iOS 27, where it asks with two answers. */
+    launch: ["Press *▶* once", "The iPhone asks whether it may: *Allow*. Then *Done*, or the tick at the top. Here you’ll see that it got through."],
     /** The ready shortcut, with the automation in it: these, and `locked`, instead of all the others. */
     ready: ["Add the ready shortcut", "On the page that opens, tap *Get Shortcut*, and then *Add Shortcut*."],
-    switch: ["Switch its automation on", "Tap *•••* on the shortcut you’ve added, then the arrow in its first block, and switch *Automation* on. If the iPhone asks whether it may, allow it."],
+    /** Nothing on a shortcut opens it there: a finger held on it brings a menu, and that is the first row of it. */
+    switch: ["Switch its automation on", "Touch and hold the shortcut you’ve added, and pick *Edit*. Then tap the arrow in its first block, and switch *Automation* on. If the iPhone asks whether it may, allow it."],
     /** It opens the app by itself then, with this page, and the iPhone is connected. */
-    join: ["Press *▶* in it once", "The iPhone asks whether it may, perhaps more than once: *Always Allow* each time. Telegram opens, and your iPhone is connected."],
+    join: ["Press *▶* in it once", "The iPhone asks whether it may, usually twice: *Allow* each time. Telegram opens, and your iPhone is connected."],
   },
   /** Two of the steps tap by tap, one line for each as the picture goes through them (Show.tsx), and one more for the second field. */
   taps: {
@@ -81,8 +84,10 @@ const en = {
     get: "Get Shortcut", add: "Add Shortcut",
     /** The block that starts the shortcut: what is over it while it is switched off, its sentence around the card, and two of the switches under it. */
     off: "Automation is turned off", before: "", card: "Any Card", after: "", on: "Automation", notify: "Notify",
-    /** The lowest answer when it asks whether the shortcut may. */
-    always: "Always Allow",
+    /** What opens a shortcut, in the menu that a finger held on it brings. */
+    edit: "Edit",
+    /** The answer when it asks whether the shortcut may; and the lowest of the three there were before iOS 27. */
+    allow: "Allow", always: "Always Allow",
     privacy: "Privacy", locked: "Allow Running When Locked",
     automation: "Automation", start: "New Automation", wallet: "Wallet", now: "Run Immediately", next: "Next", make: "Create New Shortcut",
     fetch: "Get Contents of URL",

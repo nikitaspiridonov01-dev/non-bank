@@ -19,6 +19,7 @@ import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { day, money, plainAmount } from "../lib/format.ts";
 import { fitting, standings } from "../lib/groups.ts";
 import { byDay } from "../lib/near.ts";
+import { ALL_TIME, type Period, periodsOf, within } from "../lib/periods.ts";
 import { Header, useNav } from "../nav.tsx";
 import { SettleKey } from "../screens/FriendScreen.tsx";
 import { useRanked } from "../screens/People.tsx";
@@ -38,6 +39,7 @@ import { uncovered } from "../ui/splash.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Campfire } from "./Campfire.tsx";
 import { leap } from "./leap.ts";
+import { When } from "./Period.tsx";
 import { f } from "./words.ts";
 import "../screens/friend.css";
 import "../screens/split.css";
@@ -88,7 +90,19 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
   const [inviting, setInviting] = useState(false);
   const ranked = useRanked();
   const shared = useMemo(() => splits.filter((split) => split.group === id), [splits, id]);
-  const days = useMemo(() => byDay(shared, ({ date }) => date), [shared]);
+  // The stretch of time it is all seen of. There is one to choose once it goes over several months; one that has nothing in it any more is all of it again.
+  const [chosen, setPeriod] = useState<Period>(ALL_TIME);
+  const offered = useMemo(() => periodsOf(shared.map(({ date }) => date), Date.now() / 1000), [shared]);
+  const period = offered.length > 0 && (chosen.kind === "days" || offered.some((one) => one.id === chosen.id)) ? chosen : ALL_TIME;
+  const seen = useMemo(() => (period.kind === "all" ? shared : shared.filter(({ date }) => within(period, date))), [shared, period]);
+  const days = useMemo(() => byDay(seen, ({ date }) => date), [seen]);
+  /** What stands under the row of those stretches. A shorter stretch makes it shorter: it keeps the room it has on the screen, or the row would move under the finger that chose. */
+  const under = useRef<HTMLDivElement>(null);
+  const choose = (next: Period) => {
+    const [block, box] = [under.current, under.current?.closest(".scroll")];
+    if (block && box) block.style.minHeight = next.kind === "all" ? "" : `${Math.max(0, Math.round(box.getBoundingClientRect().bottom - block.getBoundingClientRect().top))}px`;
+    setPeriod(next);
+  };
   /** What the people of the group have shared among themselves before, or without saying that it is of this group. */
   const people = group?.people;
   const free = useMemo(() => (people ? fitting(splits, { people }, me.id) : []), [splits, people, me.id]);
@@ -132,7 +146,7 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
     [standing(sums), !group.people.includes(person) ? f.groupLeft : group.joined.length > 0 && !group.joined.includes(person) ? t.flow.people.notHere : ""].filter(Boolean).join(" · ");
 
   // What it all came to, and the user's part of it: in the currency it was in, or in their own when there are several.
-  const spent = shared.filter((split) => split.kind === "expense" && split.date <= Date.now() / 1000);
+  const spent = seen.filter((split) => split.kind === "expense" && split.date <= Date.now() / 1000);
   const total = spent.reduce<ByCurrency>((sums, { currency, total }) => addSums(sums, { [currency]: total }), {});
   const own = spent.reduce<ByCurrency>((sums, { currency, members }) => addSums(sums, { [currency]: members.find((member) => member.id === me.id)?.owed ?? 0 }), {});
   const only = Object.keys(total).length === 1 ? Object.keys(total)[0]! : settings.currency;
@@ -169,6 +183,8 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
           {all.length > 0 && (
             <Section title={f.groupPeople} action={group.joined.length > 0 && <Tap className="link group-invite" disabled={inviting} onClick={() => void invite()}><Icon name="send" size={17} />{f.groupInvite}</Tap>}>
               <div className="list">
+                {/* The user is one of them, and comes first, as at the fire. What is open between them and each of the others stands at those. */}
+                <Row className="group-me" left={<Avatar id={me.id} />} title={name(me.id)} />
                 {listed.map(([person, sums]) => {
                   const row = (
                     <Row key={person} left={<Avatar id={person} />} title={name(person)} note={about(person, sums)} right={sums === NOTHING ? undefined : <Sums sums={sums} />}
@@ -190,18 +206,22 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
               </Empty>
             ) : (
               <>
+                {offered.length > 0 && <When period={period} offered={offered} onChoose={choose} />}
+                <div ref={under}>
                 {cost.amount > 0 && (
                   <div className="group-spent">
-                    <p>{f.groupSpent.about}{cost.missing.length > 0 && ` · ${t.notCounted(cost.missing.join(", "))}`}</p>
+                    <p>{offered.length > 0 ? f.groupSpent.net : f.groupSpent.about}{cost.missing.length > 0 && ` · ${t.notCounted(cost.missing.join(", "))}`}</p>
                     <span>{f.groupSpent.all}<b><Money amount={cost.amount} currency={only} /></b></span>
                     <span>{f.groupSpent.mine}<b><Money amount={mine.amount} currency={only} /></b></span>
                   </div>
                 )}
+                {seen.length === 0 && <p className="home-none">{f.periodNone}</p>}
                 <Long groups={days} head={({ date }) => day(date)}>
                   {(split: Split) => <SplitRow split={split} onClick={() => nav.open({ name: "split", id: split.id })} />}
                 </Long>
-                {/* Where the list ends is where what came before it begins. */}
-                {free.length > 0 && <Tap className="link group-bring" onClick={bring}><Icon name="plus" size={18} />{f.groupBring(free.length)}</Tap>}
+                {/* Where the list ends is where what came before it begins: of a stretch of it, that is somewhere else. */}
+                {free.length > 0 && period.kind === "all" && <Tap className="link group-bring" onClick={bring}><Icon name="plus" size={18} />{f.groupBring(free.length)}</Tap>}
+                </div>
               </>
             )}
           </Section>

@@ -105,7 +105,13 @@ function Repeat({ value, rule, onRule, note, onDone }: Repeating & { value: numb
   );
 }
 
-function Calendar({ value, future, onChoose }: { value: number; future: boolean; onChoose: (date: number | null) => void }) {
+/**
+ * A month of days to pick one of. `mark` says how each day stands instead of the one chosen, "on" or "in" a stretch that is
+ * being picked day by day; `plain` leaves out the days near today under it.
+ */
+export function Calendar({ value, future, mark, plain = false, onChoose }: {
+  value: number; future: boolean; mark?: ((day: Date) => string) | undefined; plain?: boolean | undefined; onChoose: (date: number | null) => void;
+}) {
   const chosen = new Date(value * 1000);
   const [month, setMonth] = useState(() => new Date(chosen.getFullYear(), chosen.getMonth(), 1));
   const title = monthAndYear(month);
@@ -148,15 +154,17 @@ function Calendar({ value, future, onChoose }: { value: number; future: boolean;
           const on = chosen.getFullYear() === day.getFullYear() && chosen.getMonth() === day.getMonth() && chosen.getDate() === day.getDate();
           const out = day.getMonth() !== month.getMonth();
           return (
-            <Tap key={i} feel="select" className={`${on ? "on" : ""} ${away === 0 ? "today" : ""} ${out ? "out" : ""}`} disabled={!future && away > 0} onClick={() => pick(day)}>{day.getDate()}</Tap>
+            <Tap key={i} feel="select" className={`${mark ? mark(day) : on ? "on" : ""} ${away === 0 ? "today" : ""} ${out ? "out" : ""}`} disabled={!future && away > 0} onClick={() => pick(day)}>{day.getDate()}</Tap>
           );
         })}
       </div>
-      <div className="chips">
-        <Tap className="chip" onClick={() => near(null)}>{t.today}</Tap>
-        <Tap className="chip" onClick={() => near(now - DAY)}>{t.yesterday}</Tap>
-        {future && <Tap className="chip" onClick={() => near(now + DAY)}>{t.tomorrow}</Tap>}
-      </div>
+      {!plain && (
+        <div className="chips">
+          <Tap className="chip" onClick={() => near(null)}>{t.today}</Tap>
+          <Tap className="chip" onClick={() => near(now - DAY)}>{t.yesterday}</Tap>
+          {future && <Tap className="chip" onClick={() => near(now + DAY)}>{t.tomorrow}</Tap>}
+        </div>
+      )}
     </div>
   );
 }

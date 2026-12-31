@@ -21,6 +21,8 @@ type Step = keyof PayWords["steps"];
 interface Scene {
   /** How many taps there are to it. */
   taps: number;
+  /** Those of them that are no taps: the finger stays down until what it is on answers. */
+  holds?: readonly number[];
   /** The end of the iPhone that is seen. At the other one it goes softly into the page. */
   end: "top" | "bottom";
   /** How tall it is where it is `WIDE` wide. */
@@ -74,14 +76,28 @@ const Page = ({ at, from = 0, to = Infinity, comes, children }: { at: number; fr
   );
 };
 
-/** All the shortcuts there are. `ours`: one of them is, with the number of the tap on its dots, or just added. */
-const Library = ({ ours, plus }: { ours?: number | "new" | undefined; plus?: number }) => (
+/**
+ * All the shortcuts there are. What stands in the corner of each runs it:
+ * nothing on it opens it. A finger held on it does, by the first row of the
+ * menu that this brings. `ours`: one of them is ours, with the number of
+ * the tap that is held on it, or just added; `held`: its menu is there;
+ * `edit`: the number of the tap on that row.
+ */
+const Library = ({ ours, plus, held = false, edit }: { ours?: number | "new" | undefined; plus?: number; held?: boolean; edit?: number }) => (
   <>
-    <div className="show-title"><Line long={11} />{plus !== undefined && <i className="show-round" data-tap={plus}><Icon name="plus" /></i>}</div>
-    <div className="show-tiles">
-      {ours !== undefined && <div className="show-tile" data-new={ours === "new" || undefined}><Compass /><i className="show-dots" data-tap={ours}><Icon name="more" /></i><span>Non Bank</span></div>}
-      {[7, 5, 8, 6].slice(ours === undefined ? 0 : 1).map((long) => <div key={long} className="show-tile"><i className="show-app" /><i className="show-dots" /><Line long={long} /></div>)}
+    <div className="show-title" data-dim={held || undefined}><Line long={11} /></div>
+    <div className="show-tiles" data-held={held || undefined}>
+      {ours !== undefined && <div className="show-tile" data-ours data-new={ours === "new" || undefined} data-tap={ours === "new" ? undefined : ours} data-low><Compass /><i className="show-runs"><Play /></i><span>Non Bank</span></div>}
+      {[7, 5, 8, 6].slice(ours === undefined ? 0 : 1).map((long) => <div key={long} className="show-tile"><i className="show-app" /><i className="show-runs"><Play /></i><Line long={long} /></div>)}
     </div>
+    {/* What begins a new one floats over them, in the middle of the lower edge: a piece of the iPhone that ends above it has it where it ends. */}
+    {plus !== undefined && <i className="show-new" data-tap={plus}><Icon name="plus" /></i>}
+    {edit !== undefined && (
+      <div className="show-held" data-shown={held || undefined}>
+        <div data-tap={edit}><Icon name="more" /><span>{p.there.edit}</span></div>
+        {[9, 8, 6, 7].map((long) => <div key={long}><i className="show-app" /><Line long={long} /></div>)}
+      </div>
+    )}
   </>
 );
 
@@ -130,12 +146,19 @@ const Panel = ({ find, info, play }: { find?: number; info?: number; play?: numb
   </div>
 );
 
-/** The iPhone asks whether the shortcut may: never, this time, or always, and that is the lowest. */
-const Ask = ({ shown, tap }: { shown: boolean; tap: number }) => (
+/**
+ * The iPhone asks whether the shortcut may. Since iOS 27: no or yes, side by
+ * side. Before that, `stacked`: never, this time, or always, and that is the
+ * lowest. `long`: how much it says, which the second of two questions does
+ * less of.
+ */
+const Ask = ({ shown, tap, stacked = false, long = 17 }: { shown: boolean; tap: number; stacked?: boolean; long?: number }) => (
   <div className="show-ask" data-shown={shown || undefined}>
     <div>
-      <Line long={17} /><Line long={11} />
-      <i><Line long={7} /></i><i className="show-yes"><Line long={9} /></i><i className="show-yes" data-tap={tap}>{p.there.always}</i>
+      <Line long={long} /><Line long={long - 6} />
+      {stacked
+        ? <><i><Line long={7} /></i><i className="show-yes"><Line long={9} /></i><i className="show-yes" data-tap={tap}>{p.there.always}</i></>
+        : <span><i><Line long={6} /></i><i className="show-yes" data-tap={tap}>{p.there.allow}</i></span>}
     </div>
   </div>
 );
@@ -231,15 +254,20 @@ const Ours = ({ me }: { me: string }) => (
 /** The address over there. Whose it is stays out of a picture. */
 const ADDRESS = "non-bank.app/pay/…";
 
-const run: Scene = {
-  taps: 2, end: "bottom", tall: 22,
+/** It is run once by hand, and the iPhone asks whether it may: as many times as `asks` says, and before iOS 27, `stacked`, with three answers to each. */
+const run = (asks: 1 | 2, stacked = false): Scene => ({
+  taps: asks + 1, end: "bottom", tall: 22,
   Screen: ({ at, me }) => (
     <>
-      <Page at={at} to={99}><div className="show-blocks" data-foot><Rest /></div><Panel play={0} /><Ask shown={at === 1} tap={1} /></Page>
-      <Page at={at} from={2} comes="far"><Ours me={me} /></Page>
+      <Page at={at} to={99}>
+        <div className="show-blocks" data-foot><Rest /></div><Panel play={0} />
+        <Ask shown={at === 1} tap={1} stacked={stacked} />
+        {asks > 1 && <Ask shown={at === 2} tap={2} long={14} />}
+      </Page>
+      <Page at={at} from={asks + 1} comes="far"><Ours me={me} /></Page>
     </>
   ),
-};
+});
 
 /** What there is to tap at each step. The ones that aren't here say it all in words, or have the picture of what is to be filled in. */
 const SCENES: Partial<Record<Step, Scene>> = {
@@ -254,14 +282,14 @@ const SCENES: Partial<Record<Step, Scene>> = {
     ),
   },
   switch: {
-    taps: 4, end: "top", tall: 27,
+    taps: 5, holds: [0], end: "top", tall: 27,
     Screen: ({ at }) => (
       <>
-        <Page at={at} to={0}><Library ours={0} /></Page>
-        <Page at={at} from={1}>
+        <Page at={at} to={1}><Library ours={0} held={at === 1} edit={1} /></Page>
+        <Page at={at} from={2}>
           <Head />
-          <div className="show-blocks"><Trigger off={at < 3} open={at > 1} arrow={1} toggle={2} /><Rest /></div>
-          <Ask shown={at === 3} tap={3} />
+          <div className="show-blocks"><Trigger off={at < 4} open={at > 2} arrow={2} toggle={3} /><Rest /></div>
+          <Ask shown={at === 4} tap={4} />
         </Page>
       </>
     ),
@@ -282,8 +310,10 @@ const SCENES: Partial<Record<Step, Scene>> = {
       </>
     ),
   },
-  join: run,
-  run,
+  // The ready shortcut asks twice: whether it may reach the server, and whether it may open Telegram.
+  join: run(2),
+  launch: run(1),
+  run: run(1, true),
   shortcut: {
     taps: 3, end: "top", tall: 22,
     Screen: ({ at }) => (
@@ -440,6 +470,8 @@ const Paw = memo(function Paw({ me }: { me: string }) {
 const GLIDE_MS = 620;
 const AIM_MS = 280;
 const DOWN_MS = 300;
+/** And how long it is down where it holds on, before what it is on answers. */
+const HOLD_MS = 800;
 const SEEN_MS = 1200;
 const END_MS = 2600;
 /** One round goes, and the next one comes. */
@@ -464,7 +496,7 @@ let stop: (() => void) | null = null;
 export const isShown = (step: Step): boolean => step in SCENES;
 
 export const Show = memo(function Show({ step, me }: { step: Step; me: string }) {
-  const { taps, end, tall, Screen } = SCENES[step]!;
+  const { taps, holds, end, tall, Screen } = SCENES[step]!;
   const root = useRef<HTMLDivElement>(null);
   const screen = useRef<HTMLDivElement>(null);
   const hand = useRef<HTMLDivElement>(null);
@@ -594,10 +626,20 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
           over.dataset.is = "there";
           await wait(tap === 0 ? AIM_MS * 2 : AIM_MS);
           over.dataset.is = "down";
+          // Which of the taps it is down for: held on, the next one is counted before the paw is up again.
+          over.dataset.on = String(tap);
+          // Held on, it is answered while the paw is still down, and then the paw goes further out of the way: what has come is under it.
+          const held = holds?.includes(tap) ?? false;
+          if (held) {
+            over.toggleAttribute("data-held", true);
+            await wait(HOLD_MS);
+            set((now) => ({ ...now, at: tap + 1 }));
+          }
           await wait(DOWN_MS);
+          over.toggleAttribute("data-held", false);
           over.dataset.is = "up";
-          set((now) => ({ ...now, at: tap + 1 }));
-          aside(ASIDE, DOWN_MS);
+          if (!held) set((now) => ({ ...now, at: tap + 1 }));
+          aside(held ? ASIDE * 3 : ASIDE, DOWN_MS);
           await wait(SEEN_MS);
         }
         aside(own.offsetHeight, GLIDE_MS);
@@ -607,6 +649,7 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
     return () => {
       clearTimeout(timer);
       if (over.dataset.is === "down") over.dataset.is = "there";
+      over.toggleAttribute("data-held", false);
       screen.current?.toggleAttribute("data-cut", false);
     };
   }, [playing]);

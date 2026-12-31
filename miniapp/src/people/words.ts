@@ -64,7 +64,16 @@ const en = {
   /** Next to the debt of someone who took part in something here, and isn't in the group, or isn't any more. */
   groupLeft: "not in the group",
   /** Under the heading of what was shared: what all of it ever came to, and the user's part of that. It isn't what is owed, which stands at the top of the page: so it says what it leaves out. */
-  groupSpent: { about: "All time, before anything was paid back", all: "Spent together", mine: "You spent" },
+  /** `net` where the stretch of time is chosen in a row over it, which says it already. */
+  groupSpent: { about: "All time, before anything was paid back", net: "Before anything was paid back", all: "Spent together", mine: "You spent" },
+  // The stretch of time to see what was shared in: the row of choices, and the days of one's own, picked in a calendar.
+  period: "Period",
+  periodAll: "All time",
+  periodDates: "Choose dates",
+  periodFirst: "Tap the first day",
+  periodLast: "Now the last day",
+  periodShow: "Show",
+  periodNone: "Nothing was shared on these days",
   groupNone: "Nothing shared here yet",
   groupNoneNote: "What you add here counts in the group, and in your overall total too.",
   groupBring: (n: number) => (n === 1 ? "Add an earlier split" : `Add ${n} earlier splits`),

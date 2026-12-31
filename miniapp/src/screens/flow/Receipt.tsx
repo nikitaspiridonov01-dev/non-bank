@@ -90,7 +90,7 @@ export function ReceiptStep({ lines, bought, currency, printed, next, needed, on
           );
         })}
         {charges.map((line) => (
-          <Tap key={line.id} className="paper-line charge" aria-label={`${line.name}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setEditing(line)}>
+          <Tap key={line.id} className={line.kind === "discount" ? "paper-line charge discount" : "paper-line charge"} aria-label={`${line.name}, ${t.edit}`} whileTap={{ scale: 0.985 }} onClick={() => setEditing(line)}>
             <span className="paper-name">
               {line.name || t.split.service[line.kind as "fee"]}{percentNote(line) && <small className="line-percent"> {percentNote(line)}</small>}
             </span>

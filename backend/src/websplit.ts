@@ -220,7 +220,7 @@ ${view.lines.length === 0 ? "" : `<section>
   <details class="card receipt">
     <summary>${TEXT.receipt(view.lines.length)}</summary>${view.bought === null ? "" : `
     <p class="bought"><span>${TEXT.bought}</span>${printed(view.bought, TEXT)}</p>`}
-    <ul class="lines">${view.lines.map((line) => `<li${line.kind === "item" ? "" : ' class="pale"'}><span>${esc(line.name || (line.kind === "item" ? "—" : TEXT.charge[line.kind]))}${quantity(line.quantity)}${asPercent(line, TEXT)}${
+    <ul class="lines">${view.lines.map((line) => `<li${line.kind === "item" ? "" : line.kind === "discount" ? ' class="pale less"' : ' class="pale"'}><span>${esc(line.name || (line.kind === "item" ? "—" : TEXT.charge[line.kind]))}${quantity(line.quantity)}${asPercent(line, TEXT)}${
       byItems ? whose(line, ids, name, TEXT) : ""}</span><b>${money(line.amount)}</b></li>`).join("")}</ul>
   </details>
 </section>`}
@@ -250,7 +250,7 @@ function mine(
   const had = !part || part.items.length + part.charges.length === 0 ? "" : `
     <ul class="lines">${part.items.map(({ line, amount }) =>
       `<li><span>${esc(line.name || "—")}${quantity(line.quantity)}${of(line)}</span><b>${money(amount)}</b></li>`).join("")}${
-      part.charges.map((charge) => `<li class="pale"><span>${esc(charge.name || TEXT.charge[charge.kind])}${asPercent(charge, TEXT)}${of(charge.line)}</span><b>${money(charge.amount)}</b></li>`).join("")}</ul>`;
+      part.charges.map((charge) => `<li class="${charge.kind === "discount" ? "pale less" : "pale"}"><span>${esc(charge.name || TEXT.charge[charge.kind])}${asPercent(charge, TEXT)}${of(charge.line)}</span><b>${money(charge.amount)}</b></li>`).join("")}</ul>`;
 
   const pay = (debt: WebDebt) => above ? `
     <a class="button quiet above" href="${above.href}">${esc(above.pay)}</a>` : `
@@ -524,6 +524,7 @@ h2{margin:0 4px 8px;font:600 19px/1.2 var(--display)}
 .lines small{display:block;font-size:13px;font-weight:400;color:var(--ink-3)}
 .lines b{flex:none;font:600 15px/1.45 var(--display);white-space:nowrap}
 .pale{color:var(--ink-2)}
+.lines .less b{color:var(--plus)}
 .state{font-weight:550}
 .ok{color:var(--plus)}
 .warn{color:var(--minus)}

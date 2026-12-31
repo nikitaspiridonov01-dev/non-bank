@@ -128,14 +128,13 @@ export function Feed() {
             {next.map(({ id, date, expense, repeat, plan }) => {
               const when = daysFromToday(date) <= 1 ? day(date) : t.expenses.inDays(daysFromToday(date));
               if (plan) {
-                // A split to come: its picture, and of its total what will be the user's own.
-                const { title, emoji, total, currency, members } = plan.split;
-                const own = members.find((member) => member.id === me.id)?.owed ?? 0;
+                // A split to come: its picture, and the whole of it, as it will be in the list.
+                const { title, emoji, total, currency } = plan.split;
                 return (
                   <Tap key={id} className="plan shared" aria-label={`${title}, ${t.plan.split}, ${money(total, currency)}, ${when}`} onClick={() => onEdit({ plan })}>
                     <span><i><Pic emoji={emoji} size={32} /></i><span className="plan-marks">{plan.rule && <Icon name="repeat" size={16} />}<Icon name="people" size={16} /></span></span>
                     <b>{title}</b>
-                    <Money amount={own > 0 ? own : total} currency={currency} />
+                    <Money amount={total} currency={currency} />
                     <small>{when}</small>
                   </Tap>
                 );
@@ -191,7 +190,7 @@ export function Feed() {
 /** Over how many pixels the chips are lost in front of the key next to them. */
 const LOST = 28;
 /** The edge they go out at is as soft as they have gone past it: at rest the first of them is whole. */
-function lose({ currentTarget: chips }: React.UIEvent<HTMLElement>): void {
+export function lose({ currentTarget: chips }: React.UIEvent<HTMLElement>): void {
   const by = Math.min(LOST, Math.max(0, Math.round(chips.scrollLeft)));
   chips.toggleAttribute("data-lost", by > 0);
   chips.style.setProperty("--lost", `${by}px`);

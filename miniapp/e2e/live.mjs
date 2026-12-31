@@ -327,7 +327,7 @@ await run({
     await alex.locator(".layer.group .roster .row", { hasText: "Dan" }).click();
     await alex.locator(".layer.group .footer .button").click();
     const page = (who) => who.locator(".layer:has(.group-scene)").last();
-    const people = (who) => () => page(who).locator(".section").first().locator(".row").evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
+    const people = (who) => () => page(who).locator(".section").first().locator(".row:not(.group-me)").evaluateAll((rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
     await page(alex).getByRole("button", { name: "Add an earlier split" }).click();
     await alex.getByRole("button", { name: "Add 1 split" }).click();
     await becomes(people(alex), ["Dan owes you $24.25"], "what was shared before is in it");
@@ -1682,7 +1682,7 @@ await run({
     }
     await page.evaluate(() => window.telegramBack());
     await page.locator(".layer.split").waitFor({ state: "detached" });
-    await becomes(async () => (await page.locator(".feed .row").allInnerTexts()).map((row) => row.replace(/\s+/g, " ").trim()).sort(), ["🍽️ Trattoria Da Gino €20 you lent €20", "🛒 Lidl Srbija 0451 €12.30"], "each is in the list once");
+    await becomes(async () => (await page.locator(".feed .row").allInnerTexts()).map((row) => row.replace(/\s+/g, " ").trim()).sort(), ["🍽️ Trattoria Da Gino €40 you lent €20", "🛒 Lidl Srbija 0451 €12.30"], "each is in the list once");
     same(page.errors, [], "errors");
   },
 

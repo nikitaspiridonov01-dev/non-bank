@@ -21,6 +21,8 @@
 .calendar-days button:disabled { color: var(--ink-3); opacity: 0.45; }
 .calendar-days button.today { color: var(--accent); }
 .calendar-days button.on { background: var(--accent); color: var(--on-accent); }
+/* A day between the two ends of a stretch that is being picked. */
+.calendar-days button.in { background: var(--accent-soft); }
 :root[data-shade="dark"] .calendar-days button.today:not(.on) { color: var(--on-field-2); }
 .calendar .chips { gap: 10px; }
 .repeat { display: grid; gap: 14px; margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }

@@ -423,7 +423,7 @@ function Part({ hero, blocks, id, name, share, owed, paid, currency, items, char
               </li>
             ))}
             {charges.map((charge) => (
-              <li key={charge.line?.id ?? charge.kind} className="pale">
+              <li key={charge.line?.id ?? charge.kind} className={charge.kind === "discount" ? "pale discount" : "pale"}>
                 {/* One that follows the items is theirs by what they had. One that was given to people says how much of it is theirs. */}
                 <span>{charge.name || t.split.service[charge.kind]}{percentNote(charge) && <small> {percentNote(charge)}</small>}<i /></span>
                 {charge.line && part(charge.line) && <small className="split-part-of">{part(charge.line)}</small>}
@@ -506,7 +506,7 @@ export function Paper({ lines, all = lines, currency, bought, total = false, mor
       {bought && <p className="paper-bought"><span>{t.receipt.bought}</span><span>{onReceipt(bought)}</span></p>}
       {lines.map((line, at) => {
         const shared = shares[at]!;
-        const kind = line.kind === "item" ? "paper-line" : "paper-line charge";
+        const kind = line.kind === "item" ? "paper-line" : line.kind === "discount" ? "paper-line charge discount" : "paper-line charge";
         const way = shared && shared.parts.length > 0 ? lineWay(shared) : null;
         const one = each(line, currency);
         const head = (

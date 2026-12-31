@@ -25,6 +25,12 @@
 /* Under the heading of what was shared: what all of it ever came to, and the user's part, side by side; one under the other where the two are long. */
 .group-spent { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: -6px 0 12px; padding: 0 4px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
 .group-spent p { flex: 0 0 100%; }
+/* The stretch of time it is seen of: the row that the list of the first page is filtered by. What it came to stands right under it. */
+.group-when { margin: -6px 0 10px; }
+.group-when + .group-spent { margin-top: 0; }
+/* Days of one's own, tapped in a calendar: under it what is picked so far, in a line that is there before anything is. */
+.group-dates { display: grid; gap: 12px; }
+.group-dates > p { min-height: 22px; text-align: center; font-size: 15px; line-height: 22px; color: var(--ink-2); }
 .group-spent b { display: block; margin-top: 1px; font: 600 16px/1.3 var(--display); color: var(--ink); white-space: nowrap; }
 .group-bring { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 44px; margin-top: 12px; }
 /* Splits of before, each to be left out by a tap. */

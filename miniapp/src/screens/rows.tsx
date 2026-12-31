@@ -52,16 +52,15 @@ export function SplitRow({ split, onClick }: { split: Split; onClick: () => void
     );
   }
   const stand = position(split.members, me.id);
-  // What it cost the user, like any expense in the list; under it, what it did to who owes whom. Who paid and the whole bill
-  // are on its card: under every split of the list they were a third and a fourth figure next to those two.
-  const share = split.members.find((member) => member.id === me.id)?.owed ?? 0;
+  // The whole bill: that is the sum a purchase is remembered by, and found by in the list. Under it, what it did to who owes
+  // whom. Who paid and what of it is the user's own are on its card: here they were a third and a fourth figure next to those two.
   return (
     <Row
       left={<Tile emoji={split.emoji} came={madeByPlan(split.id) && "repeat"} unsent={unsent} />}
       title={split.title || t.compose.new}
       right={
         <>
-          {share > 0 && <Money amount={share} currency={split.currency} />}
+          <Money amount={split.total} currency={split.currency} />
           {stand.kind === "lent" ? <small className="note" data-copy={plainAmount(stand.amount, split.currency)}>{t.split.lent(money(stand.amount, split.currency))}</small>
             : stand.kind === "borrowed" ? <small className="note minus" data-copy={plainAmount(stand.amount, split.currency)}>{t.split.owe(money(stand.amount, split.currency))}</small>
             : <small className="note">{stand.kind === "even" ? t.split.even : t.split.notYours}</small>}

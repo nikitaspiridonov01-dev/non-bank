@@ -45,7 +45,7 @@ type Version = keyof PayWords["versions"];
  */
 const WAYS: Record<Version | "ready", readonly Step[]> = {
   earlier: ["copy", "automation", "cards", "fetch", "open", "names", "fields", "run"],
-  latest: ["copy", "shortcut", "fetch", "open", "names", "payment", "locked", "run"],
+  latest: ["copy", "shortcut", "fetch", "open", "names", "payment", "locked", "launch"],
   ready: ["ready", "switch", "locked", "join"],
 };
 /** Those of the ready shortcut that are done for certain once it has got through. Whether its automation is on, nobody can tell from here. */

@@ -91,7 +91,7 @@ export function ItemsStep({ lines, people, at, currency, onChange, onNext, onSha
             const title = line.name || (line.kind === "item" ? t.receipt.line.new : t.split.service[line.kind]);
             const how = howShared(line, people, lines, nameOfOne);
             return (
-              <Tap key={line.id} className="extra" aria-label={`${t.flow.items.share(title)}: ${how}`} whileTap={{ scale: 0.985 }} onClick={() => onShare(line)}>
+              <Tap key={line.id} className={line.kind === "discount" ? "extra discount" : "extra"} aria-label={`${t.flow.items.share(title)}: ${how}`} whileTap={{ scale: 0.985 }} onClick={() => onShare(line)}>
                 {/* Where an item has what is ticked: the sign of what is worked out, not chosen. */}
                 <span className="extra-mark" aria-hidden="true">%</span>
                 <span className="pick-name">{title}{percentNote(line) && <small> {percentNote(line)}</small>}<small className="extra-how">{how}</small></span>
@@ -168,7 +168,7 @@ function Breakdown({ part, currency, label }: {
           </li>
         ))}
         {part.charges.map(({ kind, name, amount, line, percent }) => (
-          <li key={line?.id ?? kind} className="pale">
+          <li key={line?.id ?? kind} className={kind === "discount" ? "pale discount" : "pale"}>
             <span>
               {name ?? t.split.service[kind]}{percentNote({ name, percent }) && <small> {percentNote({ name, percent })}</small>}
               {line && label(line) && <small className="breakdown-of">{label(line)}</small>}

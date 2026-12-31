@@ -11,6 +11,8 @@
 .paper-name small { font-weight: 400; font-size: 13px; color: var(--ink-2); }
 .paper-line .money { flex: none; font-weight: 500; font-size: 16px; }
 .paper-line.charge { color: var(--ink-2); }
+/* What made the bill less: its sum in the green of money that stays with one. The name stays as pale as a tip's: it is the sum the eye looks for. */
+.paper-line.discount .money { color: var(--plus); }
 .paper-line.charge .paper-name small { display: block; }
 /* The percent a tip or a markup was given as stands right after its name. */
 .paper-line.charge .paper-name small.line-percent { display: inline; }

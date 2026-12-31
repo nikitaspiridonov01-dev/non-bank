@@ -129,13 +129,13 @@ const group = async (app, name) => {
   await becomes(() => place.evaluate((node) => Math.round(node.getBoundingClientRect().left - node.closest(".app").getBoundingClientRect().left)), 0, "the page of the group has come");
   return place;
 };
-/** What it says: what the user gets back or owes in all of it, who is in it with what stands between them, who of them is awake at the fire, and what was shared there. */
+/** What it says: what the user gets back or owes in all of it, who is in it besides the user with what stands between them, who of them is awake at the fire, and what was shared there. */
 const said = (place) => () => place.evaluate((place) => {
   const words = (node) => node.innerText.replace(/\s+/g, " ").trim();
   const [people, shared] = place.querySelectorAll(".section");
   return {
     head: words(place.querySelector(".friend-head")),
-    people: [...people.querySelectorAll(".row")].map(words),
+    people: [...people.querySelectorAll(".row:not(.group-me)")].map(words),
     awake: [...place.querySelectorAll(".group-mate")].filter((mate) => !mate.querySelector(".cat.asleep")).map((mate) => mate.getAttribute("aria-label")),
     shared: [...shared.querySelectorAll(".row .row-title")].map(words),
   };
@@ -2752,7 +2752,7 @@ await run({
     await app.locator("#expense-search").fill("taxi");
     await becomes(() => app.locator(".feed .swipe").count(), 1, "one own expense found");
     // The list is one: the split with a taxi in its name is found along with it.
-    same(await text(app.locator(".feed .row", { hasText: "Taxi to the airport" }))(), "🚕 Taxi to the airport RSD 1,200 you owe RSD 1,200", "and a split, by the same word");
+    same(await text(app.locator(".feed .row", { hasText: "Taxi to the airport" }))(), "🚕 Taxi to the airport RSD 2,400 you owe RSD 1,200", "and a split, by the same word");
     // The list went up for the search, and is at rest there before the search is closed, and again before a row of it is pulled.
     await rest(page, "#expense-search");
     await app.getByRole("button", { name: "Close" }).click();
@@ -2823,9 +2823,9 @@ await run({
     await becomes(() => app.locator(".feed .row").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())),
       ["💊 Pharmacy ibuprofen for Mila €4.80"], "found by its note");
     await app.getByRole("button", { name: "Close" }).click();
-    // A split in the list says who paid its total, what of it is the user's own, and what that did to the debts.
-    await becomes(text(app.locator(".feed .row", { hasText: "Trattoria Gatto" })), "🍕 Trattoria Gatto €26.82 you lent €57.33", "a split among the expenses: what it cost the user, and what it did to who owes whom");
-    same(await text(await far(app.locator(".feed"), "Weekend house"))(), "🏡 Weekend house €120 you owe €120", "one that someone else paid");
+    // A split in the list has the whole bill, which is what a purchase is known by, and under it what that did to the debts.
+    await becomes(text(app.locator(".feed .row", { hasText: "Trattoria Gatto" })), "🍕 Trattoria Gatto €84.15 you lent €57.33", "a split among the expenses: all that was paid, and what it did to who owes whom");
+    same(await text(await far(app.locator(".feed"), "Weekend house"))(), "🏡 Weekend house €360 you owe €120", "one that someone else paid");
     same(await text(await far(app.locator(".feed"), "paid Boris back"))(), "💸 You paid Boris back Paid back €50", "and what was paid back");
 
     // The list of currencies says what the main one is worth in each.
@@ -3095,9 +3095,9 @@ await run({
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await becomes(() => app.locator(".home-page .row", { hasText: "Flat" }).first().locator(".tile-mark").count(), 1, "the mark of a split that repeats");
     same(await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).first().locator(".tile-mark").count(), 0, "none on an ordinary one");
-    // Among what is coming up, with the user's own part of it.
+    // Among what is coming up, with the whole of it: as in the list, that is the number a purchase is known by.
     const card = app.locator(".plan.shared", { hasText: "Flat" });
-    await becomes(async () => / Flat €450 in \d+ days$/.test(await text(card)()), true, "coming up");
+    await becomes(async () => / Flat €900 in \d+ days$/.test(await text(card)()), true, "coming up");
     same(await card.getAttribute("aria-label").then((label) => label.startsWith("Flat, split, €900, in ")), true, "a split, and its total");
     await card.click();
     await becomes(text(app.locator(".way-line")), "You paid, split evenly between 2 people", "the plan as it was set up");
@@ -3109,7 +3109,7 @@ await run({
     await page.keyboard.type("0");
     await save(app);
     await toasted(app, "Saved: the next is added");
-    await becomes(async () => / Flat €4,500 in \d+ days$/.test(await text(card)()), true, "the next one will be dearer");
+    await becomes(async () => / Flat €9,000 in \d+ days$/.test(await text(card)()), true, "the next one will be dearer");
     same(await app.locator(".plan.shared").count(), 1, "still one plan");
 
     // Boris is in it: its card tells him whose it is, and he can stop it.
@@ -3148,7 +3148,7 @@ await run({
     await save(app);
     await toasted(app, "Planned: it is added Tomorrow");
     const card = app.locator(".plan.shared", { hasText: "Karaoke" });
-    await becomes(async () => (await text(card)()).endsWith(" Karaoke €30 Tomorrow"), true, "it waits among what is coming up");
+    await becomes(async () => (await text(card)()).endsWith(" Karaoke €60 Tomorrow"), true, "it waits among what is coming up");
     same(await card.locator(".plan-marks svg").count(), 1, "no sign of repeating: it comes once");
     // Nothing is owed yet, and nobody has been told.
     same(await page.locator(".note-card").count(), 0, "no message");
@@ -3161,7 +3161,7 @@ await run({
     await toasted(app, "It won’t be added any more");
     await becomes(() => card.count(), 0, "gone");
     await app.locator(".toast").getByRole("button", { name: "Undo" }).click();
-    await becomes(async () => (await text(card)()).endsWith(" Karaoke €30 Tomorrow"), true, "back");
+    await becomes(async () => (await text(card)()).endsWith(" Karaoke €60 Tomorrow"), true, "back");
 
     // A split that is saved stays on its day: neither ahead nor again.
     await app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).click();
@@ -8518,6 +8518,72 @@ await run({
     }
   },
 
+  "what a group has shared can be seen for a stretch of time: one of its latest months, a year, or the days between two taps in a calendar; the sums and the list are of that stretch, and the row stays where it was chosen": async () => {
+    // A day that is said: the months and years on offer are told from today.
+    const page = await open(`${url}?data=crowd`, { where: { locale: "en-US", timezoneId: "UTC" }, before: (page) => page.clock.install({ time: new Date("2027-02-15T12:00:00Z") }) });
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    const place = await group(app, "Office");
+    const when = place.locator(".group-when");
+    const chips = () => when.getByRole("radio").evaluateAll((all) => all.map((one) => (one.getAttribute("aria-checked") === "true" ? `[${one.innerText}]` : one.innerText)));
+    const spent = text(place.locator(".group-spent"));
+    /** The days at the head of the list, and whether what came before the group can be brought in from here. */
+    const listed = async () => [(await place.locator(".long h3.day").allInnerTexts()).slice(0, 3).join(" / "), await place.locator(".group-bring").count()];
+    const top = () => when.evaluate((row) => Math.round(row.getBoundingClientRect().top));
+    await becomes(chips, ["[All time]", "February", "January", "2027", "2026"], "all of it at first; the two latest months that have something, and each of its years");
+    // It is brought up to the top of the screen first: there, a shorter list would let it sink. And the list is on the page only near what is seen.
+    await when.evaluate((row) => { row.closest(".scroll").scrollTop += row.getBoundingClientRect().top - 120; });
+    await still(when);
+    const was = await top();
+    await becomes(async () => [await spent(), await listed()], ["Before anything was paid back Spent together €26,581.35 You spent €12,384.42", ["Thu, Feb 4 / Thu, Jan 21 / Sun, Jan 17", 1]], "of all time, with the way to what came before the group at its end");
+    await when.getByRole("radio", { name: "February" }).click();
+    await becomes(chips, ["All time", "[February]", "January", "2027", "2026"], "a month is chosen");
+    await becomes(spent, "Before anything was paid back Spent together €10.63 You spent €2.13", "the sums are of that month");
+    same([await listed(), await top()], [["Thu, Feb 4", 0], was], "and so is the list, which is one day long now; the row is where the finger chose it");
+    await when.getByRole("radio", { name: "2026" }).click();
+    await becomes(spent, "Before anything was paid back Spent together €25,722.01 You spent €12,234.95", "a year");
+    same([(await listed())[0], await top()], ["Wed, Dec 23, 2026 / Tue, Dec 22, 2026 / Thu, Dec 17, 2026", was], "its days say which year they are of");
+
+    // Days of one's own: the first and the last are tapped in a calendar, in either order.
+    await when.getByRole("button", { name: "Choose dates" }).click();
+    const sheet = app.getByRole("dialog", { name: "Choose dates" });
+    const days = sheet.locator(".calendar-days button:not(.out)");
+    const marked = () => sheet.locator(".calendar-days button:not(.out)").evaluateAll((all) => all.flatMap((one) => (one.classList.contains("on") ? [`[${one.innerText}]`] : one.classList.contains("in") ? [one.innerText] : [])).join(" "));
+    const line = text(sheet.locator(".group-dates > p"));
+    const show = sheet.getByRole("button", { name: "Show" });
+    same([await text(sheet.locator(".calendar h2"))(), await line(), await show.isDisabled(), await marked()], ["February 2027", "Tap the first day", true, ""], "nothing is picked yet, and there is nothing to show");
+    await sheet.getByRole("button", { name: "Back" }).click();
+    await becomes(text(sheet.locator(".calendar h2")), "January 2027", "a month back");
+    await days.getByText("21", { exact: true }).click();
+    await becomes(async () => [await line(), await show.isDisabled(), await marked()], ["Now the last day", false, "[21]"], "one day is that day, until another is tapped");
+    await days.getByText("7", { exact: true }).click();
+    await becomes(async () => [await line(), await marked()], ["Jan 7 – 21", "[7] 8 9 10 11 12 13 14 15 16 17 18 19 20 [21]"], "the earlier of the two is the first, whichever was tapped first; the days between them are in it");
+    await show.click();
+    await becomes(chips, ["[Jan 7 – 21]", "All time", "February", "January", "2027", "2026"], "the days of one's own stand first in the row");
+    await becomes(spent, "Before anything was paid back Spent together €848.71 You spent €147.34", "the sums of those days");
+    same(await listed(), ["Thu, Jan 21 / Sun, Jan 17 / Thu, Jan 7", 0], "with both of the two days in it");
+    // The days are opened again from where they stand, with what was picked.
+    await when.getByRole("radio", { name: "Jan 7 – 21" }).click();
+    await becomes(async () => [await text(sheet.locator(".calendar h2"))(), await line(), await marked()], ["January 2027", "Jan 7 – 21", "[7] 8 9 10 11 12 13 14 15 16 17 18 19 20 [21]"], "they are as they were left");
+    // A third tap begins anew: days on which nothing was shared.
+    await days.getByText("9", { exact: true }).click();
+    await days.getByText("10", { exact: true }).click();
+    await becomes(marked, "[9] [10]", "two other days");
+    await show.click();
+    await becomes(text(place.locator(".section").last().locator(".home-none")), "Nothing was shared on these days", "nothing was shared on them, and that is said");
+    same([await chips(), await place.locator(".group-spent").count(), await place.locator(".long .row").count()], [["[Jan 9 – 10]", "All time", "February", "January", "2027", "2026"], 0, 0], "no sums and no list");
+    await when.getByRole("radio", { name: "All time" }).click();
+    await becomes(chips, ["[All time]", "February", "January", "2027", "2026"], "all of it again, and the days of one's own are gone from the row");
+    await becomes(async () => [await spent(), (await listed())[1]], ["Before anything was paid back Spent together €26,581.35 You spent €12,384.42", 1], "as it was");
+    same(page.errors, [], "errors");
+
+    // Where all of it was in one month there is nothing to tell apart, and no row: the sums are said to be of all time.
+    const { page: small, app: other } = await alex();
+    const crew = await group(other, "Weekend crew");
+    await becomes(text(crew.locator(".group-spent")), "All time, before anything was paid back Spent together €456 You spent €152", "the group of the first story");
+    same([await crew.locator(".group-when").count(), small.errors], [0, []], "has no row of stretches");
+  },
+
   "a group has a page of its own: what is owed in it, what was shared there, and what was shared before and can be added; in all everyone owes what they owed": async () => {
     const { page, app } = await alex();
     const owed = await everyone(app)();
@@ -8526,6 +8592,8 @@ await run({
     const place = await group(app, "Weekend crew");
     const [mila, crew] = ["Mila owes you €32", ["You paid Boris back", "Concert tickets", "Weekend house"]];
     await becomes(said(place), { head: "You owe €6", people: ["Boris you owe €38", mila], awake: ["Mila", "You", "Boris"], shared: crew }, "one sum for all of it, and under it who owes whom");
+    same(await place.locator(".section").first().locator(".row").evaluateAll((rows) => rows.map((row) => [row.querySelector(".row-title").innerText, row.tagName === "BUTTON" || row.getAttribute("role") === "button"].join())), ["You,false", "Boris,true", "Mila,true"],
+      "the user is one of the members, and stands first among them; there is nothing to open by that row");
     same([await text(place.locator(".group-spent"))(), await loose(page)], ["All time, before anything was paid back Spent together €456 You spent €152", []],
       "what it all came to, said to be another thing than what is owed; every amount can be copied");
 
@@ -9360,15 +9428,17 @@ await run({
     const plays = () => shows.evaluateAll((all) => all.map((one) => "plays" in one.dataset));
     const bring = (n) => shows.nth(n).evaluate((own) => own.scrollIntoView({ block: "center" }));
     same(await plays(), [false, false, false, false], "they are further down, and stand still");
-    // The longest of them: four taps to switch the automation on, the last of them at the question that comes after that.
+    // The longest of them: a finger held on the shortcut, "Edit" in what that brings, two taps to switch the automation on, and one more at the question that comes after that.
     const second = shows.nth(1);
     const tapped = () => second.getAttribute("data-at");
     const says = async () => [await tapped(), await second.locator(".show-toggle").first().getAttribute("data-on"), await second.locator(".show-ask").evaluate((ask) => getComputedStyle(ask).visibility)];
     await bring(1);
     await becomes(plays, [false, true, false, false], "the one in sight plays by itself");
-    await becomes(says, ["3", "true", "visible"], "the automation is on, and the iPhone asks whether it may", 12_000);
-    same(await text(second.locator(".show-ask"))(), "Always Allow", "of its answers there is one to read");
-    await becomes(says, ["4", "true", "hidden"], "it may");
+    await becomes(async () => [await tapped(), await second.locator(".show-held").evaluate((menu) => getComputedStyle(menu).visibility), await text(second.locator(".show-held"))()], ["1", "visible", "Edit"],
+      "held on, the shortcut brings its menu, and the row to tap in it is the one that can be read", 9000);
+    await becomes(says, ["4", "true", "visible"], "the automation is on, and the iPhone asks whether it may", 16_000);
+    same(await text(second.locator(".show-ask"))(), "Allow", "of its two answers there is one to read");
+    await becomes(says, ["5", "true", "hidden"], "it may");
     await becomes(says, ["0", "false", "hidden"], "and once more from the beginning");
     await becomes(tapped, "1", "on its way again", 9000);
     await second.click();
@@ -9399,6 +9469,8 @@ await run({
     const look = (own) => {
       const [hand, { at }] = [own.querySelector(".show-hand"), own.dataset];
       if (hand.dataset.is !== "down") return { at };
+      // A finger that is held on is still down when what it is on has answered: the tap it is down for is the one before.
+      const { on } = hand.dataset;
       const [ring, whole, soft] = [own.querySelector(".show-ring").getBoundingClientRect(), own.getBoundingClientRect(), parseFloat(getComputedStyle(own, "::after").height) * 0.6];
       const [x, y] = [ring.left + ring.width / 2, ring.top + ring.height / 2];
       const under = document.elementsFromPoint(x, y).find((one) => !hand.contains(one));
@@ -9407,7 +9479,7 @@ await run({
       // Where the taps are written down as well, the line that is lit is the one of this tap.
       const [accent, lines] = [getComputedStyle(own).getPropertyValue("--accent"), [...own.parentElement.querySelectorAll(".pay-taps > li")]];
       const lit = lines.flatMap((line, i) => (getComputedStyle(line).getPropertyValue("--plate") === accent ? [i] : [])).join();
-      return { at, tap: [own.querySelector(`[data-tap="${at}"]`).contains(under), clear, hand.getAnimations().length, lines.length === 0 || lit === at].join() };
+      return { at, on, tap: [own.querySelector(`[data-tap="${on}"]`).contains(under), clear, hand.getAnimations().length, lines.length === 0 || lit === on, on === at || hand.hasAttribute("data-held")].join() };
     };
     /** Goes through all the pictures of a way, and gives how many taps each has. */
     const through = async (way, count) => {
@@ -9418,17 +9490,17 @@ await run({
         await becomes(() => show.getAttribute("data-plays"), "true", `picture ${taps.length + 1} of ${way} plays`);
         const seen = new Map();
         for (let turns = 0; turns < 80; turns += 1) {
-          const { at, tap } = await show.evaluate(look);
-          if (tap) seen.set(at, tap);
+          const { at, on, tap } = await show.evaluate(look);
+          if (tap) seen.set(on, tap);
           else if (at === "0" && seen.size > 0) break;
           await page.clock.runFor(250);
         }
-        same([...new Set(seen.values())], ["true,true,0,true"], `what is tapped in picture ${taps.length + 1} of ${way} is what is meant, is seen, got there at once, and is what is said just then: ${JSON.stringify([...seen])}`);
+        same([...new Set(seen.values())], ["true,true,0,true,true"], `what is tapped in picture ${taps.length + 1} of ${way} is what is meant, is seen, got there at once, is what is said just then, and is answered while the paw is down only where it is held: ${JSON.stringify([...seen])}`);
         taps.push(seen.size);
       }
       return taps;
     };
-    same(await through("the ready shortcut", 4), [2, 4, 3, 2], "with the shortcut that is given along");
+    same(await through("the ready shortcut", 4), [2, 5, 3, 3], "with the shortcut that is given along");
     await app.getByRole("button", { name: "Set it up manually" }).click();
     same(await through("iOS 27 by hand", 7), [3, 3, 3, 4, 5, 3, 2], "by hand");
     await app.getByRole("radio", { name: "iOS 17–26" }).click();

@@ -57,7 +57,21 @@ svg.show-app { background: none; }
 .show-tile { position: relative; display: grid; align-content: space-between; height: 7.6em; padding: 1em 1.1em; border-radius: 2em; background: var(--there-card); }
 .show-tile > span { font-size: 1.35em; font-weight: 600; }
 .show-tile > .show-app { width: 2.4em; height: 2.4em; }
-.show-dots { position: absolute; top: 0.9em; right: 0.9em; display: grid; place-items: center; width: 2.6em; height: 2.6em; border-radius: 50%; background: var(--there-round); }
+.show-runs { position: absolute; top: 0.9em; right: 0.9em; display: grid; place-items: center; width: 2.6em; height: 2.6em; border-radius: 50%; background: var(--there-round); color: var(--there-pale); }
+.show .show-runs svg { width: 1.25em; height: 1.25em; }
+.show-tile[data-ours] .show-runs { color: inherit; }
+/* A finger is held on ours: it comes forward, all the rest grows dim, and under it stands what can be done with it. Only the first of that is to be read. */
+.show-new { position: absolute; left: 50%; top: 13.6em; display: grid; place-items: center; width: 4.4em; height: 4.4em; margin-left: -2.2em; border-radius: 50%; background: var(--there-card); box-shadow: 0 0.3em 1.6em rgb(0 0 0 / 0.3), 0 0 0 1px var(--there-line); }
+.show .show-new svg { width: 2.1em; height: 2.1em; }
+.show-tiles[data-held] > .show-tile:not([data-ours]), .show-title[data-dim] { opacity: 0.3; }
+.show-tiles[data-held] > .show-tile[data-ours] { transform: scale(1.04); box-shadow: 0 0.5em 2.2em rgb(0 0 0 / 0.22); }
+.show-held { position: absolute; left: 1.4em; top: 13.5em; width: 19.5em; padding: 0.5em 0; border-radius: 2.2em; background: var(--there-asks); box-shadow: 0 0 0 0.08em var(--there-line), 0 0.6em 2.4em rgb(0 0 0 / 0.2); opacity: 0; visibility: hidden; transform: scale(0.7); transform-origin: 25% 0; }
+.show-held[data-shown] { opacity: 1; visibility: visible; transform: none; }
+.show-held > div { display: flex; align-items: center; gap: 1.1em; height: 3.1em; padding: 0 1.6em; }
+.show-held > div > span { font-size: 1.35em; }
+.show .show-held svg { width: 1.9em; height: 1.9em; }
+.show-held .show-app { width: 1.9em; height: 1.9em; border-radius: 50%; }
+.show-held .show-line { height: 0.8em; }
 /* The page of the shortcut that was given along, and the question whether to take it. */
 .show-offer { display: grid; justify-items: center; gap: 0.75em; padding-top: 1.7em; }
 .show-offer > .show-app { width: 3.2em; height: 3.2em; }
@@ -163,6 +177,11 @@ svg.show-app { background: none; }
 .show-ask > div > i:nth-of-type(3) { margin-top: 0.6em; }
 .show-ask > div > i.show-yes { background: var(--there-blue); color: #fff; }
 .show-ask > div > i.show-yes:last-child { height: 2.4em; border-radius: 1.2em; font-size: 1.3em; font-weight: 600; }
+/* Since iOS 27 there are two answers, side by side, and it stands at the top of the screen. */
+.show-ask > div > span { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8em; width: 100%; margin-top: 0.6em; }
+.show-ask > div > span > i { display: grid; place-items: center; height: 3.4em; border-radius: 1.7em; background: var(--there-round); }
+.show-ask > div > span > i.show-yes { height: 2.62em; border-radius: 1.31em; background: var(--there-blue); font-size: 1.3em; font-weight: 600; color: #fff; }
+.show[data-end="top"] .show-ask { align-items: start; padding-top: 1.6em; }
 .show-yes > .show-line { background: rgb(255 255 255 / 0.5); }
 /* Tabs, and a small menu. */
 .show-tabs { position: absolute; inset: auto 1.5em 1.5em; display: grid; grid-template-columns: 1fr 1.5fr 1fr; padding: 0.7em 1em; border-radius: 3em; background: var(--there-glass); box-shadow: 0 0 0 0.08em var(--there-line), 0 0.4em 2em rgb(0 0 0 / 0.12); }
@@ -194,6 +213,9 @@ svg.show-app { background: none; }
 .show-hand[data-is="down"] .show-ring { transform: scale(0.62); }
 .show-hand[data-is="down"] .show-paw { transform: translateY(-11px); }
 .show-hand[data-is="up"] .show-ring { transform: scale(1.5); }
+/* Held on: the ring fills for as long as that takes. */
+.show-hand[data-held] .show-ring { background: rgb(110 70 180 / 0.32); }
+:root[data-shade="dark"] .show-hand[data-held] .show-ring { background: rgb(183 156 242 / 0.4); }
 /* Between two rounds nothing is on the screen, but it stays lit. */
 .show-all { position: absolute; inset: 0; }
 .show-all[data-cut] { opacity: 0; }
@@ -207,7 +229,9 @@ svg.show-app { background: none; }
   .show-block, .show-block::after { transition: background-color 0.3s, opacity 0.3s; }
   .show-arrow, .show-toggle::after, .show-paw { transition: transform 0.24s cubic-bezier(0.3, 0.7, 0.2, 1); }
   .show-toggle, .show-tick, .show-sign, .show-body, .show-tabs > i { transition: background-color 0.24s, color 0.24s, opacity 0.24s; }
-  .show-ask, .show-menu { transition: opacity 0.2s, transform 0.24s, visibility 0.2s; }
+  .show-ask, .show-menu, .show-held { transition: opacity 0.2s, transform 0.24s, visibility 0.2s; }
+  .show-tile, .show-title { transition: opacity 0.24s, transform 0.24s, box-shadow 0.24s; }
+  .show-hand[data-held] .show-ring { transition: transform 0.3s ease-out, opacity 0.3s, background-color 0.75s linear 0.1s; }
   .show-ask[data-shown] { transition-delay: 0.45s; }
   .show-ring { transition: transform 0.3s ease-out, opacity 0.3s; }
   .show-all { transition: opacity 0.18s; }

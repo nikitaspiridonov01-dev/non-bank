@@ -11,13 +11,13 @@
 // The others see the group once they have come by its link, which goes to a
 // chat from here: Join.tsx is what it opens for them.
 
-import { type ByCurrency, addSums, inCurrency } from "@nonbank/core";
+import { type ByCurrency, type GroupRule, addSums, inCurrency } from "@nonbank/core";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Group, Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { day, money, plainAmount } from "../lib/format.ts";
-import { fitting, standings } from "../lib/groups.ts";
+import { fitting, standings, taken } from "../lib/groups.ts";
 import { byDay } from "../lib/near.ts";
 import { ALL_TIME, type Period, periodsOf, within } from "../lib/periods.ts";
 import { Header, useNav } from "../nav.tsx";
@@ -87,6 +87,8 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
   /** Splits of before are being picked, and there are so many of them that the sheet is as tall as the screen. It stays so while it goes. */
   const [bringing, setBringing] = useState(false);
   const [full, setFull] = useState(false);
+  /** Which splits come into it by themselves is being said. */
+  const [ruling, setRuling] = useState(false);
   const [inviting, setInviting] = useState(false);
   const ranked = useRanked();
   const shared = useMemo(() => splits.filter((split) => split.group === id), [splits, id]);
@@ -142,6 +144,10 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
   // One row that says "1 more" would take the place of that one.
   const listed = everyone || all.length <= PEOPLE_FIRST + 1 ? all : all.slice(0, PEOPLE_FIRST);
   const rest = all.length - listed.length;
+  // The rule it has, in a word or two, by the heading of what it has taken. Somebody alone in a group shares nothing: there is no rule to say.
+  const [first, ...others] = group.people;
+  const pair = first !== undefined && others.length === 0;
+  const rule = first === undefined ? null : group.rule === "marked" ? f.ruleShort.marked : pair ? f.ruleShort.pair(name(first)) : f.ruleShort[group.rule];
   const about = (person: string, sums: ByCurrency) =>
     [standing(sums), !group.people.includes(person) ? f.groupLeft : group.joined.length > 0 && !group.joined.includes(person) ? t.flow.people.notHere : ""].filter(Boolean).join(" · ");
 
@@ -199,7 +205,9 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
               </div>
             </Section>
           )}
-          <Section title={t.friend.together}>
+          <Section title={t.friend.together} action={rule !== null && (
+            <Tap className="link group-rule" aria-label={`${f.ruleTitle}: ${rule}`} onClick={() => setRuling(true)}><Icon name="sliders" size={17} /><span>{rule}</span></Tap>
+          )}>
             {shared.length === 0 ? (
               <Empty picture={<Pic emoji="🧾" size={56} />} title={f.groupNone} note={f.groupNoneNote}>
                 {free.length > 0 && <Button kind="quiet" icon="plus" onClick={bring}>{f.groupBringSome(free.length)}</Button>}
@@ -237,6 +245,9 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
       <SettleSheet person={settling} group={group} onClose={() => setSettling(null)} />
       <Sheet open={bringing} onClose={() => setBringing(false)} title={f.groupBringTitle(group.name)} tall={full}>
         <Bring group={group} splits={free} name={name} onDone={() => setBringing(false)} />
+      </Sheet>
+      <Sheet open={ruling} onClose={() => setRuling(false)} title={f.ruleTitle}>
+        <Rule group={group} friend={pair ? name(first) : null} onDone={() => setRuling(false)} />
       </Sheet>
     </div>
   );
@@ -340,6 +351,55 @@ function Mate({ id, name, side, asleep }: { id: string; name: string; side: "me"
     <button type="button" className={`group-mate ${side}`} aria-label={name} onClick={() => { haptic.tap(); hop(cat.current, 18, 380); }}>
       <span ref={cat}><Cat id={id} size={60} asleep={asleep} /></span>
     </button>
+  );
+}
+
+/**
+ * Which splits come into the group by themselves: its rule, one of three.
+ * Between the user and one `friend` the two that take anything are one,
+ * and it is offered once. What the rule that is picked brings with it at
+ * once, of the splits there are, stands on the button that saves it.
+ */
+function Rule({ group, friend, onDone }: { group: Group; friend: string | null; onDone: () => void }) {
+  const store = useStore();
+  const { splits, groups, me } = useApp((s) => s);
+  // As it was when the sheet was opened: once it is saved, the sheet goes with what it said.
+  const [before] = useState(group.rule);
+  const [picked, setPicked] = useState(before);
+  const [busy, setBusy] = useState(false);
+  const offered: readonly GroupRule[] = friend === null ? ["marked", "exact", "inside"] : ["marked", before === "inside" ? "inside" : "exact"];
+  const coming = useMemo(() => (picked === before ? 0 : taken(splits, groups, group, picked, me.id).length), [splits, groups, group, picked, before, me.id]);
+  const save = async () => {
+    if (picked === before) return onDone();
+    setBusy(true);
+    try {
+      await store.changeGroup(group.id, { rule: picked });
+      haptic.success();
+      toast(coming > 0 ? f.groupBrought(coming) : f.ruleSaved);
+      onDone();
+    } catch (error) {
+      haptic.error();
+      toast(explain(error));
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="list group-rules" role="radiogroup" aria-label={f.ruleTitle}>
+        {offered.map((rule) => {
+          const on = rule === picked;
+          const { name, note } = friend !== null && rule !== "marked" ? { name: f.rulePair.name(friend), note: f.rulePair.note(friend) } : f.rules[rule];
+          return (
+            <Tap key={rule} className={on ? "row on" : "row"} role="radio" aria-checked={on} data-rule={rule} feel={on ? null : "select"} whileTap={{ scale: 0.985 }} onClick={() => setPicked(rule)}>
+              <span className="row-text"><span className="row-title">{name}</span><span className="row-note">{note}</span></span>
+              <span className={on ? "check on" : "check"}><Icon name="check" size={16} /></span>
+            </Tap>
+          );
+        })}
+      </div>
+      <p className="leave-note">{f.ruleNote}</p>
+      <Button busy={busy} onClick={() => void save()}>{picked === before ? t.done : f.ruleSave(coming)}</Button>
+    </>
   );
 }
 

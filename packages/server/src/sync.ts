@@ -16,7 +16,7 @@ const DAY = 86_400;
 type ChangedRow = Omit<SplitRow, "lines"> & { has_lines: number; group_id: string | null; gone: number; changed: number };
 
 const COLUMNS = `s.id, s.kind, s.mode, s.title, s.emoji, s.category, s.note, s.currency, s.total, s.date, s.members,
-            s.lines IS NOT NULL AS has_lines, s.created_by, s.created_at, s.updated_by, s.changed_at, s.version, s.deleted_at`;
+            s.lines IS NOT NULL AS has_lines, s.created_by, s.created_at, s.updated_by, s.changed_at, s.version, s.deleted_at, s.apart`;
 
 export interface SyncResult {
   /**

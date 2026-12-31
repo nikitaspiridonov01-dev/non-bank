@@ -1,7 +1,7 @@
 import {
   type Backup, Book, type ByCurrency, COPY_DAYS, type Category, type CloudStore, CloudLog, type Expense, type Fetch, type ImportedExpense,
-  type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
-  DEFAULT_SETTINGS, GROUP_KEY, LEFT_GROUP, NOTE_KEY, balances, fetchRates, mergeMembers, randomId, readGroups, reminders, renamed,
+  type GroupRule, type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
+  DEFAULT_SETTINGS, GROUP_KEY, LEFT_GROUP, NOTE_KEY, balances, fetchRates, groupByRule, isGroupRule, mergeMembers, randomId, readGroups, reminders, renamed,
 } from "@nonbank/core";
 import type { DebtLink, Group, GroupInvite, Invite, InvitePreview, Joining, Person, Plan, Purchase, Shared, Split, SplitData, SplitDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
@@ -185,7 +185,7 @@ const payback = (from: string, to: string, amount: number, currency: string, gro
  */
 type Unsent = { refused?: FailureCode; detail?: string; tries?: number } & (
   | { kind: "person"; id: string; name: string }
-  | { kind: "group"; id: string; name: string; people: string[]; at: number }
+  | { kind: "group"; id: string; name: string; people: string[]; at: number; rule?: GroupRule | undefined }
   | { kind: "split"; id: string; data: SplitData; lines: SplitLine[]; at: number; together?: Together }
 );
 /** The paybacks that close all debts between two people are one thing: they are sent in one call, and the friend gets one message. */
@@ -475,10 +475,12 @@ export class Store {
     const now = this.#currentId();
     const each = (ids: readonly string[]) => [...new Set(ids.map(now))];
     const groups = new Map<string, Group>();
-    for (const group of this.#groups) groups.set(group.id, { ...group, people: each(group.people), joined: each(group.joined) });
+    // What this device kept of them before groups had rules has none: such a group takes what is marked for it, as it did.
+    for (const group of this.#groups) groups.set(group.id, { ...group, rule: isGroupRule(group.rule) ? group.rule : "marked", people: each(group.people), joined: each(group.joined) });
     const waiting = this.#unsent.filter((one): one is UnsentGroup => one.kind === "group");
-    for (const { id, name, at, people: inside } of [...waiting, ...readGroups(this.#book.log.list(GROUP_KEY), people).map((kept) => ({ ...kept, at: 0 }))]) {
-      if (!groups.has(id)) groups.set(id, { id, name, at, people: each(inside), joined: [] });
+    const kept = readGroups(this.#book.log.list(GROUP_KEY), people).map((line) => ({ ...line, at: 0, rule: undefined }));
+    for (const { id, name, at, people: inside, rule } of [...waiting, ...kept]) {
+      if (!groups.has(id)) groups.set(id, { id, name, at, rule: rule ?? "marked", people: each(inside), joined: [] });
     }
     return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
   }
@@ -494,7 +496,10 @@ export class Store {
 
   /** A split that waits to be sent, as the lists show it. */
   #shown({ id, data, lines, at }: UnsentSplit): Split {
-    return { ...data, id, version: 1, hasLines: lines.length > 0, createdBy: this.state.me.id, createdAt: at, changedAt: at * 1000 };
+    return {
+      ...data, id, version: 1, hasLines: lines.length > 0, createdBy: this.state.me.id, createdAt: at, changedAt: at * 1000,
+      ...(data.group === null && { apart: true as const }),
+    };
   }
 
   #keepUnsent(): Promise<void> {
@@ -636,12 +641,14 @@ export class Store {
     if (this.#sending) await this.#sending;
     const earlier = this.#unsent.find((each): each is UnsentSplit => each.kind === "split" && each.id === id && !this.#splits.has(id));
     const before = this.#splits.get(id);
-    // Where nothing is said of a group, it stays in the one it is in.
-    const group = data.group === undefined ? (earlier?.data ?? before)?.group ?? null : data.group;
-    if (base === 0 || earlier) return this.#create(id, group === null ? data : { ...data, group }, lines, earlier, wait);
+    // Where nothing is said of a group, it stays in the one it is in, and out of all of them where that was said of it before.
+    const said = data.group === undefined ? (earlier?.data ?? before)?.group : data.group;
+    const group = said ?? null;
+    if (base === 0 || earlier) return this.#create(id, said === undefined ? data : { ...data, group: said }, lines, earlier, wait);
     this.#put(id, {
       ...data, group, id, version: base + 1, hasLines: lines.length > 0,
       createdBy: before?.createdBy ?? this.state.me.id, createdAt: before?.createdAt ?? seconds(), changedAt: Date.now(),
+      ...((data.group === null || before?.apart) && { apart: true as const }),
     });
     try {
       const { version } = await this.#api("split_save", { id, base, split: lines.length > 0 ? { ...data, lines } : data });
@@ -856,11 +863,18 @@ export class Store {
     return made.id;
   }
 
-  /** Another name for a group, and who comes into it or goes: only what is different, others may be changing it too. */
-  async changeGroup(id: string, { name, add = [], remove = [] }: { name?: string; add?: readonly string[]; remove?: readonly string[] }): Promise<void> {
+  /**
+   * Another name for a group, who comes into it or goes, and which splits
+   * come into it by themselves: only what is different, others may be
+   * changing it too. What its rule takes from then on is in it at once,
+   * as the server has it with the next look.
+   */
+  async changeGroup(id: string, { name, add = [], remove = [], rule }: { name?: string; add?: readonly string[]; remove?: readonly string[]; rule?: GroupRule }): Promise<void> {
     await this.#reach(id);
-    const changed = <G extends { name: string; people: string[] }>(group: G): G =>
-      ({ ...group, name: name ?? group.name, people: [...group.people.filter((person) => !remove.includes(person)), ...add.filter((person) => !group.people.includes(person))] });
+    const changed = <G extends { name: string; people: string[]; rule?: GroupRule | undefined }>(group: G): G => ({
+      ...group, name: name ?? group.name, ...(rule === undefined ? {} : { rule }),
+      people: [...group.people.filter((person) => !remove.includes(person)), ...add.filter((person) => !group.people.includes(person))],
+    });
     const waiting = this.#unsent.find((each): each is UnsentGroup => each.kind === "group" && each.id === id);
     if (waiting) {
       Object.assign(waiting, changed(waiting));
@@ -870,10 +884,14 @@ export class Store {
     const before = this.#groups.find((group) => group.id === id);
     const put = (group: Group) => { this.#groups = this.#groups.map((one) => (one.id === id ? group : one)); this.#showSplits(); };
     if (before) put({ ...changed(before), joined: before.joined.filter((person) => !remove.includes(person)) });
+    const taken = before && (rule !== undefined || add.length > 0 || remove.length > 0) ? this.#ruled() : [];
     try {
-      await this.#api("group_change", { id, ...(name === undefined ? {} : { name }), add, remove });
+      await this.#api("group_change", { id, ...(name === undefined ? {} : { name }), ...(rule === undefined ? {} : { rule }), add, remove });
       void this.#remember();
+      // What the server gave to the group, where this device has guessed otherwise or knows less.
+      if (rule !== undefined) void this.#afterwards().catch(() => {});
     } catch (error) {
+      for (const [split, shown] of taken) if (this.#splits.get(split.id) === shown) this.#splits.set(split.id, split);
       if (before) put(before);
       // Somebody has taken the user out of it since.
       if (error instanceof ApiFailure && error.code === "not_found") void this.sync();
@@ -931,6 +949,28 @@ export class Store {
     }
   }
 
+  /**
+   * The rules of the groups, asked here as the server asks them (`ruled`
+   * in its groups.ts): a split that is in no group and wasn't kept out of
+   * them comes into the group that names its people most closely. Returns
+   * each one as it was and as it is shown now.
+   */
+  #ruled(): [Split, Split][] {
+    const now = this.#currentId();
+    const groups = this.#groups.filter(({ rule }) => rule === "exact" || rule === "inside")
+      .map(({ id, rule, people, at }) => ({ id, rule, at, people: [this.state.me.id, ...people.map(now)] }));
+    const taken: [Split, Split][] = [];
+    if (groups.length === 0) return taken;
+    for (const split of this.#splits.values()) {
+      if (split.kind !== "expense" || split.group || split.apart) continue;
+      const group = groupByRule([...split.members.map(({ id }) => now(id)), split.createdBy], groups);
+      if (group !== undefined) taken.push([split, { ...split, group }]);
+    }
+    for (const [, shown] of taken) this.#splits.set(shown.id, shown);
+    if (taken.length > 0) this.#showSplits();
+    return taken;
+  }
+
   readonly #lineOf = (id: string): boolean => [...this.#book.log.list(GROUP_KEY)].some(([key]) => key === GROUP_KEY + id);
 
   /** What is done to a group waits for what is on its way, and for one that is still a line of the user's log to come to the server. */
@@ -940,9 +980,9 @@ export class Store {
   }
 
   /** Makes a group on the server, under this id. False when it was there already, as it has become since: a sync brings it. */
-  async #made(id: string, { name, people, at }: Omit<UnsentGroup, "kind" | "id">): Promise<boolean> {
-    const { made } = await this.#api("group_create", { id, name, people });
-    if (made && !this.#groups.some((group) => group.id === id)) this.#groups = [...this.#groups, { id, name, at, people, joined: [] }];
+  async #made(id: string, { name, people, at, rule = "marked" }: Omit<UnsentGroup, "kind" | "id">): Promise<boolean> {
+    const { made } = await this.#api("group_create", { id, name, people, ...(rule === "marked" ? {} : { rule }) });
+    if (made && !this.#groups.some((group) => group.id === id)) this.#groups = [...this.#groups, { id, name, at, rule, people, joined: [] }];
     return made || this.#groups.some((group) => group.id === id);
   }
 

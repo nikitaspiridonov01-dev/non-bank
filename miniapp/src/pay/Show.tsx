@@ -560,9 +560,11 @@ export const Show = memo(function Show({ step, me }: { step: Step; me: string })
   const [still] = useState(() => () => { stop = null; turns.current += 1; play(0); });
   /** And back at its beginning as soon as nobody sees that. */
   const rewind = () => {
-    if (!used.current) return;
+    // The browser may still say that it went out of sight after the whole page has gone: then there is nothing left to rewind.
+    const paw = hand.current;
+    if (!used.current || !paw) return;
     used.current = false;
-    hand.current!.dataset.is = "there";
+    paw.dataset.is = "there";
     set((now) => ({ at: 0, round: now.round + 1 }));
   };
 

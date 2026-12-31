@@ -12,7 +12,7 @@
 import { LEFT_GROUP, MAX_GROUPS, MAX_GROUP_PEOPLE } from "../../core/src/index.ts";
 import { type Context, appLink, groupLink, pictureLink } from "./context.ts";
 import { ApiError } from "./errors.ts";
-import { GROUP, sees, stamped } from "./groups.ts";
+import { GROUP, ruledIn, sees, stamped } from "./groups.ts";
 import { ID, type Input, PERSON, matching } from "./input.ts";
 import { LIFETIME, RENEW, link } from "./invites.ts";
 import type { GroupJoined } from "./messages.ts";
@@ -137,6 +137,8 @@ export async function joinGroup(ctx: Context, input: Input): Promise<Joining> {
              WHERE user_id = :user AND gone = 0 AND (group_id = :left OR split_id IN (SELECT split_id FROM split_people WHERE group_id = :id AND gone = 0))`,
       params: { id, left: LEFT_GROUP + id, user: ctx.user.id, ms: ctx.ms },
     },
+    // And what its rule takes: of theirs, and of the others where the group is of other people with them in it.
+    ruledIn(ctx, id),
     stamped(ctx, id),
     ...(owner === ctx.user.id ? [] : [{
       sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at) VALUES (:key, :owner, 'group_joined', :ref, :user, :now) ON CONFLICT (key) DO NOTHING`,

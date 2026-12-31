@@ -47,11 +47,20 @@ textarea.compose-title::placeholder { color: var(--on-field-2); opacity: 1; }
 .compose-top { flex: 1; display: flex; flex-direction: column; align-items: center; min-height: 0; padding: 0 16px; overflow: hidden; }
 
 /* The way in the middle, by its name: a key a little wider than what it says. */
-.way-name { flex: none; display: flex; align-items: center; gap: 8px; max-width: 100%; padding: 8px 6px 0; font: 650 17px/1.3 var(--display); letter-spacing: -0.01em; white-space: nowrap; }
+.way-head { flex: none; display: flex; align-items: flex-end; justify-content: center; gap: 2px; max-width: 100%; }
+.way-name { flex: none; display: flex; align-items: center; max-width: 100%; padding: 8px 6px 0; font: 650 17px/1.3 var(--display); letter-spacing: -0.01em; white-space: nowrap; }
 .way-name > span { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-/* The group next to it takes what room is left, and is no taller than the line: it comes and goes with the ways, and nothing moves for it. */
-.way-name > .in-group { height: 22px; margin: -1px 0; padding: 0 8px 0 6px; font: 600 13px/1 var(--text); letter-spacing: 0; }
 .way-name[aria-disabled] { cursor: default; }
+/* The group next to it takes what room is left, and is no taller than the line: it comes and goes with the ways, and nothing moves for it.
+   Where the two do not fit, it gives way first, down to its two signs, and only then is the name of the way cut.
+   It is a key of its own: a finger finds it in a field taller than it looks. */
+.way-head:has(> .way-group) > .way-name { max-width: calc(100% - 49px); }
+.way-group { position: relative; flex: 0 1 auto; min-width: 47px; height: 22px; padding: 0 6px; font: 600 13px/1 var(--text); letter-spacing: 0; }
+.way-group::after { content: ""; position: absolute; inset: -8px -3px -11px; }
+.way-group > svg:last-child { opacity: 0.6; }
+/* Taken out of it: the same place offers the way back, as a key that is not pressed. */
+.way-group.off { background: none; color: var(--ink-3); box-shadow: inset 0 0 0 1.5px var(--line); }
+.way-group.off > svg:last-child { opacity: 1; }
 
 /* What it came to stands in the middle of the room between the ways and the keys, with how it is shared right under it. */
 .compose-middle { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; width: 100%; min-height: 0; }

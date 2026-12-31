@@ -107,7 +107,7 @@ const step = (app) => app.locator(".flow").last().locator(":scope > .layer:not([
 const who = (app) => app.locator(".compose .scenes-slide.on .who");
 /** The way in the middle of an expense, by its name; and the group it is of, which stands next to that. */
 const middle = (app) => text(app.locator(".compose .way-name > span"));
-const inGroup = (app) => () => app.locator(".compose .way-name .in-group").allInnerTexts();
+const inGroup = (app) => () => app.locator(".compose .way-group:not(.off)").allInnerTexts();
 /** A screen that slid in has come to rest: what is dragged on it is under the finger from the start. */
 const arrived = (app, screen) => becomes(() => app.locator(screen).evaluate((element) => Math.round(element.getBoundingClientRect().left - element.closest(".app").getBoundingClientRect().left)), 0, `${screen} has come`);
 /** Another way is turned to by its dot under the plank. */
@@ -8693,6 +8693,199 @@ await run({
     await page.keyboard.press("Escape");
     await card.waitFor({ state: "detached" });
     await becomes(async () => { const { head, shared } = await said(place)(); return [head, shared]; }, ["You owe €6", crew], "and what stands in the group is what it was");
+    same(page.errors, [], "errors");
+  },
+
+  "a group takes what its people share by the rule it is given: what they shared before comes in with it, for everyone who sees the group": async () => {
+    const { page, app } = await alex();
+    const place = await group(app, "Weekend crew");
+    const link = place.locator(".group-rule");
+    const crew = ["You paid Boris back", "Concert tickets", "Weekend house"];
+    await becomes(async () => [await text(link)(), (await said(place)()).shared], ["Marked only", crew], "so far it has what was marked as its own, and says so by the heading");
+    same(await link.getAttribute("aria-label"), "What comes into the group: Marked only", "what the link is, for one who does not see it");
+    await link.click();
+    const sheet = app.locator(".sheet", { hasText: "What comes into the group" });
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    const rules = sheet.locator('[role="radio"]');
+    const ticked = () => rules.evaluateAll((all) => all.filter((rule) => rule.getAttribute("aria-checked") === "true").map((rule) => rule.dataset.rule));
+    const button = sheet.locator(".group-rules ~ .button");
+    same([await rules.locator(".row-title").allInnerTexts(), await ticked(), await text(button)()],
+      [["Marked only", "Splits of the whole group", "Splits of any members"], ["marked"], "Done"], "three rules, the one it has ticked, and nothing to save");
+    // All three of them had a coffee once. The taxi was shared by two of them: only the looser rule takes that.
+    await rules.nth(1).click();
+    await becomes(async () => [await ticked(), await text(button)()], [["exact"], "Save · +1 split"], "what all of them shared would come in");
+    await rules.nth(2).click();
+    await becomes(async () => [await ticked(), await text(button)()], [["inside"], "Save · +2 splits"], "and with the looser rule what two of them shared as well");
+    await button.click();
+    await sheet.waitFor({ state: "detached" });
+    await toasted(app, "2 splits added to the group");
+    const now = ["Taxi to the airport", ...crew, "Coffee"];
+    await becomes(async () => [await text(link)(), (await said(place)()).shared], ["Any members", now], "the link says the rule, and both are among what was shared");
+    await becomes(async () => (await said(place)()).people, ["Boris you owe €38 RSD 1,200", "Mila owes you €32"], "the taxi is owed in the group now");
+
+    // It is the rule of the group, not of the one who set it. Boris comes into the group by its link: he has the rule, and what it takes of his.
+    await place.locator(".send-card").getByRole("button", { name: "Invite" }).click();
+    await page.locator(".stage-chat").getByRole("button", { name: "Boris" }).click();
+    await toasted(app, "You’re in the group");
+    const theirs = ["Taxi to the airport", "Alex paid you back", "Concert tickets", "Weekend house", "Coffee"];
+    await becomes(async () => [await text(link)(), (await said(place)()).shared], ["Any members", theirs], "Boris sees the rule, and the splits it took are in the group for him as well");
+
+    // Back to what is marked only: what is in the group stays in it.
+    await as(page, app, "Alex");
+    await clearNotes(page);
+    const again = await group(app, "Weekend crew");
+    await again.locator(".group-rule").click();
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    same(await ticked(), ["inside"], "the rule it has is the one ticked");
+    await rules.nth(0).click();
+    await becomes(text(button), "Save", "nothing comes in with this one");
+    await button.click();
+    await sheet.waitFor({ state: "detached" });
+    await toasted(app, "Saved");
+    await becomes(async () => [await text(again.locator(".group-rule"))(), (await said(again)()).shared], ["Marked only", now], "the rule is the old one, and nothing has left the group");
+    await as(page, app, "Boris");
+    const his = await group(app, "Weekend crew");
+    await becomes(async () => [await text(his.locator(".group-rule"))(), (await said(his)()).shared], ["Marked only", theirs], "and so it is for Boris");
+    same(page.errors, [], "errors");
+  },
+
+  "a split of people whom the rule of a group takes says the group before it is saved: a tap keeps it out of it for good, and another puts it back": async () => {
+    const { page, app } = await alex();
+    const place = await group(app, "Weekend crew");
+    await place.locator(".group-rule").click();
+    const sheet = app.locator(".sheet", { hasText: "What comes into the group" });
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    const button = sheet.locator(".group-rules ~ .button");
+    await sheet.locator('[data-rule="inside"]').click();
+    await button.click();
+    await sheet.waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await place.waitFor({ state: "detached" });
+
+    // From the first page, with nothing said of a group: two of its people are enough, and nobody from outside may be in it.
+    const lit = () => step(app).locator(".recent-group.on").allInnerTexts();
+    await split(app);
+    await way(app, "Split evenly");
+    same(await lit(), [], "nobody is picked yet, and no group is marked");
+    await person(app, "Boris");
+    await becomes(lit, ["Weekend crew"], "the group that takes the two of them is marked where they are picked");
+    await person(app, "Dan");
+    await becomes(lit, [], "with somebody from outside it takes nothing");
+    await person(app, "Dan");
+    await becomes(lit, ["Weekend crew"], "and without them it does again");
+    await next(app);
+    await person(app, "You");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await becomes(inGroup(app), ["Weekend crew"], "the group stands next to the way before anything is saved");
+    const key = app.locator(".compose .way-group");
+    const box = async () => { const { x, width, height } = await key.boundingBox(); return [Math.round(x), Math.round(width), height]; };
+    const [on, name] = [await box(), await app.locator(".compose .way-name").boundingBox()];
+    same(await key.getAttribute("aria-label"), "In the group Weekend crew. Tap to take it out", "what a tap on it does");
+
+    // One tap takes the split out of it: the same place offers the way back, and nothing next to it moves.
+    await key.click();
+    await becomes(async () => [await inGroup(app)(), await app.locator(".compose .way-group.off").allInnerTexts()], [[], ["Weekend crew"]], "a tap takes it out, and the way back is offered there");
+    same([await box(), await app.locator(".compose .way-name").boundingBox(), await key.getAttribute("aria-label")], [on, name, "Not in the group Weekend crew. Tap to put it back"], "the key is as wide as it was, and so the name of the way has not moved");
+    await page.keyboard.type("30");
+    await title(app, "Kept apart");
+    await save(app);
+    const card = app.locator(".layer.split").last();
+    await card.waitFor();
+    same(await card.locator(".split-group").count(), 0, "its card names no group");
+    await clearNotes(page);
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached" });
+
+    // The rule does not take it back, however often it is set: what a hand took out stays out.
+    const crew = ["Taxi to the airport", "You paid Boris back", "Concert tickets", "Weekend house", "Coffee"];
+    const back = await group(app, "Weekend crew");
+    await becomes(async () => (await said(back)()).shared, crew, "it is not among what the group shared");
+    await back.locator(".group-rule").click();
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    await sheet.locator('[data-rule="marked"]').click();
+    await button.click();
+    await sheet.waitFor({ state: "detached" });
+    await back.locator(".group-rule").click();
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    await sheet.locator('[data-rule="inside"]').click();
+    await becomes(text(button), "Save", "the rule would bring nothing: the one kept apart is not counted");
+    await button.click();
+    await sheet.waitFor({ state: "detached" });
+    await becomes(async () => [await text(back.locator(".group-rule"))(), (await said(back)()).shared], ["Any members", crew], "and it has not come with the rule");
+    await page.keyboard.press("Escape");
+    await back.waitFor({ state: "detached" });
+
+    // A hand puts it back as well: where the split is changed, the group is still offered.
+    await app.locator(".home-page .row", { hasText: "Kept apart" }).first().click();
+    await card.waitFor();
+    await edit(app);
+    await becomes(async () => [await inGroup(app)(), await app.locator(".compose .way-group.off").allInnerTexts()], [[], ["Weekend crew"]], "out of the group, with the way into it");
+    await key.click();
+    await becomes(inGroup(app), ["Weekend crew"], "a tap, and it is of the group");
+    await save(app);
+    await becomes(() => app.locator(".compose").count(), 0, "saved");
+    await becomes(text(card.locator(".split-group")), "Weekend crew", "as its card says now");
+    await clearNotes(page);
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached" });
+
+    // One that is saved as it stands is of the group at once.
+    await split(app);
+    await way(app, "Split evenly");
+    await person(app, "Mila");
+    await next(app);
+    await person(app, "You");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await becomes(inGroup(app), ["Weekend crew"], "the group, by its rule");
+    await page.keyboard.type("12");
+    await title(app, "By the rule");
+    await save(app);
+    await card.waitFor();
+    await becomes(text(card.locator(".split-group")), "Weekend crew", "the card says which group it is of");
+    await clearNotes(page);
+    await page.keyboard.press("Escape");
+    await card.waitFor({ state: "detached" });
+    const last = await group(app, "Weekend crew");
+    await becomes(async () => (await said(last)()).shared, ["By the rule", "Kept apart", ...crew], "and both are counted there");
+    same(page.errors, [], "errors");
+  },
+
+  "between the user and one friend a group has one rule that takes anything: every split of the two": async () => {
+    const { page, app } = await alex();
+    await app.locator(".home-page .section", { has: page.locator(".group-tile") }).locator("header .link").click();
+    await app.locator(".group-add").click();
+    await app.locator("#group-name").fill("Flatmates");
+    await app.locator(".layer.group .roster .row", { hasText: "Dan" }).click();
+    await app.locator(".layer.group .footer .button").click();
+    const place = app.locator(".layer:has(.group-scene)").last();
+    const link = place.locator(".group-rule");
+    await becomes(text(link), "Marked only", "a new group takes what is marked, until it is told otherwise");
+    await link.click();
+    const sheet = app.locator(".sheet", { hasText: "What comes into the group" });
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    same(await sheet.locator('[role="radio"] .row-title').allInnerTexts(), ["Marked only", "Every split with Dan"], "two of them: whole group and any members are the same two people");
+    await sheet.locator('[role="radio"]').nth(1).click();
+    const button = sheet.locator(".group-rules ~ .button");
+    await becomes(text(button), "Save", "the two have shared nothing alone so far");
+    await button.click();
+    await sheet.waitFor({ state: "detached" });
+    await becomes(text(link), "All with Dan", "the link says it with his name");
+    for (let pages = 0; pages < 3; pages += 1) await page.keyboard.press("Escape");
+    await place.waitFor({ state: "detached" });
+
+    await split(app);
+    await way(app, "Split evenly");
+    await person(app, "Dan");
+    await next(app);
+    await person(app, "You");
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await becomes(inGroup(app), ["Flatmates"], "what the two of them share is of the group");
     same(page.errors, [], "errors");
   },
 

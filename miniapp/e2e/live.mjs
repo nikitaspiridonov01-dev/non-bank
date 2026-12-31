@@ -392,6 +392,86 @@ await run({
     same([alex.errors, dan.errors, mila.errors], [[], [], []], "errors");
   },
 
+  // The rule is one statement of the database, and the database of Cloudflare reads SQL more strictly than the SQLite of the other tests: it is tried here on the real one.
+  "a group takes the splits of its people by its rule on the server too: the ones before, each new one unless a hand keeps it out, and for the friend who comes into it": async () => {
+    const alex = await enter(5351, "Alex");
+    await split(alex, "Dan", "48.50", "Taxi");
+    await alex.evaluate(() => window.telegramBack());
+    await alex.locator(".layer.split").waitFor({ state: "detached" });
+    await alex.locator(".home-page .section header .link", { hasText: "Groups" }).click();
+    await alex.locator(".group-add").click();
+    await alex.locator("#group-name").fill("Flat");
+    await alex.locator(".layer.group .roster .row", { hasText: "Dan" }).click();
+    await alex.locator(".layer.group .footer .button").click();
+    const page = (who) => who.locator(".layer:has(.group-scene)").last();
+    /** What the server has for somebody, asked by hand: each split with the group it lies in for them. */
+    const onServer = (who) => () => who.evaluate(async () => {
+      const response = await fetch("/v2/sync", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
+      });
+      const { result } = await response.json();
+      const names = Object.fromEntries((result.groups ?? []).map(({ id, name, rule }) => [id, `${name}, ${rule}`]));
+      return result.splits.map(({ title, group, apart }) => `${title}: ${group ? names[group] ?? "a group unknown" : "no group"}${apart ? ", kept apart" : ""}`).sort();
+    });
+    await becomes(onServer(alex), ["Taxi: no group"], "what they shared is of no group yet");
+
+    // Between two people one rule takes anything: it brings in what they shared before.
+    await page(alex).locator(".group-rule").click();
+    same(await alex.locator(".group-rules .row-title").allInnerTexts(), ["Marked only", "Every split with Dan"], "the rules to choose from");
+    await alex.locator(".group-rules [data-rule=exact]").click();
+    await becomes(text(alex.locator(".group-rules ~ .button")), "Save · +1 split", "how much comes with it");
+    await alex.locator(".group-rules ~ .button").click();
+    await toasted(alex, "1 split added to the group");
+    await becomes(onServer(alex), ["Taxi: Flat, exact"], "the server has put it into the group");
+
+    /** A split with the friend who is known already, from the first page; `kept` takes it out of the group it shows. */
+    const another = async (who, friend, amount, title, kept = false) => {
+      await who.locator(".fab").click();
+      await way(who, "Split evenly");
+      await step(who).locator(".roster .row", { hasText: friend }).click();
+      await step(who).locator(".step-foot .button").click();
+      await step(who).locator(".roster .row", { hasText: "You" }).click();
+      await who.locator(".flow").waitFor({ state: "detached" });
+      await becomes(text(who.locator(".compose .way-group:not(.off)")), "Flat", "the group it will be of, said before it is saved");
+      if (kept) {
+        await who.locator(".compose .way-group").click();
+        await becomes(text(who.locator(".compose .way-group.off")), "Flat", "and taken out of it by a tap");
+      }
+      await who.keyboard.type(amount);
+      await who.locator(".compose-title").click();
+      await who.locator("#expense-title").fill(title);
+      await who.getByRole("button", { name: "Done" }).click();
+      await who.locator(".sheet").waitFor({ state: "detached" });
+      await who.locator(".compose .keypad-done").click();
+      await who.locator(".compose").waitFor({ state: "detached" });
+      await who.evaluate(() => window.telegramBack());
+      await who.locator(".layer.split").waitFor({ state: "detached" });
+    };
+    await alex.evaluate(() => window.telegramBack());
+    await page(alex).waitFor({ state: "detached" });
+    await alex.evaluate(() => window.telegramBack());
+    await alex.locator(".friends-page").waitFor({ state: "detached" });
+    await another(alex, "Dan", "20", "Bread");
+    await another(alex, "Dan", "6", "Milk", true);
+    await becomes(onServer(alex), ["Bread: Flat, exact", "Milk: no group, kept apart", "Taxi: Flat, exact"], "a new split is taken by the rule, and one kept out by hand is not");
+
+    // Dan comes by the link of the group: what the rule took is in it for him as well, and so is a split that he makes.
+    await alex.locator(".home-page .group-tile", { hasText: "Flat" }).click();
+    await page(alex).getByRole("button", { name: "Invite" }).click();
+    await becomes(async () => (await calls(alex)).filter(([name]) => name === "shareMessage").length, 1, "the choice of a chat");
+    const [, ready] = (await calls(alex)).findLast(([name]) => name === "shareMessage");
+    const start = new URL(botCalls[Number(ready.replace("ready", "")) - 1].params.result.reply_markup.inline_keyboard[0][0].url).searchParams.get("startapp");
+    const dan = await enter(5354, "Dan", start);
+    await dan.getByRole("button", { name: "I’m Dan" }).click();
+    await page(dan).waitFor();
+    await becomes(onServer(dan), ["Bread: Flat, exact", "Milk: no group, kept apart", "Taxi: Flat, exact"], "the same for Dan");
+    await dan.evaluate(() => window.telegramBack());
+    await page(dan).waitFor({ state: "detached" });
+    await another(dan, "Alex", "10", "Eggs");
+    await becomes(onServer(alex), ["Bread: Flat, exact", "Eggs: Flat, exact", "Milk: no group, kept apart", "Taxi: Flat, exact"], "and what Dan shares is of the group for Alex");
+    same([alex.errors, dan.errors], [[], []], "errors");
+  },
+
   "a link that is no good any more says so, and one that is opened without a connection can be tried again": async () => {
     for (const [i, kind] of ["i", "j"].entries()) {
       let cut = true;

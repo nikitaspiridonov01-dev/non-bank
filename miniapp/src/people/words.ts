@@ -83,6 +83,20 @@ const en = {
   groupBringNote: "Only people of the group took part in these. They stay as they are, and from now on count in the group too.",
   groupBringYes: (n: number) => `Add ${n} ${n === 1 ? "split" : "splits"}`,
   groupBrought: (n: number) => `${n} ${n === 1 ? "split" : "splits"} added to the group`,
+  // Which splits come into a group by themselves: its rule (rules.ts of core). The link by the heading of what was shared says which one it
+  // has, in a word or two. Between the user and one friend the two rules that take anything are one: `pair`, with the name of that friend.
+  ruleShort: { marked: "Marked only", exact: "Whole group", inside: "Any members", pair: (who: string) => `All with ${who}` },
+  ruleTitle: "What comes into the group",
+  rules: {
+    marked: { name: "Marked only", note: "You pick the group yourself when you make a split." },
+    exact: { name: "Splits of the whole group", note: "A split comes in by itself when everyone of the group is in it, and nobody else." },
+    inside: { name: "Splits of any members", note: "A split between some of the group comes in too, as long as nobody from outside is in it." },
+  },
+  rulePair: { name: (who: string) => `Every split with ${who}`, note: (who: string) => `A split between just you and ${who} comes in by itself.` },
+  ruleNote: "The rule is the same for everyone in the group. What is in the group stays in it, and any split can be taken out by hand.",
+  /** The button under them. `n`: the splits there are already that the group takes with this rule. */
+  ruleSave: (n: number) => (n === 0 ? "Save" : `Save · +${n} ${n === 1 ? "split" : "splits"}`),
+  ruleSaved: "Saved",
   // Others come into it by a link.
   groupInvite: "Invite",
   /** Until somebody has. */

@@ -13,6 +13,7 @@ import { paidByPhone } from "../lib/feed.ts";
 import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, payersOf, payingFor, toSplit } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
 import { bareMoney, day, money } from "../lib/format.ts";
+import { ruling } from "../lib/groups.ts";
 import type { Guess } from "../lib/guess.ts";
 import { type Later, READY_MS, later } from "../lib/later.ts";
 import { type Named, filedBefore, namedBefore, namesFor } from "../lib/names.ts";
@@ -398,8 +399,22 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const now = () => Math.floor(Date.now() / 1000);
   // A split that is saved already stays on its day. Anything else may be for a day ahead, or come back.
   const planning = mine || !saved;
+  /**
+   * The group that takes such a split by itself, by its rule: asked here as
+   * the server asks it when the split is saved (`ruling`). None for a split
+   * that a hand has kept out of groups.
+   */
+  const apart = saved?.apart === true;
+  const maker = saved?.createdBy ?? me;
+  const { groups } = state;
+  const rules = useCallback((of: Draft) => ruling(groups, [...of.people, ...payersOf(of), maker], me), [groups, maker, me]);
+  /** Nothing was ever said of a group for it: the rule of one may have it. */
+  const ruled = mine || apart || draft.group !== undefined ? undefined : rules(draft);
   /** The group it is one of, as long as it is shared: what is the user's own is of none. */
-  const inside = mine ? undefined : state.groups.find(({ id }) => id === draft.group);
+  const inside = mine ? undefined : ruled ?? groups.find(({ id }) => id === draft.group);
+  /** The one it was taken out of here. It is offered again in the same place, and so is the one whose rule would have it but for a hand. */
+  const [left, setLeft] = useState<string>();
+  const offered = mine || inside ? undefined : groups.find(({ id }) => id === left) ?? (apart || draft.group === null ? rules(draft) : undefined);
   const coming = mine ? null : planFor(draft.date, rule, now());
   const name = (id: string) => short(nameOf(state, id));
 
@@ -549,7 +564,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     setBusy(true);
     fresh.current.at ||= now();
     keeping.saves(true);
-    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind) }, fresh.current.at);
+    // The group that stands next to the way is the one it is saved in, also where the rule of the group has put it there.
+    const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind), ...(ruled && { group: ruled.id }) }, fresh.current.at);
     // Now, or by itself on its day, or both: this one now and the next ones by themselves.
     const { first, at } = saved ? { first: true, at: [] } : planFor(draft.date, rule, fresh.current.at);
     const planId = plan?.id ?? fresh.current.plan;
@@ -897,11 +913,26 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
       <div className={calc && asPercent !== null && !kinds ? "compose-top offering" : "compose-top"}>
         {/* Which way is in the middle. Its name leads where a tap on the scene does, and so does the plate under the amount. Money that came in
-            is nobody else's: there it leads nowhere. The group the expense is of stands next to it: it is picked where the people are. */}
-        <Tap className="way-name" aria-disabled={income || undefined} feel={income ? null : "tap"} whileTap={income ? {} : { scale: 0.97 }} onClick={share}>
-          <span>{t.compose.slides[slide].name}</span>
-          {inside && <small className="in-group"><Icon name="people" size={14} /><span>{inside.name}</span></small>}
-        </Tap>
+            is nobody else's: there it leads nowhere. The group the expense is of stands next to it: it is picked where the people are, or it
+            is the one whose rule takes what these people share. A tap takes the expense out of it, and one more puts it back: the key is as
+            wide either way, and nothing next to it moves. */}
+        <div className="way-head">
+          <Tap className="way-name" aria-disabled={income || undefined} feel={income ? null : "tap"} whileTap={income ? {} : { scale: 0.97 }} onClick={share}>
+            <span>{t.compose.slides[slide].name}</span>
+          </Tap>
+          {inside && (
+            <Tap className="in-group way-group" feel="select" aria-pressed aria-label={t.compose.groupOn(inside.name)}
+              onClick={() => { setLeft(inside.id); change({ group: null }); }}>
+              <Icon name="people" size={14} /><span>{inside.name}</span><Icon name="close" size={11} />
+            </Tap>
+          )}
+          {offered && (
+            <Tap className="in-group way-group off" feel="select" aria-pressed={false} aria-label={t.compose.groupOff(offered.name)}
+              onClick={() => change({ group: offered.id })}>
+              <Icon name="people" size={14} /><span>{offered.name}</span><Icon name="plus" size={11} />
+            </Tap>
+          )}
+        </div>
 
         {/* What it came to stands in the middle of the room between the ways and the keys, and right under it how that is shared: a finger that has
             typed it has not far to go. With the kinds open, a tap on it brings the keys back. */}
@@ -988,7 +1019,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       <AnimatePresence>
         {flow && Flow && (
           <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} own={mine && !income} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
-            kept={flow.kept} keeping={keeping} covered={open !== null}
+            kept={flow.kept} keeping={keeping} covered={open !== null} rules={apart ? undefined : rules}
             onPreview={onPreview} onSheet={setSheet} byItems={(read) => turn({ ...book, draft: read }, way, "items", me).draft}
             onReceipt={(changes, read, on) => {
               if (changes.category !== undefined) printedKind.current = true;

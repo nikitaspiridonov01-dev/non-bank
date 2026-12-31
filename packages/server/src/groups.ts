@@ -16,8 +16,17 @@
 // each keep a list of the flat for themselves don't take the splits away
 // from each other, and nobody learns what lists others keep. Nobody sees
 // more splits by a group either: only the ones they are in, as ever.
+//
+// A split comes into a group by a hand that says so, or by the rule of the
+// group (core's rules.ts): then whatever its people share is of it by
+// itself, for each of them who sees the group and has the split in none
+// (`ruled`). A rule only ever fills an empty place. It takes nothing out of
+// a group, moves nothing from one to another, and leaves alone what a hand
+// has taken out (`splits.apart`). Money handed back is left alone too: it
+// pays what is open wherever that is, and in one group it would pay only
+// there.
 
-import { LEFT_GROUP, MAX_GROUPS, MAX_GROUP_NAME, MAX_GROUP_PEOPLE } from "../../core/src/index.ts";
+import { type GroupRule, LEFT_GROUP, MAX_GROUPS, MAX_GROUP_NAME, MAX_GROUP_PEOPLE, isGroupRule } from "../../core/src/index.ts";
 import { type Context, userPerson } from "./context.ts";
 import type { Statement } from "./db.ts";
 import { ApiError } from "./errors.ts";
@@ -40,6 +49,8 @@ export interface Group {
   people: string[];
   /** Those of them who see it too. */
   joined: string[];
+  /** Which splits come into it by themselves. */
+  rule: GroupRule;
 }
 
 interface Row { person: string; user_id: number | null; joined: number }
@@ -51,15 +62,15 @@ export const sees = (group: string, user: string): string =>
 
 /** The groups the user sees, by name. */
 export async function listGroups(ctx: Context): Promise<Group[]> {
-  const rows = await ctx.db.all<Row & { id: string; name: string; created_at: number }>(
-    `SELECT DISTINCT g.id, g.name, g.created_at, gp.person, gp.user_id, gp.joined
+  const rows = await ctx.db.all<Row & { id: string; name: string; created_at: number; rule: string }>(
+    `SELECT DISTINCT g.id, g.name, g.created_at, g.rule, gp.person, gp.user_id, gp.joined
        FROM group_people mine JOIN groups g ON g.id = mine.group_id JOIN group_people gp ON gp.group_id = g.id
       WHERE mine.user_id = :user AND mine.joined = 1 ORDER BY g.id, gp.person`,
     { user: ctx.user.id },
   );
-  const groups = new Map<string, { id: string; name: string; at: number; people: Set<string>; joined: Set<string> }>();
+  const groups = new Map<string, { id: string; name: string; at: number; people: Set<string>; joined: Set<string>; rule: GroupRule }>();
   for (const row of rows) {
-    if (!groups.has(row.id)) groups.set(row.id, { id: row.id, name: row.name, at: row.created_at, people: new Set(), joined: new Set() });
+    if (!groups.has(row.id)) groups.set(row.id, { id: row.id, name: row.name, at: row.created_at, people: new Set(), joined: new Set(), rule: isGroupRule(row.rule) ? row.rule : "marked" });
     const id = nowOf(row);
     if (id === ctx.me) continue;
     // Two names of one person are one person.
@@ -73,6 +84,13 @@ export async function listGroups(ctx: Context): Promise<Group[]> {
 /** The people a call names, as they are written there. */
 const named = (input: Input, field: string): string[] =>
   input[field] === undefined ? [] : [...new Set(list(input, field, MAX_GROUP_PEOPLE).map((person) => matching({ [field]: person }, field, PERSON)))];
+
+/** The rule a call asks for, undefined where it says nothing of one. */
+function ruleOf(input: Input): GroupRule | undefined {
+  if (input.rule === undefined) return undefined;
+  if (!isGroupRule(input.rule)) throw bad("rule");
+  return input.rule;
+}
 
 /** Puts people into a group, by the ids of today. */
 const coming = (id: string, people: readonly string[]): Statement => ({
@@ -105,6 +123,7 @@ export async function createGroup(ctx: Context, input: Input): Promise<{ made: b
   const id = matching(input, "id", GROUP);
   const name = text(input, "name", MAX_GROUP_NAME);
   const people = named(input, "people");
+  const rule = ruleOf(input) ?? "marked";
   if (await isIn(ctx, id)) return { made: false };
   const mine = await ctx.db.get<{ n: number }>("SELECT count(DISTINCT group_id) AS n FROM group_people WHERE user_id = :user AND joined = 1", { user: ctx.user.id });
   if ((mine?.n ?? 0) >= MAX_GROUPS) throw new ApiError("too_often", "groups");
@@ -117,11 +136,13 @@ export async function createGroup(ctx: Context, input: Input): Promise<{ made: b
     // One that was made in the meantime under this id stops all of it: nobody comes into a group of somebody else's.
     await ctx.db.batch([
       {
-        sql: "INSERT INTO groups (id, name, created_by, created_at, changed_at) VALUES (:id, :name, :user, :now, :ms)",
-        params: { id, name, user: ctx.user.id, now: ctx.now, ms: ctx.ms },
+        sql: "INSERT INTO groups (id, name, created_by, created_at, changed_at, rule) VALUES (:id, :name, :user, :now, :ms, :rule)",
+        params: { id, name, user: ctx.user.id, now: ctx.now, ms: ctx.ms, rule },
       },
       { sql: "INSERT INTO group_people (group_id, person, user_id, joined) VALUES (:id, :me, :user, 1)", params: { id, me: ctx.me, user: ctx.user.id } },
       coming(id, others),
+      // Made with a rule, it has from the start what the rule takes of the splits there are.
+      ...(rule === "marked" ? [] : [ruledIn(ctx, id)]),
       ctx.count("groups_new"),
     ]);
   } catch (error) {
@@ -133,13 +154,19 @@ export async function createGroup(ctx: Context, input: Input): Promise<{ made: b
 }
 
 /**
- * Changes a group: what it is called, who comes into it and who goes. Only
- * what is different is said, so that two people who change it at the same
- * time don't undo what the other one did.
+ * Changes a group: what it is called, who comes into it and who goes, and
+ * which splits come into it by themselves. Only what is different is said,
+ * so that two people who change it at the same time don't undo what the
+ * other one did.
+ *
+ * With another rule, or other people under the rule it has, the group may
+ * take more than it took: those splits come into it at once. Nothing ever
+ * leaves it this way.
  */
 export async function changeGroup(ctx: Context, input: Input): Promise<Record<string, never>> {
   const id = matching(input, "id", GROUP);
   const name = input.name === undefined ? null : text(input, "name", MAX_GROUP_NAME);
+  const asked = ruleOf(input);
   const [adding, going] = [named(input, "add"), named(input, "remove")];
   const here = await ctx.db.all<Row>("SELECT person, user_id, joined FROM group_people WHERE group_id = :id", { id });
   if (!here.some((row) => row.user_id === ctx.user.id && row.joined === 1)) throw new ApiError("not_found", "group");
@@ -151,11 +178,15 @@ export async function changeGroup(ctx: Context, input: Input): Promise<Record<st
   const gone = here.filter((row) => row.user_id !== ctx.user.id && (going.includes(nowOf(row)) || going.includes(row.person)));
   const stay = new Set(here.filter((row) => !gone.includes(row)).map(nowOf));
   if (stay.size + added.length > MAX_GROUP_PEOPLE) throw bad("add");
-  if (name === null && added.length === 0 && gone.length === 0) return {};
+  // The one it has is looked up only where a call names one: an app that knows nothing of rules changes none.
+  const has = asked === undefined ? undefined : (await ctx.db.get<{ rule: string }>("SELECT rule FROM groups WHERE id = :id", { id }))?.rule;
+  const rule = asked === undefined || asked === has ? null : asked;
+  if (name === null && added.length === 0 && gone.length === 0 && rule === null) return {};
 
   const out = [...new Set(gone.filter((row) => row.joined === 1 && row.user_id !== null).map((row) => row.user_id!))];
   await ctx.db.batch([
     ...(name === null ? [] : [{ sql: "UPDATE groups SET name = :name WHERE id = :id", params: { id, name } }]),
+    ...(rule === null ? [] : [{ sql: "UPDATE groups SET rule = :rule WHERE id = :id", params: { id, rule } }]),
     ...(gone.length === 0 ? [] : [{
       sql: "DELETE FROM group_people WHERE group_id = :id AND person IN (SELECT value FROM json_each(:gone))",
       params: { id, gone: JSON.stringify(gone.map((row) => row.person)) },
@@ -163,6 +194,7 @@ export async function changeGroup(ctx: Context, input: Input): Promise<Record<st
     // The links that went out until now would let them in again.
     ...(out.length === 0 ? [] : [leaving(ctx, id, out), { sql: "DELETE FROM invites WHERE group_id = :id", params: { id } }]),
     ...(added.length === 0 ? [] : [coming(id, added)]),
+    ...(rule === null && added.length === 0 && gone.length === 0 ? [] : [ruledIn(ctx, id)]),
     stamped(ctx, id),
   ]);
   return {};
@@ -181,6 +213,8 @@ export async function leaveGroup(ctx: Context, input: Input): Promise<Record<str
     { sql: "DELETE FROM group_people WHERE group_id = :id AND user_id = :user", params: { id, user: ctx.user.id } },
     { sql: "DELETE FROM invites WHERE group_id = :id AND owner = :user", params: { id, user: ctx.user.id } },
     leaving(ctx, id, [ctx.user.id]),
+    // Without them it is a group of other people: its rule may take what it didn't.
+    ruledIn(ctx, id),
     stamped(ctx, id),
   ]);
   return {};
@@ -217,6 +251,50 @@ export async function bringIntoGroup(ctx: Context, input: Input): Promise<Record
   );
   return {};
 }
+
+/**
+ * Splits come into the groups whose rule takes them. `rows` says which rows
+ * of `split_people` are looked at. Of those, the ones of somebody who has
+ * the split in no group and sees a group whose rule takes it get that
+ * group: the one that names the people of the split most closely, as
+ * `groupByRule` of core picks it. Their next look brings it to them.
+ *
+ * Who is in a split, for a rule: everyone it has a row for, which is
+ * whoever paid or owes in it and whoever made it. Two names of one person
+ * are one person, in the split and in the group.
+ */
+export function ruled(ctx: Context, rows: string, params: Record<string, unknown>): Statement {
+  const today = (row: string): string => `coalesce('u' || ${row}.user_id, ${row}.person)`;
+  const inSplit = "FROM split_people sp WHERE sp.split_id = split_people.split_id AND sp.gone = 0";
+  const same = "(gp.person = sp.person OR gp.user_id = sp.user_id)";
+  /** Somebody of the split who is not of the group `g`. */
+  const outsider = `SELECT 1 ${inSplit} AND NOT EXISTS (SELECT 1 FROM group_people gp WHERE gp.group_id = g.id AND ${same})`;
+  /** Somebody of the group `g` who is not in the split. */
+  const missing = `SELECT 1 FROM group_people gp WHERE gp.group_id = g.id AND NOT EXISTS (SELECT 1 ${inSplit} AND ${same})`;
+  // What the groups are put in order by stands in a list of its own, and the order names only its columns: the database
+  // of Cloudflare finds no row of the statement from inside an ORDER BY ("no such column: split_people.split_id"), though
+  // the SQLite of the tests does.
+  const best = `SELECT c.id FROM (
+                  SELECT g.id AS id, g.created_at AS at, EXISTS (${missing}) AS missing,
+                         (SELECT count(DISTINCT ${today("gp")}) FROM group_people gp WHERE gp.group_id = g.id) AS size
+                    FROM group_people mine JOIN groups g ON g.id = mine.group_id
+                   WHERE mine.user_id = split_people.user_id AND mine.joined = 1 AND g.rule IN ('exact', 'inside')
+                     AND NOT EXISTS (${outsider}) AND (g.rule = 'inside' OR NOT EXISTS (${missing}))
+                ) c ORDER BY c.missing, c.size, c.at, c.id LIMIT 1`;
+  return {
+    sql: `UPDATE split_people SET group_id = (${best}), changed_at = :ms
+           WHERE gone = 0 AND user_id IS NOT NULL AND group_id IS NULL AND ${rows}
+             AND EXISTS (SELECT 1 FROM splits s WHERE s.id = split_people.split_id AND s.kind = 'expense' AND s.apart = 0 AND s.deleted_at IS NULL)
+             AND (SELECT count(DISTINCT ${today("sp")}) ${inSplit}) > 1
+             AND (${best}) IS NOT NULL`,
+    params: { ...params, ms: ctx.ms },
+  };
+}
+
+/** The same for everyone who sees a group, as far as it has a rule: with another rule or other people it may take more than it took. */
+export const ruledIn = (ctx: Context, id: string): Statement => ruled(ctx,
+  `user_id IN (SELECT seen.user_id FROM group_people seen JOIN groups own ON own.id = seen.group_id
+                WHERE seen.group_id = :group AND seen.joined = 1 AND own.rule IN ('exact', 'inside'))`, { group: id });
 
 /** What a split is saved with: the id of a group, null for none, undefined where the app says nothing about it. */
 export function readGroup(input: Input): string | null | undefined {

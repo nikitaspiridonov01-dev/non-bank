@@ -22,6 +22,19 @@
 
 /* By the heading of who is in it. */
 .group-invite { display: inline-flex; align-items: center; gap: 6px; }
+/* The rule of the group, by the heading of what it has taken: it gives way to the heading, and says less where there is no room. */
+.section > header:has(> .group-rule) > h2 { flex: none; }
+.group-rule { display: inline-flex; align-items: center; gap: 6px; flex: 0 1 auto; margin-left: 12px; }
+.group-rule > svg { flex: none; }
+.group-rule > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The rules to pick one of: each says in a line or two what it takes, and the one that is picked has the round mark. */
+.group-rules { margin-bottom: 12px; }
+.group-rules .row { align-items: flex-start; height: auto; padding: 12px 14px; text-align: left; }
+.group-rules .row-title { white-space: normal; }
+.group-rules .row-note { white-space: normal; }
+.group-rules .check { margin-top: 1px; border-radius: 50%; }
+/* Nothing stands to the left of what they say: the line between two of them begins where the words do. */
+.group-rules > * + *::before { left: 14px; }
 /* Under the heading of what was shared: what all of it ever came to, and the user's part, side by side; one under the other where the two are long. */
 .group-spent { display: flex; flex-wrap: wrap; gap: 8px 26px; margin: -6px 0 12px; padding: 0 4px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
 .group-spent p { flex: 0 0 100%; }

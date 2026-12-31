@@ -96,8 +96,10 @@ const SHEET_GOES_MS = 450;
  * was the next time: `keeping` hears where it stands, and `kept` is where
  * it stood.
  */
-export function Flow({ draft, way, own = false, start, photo, printed: firstPrinted, still = false, chosen = false, kept, keeping, covered = false, byItems, onPreview, onSheet, onReceipt, onDone, onClose }: {
+export function Flow({ draft, way, own = false, start, photo, printed: firstPrinted, still = false, chosen = false, kept, keeping, covered = false, rules, byItems, onPreview, onSheet, onReceipt, onDone, onClose }: {
   draft: Draft;
+  /** The group whose rule takes such an expense by itself, if one does. Nothing where a hand has kept the expense out of groups. */
+  rules?: ((draft: Draft) => { id: string } | undefined) | undefined;
   /** The way in the middle of the expense. While nobody is in it, the draft alone doesn't tell which one it is. */
   way: Way;
   /** Something the user spent on their own: under its receipt friends ask to be let in. */
@@ -407,6 +409,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       case "people":
         return (
           <People title={t.flow.people.title} note={t.flow.people.note[work.mode]} hint={t.flow.people.hint} recent group={work.group}
+            ruled={rules && ((people) => rules(withPeople(work, people))?.id)}
             // Nobody is in it yet: the user is, unless they say otherwise.
             first={work.people.length > 0 ? work.people : [me]} onTicked={live ? onTicked : undefined}
             onNext={(people, group) => {
@@ -598,10 +601,12 @@ const alike = (some: readonly string[], others: readonly string[]) => some.lengt
  * counted in that group (`group`), also with someone more or someone less.
  * A second tap takes it out of the group and leaves the people.
  */
-function People({ title, note, hint, first, recent = false, listed = false, group: before, onTicked, onNext }: {
+function People({ title, note, hint, first, recent = false, listed = false, group: before, ruled, onTicked, onNext }: {
   title: string; note: string; hint?: string; first: readonly string[]; recent?: boolean;
   /** The group it is of so far. */
   group?: string | null | undefined;
+  /** The group whose rule takes what these people share by itself, if one does: it is the group of the expense until something else is said. */
+  ruled?: ((people: readonly string[]) => string | undefined) | undefined;
   /** They stand as the list has them, whoever was ticked first: those who paid take no turns, and are asked what they paid in the order they are always seen in. */
   listed?: boolean;
   /** Who is ticked, told with every tick: the expense shows them at once. And of which group they are, as for `onNext`. */
@@ -650,23 +655,27 @@ function People({ title, note, hint, first, recent = false, listed = false, grou
   const lately = companies.filter((people) => !groups.some((one) => alike(one.people, people)));
   /** Of no group: said, if it was of one, and left unsaid if it never was. */
   const none = before === undefined ? undefined : null;
+  /** The group it is in as things stand: the one that was tapped, or the one whose rule takes these people. */
+  const inside = group === undefined ? ruled?.(chosen) : group;
+  /** Out of a group: where a rule would bring it right back, that is said, and stays said. */
+  const out = () => setGroup(ruled?.(chosen) === undefined ? none : null);
   return (
     <Step title={title} note={note}
       footer={<Button disabled={chosen.length === 0} onClick={() => onNext(chosen, group)}>{chosen.length > 0 ? `${t.flow.next} · ${t.flow.people.selected(chosen.length)}` : t.flow.next}</Button>}>
       {groups.length + lately.length > 0 && !search.typed && (
         <div className="step-recent" role="group" aria-label={t.flow.recent}>
           {groups.map(({ id, name, people }) => {
-            const on = group === id;
+            const on = inside === id;
             return (
               <Tap key={id} className={on ? "recent-group named on" : "recent-group named"} aria-pressed={on} feel="select"
-                onClick={() => { setGroup(on ? none : id); if (!on) setPicked(people); }}>
+                onClick={() => { if (on) return out(); setGroup(id); setPicked(people); }}>
                 {people.length > 1 ? <Avatars ids={people.filter((id) => id !== me)} size={30} max={3} /> : <Icon name="people" />}
                 <span>{name}</span>
               </Tap>
             );
           })}
           {lately.map((people) => (
-            <Tap key={people.join()} className={!group && same(people) ? "recent-group on" : "recent-group"} aria-pressed={!group && same(people)} feel="select" onClick={() => { setGroup(none); setPicked(people); }}>
+            <Tap key={people.join()} className={!inside && same(people) ? "recent-group on" : "recent-group"} aria-pressed={!inside && same(people)} feel="select" onClick={() => { setGroup(none); setPicked(people); }}>
               <Avatars ids={people.filter((id) => id !== me)} size={30} max={3} />
               <span>{names(people)}</span>
             </Tap>

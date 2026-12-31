@@ -271,6 +271,9 @@ export const en = {
     noteHint: "A note, if it needs one",
     before: "Called so before",
     who: "Who is in it",
+    /** The group next to the way of sharing, said aloud: the expense is in it, or was taken out of it here. A tap is the other one. */
+    groupOn: (name: string) => `In the group ${name}. Tap to take it out`,
+    groupOff: (name: string) => `Not in the group ${name}. Tap to put it back`,
     scan: "Scan a receipt",
     /** The button under a receipt that is nobody else's, and under one of money that came in. */
     addOwn: "Add as my own expense",

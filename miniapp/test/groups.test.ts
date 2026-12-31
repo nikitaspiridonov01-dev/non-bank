@@ -8,7 +8,7 @@ import { type Group, type Split, type SplitData, Store } from "../src/data/store
 import { fill } from "../src/demo/story.ts";
 import { type BotMessage, CAST, type Who, World } from "../src/demo/world.ts";
 import { fromSplit, toSplit } from "../src/lib/draft.ts";
-import { atOnce, byUse, fitting, standings } from "../src/lib/groups.ts";
+import { atOnce, byUse, crowdOf, fitting, ruling, standings, taken } from "../src/lib/groups.ts";
 
 const [ALEX, MILA, BORIS] = ["u1001", "u1002", "u1003"];
 const CREW = "WeekendCrew1";
@@ -26,10 +26,12 @@ afterEach(() => world.close());
 
 /** Alex's app, opened anew each time. The connection can be cut, and the server can refuse what is asked. */
 function app() {
-  const network = { on: true, refuses: {} as Record<string, string>, asked: [] as string[] };
+  const network = { on: true, refuses: {} as Record<string, string>, asked: [] as string[], sent: [] as [string, unknown][], at: undefined as ((method: string) => void) | undefined };
   const api = world.api(CAST.alex);
   const over = (async (method, input) => {
     network.asked.push(method);
+    network.sent.push([method, input]);
+    network.at?.(method);
     if (!network.on) throw new ApiFailure("offline");
     if (network.refuses[method]) throw new ApiFailure(network.refuses[method] as never, "groups");
     return api(method, input);
@@ -82,7 +84,7 @@ describe("what stands in a group", () => {
   });
 
   it("stands first where something has happened lately", () => {
-    const groups = (["old", "new", "used", "ahead"] as const).map((id): Group => ({ id, name: id, at: { old: 10, new: 50, used: 5, ahead: 20 }[id], people: [], joined: [] }));
+    const groups = (["old", "new", "used", "ahead"] as const).map((id): Group => ({ id, name: id, at: { old: 10, new: 50, used: 5, ahead: 20 }[id], rule: "marked", people: [], joined: [] }));
     const splits = [{ group: "used", date: 60 }, { group: "used", date: 30 }, { group: "ahead", date: 900 }, { group: null, date: 70 }, { group: "~old", date: 70 }] as Split[];
     expect(byUse(groups, splits, 100).map(({ id }) => id)).toEqual(["used", "new", "ahead", "old"]);
   });
@@ -449,5 +451,141 @@ describe("the groups of before, kept in the user's own log", () => {
     const { groups } = await world.api(CAST.alex)("sync");
     expect(groups!.map(({ name }) => name).sort()).toEqual(["Flat", "Trip", "Weekend crew"]);
     expect(groups!.every(({ id }) => id !== "sameId000001" && id !== "short")).toBe(true);
+  });
+});
+
+describe("the rule of a group", () => {
+  const titles = (splits: readonly Split[]) => splits.map((split) => split.title || split.kind);
+  const crew = ({ state }: Store) => state.groups.find((group) => group.id === CREW)!;
+  const one = ({ state }: Store, id: string) => state.splits.find((split) => split.id === id);
+  /** Where a split is, as the lists have it: its group if it is in one, and whether it is kept out of them all. */
+  const place = (store: Store, id: string) => { const split = one(store, id); return [split?.title, split?.group ?? null, split?.apart ?? false]; };
+  const friend = ({ state }: Store, name: string) => state.people.find((person) => person.name === name)!.id;
+  const marked = ["payback", "Concert tickets", "Weekend house"];
+  // All three had a coffee once, and the taxi was only Boris and Alex. The present and the dinner had others in them.
+  const both = ["Taxi to the airport", ...marked, "Coffee"];
+  const others = async (who: Who) => {
+    const store = world.store(who);
+    await store.start();
+    return store;
+  };
+
+  it("is to take what is marked, until the group is given another: its page counts what each of them would bring", async () => {
+    const { store } = await opened();
+    const { splits, groups } = store.state;
+    expect(groups.map(({ rule }) => rule)).toEqual(["marked"]);
+    expect(taken(splits, groups, crew(store), "marked", ALEX)).toEqual([]);
+    expect(titles(taken(splits, groups, crew(store), "exact", ALEX))).toEqual(["Coffee"]);
+    expect(titles(taken(splits, groups, crew(store), "inside", ALEX))).toEqual(["Taxi to the airport", "Coffee"]);
+    // Whoever made a split is one of its people, whether they owe anything in it or not.
+    expect(crowdOf({ createdBy: ALEX, members: [{ id: MILA, paid: 10, owed: 0 }, { id: BORIS, paid: 0, owed: 10 }] }).sort()).toEqual([ALEX, MILA, BORIS].sort());
+    expect(crowdOf({ createdBy: MILA, members: [{ id: MILA, paid: 10, owed: 0 }, { id: BORIS, paid: 0, owed: 10 }] }).sort()).toEqual([MILA, BORIS].sort());
+  });
+
+  it("names the group of a split while it is made, by who is in it", async () => {
+    const { store } = await opened();
+    const dan = friend(store, "Dan");
+    const loose: Group[] = store.state.groups.map((group) => ({ ...group, rule: "inside" }));
+    const whole: Group[] = store.state.groups.map((group) => ({ ...group, rule: "exact" }));
+    const of = (groups: readonly Group[], ...people: string[]) => ruling(groups, people, ALEX)?.name;
+    expect(of(store.state.groups, ALEX, MILA, BORIS)).toBeUndefined();
+    expect([of(loose, ALEX, BORIS), of(loose, ALEX, MILA, BORIS), of(loose, MILA, BORIS)]).toEqual(["Weekend crew", "Weekend crew", "Weekend crew"]);
+    // Alone it is nobody's split, and with somebody from outside it is not of the group.
+    expect([of(loose, ALEX), of(loose, ALEX, BORIS, dan), of(loose, ALEX, dan)]).toEqual([undefined, undefined, undefined]);
+    expect([of(whole, ALEX, BORIS), of(whole, ALEX, MILA, BORIS), of(whole, ALEX, MILA, BORIS, dan)]).toEqual([undefined, "Weekend crew", undefined]);
+    // Of two that take it, the one that names just these people is the closer; the wider one has the rest.
+    const two: Group = { id: "TwoOfThem001", name: "Two", at: 5, rule: "inside", people: [BORIS], joined: [] };
+    expect([of([...loose, two], ALEX, BORIS), of([two, ...loose], ALEX, BORIS), of([...loose, two], ALEX, MILA), of([...loose, two], ALEX, MILA, BORIS)]).toEqual(["Two", "Two", "Weekend crew", "Weekend crew"]);
+  });
+
+  it("brings in what its people shared before: on this device at once, and on the server for good", async () => {
+    const { store, network } = await opened();
+    let guessed: string[] = [];
+    network.at = (method) => { if (method === "group_change") guessed = inside(store, CREW); };
+    await store.changeGroup(CREW, { rule: "inside" });
+    // Before the server had heard of it, the page of the group had them already.
+    expect(guessed).toEqual(both);
+    expect(network.sent.filter(([method]) => method === "group_change")).toEqual([["group_change", { id: CREW, rule: "inside", add: [], remove: [] }]]);
+    await settle();
+    expect([crew(store).rule, inside(store, CREW)]).toEqual(["inside", both]);
+    // The taxi is owed in the group now. A coffee each had paid for themselves changes nothing.
+    expect(stands(store, CREW)).toEqual({ Mila: { EUR: 3200 }, Boris: { EUR: -3800, RSD: -120_000 } });
+    const again = await opened();
+    expect([crew(again.store).rule, inside(again.store, CREW)]).toEqual(["inside", both]);
+
+    // Back to what is marked: nothing leaves, and nothing more comes.
+    await store.changeGroup(CREW, { rule: "marked" });
+    await settle();
+    expect([crew(store).rule, inside(store, CREW)]).toEqual(["marked", both]);
+    await store.saveSplit(world.newId(), 0, dinner([ALEX, BORIS], { title: "Later" }));
+    await store.sync();
+    expect(inside(store, CREW)).toEqual(both);
+  });
+
+  it("is as it was when the server won't have it", async () => {
+    const { store, network } = await opened();
+    network.refuses = { group_change: "too_often" };
+    await expect(store.changeGroup(CREW, { rule: "inside" })).rejects.toMatchObject({ code: "too_often" });
+    expect([crew(store).rule, inside(store, CREW)]).toEqual(["marked", marked]);
+    network.on = false;
+    await expect(store.changeGroup(CREW, { rule: "exact" })).rejects.toMatchObject({ code: "offline" });
+    expect([crew(store).rule, inside(store, CREW)]).toEqual(["marked", marked]);
+  });
+
+  it("takes a new split of its people by itself, whoever made it", async () => {
+    const { store } = await opened();
+    await store.changeGroup(CREW, { rule: "inside" });
+    const [mine, his, wide] = [world.newId(), world.newId(), world.newId()];
+    // Nothing is said of a group: the rule has it on the server, and the device hears of it with its next look.
+    await store.saveSplit(mine, 0, dinner([ALEX, MILA], { title: "By itself" }));
+    await store.sync();
+    expect(place(store, mine)).toEqual(["By itself", CREW, false]);
+    // One that Boris made is of the group as well, for Alex who has the group. With Dan in it, it is of none.
+    const boris = await others("boris");
+    await boris.saveSplit(his, 0, dinner([BORIS, ALEX], { title: "From Boris" }));
+    await store.saveSplit(wide, 0, dinner([ALEX, BORIS, friend(store, "Dan")], { title: "With Dan" }));
+    await store.sync();
+    expect([place(store, his), place(store, wide)]).toEqual([["From Boris", CREW, false], ["With Dan", null, false]]);
+    expect(inside(store, CREW).sort()).toEqual(["From Boris", "By itself", ...both].sort());
+  });
+
+  it("never takes a split that was kept out of the group by hand, until a hand puts it in", async () => {
+    const { store, network } = await opened();
+    await store.changeGroup(CREW, { rule: "inside" });
+    const out = world.newId();
+    await store.saveSplit(out, 0, dinner([ALEX, BORIS], { title: "Kept apart", group: null }));
+    expect(place(store, out)).toEqual(["Kept apart", null, true]);
+    await store.sync();
+    expect(place(store, out)).toEqual(["Kept apart", null, true]);
+    // Neither the count of the page nor the rule set anew has it.
+    expect(taken(store.state.splits, store.state.groups, crew(store), "inside", ALEX)).toEqual([]);
+    await store.changeGroup(CREW, { rule: "marked" });
+    await store.changeGroup(CREW, { rule: "inside" });
+    await settle();
+    expect(inside(store, CREW)).toEqual(both);
+    // Changed with nothing said of a group, it is still out of them, on the device and on the server.
+    await store.saveSplit(out, one(store, out)!.version, dinner([ALEX, BORIS], { title: "Still apart" }));
+    expect(place(store, out)).toEqual(["Still apart", null, true]);
+    await store.sync();
+    expect(place((await opened()).store, out)).toEqual(["Still apart", null, true]);
+    // A hand puts it into the group, as it could before there were rules.
+    await store.saveSplit(out, one(store, out)!.version, dinner([ALEX, BORIS], { title: "Still apart", group: CREW }));
+    await store.sync();
+    expect(place(store, out)).toEqual(["Still apart", CREW, true]);
+    expect(inside(store, CREW)).toEqual(["Still apart", ...both]);
+
+    // Said while there is no connection, it is kept with the split, and still said when the split is changed before it is sent.
+    network.on = false;
+    const later = world.newId();
+    await store.saveSplit(later, 0, dinner([ALEX, MILA], { title: "On a train", group: null }));
+    expect(place(store, later)).toEqual(["On a train", null, true]);
+    await store.saveSplit(later, 0, dinner([ALEX, MILA], { title: "On the train" }));
+    expect(place(store, later)).toEqual(["On the train", null, true]);
+    network.on = true;
+    await store.refresh();
+    await settle();
+    await store.sync();
+    expect(place(store, later)).toEqual(["On the train", null, true]);
+    expect(inside(store, CREW)).toEqual(["Still apart", ...both]);
   });
 });

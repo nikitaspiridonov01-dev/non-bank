@@ -41,6 +41,18 @@ export const fr: Words = {
     title: (was) => ` (avant\u00a0: ${was})`,
     shares: "\u00a0: les parts ont changé",
     payer: "\u00a0: une autre personne a payé",
+    counted: "\u00a0: tout est réparti maintenant",
+  },
+  wait: {
+    ask: (emoji, who, title, total) => `${emoji} ${who} demande ce qui était à vous sur le ticket ${title}, ${total} au total.`,
+    mark: "Cocher mes articles",
+    added: (emoji, who, title, total) => `${emoji} ${who} partage ${title} avec vous, ${total} au total. Les autres cochent encore leurs articles.`,
+    claimed: (who, title, left) => `✅ ${who} a coché ses articles dans ${title}. ${many(left, { one: "Il manque encore # personne", other: "Il manque encore # personnes" })}.`,
+    loose: (title, items) =>
+      `🧾 Dans ${title}, tout le monde a coché ses articles, mais ${many(items, { one: "# article n’est", other: "# articles ne sont" })} encore à personne. Attribuez-${items === 1 ? "le" : "les"} pour terminer le partage.`,
+    unclear: (title) => `🧾 Dans ${title}, tout le monde a coché ses articles, mais les parts ne tombent pas juste. Regardez le ticket et répartissez-le vous-même.`,
+    finish: "Terminer le partage",
+    done: (emoji, title, total) => `${emoji} Dans ${title}, tout le monde a coché ses articles, ${total} au total.`,
   },
   deleted: (who, title) => `🗑 ${who} a supprimé ${title}.`,
   restored: (who, title) => `↩️ ${who} a rétabli ${title}.`,
@@ -131,6 +143,7 @@ export const fr: Words = {
   },
   share: {
     split: (title) => `«\u00a0${title}\u00a0» est partagé dans Non Bank. Le lien montre la part de chacun.`,
+    claim: (title) => `«\u00a0${title}\u00a0» est dans Non Bank. Cochez ce qui était à vous, et l’appli calcule qui doit quoi à qui.`,
     debts: "Tout ce qu’on a partagé dans Non Bank, et où on en est.",
     group: (name) => `Groupe «\u00a0${name}\u00a0» dans Non Bank\u00a0: les dépenses communes et qui doit quoi à qui.`,
     app: "Partageons les dépenses avec Non Bank\u00a0: il retient qui doit combien à qui, dans toutes les devises.",

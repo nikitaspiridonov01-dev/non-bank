@@ -1,7 +1,8 @@
 import { type MemberBreakdown, type SplitLine, assign, breakdown, linesTotal, sharing, unassigned } from "@nonbank/core";
 import { type PastReceipt, autoSplit } from "@nonbank/core/receipt/habits";
 import { formatQuantity } from "@nonbank/core/receipt/quantity";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { c } from "../../claims/words.ts";
 import { nameOf, useApp } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { percent } from "../../lib/format.ts";
@@ -36,7 +37,7 @@ const calm = matchMedia("(prefers-reduced-motion: reduce)");
  * What each one's part comes to is on the step the line is shared on, and
  * in what everyone owes at the end.
  */
-export function ItemsStep({ lines: said, people, at, currency, live = false, past, onAuto, onChange, onNext, onShare }: {
+export function ItemsStep({ lines: said, people, at, currency, live = false, past, onAuto, onChange, onNext, onShare, onWait, ticked, solo }: {
   lines: readonly SplitLine[]; people: readonly string[]; at: number; currency: string;
   /** In front, and not on its way out. */
   live?: boolean;
@@ -48,8 +49,21 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
   /** It was handed out that way: the lines as they are now, each of the app's own marked as such. */
   onAuto?: (lines: SplitLine[]) => void;
   onChange: (lines: SplitLine[]) => void; onNext: () => void;
-  /** How a line is shared is asked on a step of its own. */
-  onShare: (line: SplitLine) => void;
+  /** How a line is shared is asked on a step of its own. Without it nothing but this person's own ticks is changed here. */
+  onShare?: (line: SplitLine) => void;
+  /**
+   * The rest of the receipt is left to the people it is shared with: each ticks their own on their phone, and it is shared out once all
+   * of them have (claims/). `todo` is who is asked: everyone after this person, and this one too while nothing is ticked for them; and
+   * where that is no friend at all, every friend who hasn't ticked their own themselves.
+   */
+  onWait?: (todo: string[]) => void;
+  /** Who has ticked their own already, where the receipt waited for that before: they are not asked again. */
+  ticked?: readonly string[];
+  /**
+   * Not a step of a walk through everyone: one person ticks their own on a screen of its own (claims/Mark.tsx). What stands over it,
+   * and what its button says with so many ticked. Nothing left over keeps it from being said: the others may still take that.
+   */
+  solo?: { top: ReactNode; done: (count: number) => string; busy?: boolean };
 }) {
   const state = useApp((s) => s);
   const [now] = useState(() => Math.floor(Date.now() / 1000));
@@ -96,7 +110,7 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
   const mine = items.filter((line) => line.assignees.includes(person));
   const last = at === people.length - 1;
   // Until the last person someone may still take them.
-  const orphans = last ? unassigned(lines, people) : [];
+  const orphans = last && !solo ? unassigned(lines, people) : [];
   const all = mine.length === items.length;
   const extras = lines.filter((line) => line.kind !== "item");
   const nameOfOne = (id: string) => nameOf(state, id);
@@ -105,6 +119,15 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
   const toggle = (line: SplitLine) => give(new Set([line.id]), !line.assignees.includes(person));
 
   const busy = cast !== null;
+  // Who would be asked to tick their own: those the walk hasn't come to yet, and this person too while nothing is ticked for them. Where
+  // that is none of the friends (the last of them has theirs), or something is left over that nobody here can place, it is every friend
+  // who hasn't said it themselves: they see what was ticked for them, and say whether it is so. So the link under the button is there on
+  // every step of a walk or on none of them, and the button over it never moves by a tick.
+  const open = people.filter((id) => !ticked?.includes(id));
+  const ahead = open.filter((id) => people.indexOf(id) > at || (id === person && mine.length === 0));
+  const stuck = orphans.length > 0 && mine.length > 0;
+  const asked = !onWait ? [] : !stuck && ahead.some((id) => id !== state.me.id) ? ahead : open.filter((id) => id !== state.me.id);
+  const friends = asked.filter((id) => id !== state.me.id);
   // How much of the receipt is somebody's once the app has handed out what it knows: what a hand ticked before counts too.
   if (offer && !busy) told.current = { handed: items.length - offer.open + offer.known, of: items.length };
   const { handed, of } = told.current;
@@ -116,7 +139,7 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
   };
 
   return (
-    <Step className="items" top={t.flow.step(at + 1, people.length)}
+    <Step className="items" top={solo ? solo.top : t.flow.step(at + 1, people.length)}
       title={<><span className="items-cat"><Cat id={person} size={60} /></span>{you ? t.flow.items.whichYou : t.flow.items.which(nameOf(state, person))}</>}
       note={you ? t.flow.items.noteYou : t.flow.items.note}
       // What keeps the walk from going on is said by the button that would go on, in its own place: a line over it that came and went
@@ -133,7 +156,16 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
               </span>
             </Tap>
           )}
-          <Button disabled={busy || orphans.length > 0} onClick={onNext}>{orphans.length > 0 ? t.flow.items.orphans(orphans.length) : mine.length === 0 ? t.flow.items.skip : t.flow.next}</Button>
+          <Button disabled={busy || orphans.length > 0} busy={solo?.busy} onClick={onNext}>
+            {solo ? solo.done(mine.length) : orphans.length > 0 ? t.flow.items.orphans(orphans.length) : mine.length === 0 ? t.flow.items.skip : t.flow.next}
+          </Button>
+          {/* The other way on from here, said quietly under the one that everybody knows: the walk through the people is what it always was. */}
+          {onWait && friends.length > 0 && (
+            <Tap className="link items-wait" disabled={busy} onClick={() => onWait(asked)}>
+              <Icon name="send" size={16} />
+              <span>{friends.length === 1 ? c.hand.one(nameOf(state, friends[0]!)) : friends.length === people.filter((id) => id !== state.me.id).length ? c.hand.friends : c.hand.rest}</span>
+            </Tap>
+          )}
         </>
       )}>
       <div className="step-tools" inert={busy}>
@@ -158,12 +190,18 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
                 </span>
                 <Money amount={line.amount} currency={currency} />
               </Tap>
-              {others.length > 0 && (
+              {others.length > 0 && (onShare ? (
                 <Tap className={how ? "pick-others how" : "pick-others"} aria-label={how ? `${t.flow.items.share(name)}: ${how}` : t.flow.items.share(name)} onClick={() => onShare(line)}>
                   <span><Avatars ids={others} size={22} max={3} /><Icon name="next" size={13} /></span>
                   {how && <small>{how}</small>}
                 </Tap>
-              )}
+              ) : (
+                // Who else has it is only shown: how it is shared between them is not this person's to say here.
+                <span className={how ? "pick-others how plain" : "pick-others plain"}>
+                  <span><Avatars ids={others} size={22} max={3} /></span>
+                  {how && <small>{how}</small>}
+                </span>
+              ))}
             </div>
           );
         })}
@@ -173,15 +211,21 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
           {extras.map((line) => {
             const title = line.name || (line.kind === "item" ? t.receipt.line.new : t.split.service[line.kind]);
             const how = howShared(line, people, lines, nameOfOne);
-            return (
-              <Tap key={line.id} className={line.kind === "discount" ? "extra discount" : "extra"} aria-label={`${t.flow.items.share(title)}: ${how}`} whileTap={{ scale: 0.985 }} onClick={() => onShare(line)}>
+            const inside = (
+              <>
                 {/* Where an item has what is ticked: the sign of what is worked out, not chosen. */}
                 <span className="extra-mark" aria-hidden="true">%</span>
                 <span className="pick-name">{title}{percentNote(line) && <small> {percentNote(line)}</small>}<small className="extra-how">{how}</small></span>
                 <Money amount={line.amount} currency={currency} sign="auto" />
+              </>
+            );
+            const look = line.kind === "discount" ? "extra discount" : "extra";
+            return onShare ? (
+              <Tap key={line.id} className={look} aria-label={`${t.flow.items.share(title)}: ${how}`} whileTap={{ scale: 0.985 }} onClick={() => onShare(line)}>
+                {inside}
                 <Icon name="next" size={13} />
               </Tap>
-            );
+            ) : <div key={line.id} className={`${look} plain`}>{inside}</div>;
           })}
         </div>
       )}

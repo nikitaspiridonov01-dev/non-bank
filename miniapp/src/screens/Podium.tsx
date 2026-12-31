@@ -6,6 +6,7 @@ import { briefMoney, money, plainAmount } from "../lib/format.ts";
 import { paidMark, sumSize } from "../lib/podium.ts";
 import { haptic } from "../telegram.ts";
 import { Cat } from "../ui/Cat.tsx";
+import { Icon } from "../ui/Icon.tsx";
 import { spring } from "../ui/kit.tsx";
 import { hop } from "../ui/moves.ts";
 import "./podium.css";
@@ -27,8 +28,13 @@ const HIGH = 88;
  * money in has a mark over their cat that says how much: next to a share,
  * the word alone read as if the share were what they paid.
  */
-export function Podium({ places, currency, picked, onPick }: {
+export function Podium({ places, currency, picked, onPick, waits }: {
   places: readonly Place[]; currency: string; picked: string | null; onPick: (id: string) => void;
+  /**
+   * The receipt waits for these people to tick their own (core `Waiting`), and nobody has a share yet: the blocks are all as low, and
+   * each says whether its cat has ticked.
+   */
+  waits?: ReadonlySet<string> | undefined;
 }) {
   const most = Math.max(...places.map(({ owed }) => owed), 1);
   // Only a crowd that doesn't fit is scrolled sideways. One that fits leaves the sideways finger to the screen, which goes back by it.
@@ -49,7 +55,7 @@ export function Podium({ places, currency, picked, onPick }: {
         return (
           // The block stays on the ground when it is picked: only the cat on it hops. A block that moved showed the sky under it for a moment.
           <button key={id} type="button" className={picked === id ? "podium-place on" : "podium-place"} aria-pressed={picked === id}
-            aria-label={`${name}: ${sum}${paid > 0 ? `, ${t.split.part.paid(money(paid, currency))}` : ""}`}
+            aria-label={`${name}: ${waits ? (waits.has(id) ? t.split.stand.waits : t.split.change.claimed) : sum}${paid > 0 ? `, ${t.split.part.paid(money(paid, currency))}` : ""}`}
             onClick={(event) => {
               haptic.select();
               hop(event.currentTarget.querySelector(".podium-hop"), 9, 280);
@@ -65,9 +71,10 @@ export function Podium({ places, currency, picked, onPick }: {
                 <Cat id={id} size={40} />
               </span>
             </motion.span>
-            <motion.span className="podium-block" initial={{ height: 0 }} animate={{ height: LOW + (HIGH - LOW) * (owed / most) }}
+            <motion.span className="podium-block" initial={{ height: 0 }} animate={{ height: waits ? LOW : LOW + (HIGH - LOW) * (owed / most) }}
               transition={{ type: "spring", stiffness: 170, damping: 19, delay: 0.1 + i * 0.06 }}>
-              <b style={{ fontSize: sumSize(sum, places.length) }} data-copy={plainAmount(owed, currency)}>{sum}</b>
+              {waits ? <b className={waits.has(id) ? "podium-waits" : "podium-ticked"}><Icon name={waits.has(id) ? "clock" : "check"} size={15} /></b>
+                : <b style={{ fontSize: sumSize(sum, places.length) }} data-copy={plainAmount(owed, currency)}>{sum}</b>}
             </motion.span>
             <span className="podium-name">{name}</span>
           </button>

@@ -55,6 +55,20 @@ const en = {
   settled: (name: string) => `Nothing to pay: you and ${name} are even`,
   getBack: (name: string, sum: string) => `${name} owes you ${sum}`,
   even: "You’re even in this split",
+  /** A receipt that waits for its people to tick what they had of it, as in the app (miniapp claims/): the list of who has, and the visitor's own ticks. */
+  tick: {
+    heading: "Waiting for everyone’s ticks",
+    until: "Until everyone has ticked their items, nobody owes anybody.",
+    rest: (name: string) => `Everyone has ticked. ${name} will share out what is left.`,
+    done: "ticked",
+    todo: "not yet",
+    who: "Pick your name to tick what you had.",
+    title: "What did you have?",
+    note: "Tick everything you had, shared things too.",
+    saved: "Your items are ticked. You can change them while the split waits.",
+    save: "Done",
+    again: "Save changes",
+  },
   /** Over the one list of everyone in the split: the share of each, and under the name what they paid and whom they owe. */
   shares: "Shares",
   paidUp: (sum: string) => `paid ${sum}`,
@@ -97,6 +111,8 @@ const en = {
     rowOwe: "you owe",
     rowOwed: "you’re owed",
     rowEven: "even",
+    /** In place of it for a receipt that waits for its people to tick what they had: nobody owes anybody yet, and nobody is even. */
+    rowWaits: "waiting for ticks",
     youPaid: "you paid",
     theyPaid: (from: string) => `${from} paid`,
     earlier: (n: number) => `And ${n} earlier ${n === 1 ? "one" : "ones"}.`,

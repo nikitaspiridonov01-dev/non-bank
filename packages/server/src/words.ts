@@ -53,7 +53,28 @@ export interface Words {
   plannedOwn: (emoji: string, title: string, total: string) => string;
   edited: (who: string, title: string, news: string) => string;
   /** What was changed, after the title: one of these, or nothing. */
-  news: { total: (before: string, after: string) => string; title: (was: string) => string; shares: string; payer: string };
+  /** `counted`: it waited for its people to say what they had, and a hand has shared it out instead. */
+  news: { total: (before: string, after: string) => string; title: (was: string) => string; shares: string; payer: string; counted: string };
+  /**
+   * A split by the items of a receipt that waits for its people to say what
+   * they had (core's `Waiting`). `ask`: to someone who is still to say, and
+   * `mark` is the button under it. `added`: to someone whose items are said
+   * already. `claimed`, to whoever made it: someone has said theirs, and
+   * `left` more are waited for. `loose`: all have said, and `items` of the
+   * receipt are nobody's; `unclear`: all of it is somebody's, and still it
+   * doesn't come out; `finish` is the button under these two. `done`, to
+   * everyone: all is said, and what it comes to for the reader follows.
+   */
+  wait: {
+    ask: (emoji: string, who: string, title: string, total: string) => string;
+    mark: string;
+    added: (emoji: string, who: string, title: string, total: string) => string;
+    claimed: (who: string, title: string, left: number) => string;
+    loose: (title: string, items: number) => string;
+    unclear: (title: string) => string;
+    finish: string;
+    done: (emoji: string, title: string, total: string) => string;
+  };
   deleted: (who: string, title: string) => string;
   restored: (who: string, title: string) => string;
   removed: (who: string, title: string) => string;
@@ -138,6 +159,8 @@ export interface Words {
   /** The message a link goes to a chat with (share.ts). It is sent as it is, by the user and to a friend: a title in it is not escaped. */
   share: {
     split: (title: string) => string;
+    /** The same for a receipt that everyone ticks their own items of. */
+    claim: (title: string) => string;
     debts: string;
     group: (name: string) => string;
     /** To the app itself. It may be read by one friend or by many. */
@@ -257,6 +280,18 @@ const en: Words = {
     title: (was) => `, it was ${was}`,
     shares: ": the shares are different now",
     payer: ": someone else paid",
+    counted: ": it is shared out now",
+  },
+  wait: {
+    ask: (emoji, who, title, total) => `${emoji} ${who} asks which items of ${title} were yours, ${total} in total.`,
+    mark: "Tick my items",
+    added: (emoji, who, title, total) => `${emoji} ${who} added you to ${title}, ${total} in total. It waits for the others to tick their items.`,
+    claimed: (who, title, left) => `✅ ${who} ticked their items in ${title}. Waiting for ${left === 1 ? "1 more person" : `${left} more people`}.`,
+    loose: (title, items) =>
+      `🧾 Everyone ticked their items in ${title}, but ${items === 1 ? "1 item is" : `${items} items are`} still nobody’s. Share ${items === 1 ? "it" : "them"} out, and the split is done.`,
+    unclear: (title) => `🧾 Everyone ticked their items in ${title}, but the shares don’t come out. Have a look at the receipt and share it out yourself.`,
+    finish: "Finish the split",
+    done: (emoji, title, total) => `${emoji} Everyone ticked their items in ${title}, ${total} in total.`,
   },
   deleted: (who, title) => `🗑 ${who} deleted ${title}.`,
   restored: (who, title) => `↩️ ${who} brought back ${title}.`,
@@ -345,6 +380,7 @@ const en: Words = {
   },
   share: {
     split: (title) => `“${title}” is split in Non Bank. Open it to see your share.`,
+    claim: (title) => `“${title}” is in Non Bank. Tick which items were yours, and it works out who owes what.`,
     debts: "Everything we’ve split in Non Bank, and how we stand.",
     group: (name) => `“${name}” in Non Bank: what we share, and who owes whom.`,
     app: "Let’s split bills in Non Bank: it remembers who owes whom, in any currency.",

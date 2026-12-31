@@ -13,7 +13,7 @@ import { Emitter } from "../lib/emitter.ts";
 import { SAMPLE_WALLETS, demoFetch, demoIndex } from "./chain.ts";
 import { type MemoryDb, memoryDatabase } from "./database.ts";
 import { SAMPLE_FILES } from "./files.ts";
-import { RECEIPT, evening, receiptLines } from "./receipt.ts";
+import { ASKED, RECEIPT, askedLines, evening, receiptLines } from "./receipt.ts";
 
 /** What the scanner reads here, whatever the photo. */
 const sample: Scanned = {
@@ -326,6 +326,31 @@ export class World {
     if (typeof answer !== "object") throw new Error(`the shortcut was answered: ${answer}`);
     this.#phones.set(who, answer.open);
     return answer.open;
+  }
+
+  /**
+   * A friend read a receipt and leaves it to everyone in it to tick their
+   * own: the bot asks whoever looks. Dan, who may not be here yet, looks on
+   * as Alex. The third of them has ticked already, so that it waits for
+   * one person, and is shared out by that person's ticks.
+   */
+  async askToTick(who: Who): Promise<void> {
+    await this.#speak();
+    const asked = who === "boris" ? "boris" : "alex";
+    const reader = asked === "alex" ? "boris" : "alex";
+    const [me, them, third] = [`u${CAST[asked].id}`, `u${CAST[reader].id}`, `u${CAST.mila.id}`];
+    const lines = askedLines(them, third);
+    const total = linesTotal(lines);
+    const now = Math.floor(this.#platform.now() / 1000);
+    // The bot writes of it as of anything that is saved: see `api`.
+    await this.api(CAST[reader])("split_save", {
+      id: this.newId(), base: 0,
+      split: {
+        kind: "expense", mode: "items", title: ASKED.store, emoji: "🍣", category: "food", note: "", currency: ASKED.currency, total, date: now, bought: evening(now),
+        members: [them, me, third].map((id) => ({ id, paid: id === them ? total : 0, owed: id === them ? total : 0 })),
+        lines, waiting: { todo: [me] },
+      },
+    });
   }
 
   /** Someone sends the bot a photo of a receipt: it answers with a button that opens the app on it. */

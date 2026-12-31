@@ -179,6 +179,7 @@ const es: Strings = {
     owe: (sum) => `debes ${sum}`,
     even: "sin deuda",
     notYours: "sin ti",
+    waits: "falta marcar",
     paidBack: (from, to) => (isYou(from) ? `Le pagaste a ${to}` : isYou(to) ? `${from} te pagó` : `${from} le pagó a ${to}`),
     paidFor: (from, to) => `${isYou(from) ? "Pagaste" : `${from} pagó`} por ${isYou(to) ? TO_YOU : to}`,
     // Between two cats, and the first may be the user's: a gerund goes with "Tú" and with a name.
@@ -190,6 +191,7 @@ const es: Strings = {
       borrowed: (sum) => `Debes ${sum}`,
       even: "Aquí no debes nada",
       none: "No participas en este reparto",
+      waits: "Falta que todos marquen lo suyo",
     },
     mode: {
       equal: (n) => (n === 2 ? "A medias" : `A partes iguales entre ${n}`),
@@ -273,6 +275,8 @@ const es: Strings = {
         percent: "Reparto: ahora por porcentaje", parts: "Reparto: ahora por partes", time: "Reparto: ahora por tiempo", amounts: "Reparto: ahora por importe",
       },
       web: "En la página web, sin Telegram",
+      claimed: "Artículos propios marcados",
+      counted: "Todos han marcado: repartido",
       other: "Detalles",
     },
     conflict: "Alguien acaba de cambiar este reparto. Revísalo e inténtalo de nuevo.",
@@ -320,6 +324,8 @@ const es: Strings = {
       in: "Guardar como ingreso", own: "Guardar como gasto personal", equal: "Guardar a partes iguales", items: "Guardar por productos",
       amounts: "Guardar a partes desiguales", for: "Guardar pago por alguien",
     },
+    waiting: (names) => `Marcan lo suyo: ${names}`,
+    waitingAll: "Cada uno marca lo suyo",
     problems: {
       people: "Elige quién participa",
       unassigned: (n) => `${itemsOf(n)} sin asignar`,
@@ -1336,4 +1342,29 @@ Empieza con unas frases sobre este mes: cuánto estoy gastando, en qué y qué l
   ],
 };
 
-export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay, unfinished, access }, kinds: KINDS };
+const claims: PartWords["claims"] = {
+  hand: { one: (name) => `${name} marca lo suyo`, friends: "Los amigos marcan lo suyo", rest: "Los demás marcan lo suyo" },
+  mark: {
+    done: (n) => `Listo, marcados: ${n}`,
+    none: "Aquí no hay nada mío",
+    saved: "Lo tuyo está marcado",
+    counted: "Todos han marcado: el reparto está calculado",
+    late: "Este tique ya está repartido",
+  },
+  card: {
+    you: "Marca lo que fue tuyo del tique. Los demás ya lo han hecho, así que el reparto se calcula enseguida.",
+    youAnd: (names) => `Marca lo que fue tuyo del tique. Aún faltan: ${names}.`,
+    them: (names) => `Aún no han marcado lo suyo: ${names}. Hasta entonces nadie debe nada.`,
+    loose: (n) => many(n, {
+      one: "Todos han marcado, pero # producto aún no es de nadie. Repártelo para terminar.",
+      other: "Todos han marcado, pero # productos aún no son de nadie. Repártelos para terminar.",
+    }),
+    unclear: "Todos han marcado, pero las partes no cuadran. Reparte el tique a mano.",
+    mark: "Marcar lo mío",
+    again: "Cambiar lo que marqué",
+    finish: "Repartir a mano",
+    rest: "Repartir lo que queda",
+  },
+};
+
+export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay, unfinished, access, claims }, kinds: KINDS };

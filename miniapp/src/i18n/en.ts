@@ -151,6 +151,8 @@ export const en = {
     owe: (sum: string) => `you owe ${sum}`,
     even: "nothing owed",
     notYours: "not in it",
+    /** In the list, of a split whose receipt those in it are still ticking their own items of: nobody owes anything until they have. */
+    waits: "waiting for ticks",
     paidBack: (from: string, to: string) => `${from} paid ${to === "You" ? "you" : to} back`,
     /** A split of two where one paid all of it for the other: read out in full, and the words between their two cats. */
     paidFor: (from: string, to: string) => `${from} paid for ${to}`,
@@ -162,6 +164,8 @@ export const en = {
       borrowed: (sum: string) => `You owe ${sum}`,
       even: "You owe nothing here",
       none: "You’re not part of this one",
+      /** The same on its card, where what it comes to for the reader would stand. */
+      waits: "Waiting for everyone’s ticks",
     },
     /** How the bill was divided, under the shares. */
     mode: {
@@ -259,6 +263,9 @@ export const en = {
       /** The same split, its shares typed another way from now on. */
       weights: { percent: "Shares: by percent now", parts: "Shares: by parts now", time: "Shares: by time now", amounts: "Shares: by amounts now" },
       web: "On the web page, without Telegram",
+      /** Someone ticked their own items of the receipt (it stands under who did it, the reader too: so it names nobody); and with the last of them, or by a hand, it is shared out. */
+      claimed: "Own items ticked",
+      counted: "Everyone has ticked: shared out",
       other: "Details",
     },
     conflict: "Someone changed this split a moment ago. Have a look and try again.",
@@ -321,6 +328,10 @@ export const en = {
       in: "Save as income", own: "Save as my own expense", equal: "Save as split evenly", items: "Save as split by items", amounts: "Save as split unevenly", for: "Save as paid for someone",
     },
     /** What is still missing, in place of the sentence above. */
+    /** Under the amount, of a receipt whose rest is left to these people: each ticks their own items (claims/). */
+    waiting: (names: string) => `They tick their own items: ${names}`,
+    /** The same with everyone in it asked, the user too. */
+    waitingAll: "Everyone ticks their own items",
     problems: {
       people: "Choose who is in it",
       unassigned: (n: number) => many(n, { one: "# item has no owner yet", other: "# items have no owner yet" }),

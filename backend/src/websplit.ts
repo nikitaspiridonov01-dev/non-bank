@@ -2,6 +2,7 @@
 //
 //   GET  /s/<token>            the page: the split, the visitor's share, "I paid"
 //   POST /s/<token>/paid       the form of that page; answers with a redirect back
+//   POST /s/<token>/mine       the other form: what the visitor had of a receipt that waits for everyone's ticks
 //   GET  /s/<token>/card.png   the picture messengers show the link with (packages/server/src/cards.ts)
 //
 // And the picture of a link to a group, which has no page of its own: it
@@ -21,7 +22,7 @@ import {
 } from "../../packages/core/src/index.ts";
 import { CARD_HIGH, CARD_WIDE } from "../../packages/core/src/card/index.ts";
 import {
-  ApiError, type WebDebt, type WebPerson, type WebSplit, appLink, countWebVisit, groupPicture, markPaidOnWeb, openWebSplit, pictureLink, splitPicture,
+  ApiError, type WebDebt, type WebPerson, type WebSplit, appLink, claimOnWeb, countWebVisit, groupPicture, markPaidOnWeb, openWebSplit, pictureLink, splitPicture,
 } from "../../packages/server/src/index.ts";
 import { logEvent } from "./log.ts";
 import { type MiniAppEnv, platformOf, send } from "./miniapp.ts";
@@ -37,11 +38,12 @@ export interface WebSplitEnv extends MiniAppEnv {
 /** The answer, or null when the path belongs to someone else. */
 export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: ExecutionContext): Promise<Response | null> {
   const url = new URL(req.url);
-  const match = /^\/s\/([^/]+)(?:\/(paid|card\.png))?$/.exec(url.pathname);
+  const match = /^\/s\/([^/]+)(?:\/(paid|mine|card\.png))?$/.exec(url.pathname);
   if (!match || !env.TELEGRAM_BOT_TOKEN) return null;
   const [, token = "", part] = match;
   const paying = part === "paid";
-  if (paying ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD") return null;
+  const ticking = part === "mine";
+  if (paying || ticking ? req.method !== "POST" : req.method !== "GET" && req.method !== "HEAD") return null;
   if (part === "card.png") return picturePage(env, "/s", splitPicture(platformOf(env), token));
 
   const busy = await tooBusy(req, env);
@@ -58,13 +60,26 @@ export async function handleWebSplit(req: Request, env: WebSplitEnv, ctx: Execut
       ctx.waitUntil(send(env));
       return redirect(`/s/${token}?me=${encodeURIComponent(me)}`);
     }
+    if (ticking) {
+      const form = await formOf(req);
+      const me = String(form?.get("me") ?? "");
+      try {
+        await claimOnWeb(platform, token, me, form?.getAll("item") ?? []);
+        // With the last ticks it is shared out, and everyone hears what it comes to: now.
+        ctx.waitUntil(send(env));
+      } catch (error) {
+        // Shared out by a hand meanwhile: the page says how it stands now.
+        if (!(error instanceof ApiError && error.code === "conflict")) throw error;
+      }
+      return redirect(`/s/${token}?me=${encodeURIComponent(me)}`);
+    }
     const view = await openWebSplit(platform, token);
     ctx.waitUntil(countWebVisit(platform).catch(() => undefined));
     const nonce = newNonce();
     return html(splitPage(view, { path: `/s/${token}`, token, asked: url.searchParams.get("me") }, url.origin, nonce, wordsFor(req, view.lang)), 200, nonce);
   } catch (error) {
     // A name that isn't in the split any more: the page says how it stands now.
-    if (paying && error instanceof ApiError && error.code === "not_found") return redirect(`/s/${token}`);
+    if ((paying || ticking) && error instanceof ApiError && error.code === "not_found") return redirect(`/s/${token}`);
     return failed(env, "/s", error, TEXT);
   }
 }
@@ -158,6 +173,8 @@ export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPl
   const title = view.title || TEXT.untitled;
   const me = view.people.find(({ id }) => id === asked) ?? (asked === null && view.people.length === 1 ? view.people[0] : undefined);
   const heading = `${view.emoji} ${title} · ${formatMoney(view.total, view.currency, { locale: TEXT.locale })}`;
+  /** A receipt that waits for its people to tick what they had: who is still to. Nobody owes anybody until then, so there are no shares to show. */
+  const waits = view.waiting;
 
   const row = (id: string, right: string, note = "") =>
     `<div class="row">${cat(id, 44)}<span class="name">${name(id)}${note && `<small>${note}</small>`}</span><span class="money">${right}</span></div>`;
@@ -185,7 +202,7 @@ export function splitPage(view: WebSplit, { path, token, asked, above }: SplitPl
   <div class="card">${view.people.map((person) =>
     `<a class="row" href="${path}?me=${person.id}">${cat(person.id, 44)}<span class="name">${esc(person.name)}</span><span class="go" aria-hidden="true">›</span></a>`).join("")}
   </div>
-  <p class="hint">${TEXT.whoNote}</p>
+  <p class="hint">${waits ? TEXT.tick.who : TEXT.whoNote}</p>
 </section>`;
 
   return `<!doctype html>
@@ -211,11 +228,18 @@ ${shownAs(heading, TEXT.description(view.from), pictureLink(`${origin}${path}`, 
   <p class="sum">${money(view.total)} · <time datetime="${new Date(view.date * 1000).toISOString()}" data-day>${day(view.date, TEXT)}</time></p>
   <p class="from">${esc(TEXT.from(view.from))}</p>
 </header>
-${picker}${me ? mine(view, me, path, money, name, above, TEXT) : ""}
+${picker}${me ? (waits ? ticks(view, me, path, money, name, TEXT) : mine(view, me, path, money, name, above, TEXT)) : ""}${waits ? `
+<section>
+  <h2>${TEXT.tick.heading}</h2>
+  <div class="card">${view.members.map((member) => row(member.id,
+    waits.includes(member.id) ? `<span class="pale">${TEXT.tick.todo}</span>` : `<span class="ok">✓ ${TEXT.tick.done}</span>`,
+    member.paid > 0 ? TEXT.paidUp(money(member.paid)) : "")).join("")}</div>
+  <p class="hint">${waits.length > 0 ? TEXT.tick.until : TEXT.tick.rest(esc(view.from))}</p>
+</section>` : `
 <section>
   <h2>${TEXT.shares}</h2>
   <div class="card">${view.members.filter((member) => member.owed > 0 || member.paid > 0).map((member) => row(member.id, money(member.owed), about(member))).join("")}</div>
-</section>
+</section>`}
 ${view.lines.length === 0 ? "" : `<section>
   <details class="card receipt">
     <summary>${TEXT.receipt(view.lines.length)}</summary>${view.bought === null ? "" : `
@@ -233,6 +257,31 @@ ${view.lines.length === 0 ? "" : `<section>
 <script nonce="${nonce}">${SCRIPT}</script>
 </body>
 </html>`;
+}
+
+/**
+ * What the visitor had of a receipt that waits for everyone's ticks: theirs
+ * to say, here as in the app. Ticked boxes are what they said before, and
+ * under an item stand the others who have it, as in the receipt below.
+ */
+function ticks(
+  view: WebSplit, me: WebPerson, path: string, money: (amount: number) => string, name: (id: string) => string, TEXT: WebWords,
+): string {
+  const asked = view.waiting?.includes(me.id) ?? false;
+  const others = (line: SplitLine) => line.assignees.filter((id) => id !== me.id).map(name).join(", ");
+  return `
+<section class="mine">
+  <form class="card" method="post" action="${path}/mine">
+    <input type="hidden" name="me" value="${me.id}">
+    <div class="me-head">${cat(me.id, 56)}<div class="me-sum"><small><span>${esc(me.name)}</span>${
+      view.people.length > 1 ? `<a class="link" href="${path}?me=-">${TEXT.notYou}</a>` : ""}</small><b class="q">${TEXT.tick.title}</b><i>${asked ? TEXT.tick.note : TEXT.tick.saved}</i></div></div>
+    <ul class="lines ticks">${view.lines.filter((line) => line.kind === "item").map((line) => `
+      <li><label><input type="checkbox" name="item" value="${esc(line.id)}"${line.assignees.includes(me.id) ? " checked" : ""}><span>${esc(line.name || "—")}${quantity(line.quantity)}${
+        others(line) && `<small>${others(line)}</small>`}</span><b>${money(line.amount)}</b></label></li>`).join("")}
+    </ul>
+    <div class="pad"><button class="button main" type="submit">${asked ? TEXT.tick.save : TEXT.tick.again}</button></div>
+  </form>
+</section>`;
 }
 
 /** What the visitor had, what they owe, and the way to say it is paid. */
@@ -525,6 +574,11 @@ h2{margin:0 4px 8px;font:600 19px/1.2 var(--display)}
 .lines b{flex:none;font:600 15px/1.45 var(--display);white-space:nowrap}
 .pale{color:var(--ink-2)}
 .lines .less b{color:var(--plus)}
+.ticks li{padding:0}
+.ticks label{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:9px 16px;cursor:pointer}
+.ticks input{flex:none;width:24px;height:24px;margin:0;accent-color:var(--accent)}
+.ticks label span{flex:1}
+.me-sum b.q{font-size:20px;line-height:1.25;margin:2px 0 3px}
 .state{font-weight:550}
 .ok{color:var(--plus)}
 .warn{color:var(--minus)}

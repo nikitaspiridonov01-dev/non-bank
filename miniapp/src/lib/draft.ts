@@ -4,7 +4,7 @@
 import {
   type Minor, type SplitLine, type SplitMode, allocate, equalShares, itemShares, keepPeople, linesTotal, minorDigits, settled, sharedLike, splitEvenly, tidyLine,
   withHonestPercents,
-  unassigned,
+  unassigned, unsettled,
 } from "@nonbank/core";
 import type { SplitData } from "@nonbank/server";
 import { retyped, typedAmount, typing } from "./typed.ts";
@@ -40,6 +40,21 @@ export interface Draft {
    * it is in the group whose rule takes it, if one does (lib/place.ts).
    */
   group?: string | null | undefined;
+  /**
+   * By the items of a receipt, and those in `todo` are to tick their own themselves (core `Waiting`): until they have, nobody owes anybody,
+   * and an item may be nobody's. It counts only while the expense is shared by items.
+   */
+  waiting?: { readonly todo: readonly string[] } | undefined;
+}
+
+/**
+ * The receipt waits for those in it to tick their own: see `Draft.waiting`.
+ * With nobody left to wait for and nothing left over it is shared out, and
+ * waits no more.
+ */
+export function waits(draft: Draft): boolean {
+  if (draft.mode !== "items" || draft.waiting === undefined || !draft.lines.some((line) => line.kind === "item")) return false;
+  return draft.waiting.todo.some((id) => draft.people.includes(id)) || unassigned(draft.lines, draft.people).length > 0;
 }
 
 export type Problem =
@@ -165,7 +180,8 @@ export function draftProblem(draft: Draft): Problem | null {
   if (draft.people.length === 0) return "people";
   // By the items of a receipt that isn't there yet, nobody owes anything.
   if (draft.mode === "items" && draft.lines.length === 0) return "no_receipt";
-  if (draft.mode === "items" && unassigned(draft.lines, draft.people).length > 0) return "unassigned";
+  // What is nobody's yet may be somebody's who hasn't said so yet.
+  if (draft.mode === "items" && !waits(draft) && unassigned(draft.lines, draft.people).length > 0) return "unassigned";
   // Nobody has typed a share yet: equal ones would not be "by amount".
   if (draft.mode === "amounts" && (draft.weights ? weightsUnset(draft.weights, draft.people) : draft.people.every((id) => !draft.owed[id]))) return "owed_unset";
   const owed = draftLeft(draft, "owed");
@@ -209,11 +225,15 @@ export function toSplit(draft: Draft, now: number): { data: SplitData; lines: Sp
   const everyone = [...new Set([...draft.people, ...paid.keys()])];
   // Shares typed as percent or as parts are kept as typed, next to the amounts they come to.
   const kept = draft.mode === "amounts" && draft.weights ? toKeep(draft.weights, draft.people) : null;
+  const members = everyone.map((id) => ({ id, paid: paid.get(id) ?? 0, owed: shares.get(id) ?? 0 }));
+  // While the receipt waits for someone's ticks, it is shared by nobody: the server keeps it so whatever is sent, and it is shown so at once.
+  const waiting = waits(draft) ? { todo: draft.waiting!.todo.filter((id) => draft.people.includes(id)) } : null;
   return {
     data: {
       kind: "expense", mode: draft.mode, title: draft.title.trim(), emoji: draft.emoji, category: draft.category, note: draft.note.trim(),
       currency: draft.currency, total, date: draft.date ?? now,
-      members: everyone.map((id) => ({ id, paid: paid.get(id) ?? 0, owed: shares.get(id) ?? 0 })),
+      members: waiting ? unsettled(members) : members,
+      ...(waiting ? { waiting } : {}),
       ...(kept ? { weights: kept } : {}),
       ...(draft.lines.length > 0 ? { bought: draft.bought ?? null } : {}),
       ...(draft.group === undefined ? {} : { group: draft.group }),
@@ -246,5 +266,6 @@ export function fromSplit(split: SplitData, lines: readonly SplitLine[]): Draft 
     // A percent is kept only where the amount is what it comes to: opening a split never changes what it comes to.
     lines: withHonestPercents(lines), bought: split.bought,
     ...(split.group ? { group: split.group } : {}),
+    ...(split.waiting ? { waiting: { todo: [...split.waiting.todo] } } : {}),
   };
 }

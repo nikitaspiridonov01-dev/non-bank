@@ -10,7 +10,7 @@
 // taken for a broken one.
 
 import { type Minor, unassigned } from "@nonbank/core";
-import { type Draft, type Way, draftPayers } from "./draft.ts";
+import { type Draft, type Way, draftPayers, waits } from "./draft.ts";
 
 /** After a receipt: on to who had what, or back to the expense with its total. */
 export type Then = "split" | "done";
@@ -107,6 +107,9 @@ export function firstSteps(draft: Draft, way: Way, total: Minor, start: Start): 
   // who paid is put right where that is asked, which comes after: the shares are in sight first, then who paid how much.
   const steps = [{ name: "people" } as Step, ...between(draft, total)];
   if (way === "items") {
+    // It waits for someone's ticks: whoever shares it out by hand goes on at the first of those people.
+    const first = waits(draft) ? draft.people.findIndex((id) => draft.waiting!.todo.includes(id)) : -1;
+    if (first >= 0) return [{ name: "people" }, ...draft.people.slice(0, first + 1).map((_, at): Step => ({ name: "items", at }))];
     const open = unassigned(draft.lines, draft.people).length;
     const items = draft.lines.filter((line) => line.kind === "item").length;
     // Nothing handed out yet: from the first person. Something left over: the last one can take it.

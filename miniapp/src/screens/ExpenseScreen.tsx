@@ -16,7 +16,7 @@ import { Sky } from "../ui/Sky.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Bench } from "./Bench.tsx";
 import { CardHead } from "./CardHead.tsx";
-import { repeatLabel } from "./DateSheet.tsx";
+import { repeatLabel } from "./DayLeaf.tsx";
 import { Receipt } from "./SplitScreen.tsx";
 import "./expense.css";
 

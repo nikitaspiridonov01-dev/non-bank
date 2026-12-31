@@ -39,6 +39,18 @@ export const ru: Words = {
     title: (was) => `, раньше — ${was}`,
     shares: ": доли теперь другие",
     payer: ": платил кто-то другой",
+    counted: ": теперь всё поделено",
+  },
+  wait: {
+    ask: (emoji, who, title, total) => `${emoji} ${who} просит отметить, что из чека ${title} ваше. Всего ${total}.`,
+    mark: "Отметить своё",
+    added: (emoji, who, title, total) => `${emoji} ${who}: вы в сплите ${title}, всего ${total}. Ждём, пока остальные отметят своё в чеке.`,
+    claimed: (who, title, left) => `✅ ${who}: своё в чеке ${title} отмечено. Ждём ещё ${manyRu(left, { one: "# человека", other: "# человек" })}.`,
+    loose: (title, items) =>
+      `🧾 В чеке ${title} все отметили своё, но ${manyRu(items, { one: "# позиция пока ничья", few: "# позиции пока ничьи", other: "# позиций пока ничьи" })}. Раздайте ${items === 1 ? "её" : "их"}, и сплит будет посчитан.`,
+    unclear: (title) => `🧾 В чеке ${title} все отметили своё, но доли не сходятся. Посмотрите чек и поделите его сами.`,
+    finish: "Завершить сплит",
+    done: (emoji, title, total) => `${emoji} В чеке ${title} все отметили своё, всего ${total}.`,
   },
   deleted: (who, title) => `🗑 ${who}: сплит ${title} удалён.`,
   restored: (who, title) => `↩️ ${who}: сплит ${title} восстановлен.`,
@@ -131,6 +143,7 @@ export const ru: Words = {
   },
   share: {
     split: (title) => `Сплит «${title}» в Non Bank. Откройте, чтобы увидеть свою долю.`,
+    claim: (title) => `Чек «${title}» в Non Bank. Отметьте, что из него ваше, и приложение посчитает, кто кому должен.`,
     debts: "Всё, что мы делили в Non Bank, и кто кому сколько должен.",
     group: (name) => `Группа «${name}» в Non Bank: общие траты и кто кому должен.`,
     app: "Давайте делить счета в Non Bank: он помнит, кто кому должен, в любой валюте.",

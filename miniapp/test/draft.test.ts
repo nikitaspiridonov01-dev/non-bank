@@ -1,7 +1,7 @@
 import type { SplitLine } from "@nonbank/core";
 import { checkSplit } from "@nonbank/core";
 import { describe, expect, it } from "vitest";
-import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, payersOf, toSplit, withLines } from "../src/lib/draft.ts";
+import { type Draft, draftLeft, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, payersOf, toSplit, waits, withLines } from "../src/lib/draft.ts";
 import { press, retyped, typedAmount, typedParts, typing } from "../src/lib/typed.ts";
 
 const draft = (changes: Partial<Draft> = {}): Draft => ({
@@ -261,3 +261,48 @@ describe("typing an amount", () => {
   });
 });
 
+
+describe("a receipt that waits for everyone to tick their own items", () => {
+  const lines = [line("a", 700, ["me"]), line("b", 350, []), line("s", 50, [], { kind: "fee" })];
+  const given = [line("a", 700, ["me"]), line("b", 350, ["ana", "bo"]), line("s", 50, [], { kind: "fee" })];
+  const asked = draft({ mode: "items", total: "", lines, waiting: { todo: ["ana", "bo"] } });
+
+  it("waits while someone in it is still to tick, or something is still nobody's", () => {
+    expect(waits(asked)).toBe(true);
+    // Only a receipt with items, shared by them, can.
+    expect(waits({ ...asked, mode: "equal" })).toBe(false);
+    expect(waits({ ...asked, lines: [lines[2]!] })).toBe(false);
+    expect(waits({ ...asked, waiting: undefined })).toBe(false);
+    // Everyone has ticked, and the cola is nobody's: it waits for a hand.
+    expect(waits({ ...asked, waiting: { todo: [] } })).toBe(true);
+    // Nobody left to wait for and nothing left over: it is shared out. Whoever has left the split is not waited for.
+    expect(waits({ ...asked, lines: given, waiting: { todo: [] } })).toBe(false);
+    expect(waits({ ...asked, lines: given, waiting: { todo: ["gone"] } })).toBe(false);
+    expect(waits({ ...asked, lines: given, waiting: { todo: ["bo"] } })).toBe(true);
+  });
+
+  it("is saved with items that are nobody's yet, and nobody owes anybody by it", () => {
+    expect(draftProblem(asked)).toBeNull();
+    expect(draftProblem({ ...asked, waiting: undefined })).toBe("unassigned");
+    const saved = toSplit(asked, 1000);
+    expect(saved.data).toMatchObject({ mode: "items", total: 1100, waiting: { todo: ["ana", "bo"] } });
+    // Whatever the ticks so far would come to: everyone owes what they paid.
+    expect(saved.data.members).toEqual([{ id: "me", paid: 1100, owed: 1100 }, { id: "ana", paid: 0, owed: 0 }, { id: "bo", paid: 0, owed: 0 }]);
+    expect(saved.lines).toEqual(lines);
+    expect(checkSplit(saved.data.kind, saved.data.total, saved.data.members)).toBeNull();
+    // Opened again it waits as it did, for the same people.
+    const again = fromSplit(saved.data, saved.lines);
+    expect(again).toMatchObject({ mode: "items", people: ["me", "ana", "bo"], waiting: { todo: ["ana", "bo"] } });
+    expect(toSplit(again, 1000)).toEqual(saved);
+    // Someone who was taken out of it meanwhile is not waited for either.
+    expect(toSplit({ ...asked, people: ["me", "ana"] }, 1000).data.waiting).toEqual({ todo: ["ana"] });
+  });
+
+  it("is a split like any other once a hand has shared it out", () => {
+    const { data } = toSplit({ ...asked, lines: given, waiting: undefined }, 1000);
+    expect("waiting" in data).toBe(false);
+    expect(data.members.map((member) => [member.id, member.owed])).toEqual([["me", 734], ["ana", 183], ["bo", 183]]);
+    // And when the last one asked is ticked by that hand: nothing is left to wait for, whatever the draft still says.
+    expect("waiting" in toSplit({ ...asked, lines: given, waiting: { todo: [] } }, 1000).data).toBe(false);
+  });
+});

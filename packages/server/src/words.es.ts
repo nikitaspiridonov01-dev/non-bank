@@ -39,6 +39,18 @@ export const es: Words = {
     title: (was) => `, antes ${was}`,
     shares: ": ahora las partes son otras",
     payer: ": pagó otra persona",
+    counted: ": ya está todo repartido",
+  },
+  wait: {
+    ask: (emoji, who, title, total) => `${emoji} ${who} pregunta qué fue tuyo en el recibo de ${title}: ${total} en total.`,
+    mark: "Marcar lo mío",
+    added: (emoji, who, title, total) => `${emoji} ${who} te añadió al reparto ${title}: ${total} en total. Falta que los demás marquen lo suyo.`,
+    claimed: (who, title, left) => `✅ ${who} marcó lo suyo en el reparto ${title}. ${many(left, { one: "Falta # persona", other: "Faltan # personas" })}.`,
+    loose: (title, items) =>
+      `🧾 En el reparto ${title} ya marcaron todos, pero ${many(items, { one: "queda # producto", other: "quedan # productos" })} sin dueño. ${items === 1 ? "Asígnalo" : "Asígnalos"} y el reparto estará listo.`,
+    unclear: (title) => `🧾 En el reparto ${title} ya marcaron todos, pero las partes no cuadran. Revisa el recibo y repártelo tú.`,
+    finish: "Terminar el reparto",
+    done: (emoji, title, total) => `${emoji} En el reparto ${title} ya marcaron todos: ${total} en total.`,
   },
   deleted: (who, title) => `🗑 ${who} eliminó el reparto ${title}.`,
   restored: (who, title) => `↩️ ${who} recuperó el reparto ${title}.`,
@@ -129,6 +141,7 @@ export const es: Words = {
   },
   share: {
     split: (title) => `Reparto «${title}» en Non Bank. Ábrelo para ver tu parte.`,
+    claim: (title) => `«${title}» está en Non Bank. Marca lo que fue tuyo y la app calcula quién le debe a quién.`,
     debts: "Todo lo que hemos repartido en Non Bank y cómo van las cuentas.",
     group: (name) => `Grupo «${name}» en Non Bank: los gastos en común y quién le debe a quién.`,
     app: "Repartamos las cuentas con Non Bank: siempre sabe quién le debe a quién, en cualquier moneda.",

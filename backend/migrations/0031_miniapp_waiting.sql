@@ -1,0 +1,18 @@
+-- Mini App: a split by the items of a receipt may wait for its people to say
+-- what they had.
+--
+-- Whoever scans a receipt no longer has to know what everyone had. They tick
+-- their own items, send the split, and the others tick theirs on their own
+-- phones. Until all of them have, the split waits: `waiting` holds who hasn't
+-- said yet, as JSON, {"todo": ["u12", "pAbc…"]}. Null is a split like any
+-- other, which is every split there was.
+--
+-- A split that waits is a sound one all the while. Its members are kept as
+-- if each had paid for themselves (their share is what they paid), so nobody
+-- owes anybody, and everything that reads splits and counts money (debts,
+-- reminders, the pages for friends without Telegram, the pages for an AI)
+-- goes on reading them as it did. Whose an item is stands in `lines`, as it
+-- always has. Once the last one has said theirs and no item is left over,
+-- the server works the shares out, writes them into `members` and clears
+-- this column (packages/server/src/splits.ts, `claimSplit`).
+ALTER TABLE splits ADD COLUMN waiting TEXT;

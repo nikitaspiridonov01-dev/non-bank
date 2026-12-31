@@ -457,6 +457,62 @@ export function linesTotal(lines: readonly SplitLine[]): Minor {
   return lines.reduce((acc, line) => acc + line.amount, 0);
 }
 
+/**
+ * Everyone's share of a receipt that is split by its items, adding up to
+ * `total`. A discount bigger than what someone had leaves cents that
+ * belong to nobody: then the total is divided in the proportion of what
+ * everyone had.
+ */
+export function sharesByItems(lines: readonly SplitLine[], ids: readonly string[], total: Minor): Map<string, Minor> {
+  const shares = itemShares(lines, ids);
+  if ([...shares.values()].reduce((a, b) => a + b, 0) === total) return shares;
+  const parts = allocate(total, [...shares.values()]);
+  return new Map([...shares.keys()].map((id, i) => [id, parts[i]!]));
+}
+
+/**
+ * A split by the items of its receipt that waits for its people to say what
+ * they had, each on their own phone. `todo`: who hasn't said yet. Until all
+ * of them have, and every item is somebody's, nobody owes anybody: each
+ * member's share is what they paid themselves (`unsettled`). So the split is
+ * a sound one all the while, and everything that counts money counts none
+ * between its people. Once all is said it is what it would have been had
+ * one person handed the receipt out (`settledBy`).
+ */
+export interface Waiting {
+  todo: readonly string[];
+}
+
+/** The members of a split that waits: what each of them paid is their own for now. */
+export function unsettled(members: readonly Member[]): Member[] {
+  return members.map((member) => ({ ...member, owed: member.paid }));
+}
+
+/**
+ * A receipt after one person has said which of its items they had: they
+ * share those, and none of the others. Whoever else has an item keeps it,
+ * and a fee, a tip or a discount is not for one person to take: it follows
+ * the items, or is shared as it was.
+ */
+export function claimed(lines: readonly SplitLine[], person: string, items: ReadonlySet<string>): SplitLine[] {
+  return lines.map((line) => (line.kind === "item" ? assign(line, person, items.has(line.id)) : line));
+}
+
+/**
+ * What a split that waited comes to once everything is said: its members
+ * with their shares by the items. Null while an item is nobody's, or while
+ * the shares are no sound split (they don't come to the total, or one of
+ * them is less than nothing): then it goes on waiting, for a hand to put it
+ * right.
+ */
+export function settledBy(lines: readonly SplitLine[], members: readonly Member[], total: Minor): Member[] | null {
+  const ids = members.map((member) => member.id);
+  if (!lines.some((line) => line.kind === "item") || unassigned(lines, ids).length > 0) return null;
+  const shares = sharesByItems(lines, ids, total);
+  const next = members.map((member) => ({ ...member, owed: shares.get(member.id) ?? 0 }));
+  return checkSplit("expense", total, next) === null ? next : null;
+}
+
 export type SplitProblem =
   | "no_people"
   | "duplicate_person"

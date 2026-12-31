@@ -1,9 +1,9 @@
 import {
-  type LineBy, type LineKind, type LineUnit, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, type TimeUnit, LINE_BYS, LINE_UNITS, TIME_UNITS, checkSplit, isBought, isCurrency,
-  isLinePercent, mergeMembers, renamed, tidyLine, weightsFit, withHonestPercents,
+  type LineBy, type LineKind, type LineUnit, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, type TimeUnit, type Waiting, LINE_BYS, LINE_UNITS, TIME_UNITS,
+  checkSplit, claimed, isBought, isCurrency, isLinePercent, mergeMembers, renamed, settledBy, tidyLine, unsettled, weightsFit, withHonestPercents,
 } from "../../core/src/index.ts";
-import type { PastReceipt } from "../../core/src/receipt/habits.ts";
-import type { Context } from "./context.ts";
+import { type PastReceipt, corrected } from "../../core/src/receipt/habits.ts";
+import { type Platform, Context } from "./context.ts";
 import { type Statement, pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { groupNew, readGroup, regroup } from "./groups.ts";
@@ -49,6 +49,14 @@ export interface SplitData {
    * back what was said, and without it that stays as it is.
    */
   group?: string | null;
+  /**
+   * It waits for its people to say what they had of its receipt, each on
+   * their own phone (core's `Waiting`): who hasn't said yet. Nobody owes
+   * anybody meanwhile: its members are kept as if each had paid for
+   * themselves. In a save, null or nothing said makes it a split like any
+   * other, with the shares it is saved with.
+   */
+  waiting?: Waiting | null;
 }
 
 /** A split as lists show it: everything but the receipt and the history. */
@@ -81,7 +89,7 @@ export interface SplitDetails extends Split {
 
 export interface SplitRow {
   id: string; kind: SplitKind; mode: SplitMode; title: string; emoji: string; category: string; note: string;
-  currency: string; total: number; date: number; members: string; lines: string | null; weights: string | null; bought: string | null;
+  currency: string; total: number; date: number; members: string; lines: string | null; weights: string | null; bought: string | null; waiting: string | null;
   created_by: number; created_at: number; updated_by: number; changed_at: number; version: number; deleted_at: number | null;
 }
 
@@ -96,6 +104,7 @@ export function toSplit(row: Omit<OwnRow, "lines" | "weights" | "bought"> & { ha
     version: row.version, createdBy: `u${row.created_by}`, createdAt: row.created_at, changedAt: row.changed_at,
     hasLines: row.has_lines === 1,
     ...(row.group_id && { group: row.group_id }),
+    ...(row.waiting && { waiting: JSON.parse(row.waiting) as Waiting }),
   };
 }
 
@@ -134,7 +143,9 @@ export async function getSplit(ctx: Context, input: Input): Promise<SplitDetails
  * item was called and who had it. From these the app learns whose an item
  * usually is and offers to hand the next receipt out by itself (core's
  * receipt/habits.ts). That is worked out on the phone: here they are only
- * read, the same lines `split_get` gives one receipt at a time.
+ * read, the same lines `split_get` gives one receipt at a time. Not those
+ * that still wait for their people: half of such a receipt is nobody's yet,
+ * which says nothing of whose it will be.
  */
 export async function pastReceipts(ctx: Context): Promise<{ receipts: PastReceipt[] }> {
   // Which ones is found first, by their dates alone: the receipts themselves are long, and only the latest are read.
@@ -143,7 +154,7 @@ export async function pastReceipts(ctx: Context): Promise<{ receipts: PastReceip
       WHERE s.id IN (
         SELECT t.id FROM splits t
          WHERE t.id IN (SELECT split_id FROM split_people WHERE user_id = :user AND gone = 0)
-           AND t.deleted_at IS NULL AND t.kind = 'expense' AND t.mode = 'items' AND t.lines IS NOT NULL
+           AND t.deleted_at IS NULL AND t.kind = 'expense' AND t.mode = 'items' AND t.lines IS NOT NULL AND t.waiting IS NULL
          ORDER BY t.date DESC, t.id LIMIT :most)
       ORDER BY s.date DESC, s.id`,
     { user: ctx.user.id, most: PAST_RECEIPTS },
@@ -165,10 +176,13 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
   const mode = oneOf(input, "mode", ["equal", "amounts", "items"] as const);
   const currency = input.currency;
   if (!isCurrency(currency)) throw bad("currency");
-  const members = list(input, "members", MAX_MEMBERS).map((value, i) => {
+  const waits = typeof input.waiting === "object" && input.waiting !== null;
+  const said = list(input, "members", MAX_MEMBERS).map((value, i) => {
     const member = object(value, `members.${i}`);
     return { id: matching(member, "id", PERSON), paid: integer(member, "paid"), owed: integer(member, "owed") };
   });
+  // While it waits nobody owes anybody, whatever the app has worked out so far: that is said here, not asked of the app.
+  const members = waits ? unsettled(said) : said;
   const total = integer(input, "total", 1);
   const problem = checkSplit(kind, total, members);
   if (problem) throw bad(`members: ${problem}`);
@@ -204,6 +218,7 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
   // Only where there are any: a split without them looks as it always did, also as the template of a plan.
   const weights = kind === "expense" && mode === "amounts" ? readWeights(input.weights, total, members) : null;
   const group = readGroup(input);
+  const waiting = waits ? readWaiting(object(input.waiting, "waiting"), kind, mode, ids, lines) : input.waiting === null ? null : undefined;
   // What is no date is as good as not said.
   const bought = lines.length === 0 ? null : isBought(input.bought) || input.bought === null ? input.bought : undefined;
   return {
@@ -212,6 +227,7 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
       ...(weights ? { weights } : {}),
       ...(bought === undefined ? {} : { bought }),
       ...(group === undefined ? {} : { group }),
+      ...(waiting === undefined ? {} : { waiting }),
       title: text(input, "title", 60, { empty: true }),
       emoji: text(input, "emoji", 16),
       category: text(input, "category", 40),
@@ -220,6 +236,18 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
     },
     lines,
   };
+}
+
+/**
+ * Who a split waits for. Only one by the items of a receipt can wait, and
+ * only for people who are in it: anything else is a mistake of the app, and
+ * is refused rather than kept, because a split that waits counts for nobody.
+ */
+function readWaiting(input: Input, kind: SplitKind, mode: SplitMode, ids: ReadonlySet<string>, lines: readonly SplitLine[]): Waiting {
+  const todo = list(input, "todo", MAX_MEMBERS);
+  if (kind !== "expense" || mode !== "items" || !lines.some((line) => line.kind === "item")) throw bad("waiting");
+  if (!todo.every((id) => typeof id === "string" && ids.has(id))) throw bad("waiting.todo");
+  return { todo: [...new Set(todo as string[])] };
 }
 
 /** What a line of a receipt is shared by, and what the shares of a whole split can be given in besides: so much time for each person. */
@@ -268,6 +296,7 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
   data.members = data.members.map((m) => ({ ...m, id: current(m.id) }));
   if (data.weights) data.weights = { ...data.weights, of: Object.fromEntries(Object.entries(data.weights.of).map(([person, weight]) => [current(person), weight])) };
   const linked = relabel(lines, current);
+  const waiting = data.waiting ? { todo: [...new Set(data.waiting.todo.map(current))] } : null;
   if (data.bought === undefined) data.bought = before?.bought ?? null;
   if (new Set(data.members.map((m) => m.id)).size !== data.members.length) throw bad("members: duplicate_person");
   if (!before && data.kind === "payback" && !data.members.some((m) => m.id === ctx.me)) throw bad("members: bad_payback");
@@ -279,29 +308,29 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
     kind: data.kind, mode: data.mode, title: data.title, emoji: data.emoji, category: data.category, note: data.note,
     currency: data.currency, total: data.total, date: data.date,
     members: JSON.stringify(data.members), lines: linked.length > 0 ? JSON.stringify(linked) : null,
-    weights: data.weights ? JSON.stringify(data.weights) : null, bought: data.bought,
+    weights: data.weights ? JSON.stringify(data.weights) : null, bought: data.bought, waiting: waiting && JSON.stringify(waiting),
   };
   const save: Statement = before
     ? {
         sql: `UPDATE splits SET kind = :kind, mode = :mode, title = :title, emoji = :emoji, category = :category, note = :note,
                 currency = :currency, total = :total, date = :date, members = :members, lines = :lines, weights = :weights, bought = :bought,
-                updated_by = :user, changed_at = :ms, version = :version, write_id = :write
+                waiting = :waiting, updated_by = :user, changed_at = :ms, version = :version, write_id = :write
               WHERE id = :id AND version = :base AND deleted_at IS NULL`,
-        params: pick(values, "id write version base user ms kind mode title emoji category note currency total date members lines weights bought".split(" ")),
+        params: pick(values, "id write version base user ms kind mode title emoji category note currency total date members lines weights bought waiting".split(" ")),
       }
     : {
-        sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines, weights, bought,
+        sql: `INSERT INTO splits (id, kind, mode, title, emoji, category, note, currency, total, date, members, lines, weights, bought, waiting,
                 created_by, created_at, updated_by, changed_at, version, write_id)
-              VALUES (:id, :kind, :mode, :title, :emoji, :category, :note, :currency, :total, :date, :members, :lines, :weights, :bought,
+              VALUES (:id, :kind, :mode, :title, :emoji, :category, :note, :currency, :total, :date, :members, :lines, :weights, :bought, :waiting,
                 :user, :now, :user, :ms, :version, :write)
               ON CONFLICT (id) DO NOTHING`,
-        params: pick(values, "id write version user now ms kind mode title emoji category note currency total date members lines weights bought".split(" ")),
+        params: pick(values, "id write version user now ms kind mode title emoji category note currency total date members lines weights bought waiting".split(" ")),
       };
 
   // 0: the creator deleted their account, or it came from the web page.
   const creator = before ? before.created_by : ctx.user.id;
   const people = [...new Set([...data.members.map((m) => m.id), ...(creator > 0 ? [`u${creator}`] : [])])];
-  const changes = before ? diff(before, data, linked, current) : [];
+  const changes = before ? diff(before, data, linked, current, waiting) : [];
   const was = before?.group_id ?? null;
   const group = data.group === undefined ? was : data.group;
   if (before && changes.length === 0) {
@@ -343,6 +372,126 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
     throw new ApiError("conflict");
   }
   return { version };
+}
+
+/** How often a word about one's own items is put into the split again, when somebody else's came in between. */
+const CLAIM_TRIES = 5;
+
+/**
+ * One of the people of a split that waits says which items of its receipt
+ * were theirs: `items`, the ids of those lines. From here on they share
+ * these and none of the others, nobody else's items change, and they are
+ * waited for no longer. They may say it again, differently, for as long as
+ * the split waits.
+ *
+ * Two people may say theirs at the same moment, and neither word is lost.
+ * What one of them says changes only their own place in the lines: when
+ * the split was written in between, it is read once more and the word goes
+ * into what is there now.
+ *
+ * With the last word the split is done. If every item is somebody's by
+ * then, the shares are worked out as for any split by items, and it waits
+ * no more; if not, it goes on waiting with nobody left to wait for, and
+ * whoever made it is told that some of it is still nobody's.
+ */
+export async function claimSplit(ctx: Context, input: Input): Promise<{ version: number; waiting: Waiting | null }> {
+  const id = matching(input, "id", ID);
+  return claim(ctx, id, readItems(list(input, "items", MAX_LINES)), {
+    load: () => load(ctx, id),
+    // Someone who joined after the split was saved is in it under the name they were added by.
+    own: async () => (await ctx.db.all<{ person: string }>(
+      "SELECT person FROM split_people WHERE split_id = :id AND user_id = :user AND gone = 0", { id, user: ctx.user.id },
+    )).map((row) => row.person),
+  });
+}
+
+/**
+ * The same word from the web page of the split (web.ts), said by one of its
+ * people who has no Telegram: `person`, whom the page has made sure of.
+ * No account says it, so the news of it carries the name they go by there.
+ */
+export function claimOnPage(
+  platform: Platform, id: string, person: string, name: string, items: readonly unknown[],
+): Promise<{ version: number; waiting: Waiting | null }> {
+  const ctx = new Context(platform, { id: 0, first_name: "" });
+  return claim(ctx, id, readItems(items), {
+    load: async () => {
+      const row = await ctx.db.get<SplitRow>("SELECT * FROM splits WHERE id = :id", { id });
+      if (!row) throw new ApiError("not_found", "split");
+      return row;
+    },
+    own: async () => [person],
+    web: name,
+  });
+}
+
+function readItems(values: readonly unknown[]): Set<string> {
+  if (values.length > MAX_LINES) throw bad("items");
+  return new Set(values.map((value, i) => {
+    if (typeof value !== "string" || value.length === 0 || value.length > 64) throw bad(`items.${i}`);
+    return value;
+  }));
+}
+
+/** `load`: the split as it is now. `own`: under which of its names the one who speaks is in it. `web`: their name, where no account stands for them. */
+async function claim(
+  ctx: Context, id: string, items: ReadonlySet<string>,
+  by: { load: () => Promise<SplitRow>; own: () => Promise<readonly string[]>; web?: string },
+): Promise<{ version: number; waiting: Waiting | null }> {
+  for (let attempt = 1; ; attempt++) {
+    const before = await by.load();
+    // Deleted, or shared out by a hand meanwhile: there is nothing left to say here. The app reads it again and shows what it is now.
+    if (before.deleted_at !== null || before.waiting === null) throw new ApiError("conflict", "not_waiting");
+    const members = JSON.parse(before.members) as Member[];
+    const own = new Set(await by.own());
+    const mine = members.filter((member) => own.has(member.id)).map((member) => member.id);
+    // Whoever only made it, and is no part of it, has no items in it.
+    if (mine.length === 0) throw new ApiError("not_found", "member");
+
+    const was = JSON.parse(before.lines ?? "[]") as SplitLine[];
+    // Everything of theirs under one of their names, should they be in it under two.
+    const lines = corrected(was, mine.reduce((all, person, i) => claimed(all, person, i === 0 ? items : new Set()), was));
+    const todo = (JSON.parse(before.waiting) as Waiting).todo.filter((person) => !own.has(person));
+    const done = todo.length === 0 ? settledBy(lines, members, before.total) : null;
+    const waiting = done ? null : { todo };
+    const after = done ?? members;
+
+    // Said on the web page: who it was is in the news itself, the name for the bot and the place in the split for the app.
+    const changes: Change[] = [["claimed", null, mine[0]!], ...(by.web === undefined ? [] : [["web", by.web, mine[0]!] as Change])];
+    members.forEach((member, i) => {
+      if (member.owed !== after[i]!.owed) changes.push(["owed", [member.id, member.owed], [member.id, after[i]!.owed]]);
+    });
+    changes.push(["waiting", (JSON.parse(before.waiting) as Waiting).todo.length, waiting && waiting.todo.length]);
+
+    const write = ctx.newId();
+    const version = before.version + 1;
+    const [saved] = await ctx.db.batch([
+      {
+        sql: `UPDATE splits SET lines = :lines, members = :members, waiting = :waiting,
+                updated_by = :user, changed_at = :ms, version = :version, write_id = :write
+               WHERE id = :id AND version = :base AND deleted_at IS NULL AND waiting IS NOT NULL`,
+        params: {
+          id, write, version, base: before.version, user: ctx.user.id, ms: ctx.ms,
+          lines: JSON.stringify(lines), members: JSON.stringify(after), waiting: waiting && JSON.stringify(waiting),
+        },
+      },
+      // Everyone in it gets the changed split with their next look: that goes by these rows, see sync.ts.
+      {
+        sql: `UPDATE split_people SET changed_at = :ms WHERE split_id = :id AND gone = 0
+                 AND EXISTS (SELECT 1 FROM splits WHERE id = :id AND write_id = :write)`,
+        params: { id, write, ms: ctx.ms },
+      },
+      remember(ctx, id, write, version, "edited", changes),
+      // All have said theirs: everyone hears what it comes to for them. Until then only whoever made it hears who has, and not at once:
+      // a second thought a moment later is the same news.
+      ...(done
+        ? [tell(ctx, id, write, "claims_done")]
+        : before.created_by > 0 ? [tell(ctx, id, write, "claim", [`u${before.created_by}`])] : []),
+      ctx.count(done ? "claims_done" : "claims"),
+    ]);
+    if (saved !== 0) return { version, waiting };
+    if (attempt >= CLAIM_TRIES) throw new ApiError("conflict");
+  }
 }
 
 /**
@@ -452,7 +601,7 @@ function tell(ctx: Context, id: string, write: string, kind: string, people: rea
             kind = CASE WHEN outbox.kind IN ('added', 'payback') AND excluded.kind = 'edited' THEN outbox.kind ELSE excluded.kind END,
             send_at = excluded.send_at`,
     params: {
-      id, write, kind, user: ctx.user.id, at: ctx.now + (kind === "edited" ? EDIT_DELAY : 0),
+      id, write, kind, user: ctx.user.id, at: ctx.now + (kind === "edited" || kind === "claim" ? EDIT_DELAY : 0),
       people: people && JSON.stringify(people),
     },
   };
@@ -479,7 +628,7 @@ export function relabel(lines: readonly SplitLine[], current: (person: string) =
  * Telegram since the last save has a new id; that alone is not a change.
  */
 function diff(
-  before: SplitRow, after: SplitData, lines: readonly SplitLine[], current: (person: string) => string,
+  before: SplitRow, after: SplitData, lines: readonly SplitLine[], current: (person: string) => string, waiting: Waiting | null,
 ): Change[] {
   const changes: Change[] = [];
   for (const field of ["title", "total", "currency", "date", "note", "category", "emoji", "mode", "kind"] as const) {
@@ -504,5 +653,9 @@ function diff(
   if ((typed?.unit ?? null) !== (after.weights?.unit ?? null) || JSON.stringify(was) !== JSON.stringify(now)) {
     changes.push(["weights", typed?.unit ?? null, after.weights?.unit ?? null]);
   }
+  // It waits for other people than before, has begun to wait, or waits no more: so many are still to say what they had.
+  const waited = before.waiting ? (JSON.parse(before.waiting) as Waiting).todo.map(current).sort() : null;
+  const waits = waiting ? [...waiting.todo].sort() : null;
+  if (JSON.stringify(waited) !== JSON.stringify(waits)) changes.push(["waiting", waited && waited.length, waits && waits.length]);
   return changes;
 }

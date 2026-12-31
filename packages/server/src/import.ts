@@ -69,7 +69,7 @@ export async function importIos(ctx: Context, input: Input): Promise<ImportResul
       return { ...plain, assignees: line.kind === "item" || line.kind === undefined ? list(line, "assignees", 50).map(swap) : [] };
     });
     const { data, lines: checked } = readSplit(ctx, {
-      ...raw, kind: "expense", members, lines, title: String(raw.title ?? "").slice(0, 60), emoji: raw.emoji || "🧾",
+      ...raw, kind: "expense", members, lines, title: String(raw.title ?? "").slice(0, 60), emoji: raw.emoji || "🧾", waiting: undefined,
     });
     return { id, data, lines: checked };
   });
@@ -142,7 +142,7 @@ export async function importFile(ctx: Context, input: Input): Promise<{ added: n
     const raw = object(value, `splits.${i}`);
     // The key first: the splits of one row lie side by side, whoever brought them.
     const id = `x${matching(raw, "id", /^[0-9a-z]{16,32}$/)}-${ctx.user.id}`;
-    const { data } = readSplit(ctx, { ...raw, lines: undefined, weights: undefined });
+    const { data } = readSplit(ctx, { ...raw, lines: undefined, weights: undefined, waiting: undefined });
     // A file has no receipt.
     if (data.mode === "items") throw bad(`splits.${i}.mode`);
     return { id, data, lines: [] as SplitLine[] };

@@ -4,7 +4,7 @@ import { t } from "../i18n/index.ts";
 import type { InvitePreview } from "../data/store.ts";
 import { explain, useApp, useStore } from "../data/view.ts";
 import { day, money, plainAmount } from "../lib/format.ts";
-import { Header, useNav } from "../nav.tsx";
+import { Header, type Route, useNav } from "../nav.tsx";
 import { haptic, requestWriteAccess } from "../telegram.ts";
 import { burst } from "../ui/burst.ts";
 import { Cat } from "../ui/Cat.tsx";
@@ -41,6 +41,9 @@ export function InviteScreen({ token }: { token: string }) {
   const store = useStore();
   const nav = useNav();
   const me = useApp((s) => s.me);
+  /** Where the split is opened: at its card, or, where its receipt waits for the reader's own ticks, right at those (claims/). */
+  const landing = (id: string): Route => (
+    store.state.splits.find((one) => one.id === id)?.waiting?.todo.includes(store.state.me.id) ? { name: "claim", id } : { name: "split", id });
   const [invite, setInvite] = useState<InvitePreview | null>(null);
   /** Why it didn't open, if it didn't; and how many times it was tried. */
   const [failed, setFailed] = useState<{ error: unknown } | null>(null);
@@ -72,7 +75,7 @@ export function InviteScreen({ token }: { token: string }) {
       // The bot can tell about changes only if it is allowed to write.
       if (!refused.current && !store.state.me.canWrite) await store.setCanWrite(await requestWriteAccess()).catch(() => {});
       if (refused.current) return;
-      nav.replace({ name: "split", id });
+      nav.replace(landing(id));
       if (known) {
         toast(t.invite.you(person.name), { label: t.invite.notMe, run: () => {
           nav.close();
@@ -109,7 +112,7 @@ export function InviteScreen({ token }: { token: string }) {
     let current = true;
     store.openInvite(token).then((next) => {
       if (!current) return;
-      if (next.joined) return nav.replace({ name: "split", id: next.split.id });
+      if (next.joined) return nav.replace(landing(next.split.id));
       setInvite(next);
       const [only, ...others] = next.people;
       if (!only || others.length > 0 || refusals.has(store.state.me.id, token)) return;
@@ -157,7 +160,8 @@ export function InviteScreen({ token }: { token: string }) {
                   <Cat id={joined ? me.id : sure.id} size={110} />
                 </motion.span>
               </motion.span>
-              {sure.owed > 0 && <p><span data-copy={plainAmount(sure.owed, split.currency)}>{t.invite.yourShare(money(sure.owed, split.currency))}</span></p>}
+              {/* A receipt that waits for ticks has no shares yet: what the reader's is they say themselves, on the screen after this one. */}
+              {sure.owed > 0 && !split.waits && <p><span data-copy={plainAmount(sure.owed, split.currency)}>{t.invite.yourShare(money(sure.owed, split.currency))}</span></p>}
               <Tap className="link" onClick={() => void refuse(sure)}>{t.invite.notMe}</Tap>
             </>
           ) : (
@@ -171,7 +175,7 @@ export function InviteScreen({ token }: { token: string }) {
                     <Cat id={joined && chosen === id ? me.id : id} size={60} />
                   </motion.span>
                   <b>{who}</b>
-                  <small data-copy={plainAmount(owed, split.currency)}>{money(owed, split.currency)}</small>
+                  {!split.waits && <small data-copy={plainAmount(owed, split.currency)}>{money(owed, split.currency)}</small>}
                 </motion.button>
               ))}
             </div>

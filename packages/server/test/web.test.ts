@@ -64,7 +64,7 @@ describe("the web page of a split", () => {
       from: "Anna", lang: "en", version: 1, bot: "test_bot",
       members: [{ id: "u1", name: "Anna", paid: 3000, owed: 1000 }, { id: borya, name: "Borya", paid: 0, owed: 2000 }],
       transfers: [{ from: borya, to: "u1", amount: 2000 }],
-      lines: [], bought: null,
+      lines: [], bought: null, waiting: null,
       people: [{
         id: borya, name: "Borya", owed: 2000, paid: 0,
         debts: [{ to: "u1", amount: 2000, state: "open", left: 2000, paid: 0, paidAt: null, canMark: true }],

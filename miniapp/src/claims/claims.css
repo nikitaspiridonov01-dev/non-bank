@@ -1,0 +1,9 @@
+/* What the card of a split that waits for ticks says in the place of a share: a calm notice with a clock, as wide as the card's own blocks. */
+.notice.waits { display: flex; align-items: flex-start; gap: 10px; margin: 0 16px 4px; line-height: 1.4; text-wrap: pretty; }
+.notice.waits > svg { flex: none; margin-top: 1px; color: var(--ink-3); }
+.notice.waits > p { flex: 1; }
+/* The reader's own ticks come first, and the way to send it to the others stands under that. */
+.waits-first { margin-bottom: 8px; }
+/* The quiet ways under the card's button: the reader's own ticks once more, and sharing it out by hand. */
+.waits-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 22px; padding-top: 6px; }
+.waits-ways > .link { display: inline-flex; align-items: center; min-height: 36px; font-size: 14px; }

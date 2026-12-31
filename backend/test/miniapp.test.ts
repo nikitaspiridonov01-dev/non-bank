@@ -923,6 +923,69 @@ describe("the page of a split in a browser", () => {
     expect(telegram).toEqual([]);
   });
 
+  it("lets the visitor tick what was theirs of a receipt that waits for it, and is shared out by the last ticks", async () => {
+    const { app, friend, token, web, page } = await shared();
+    const other = (await app.call(ana, "person_save", { name: "Boris" })).body.result.id as string;
+    const lines = [
+      { id: "l1", name: "Margherita", amount: 1200, kind: "item", assignees: ["u1001"] },
+      { id: "l2", name: "Diavola", amount: 1400, kind: "item", assignees: [] },
+      { id: "l3", name: "Water", amount: 400, kind: "item", assignees: ["u1001"] },
+    ];
+    const split = {
+      kind: "expense", mode: "items", title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", total: 3000, date: NOW - 60,
+      members: [{ id: "u1001", paid: 3000, owed: 3000 }, { id: friend, paid: 0, owed: 0 }, { id: other, paid: 0, owed: 0 }], lines, waiting: { todo: [friend, other] },
+    };
+    expect((await app.call(ana, "split_save", { id: "split0000001", base: 1, split })).status).toBe(200);
+    await app.settle();
+    telegram = [];
+    const tick = (me: string, items: string[]) => app.fetch(new Request(`${web}/mine`, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams([["me", me], ...items.map((id): [string, string] => ["item", id])]),
+    }));
+
+    // Nobody owes anybody yet: the page says who is waited for, and has no shares and nothing to pay.
+    const first = (await page(`?me=${friend}`)).html;
+    expect(first).toContain("<h2>Waiting for everyone’s ticks</h2>");
+    expect(first).toContain("Until everyone has ticked their items, nobody owes anybody.");
+    expect(first).not.toContain("<h2>Shares</h2>");
+    expect(first).not.toContain("You’re even");
+    expect(first).not.toContain("/paid");
+    expect(first).toContain(`<form class="card" method="post" action="/s/${token}/mine">`);
+    expect(first).toContain('<b class="q">What did you have?</b><i>Tick everything you had, shared things too.</i>');
+    expect(first).toContain('<input type="checkbox" name="item" value="l1"><span>Margherita<small>Ana</small></span><b>€12</b>');
+    expect(first).toContain('<input type="checkbox" name="item" value="l2"><span>Diavola</span><b>€14</b>');
+    expect(first).toContain('<button class="button main" type="submit">Done</button>');
+    expect(first.split("not yet").length - 1).toBe(2);
+    expect(first).toContain("✓ ticked");
+
+    const res = await tick(friend, ["l2", "l3"]);
+    expect([res.status, res.headers.get("location")]).toEqual([303, `/s/${token}?me=${friend}`]);
+    const second = (await page(`?me=${friend}`)).html;
+    // What they said stands ticked, and can be said again while the other one is waited for.
+    expect(second).toContain('value="l2" checked><span>Diavola</span>');
+    expect(second).toContain('value="l3" checked><span>Water<small>Ana</small></span>');
+    expect(second).toContain("Your items are ticked. You can change them while the split waits.");
+    expect(second).toContain('type="submit">Save changes</button>');
+    expect(second.split("not yet").length - 1).toBe(1);
+    // The other one sees them next to what they took.
+    expect((await page(`?me=${other}`)).html).toContain("<span>Diavola<small>&#60;b&#62;Mila&#60;/b&#62; &#38; &#34;Co&#34;</small></span>");
+
+    // The last ticks: shared out by the items, and whoever made it hears what it comes to at once.
+    expect((await tick(other, ["l1"])).status).toBe(303);
+    await app.settle();
+    const done = (await page(`?me=${friend}`)).html;
+    expect(done).toContain("You owe Ana <b>€16</b>");
+    expect(done).toContain("<h2>Shares</h2>");
+    expect(done).not.toContain("/mine");
+    expect(telegram.map(({ params }) => [params.chat_id, params.text])).toEqual([[1001, "🍕 Everyone ticked their items in “Dinner”, €30 in total.\nYou get back €22."]]);
+    // Said once more after that: the page as it is now, and nothing else happens.
+    const late = await tick(friend, []);
+    expect([late.status, late.headers.get("location")]).toEqual([303, `/s/${token}?me=${friend}`]);
+    expect((await page(`?me=${friend}`)).html).toContain("You owe Ana <b>€16</b>");
+    // And by nobody the split knows: back to the page.
+    expect((await tick("u1001", ["l1"])).headers.get("location")).toBe(`/s/${token}`);
+    expect((await app.fetch(new Request(`${web}/mine`))).status).toBe(404);
+  });
+
   it("says so when the link is not one, and when the split is gone", async () => {
     const { app, page } = await shared();
     for (const path of ["x".repeat(22), "%3Cscript%3E", "short"]) {
@@ -1071,6 +1134,49 @@ describe("the page of everything shared with a friend, in a browser", () => {
     expect(html).toContain(`<a class="button quiet above" href="/d/${token}">Pay it with everything else</a>`);
     expect(html).not.toContain("Who are you?");
     for (const other of ["/split0000009", "/nosuchsplit", "/%3Cscript%3E"]) expect((await page(other)).status, other).toBe(404);
+  });
+
+  it("lets the friend tick what was theirs of a receipt that waits for it, on the page of that split", async () => {
+    const { app, friend, token, page } = await shared();
+    const lines = [
+      { id: "l1", name: "Margherita", amount: 1200, kind: "item", assignees: ["u1001"] },
+      { id: "l2", name: "Diavola", amount: 1400, kind: "item", assignees: [] },
+    ];
+    const split = {
+      kind: "expense", mode: "items", title: "Dinner", emoji: "🍕", category: "food", note: "", currency: "EUR", total: 2600, date: NOW - 30,
+      members: [{ id: "u1001", paid: 2600, owed: 2600 }, { id: friend, paid: 0, owed: 0 }], lines, waiting: { todo: [friend] },
+    };
+    expect((await app.call(ana, "split_save", { id: "split0000003", base: 0, split })).status).toBe(200);
+    await app.settle();
+    telegram = [];
+    // Among everything shared it is neither a debt nor "even": it waits.
+    const all = (await page()).html;
+    expect(all).toMatch(new RegExp(`href="/d/${token}/split0000003">.*?<span class="money"><small>waiting for ticks</small></span></a>`));
+    const one = (await page("/split0000003")).html;
+    expect(one).toContain(`<form class="card" method="post" action="/d/${token}/split0000003/mine">`);
+    expect(one).toContain('<input type="checkbox" name="item" value="l2"><span>Diavola</span><b>€14</b>');
+    expect(one).not.toContain("Not you?");
+    expect(one).not.toContain("Pay it with everything else");
+
+    const tick = (path: string, items: string[]) => app.fetch(new Request(`https://non-bank.app/d/${token}${path}`, {
+      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(items.map((id): [string, string] => ["item", id])),
+    }));
+    const res = await tick("/split0000003/mine", ["l2"]);
+    expect([res.status, res.headers.get("location")]).toEqual([303, `/d/${token}/split0000003`]);
+    await app.settle();
+    expect(telegram.map(({ params }) => [params.chat_id, params.text])).toEqual([[1001, "🍕 Everyone ticked their items in “Dinner”, €26 in total.\nYou get back €14."]]);
+    const done = (await page("/split0000003")).html;
+    expect(done).toContain("You owe Ana <b>€14</b>");
+    expect(done).not.toContain("/mine");
+    expect((await page()).html).not.toContain("waiting for ticks");
+    // Once more: it waits no longer, and the page says how it stands. Of a split that never waited there is nothing to tick.
+    expect((await tick("/split0000003/mine", [])).headers.get("location")).toBe(`/d/${token}/split0000003`);
+    expect((await tick("/split0000002/mine", ["l1"])).headers.get("location")).toBe(`/d/${token}/split0000002`);
+    // Only of a split that is among them, and only by the form.
+    expect((await tick("/split0000009/mine", ["l1"])).status).toBe(404);
+    expect((await tick("/mine", ["l1"])).status).toBe(404);
+    expect((await tick("/paid/mine", ["l1"])).status).toBe(404);
+    expect((await app.fetch(new Request(`https://non-bank.app/d/${token}/split0000003/mine`))).status).toBe(404);
   });
 
   it("marks everything as paid by a form, and tells the one who gets the money", async () => {

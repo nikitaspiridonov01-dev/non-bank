@@ -185,6 +185,7 @@ const fr: Strings = {
     owe: (sum) => `vous devez ${sum}`,
     even: "rien à régler",
     notYours: "sans vous",
+    waits: "en attente des coches",
     paidBack: (from, to) => (isYou(from) ? `Vous remboursez ${to}` : isYou(to) ? `${from} vous rembourse` : `${from} rembourse ${to}`),
     paidFor: (from, to) => `${has(from)} payé pour ${after(to)}`,
     paidForWord: "payé pour",
@@ -195,6 +196,7 @@ const fr: Strings = {
       borrowed: (sum) => `Vous devez ${sum}`,
       even: "Vous ne devez rien ici",
       none: "Vous n’en faites pas partie",
+      waits: "En attente des coches de chacun",
     },
     mode: {
       equal: (n) => (n === 2 ? "Moitié-moitié" : `En ${n} parts égales`),
@@ -278,6 +280,8 @@ const fr: Strings = {
         time: "Partage désormais selon la durée", amounts: "Partage désormais par montants",
       },
       web: "Depuis la page web, sans Telegram",
+      claimed: "Articles personnels cochés",
+      counted: "Tout le monde a coché\u00a0: partagé",
       other: "Détails",
     },
     conflict: "Quelqu’un vient de modifier ce partage. Jetez un œil et réessayez.",
@@ -325,6 +329,8 @@ const fr: Strings = {
       in: "Enregistrer comme revenu", own: "Enregistrer comme dépense perso", equal: "Enregistrer à parts égales", items: "Enregistrer par article",
       amounts: "Enregistrer à parts inégales", for: "Enregistrer\u00a0: payé pour un ami",
     },
+    waiting: (names) => `Cochent leurs articles\u00a0: ${names}`,
+    waitingAll: "Chacun coche ses articles",
     problems: {
       people: "Choisissez qui participe",
       unassigned: unownedOf,
@@ -1340,4 +1346,29 @@ Commence par quelques phrases sur ce mois-ci\u00a0: combien je dépense, pour qu
   ],
 };
 
-export const language: Language = { words: fr, parts: { wallets, more, people, exchange, pay, unfinished, access }, kinds: KINDS };
+const claims: PartWords["claims"] = {
+  hand: { one: (name) => `${name} coche ses articles`, friends: "Les amis cochent les leurs", rest: "Les autres cochent les leurs" },
+  mark: {
+    done: (n) => `Terminé, ${n} cochés`,
+    none: "Rien ici n’est à moi",
+    saved: "Vos articles sont cochés",
+    counted: "Tout le monde a coché\u00a0: le partage est calculé",
+    late: "Ce ticket est déjà partagé",
+  },
+  card: {
+    you: "Cochez ce qui était à vous sur le ticket. Les autres l’ont déjà fait, le partage est donc calculé aussitôt.",
+    youAnd: (names) => `Cochez ce qui était à vous sur le ticket. Il manque encore\u00a0: ${names}.`,
+    them: (names) => `N’ont pas encore coché\u00a0: ${names}. D’ici là, personne ne doit rien.`,
+    loose: (n) => many(n, {
+      one: "Tout le monde a coché, mais # article n’est encore à personne. Attribuez-le pour terminer.",
+      other: "Tout le monde a coché, mais # articles ne sont encore à personne. Attribuez-les pour terminer.",
+    }),
+    unclear: "Tout le monde a coché, mais les parts ne tombent pas juste. Partagez le ticket à la main.",
+    mark: "Cocher mes articles",
+    again: "Modifier mes coches",
+    finish: "Partager à la main",
+    rest: "Attribuer le reste",
+  },
+};
+
+export const language: Language = { words: fr, parts: { wallets, more, people, exchange, pay, unfinished, access, claims }, kinds: KINDS };

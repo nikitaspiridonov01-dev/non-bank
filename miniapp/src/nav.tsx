@@ -12,6 +12,8 @@ import { OUT, Place, pulledBack } from "./ui/slide.ts";
 
 export type Route =
   | { name: "split"; id: string; fresh?: boolean }
+  /** A receipt that waits for everyone's own ticks: the reader's. `card`: opened from the split's card, and it leads back there. */
+  | { name: "claim"; id: string; card?: boolean }
   | { name: "friend"; id: string }
   /** Everyone the user splits with: the first page lists only those it has rows for. */
   | { name: "friends" }

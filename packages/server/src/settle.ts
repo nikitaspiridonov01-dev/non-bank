@@ -29,7 +29,7 @@ export async function settleAll(ctx: Context, input: Input): Promise<{ version: 
     const each = object(value, `paybacks.${i}`);
     const payback = matching(each, "id", /^[0-9A-Za-z]{8,32}-\d{1,2}$/);
     if (!payback.startsWith(`${id}-`)) throw bad(`paybacks.${i}.id`);
-    const { data } = readSplit(ctx, object(each.split, `paybacks.${i}.split`));
+    const { data } = readSplit(ctx, { ...object(each.split, `paybacks.${i}.split`), waiting: undefined });
     if (data.kind !== "payback") throw bad(`paybacks.${i}.kind`);
     return { id: payback, data, lines: [] };
   });

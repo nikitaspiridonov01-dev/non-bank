@@ -89,7 +89,8 @@ export async function savePlan(ctx: Context, input: Input): Promise<{ version: n
   const moments = readMoments(ctx, input);
   if (moments.length === 0 || (rule === null && moments.length !== 1)) throw bad("at");
 
-  const { data, lines } = readSplit(ctx, { ...object(input.split, "split"), date: moments[0] });
+  // What a plan makes is shared out as it says: none of it waits for people to say what they had.
+  const { data, lines } = readSplit(ctx, { ...object(input.split, "split"), date: moments[0], waiting: undefined });
   if (data.kind !== "expense") throw bad("split.kind");
   // Checked now, while the owner is here to be told; and once more each time a split is made.
   await resolvePeople(ctx, data.members.map((m) => m.id), new Set());

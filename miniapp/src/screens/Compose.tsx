@@ -10,9 +10,9 @@ import { goBack, useBack } from "../lib/back.ts";
 import { type Room, piles } from "../lib/bench.ts";
 import { OPERATOR_SIGN, type Operator, type Sum, leftAmount, operate, percentTyped, pressSum, sumOf, sumTyped } from "../lib/calc.ts";
 import { paidByPhone } from "../lib/feed.ts";
-import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, payersOf, payingFor, toSplit } from "../lib/draft.ts";
+import { type Draft, type Problem, type Way, draftPaid, draftProblem, draftShares, draftTotal, fromSplit, inCurrency, involved, payersOf, payingFor, toSplit, waits as waitsFor } from "../lib/draft.ts";
 import type { Start } from "../lib/flow.ts";
-import { bareMoney, day, money } from "../lib/format.ts";
+import { bareMoney, day, listOrCount, money } from "../lib/format.ts";
 import { holds, ruling } from "../lib/groups.ts";
 import { saidOf } from "../lib/place.ts";
 import type { Guess } from "../lib/guess.ts";
@@ -37,7 +37,7 @@ import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { KindBubble, LEAVE_MS, useKindHue } from "./Bubbles.tsx";
 import { categoryTitle, unnamedTitle } from "../lib/categories.ts";
-import { DateSheet, DayLeaf, leafWord } from "./DateSheet.tsx";
+import { DayLeaf, leafWord } from "./DayLeaf.tsx";
 import { Bench } from "./Bench.tsx";
 import "./flow/looks.ts";
 import { Rain, Scenes, Stage } from "./Scenes.tsx";
@@ -51,6 +51,8 @@ const guessing = later(() => import("../lib/guess.ts"), true);
 const fieldPart = later(() => import("./Field.tsx"), true);
 /** The list of currencies and coins: a sheet that opens by a tap on the sign of the sum. */
 const moneyPart = later(() => import("./Currencies.tsx"), true);
+/** The sheet that chooses the day, with its calendar: the same way. */
+const datePart = later(() => import("./DateSheet.tsx"), true);
 
 type Open = "words" | "currency" | "date" | "leave" | "mine" | "delete" | "unfinished" | null;
 
@@ -100,7 +102,7 @@ export function Compose({ split, expense, card = false, repeat, plan, people, gr
     if (split) store.details(split).then(setDetails, (error) => toast(explain(error)));
   }, [store, split]);
   if (split && !details) return <div className="layer"><Header /></div>;
-  if (details) return <Composer key={details.version} draft={fromSplit({ ...details, group: saidOf(details) }, details.lines)} saved={details} resume={resume} />;
+  if (details) return <Composer key={details.version} draft={fromSplit({ ...details, group: saidOf(details) }, details.lines)} saved={details} asking={flow} resume={resume} />;
   // Like an expense that repeats, it is shown on the day it comes next.
   if (plan) return <Composer draft={fromSplit({ ...plan.split, date: planNext(plan, Math.floor(Date.now() / 1000)) }, plan.lines)} plan={plan} resume={resume} />;
   // An expense that repeats is shown on the day it comes next: its rule is about that day.
@@ -447,6 +449,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       });
     }
     if ((photo || scanning) && flow === null) begin("photo");
+    // The card of a split that waits for ticks leads here to have it shared out by hand (claims/Card.tsx): its steps open at once.
+    else if (asking && saved && flow === null) begin("focus");
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only as the expense opens
   }, []);
   // What is opened again says so, once the screen stands.
@@ -567,7 +571,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     const group = said !== undefined && said !== rules(draft)?.id ? said : null;
     const { data, lines } = toSplit({ ...draft, title: draft.title.trim() || categoryTitle(kind), group: saved && group === saidOf(saved) ? undefined : group }, fresh.current.at);
     // Now, or by itself on its day, or both: this one now and the next ones by themselves.
-    const { first, at } = saved ? { first: true, at: [] } : planFor(draft.date, rule, fresh.current.at);
+    // A receipt that waits for ticks is one split, saved now: shared by nobody yet, it is no pattern for later ones.
+    const { first, at } = saved || waitsFor(draft) ? { first: true, at: [] } : planFor(draft.date, rule, fresh.current.at);
     const planId = plan?.id ?? fresh.current.plan;
     // A split that begins a plan is named after it, like the ones the plan makes: its card says that it comes back.
     const id = saved?.id ?? (at.length > 0 ? `${planId}-${Math.floor(data.date / 60).toString(36)}` : fresh.current.split);
@@ -600,6 +605,9 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       }
       // On its day the bot tells everyone in it, the user included.
       if (at.length > 0 && !state.me.canWrite) await store.setCanWrite(await requestWriteAccess());
+      // And of a receipt that waits for ticks it tells whoever made it: who has ticked, and when all have. It is on its card by then, and
+      // a refusal or a lost connection is no trouble of the saving.
+      else if (waitsFor(draft) && !state.me.canWrite) await store.setCanWrite(await requestWriteAccess()).catch(() => {});
     } catch (error) {
       haptic.error();
       toast(explain(error));
@@ -669,6 +677,11 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
       case "paid_left": case "paid_over": return t.compose.problems.paid(money(total, currency));
     }
     if (way === "for") return pair ? t.compose.paidFor(name(pair.payer), pair.other === me ? t.toYou : name(pair.other)) : t.compose.slides.for.line;
+    // The rest of the receipt is left to those it is shared with: who is to tick their own.
+    const asked = waitsFor(draft) ? draft.waiting!.todo.filter((id) => draft.people.includes(id)) : [];
+    if (asked.length > 0) return asked.length === draft.people.length ? t.compose.waitingAll : t.compose.waiting(listOrCount(asked.map(name)));
+    // Everyone has ticked, and something is nobody's still: that is what there is to say about it.
+    if (waitsFor(draft) && orphans > 0) return t.compose.problems.unassigned(orphans);
     // Shares given as percent or as parts are named that way until the split is saved with its amounts.
     return t.compose.ways[way === "amounts" ? shareWay(draft.weights?.unit ?? way) : way](paidBy, draft.people.length);
   };
@@ -800,7 +813,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
     closeWords(name.title);
   };
   /** The leaf of the day, and the word next to it. While something is typed, a tap anywhere but into it only ends the typing. */
-  const toDay = () => (wording ? closeWords() : setOpen("date"));
+  const toDay = () => (wording ? closeWords() : withPart(datePart, () => setOpen("date")));
   /** The kind was chosen for the user, by the title or by what the money is: until they choose one themselves. */
   const guessed = !picked && draft.category !== GENERAL;
   const title = draft.title.trim();
@@ -865,6 +878,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
   const Unfinished = resume && unfinishedPart.now()?.Asks;
   const field = fieldPart.now();
   const picker = moneyPart.now();
+  const days = datePart.now();
   /** A kind that isn't there is made on a screen of its own, on the spot: named after what was looked for, if anything was. */
   const newKind = (title = "") => nav.open({ name: "category", title, onSaved: (made) => chosenKind.current(made) });
 
@@ -1038,8 +1052,8 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
         )}
       </AnimatePresence>
       {picker && <picker.CurrencySheet open={open === "currency"} value={currency} onChoose={(code) => change(inCurrency(draft, code))} onClose={() => setOpen(null)} />}
-      <DateSheet open={open === "date"} value={draft.date} future={planning} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
-        repeat={planning ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, note: dateNote() } : undefined} />
+      {days && <days.DateSheet open={open === "date"} value={draft.date} future={planning} onChoose={(date) => change({ date })} onClose={() => setOpen(null)}
+        repeat={planning ? { rule, onRule: (next) => { touched.current = true; setRule(next); }, note: dateNote() } : undefined} />}
       <Sheet open={open === "leave"} onClose={() => setOpen(null)} title={t.compose.leave}>
         <p className="leave-note">{t.compose.leaveNote}</p>
         <div className="leave-buttons">

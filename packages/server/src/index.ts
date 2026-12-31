@@ -18,6 +18,6 @@ export type { SyncResult } from "./sync.ts";
 export { type AskIndex, NotOpen, type WalletMoves, movesTold, questionsAbout } from "./wallets.ts";
 export type { Invite, InvitePreview } from "./invites.ts";
 export type { Shared } from "./share.ts";
-export { type WebDebt, type WebPerson, type WebSplit, countWebVisit, markPaidOnWeb, openWebSplit } from "./web.ts";
-export { type DebtLink, type WebDebts, type WebShared, type WebSum, markDebtsPaidOnWeb, openWebDebtSplit, openWebDebts } from "./webdebts.ts";
+export { type WebDebt, type WebPerson, type WebSplit, claimOnWeb, countWebVisit, markPaidOnWeb, openWebSplit } from "./web.ts";
+export { type DebtLink, type WebDebts, type WebShared, type WebSum, claimOnWebDebts, markDebtsPaidOnWeb, openWebDebtSplit, openWebDebts } from "./webdebts.ts";
 export type { ImportResult } from "./import.ts";

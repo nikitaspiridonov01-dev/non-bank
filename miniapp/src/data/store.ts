@@ -466,13 +466,13 @@ export class Store {
     const friends = this.#unsent.flatMap((each): Person[] => (
       each.kind === "person" && !this.#people.some(({ id }) => id === each.id) ? [{ id: each.id, name: each.name, telegram: false, own: true, aliases: [] }] : []));
     const people = [...this.#people, ...friends].filter(({ id }) => id !== me);
+    const now = (id: string) => current.get(id) ?? id;
     // Each split stands in the group that a hand has said for it, or in the one whose rule takes it: asked anew every time, so a rule holds at every moment.
     const groups = this.#allGroups(people);
     const rules = withMe(groups, me);
     const splits = [...this.#splits.values(), ...waiting.map((each) => this.#shown(each))]
-      .map((split) => placed({ ...split, members: mergeMembers(split.members, (id) => current.get(id) ?? id) }, rules, me))
+      .map((split) => placed({ ...split, members: mergeMembers(split.members, now), ...(split.waiting ? { waiting: { todo: [...new Set(split.waiting.todo.map(now))] } } : {}) }, rules, me))
       .sort((a, b) => b.date - a.date || b.createdAt - a.createdAt || (a.id < b.id ? 1 : -1));
-    const now = (id: string) => current.get(id) ?? id;
     const plans = this.#plans.map((plan) => ({
       ...plan,
       split: {
@@ -640,6 +640,7 @@ export class Store {
       ...details,
       members: mergeMembers(details.members, current),
       lines: details.lines.map((line) => relabelled(line, current)),
+      ...(details.waiting ? { waiting: { todo: [...new Set(details.waiting.todo.map(current))] } } : {}),
       weights: details.weights ? { ...details.weights, of: Object.fromEntries(Object.entries(details.weights.of).map(([person, weight]) => [current(person), weight])) } : null,
     });
   }
@@ -674,6 +675,22 @@ export class Store {
       this.#splits.set(id, { ...this.#splits.get(id)!, version });
     } catch (error) {
       this.#put(id, before);
+      if (error instanceof ApiFailure && error.code === "conflict") await this.#afterwards();
+      throw error;
+    }
+  }
+
+  /**
+   * The user's own ticks on a receipt that waits for everyone's (core `Waiting`): these items are theirs, and no other. That is said to
+   * the server alone, where the ticks of the others are. The split is then what the server made of it, and `true` says it is shared out.
+   */
+  async claim(id: string, items: readonly string[]): Promise<boolean> {
+    try {
+      const { waiting } = await this.#api("split_claim", { id, items: [...items] });
+      await this.#afterwards();
+      return waiting === null;
+    } catch (error) {
+      // Shared out or deleted meanwhile: it is shown as it is now.
       if (error instanceof ApiFailure && error.code === "conflict") await this.#afterwards();
       throw error;
     }

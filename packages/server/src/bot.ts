@@ -82,7 +82,9 @@ export async function deliver(platform: Platform, bot: Bot, limit = 15): Promise
   if (limit < 1) return 0;
   const rows = await db.all<Pending>(
     `SELECT o.key, o.user_id, o.kind, o.ref, o.attempts, o.send_at, o.actor, a.name AS actor_name, r.can_write, r.muted, r.lang,
-            s.kind AS split_kind, s.title, s.emoji, s.currency, s.total, s.members, s.deleted_at,
+            s.kind AS split_kind, s.title, s.emoji, s.currency, s.total, s.members, s.deleted_at, s.waiting,
+            CASE WHEN s.waiting IS NOT NULL THEN (SELECT count(*) FROM json_each(s.lines) l
+              WHERE json_extract(l.value, '$.kind') = 'item' AND json_array_length(json_extract(l.value, '$.assignees')) = 0) END AS loose,
             (SELECT json_group_array(sp.person) FROM split_people sp
               WHERE sp.split_id = o.ref AND sp.user_id = o.user_id AND sp.gone = 0) AS mine,
             (SELECT c.diff FROM changes c WHERE c.split_id = o.ref ORDER BY c.version DESC LIMIT 1) AS diff,

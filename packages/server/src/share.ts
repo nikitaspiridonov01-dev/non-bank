@@ -35,8 +35,8 @@ export async function shareSplit(ctx: Context, input: Input): Promise<Shared> {
   const words = wordsFor(ctx.lang);
   const id = matching(input, "split", ID);
   // The picture is of this moment: its address is one that nobody has been given before.
-  const ready = ({ token, url, web }: Invite, text: string) =>
-    leaveMessage(ctx, linkMessage(token, text, pictureLink(web, ctx.now), { text: words.open, url }));
+  const ready = ({ token, url, web }: Invite, text: string, button = words.open) =>
+    leaveMessage(ctx, linkMessage(token, text, pictureLink(web, ctx.now), { text: button, url }));
   if (input.person !== undefined) {
     const link = await createDebtLink(ctx, { person: matching(input, "person", PERSON) }).catch((error: unknown) => {
       if (error instanceof ApiError && error.code === "not_found") return null;
@@ -46,7 +46,10 @@ export async function shareSplit(ctx: Context, input: Input): Promise<Shared> {
   }
   const { invite, split } = await splitLink(ctx, id);
   // What was paid back has no page of its own, and so no picture.
-  return { ...invite, message: split.kind === "payback" ? null : await ready(invite, words.share.split(split.title || words.split)) };
+  if (split.kind === "payback") return { ...invite, message: null };
+  const title = split.title || words.split;
+  // A receipt that waits for everyone's ticks is sent as a question, and its button says what to do.
+  return { ...invite, message: split.waits ? await ready(invite, words.share.claim(title), words.wait.mark) : await ready(invite, words.share.split(title)) };
 }
 
 /** The message the app itself goes to a chat with. `shown`: how it is offered in a list of several. */

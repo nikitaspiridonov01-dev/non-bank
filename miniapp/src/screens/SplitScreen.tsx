@@ -7,6 +7,7 @@ import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
 import { type Sum, day, dayAndTime, each, listOrCount, money, onReceipt, percent, plainAmount } from "../lib/format.ts";
+import { claimsPart } from "../lib/claims.ts";
 import { useLater } from "../lib/later.ts";
 import { lineWay, partOf as partOfLine, partText, percentNote } from "../lib/lines.ts";
 import { peoplePart } from "../lib/people.ts";
@@ -24,7 +25,7 @@ import { Sky } from "../ui/Sky.tsx";
 import { Step } from "../ui/Step.tsx";
 import { toast } from "../ui/toast.tsx";
 import { CardHead } from "./CardHead.tsx";
-import { repeatLabel } from "./DateSheet.tsx";
+import { repeatLabel } from "./DayLeaf.tsx";
 import { Podium } from "./Podium.tsx";
 import { useShareSplit } from "./share.ts";
 import "./paper.css";
@@ -54,6 +55,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const share = useShareSplit();
   /** What the card says about where to pay comes with the pages of people, a moment after the app, and so does the sheet that changes a payment. */
   const part = useLater(peoplePart);
+  /** What the card of a split that waits for ticks says and offers comes the same way (claims/). */
+  const claims = useLater(claimsPart, split?.waiting != null);
   /** Made without a connection and not on the server yet: null while it waits, or why the server wouldn't take it. */
   const unsent = state.unsent.get(id);
   const version = split?.version;
@@ -75,6 +78,8 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   const name = (person: string) => nameOf(state, person);
   const { currency } = split;
   const payback = split.kind === "payback";
+  /** Its receipt is still being ticked by those in it (core `Waiting`): nobody has a share yet, and the card says what it waits for instead (claims/). */
+  const waiting = split.waiting ?? null;
   const members = [...split.members].sort((a, b) => b.owed - a.owed);
   const debts = transfers(split.members);
   // Someone's part is always open: the user's own to begin with, or the largest in a split they are not in.
@@ -192,6 +197,25 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
     }
   };
 
+  /**
+   * The way to send it to friends. Said where it is done: who can't see the split yet stands over the button that sends it to them, and
+   * next to it is the way for a friend without Telegram. It waits at the bottom with the button, wherever the card is read.
+   */
+  const send = (
+    <>
+      {grey.length > 0 && (
+        <p className="send-note">
+          <span>{t.split.waiting(listOrCount(grey))}</span>
+          <Tap className="link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={16} />{t.split.webLink}</Tap>
+        </p>
+      )}
+      {/* A receipt that waits for ticks is sent to be ticked: that is what there is to do about it, after the reader's own ticks. */}
+      <Button icon="send" kind={waiting?.todo.includes(state.me.id) ? "quiet" : fresh || grey.length > 0 || waiting ? "main" : "quiet"} busy={share.busy} onClick={() => void share.send(split)}>
+        {grey.length > 0 ? t.split.sendIn : t.split.send}
+      </Button>
+    </>
+  );
+
   return (
     <div className="layer split">
       <div className="scroll">
@@ -208,8 +232,9 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           {/* What it means for the one who looks, on a plate of its own over the blocks. Where one paid for the other, the line under the two of them says it with the name. */}
           {!payback && !told && (
             // Held for a moment, the plate gives its amount to the clipboard, like every other amount (see hold.ts).
-            <p className={`split-stand ${stand.kind}`} data-copy={stand.kind === "lent" || stand.kind === "borrowed" ? plainAmount(stand.amount, currency) : undefined}>
-              {stand.kind === "lent" ? t.split.stand.lent(money(stand.amount, currency))
+            <p className={`split-stand ${waiting ? "waits" : stand.kind}`} data-copy={stand.kind === "lent" || stand.kind === "borrowed" ? plainAmount(stand.amount, currency) : undefined}>
+              {waiting ? t.split.stand.waits
+                : stand.kind === "lent" ? t.split.stand.lent(money(stand.amount, currency))
                 : stand.kind === "borrowed" ? t.split.stand.borrowed(money(stand.amount, currency))
                 : stand.kind === "even" ? t.split.stand.even : t.split.stand.none}
             </p>
@@ -225,8 +250,9 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
               <span className="hero-ground" />
             </>
           ) : (
-            <Podium currency={currency} picked={chosen} onPick={setPicked}
-              places={members.map((m) => ({ ...m, name: name(m.id) }))} />
+            <Podium currency={currency} picked={waiting ? null : chosen} onPick={setPicked} waits={waiting ? new Set(waiting.todo) : undefined}
+              // While it waits nobody stands higher than anybody, and so they stand as they are in the split.
+              places={(waiting ? split.members : members).map((m) => ({ ...m, name: name(m.id) }))} />
           )}
         </div>
 
@@ -238,20 +264,21 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
               {payback && <Tap className="link web-link" disabled={trying} onClick={() => void sendNow()}><Icon name="repeat" size={18} />{t.unsent.tryNow}</Tap>}
             </div>
           )}
+          {waiting && claims && <claims.Waits split={split} lines={details ? lines : null} />}
           {/* One paid for the other: there are no parts to look into, only what it comes to. */}
           {told && (
             <div className="split-part told">
               <div className="split-part-slip"><Upshots outcome={debt(told.to, told.from)} onFriend={(friend) => nav.open({ name: "friend", id: friend })} /></div>
             </div>
           )}
-          {one && !payback && !told && (
+          {one && !payback && !told && !waiting && (
             <Part key={one.id} hero={hero} blocks={members.length} id={one.id} name={name(one.id)} share={partOf(one.id, one.owed)} owed={one.owed} paid={one.paid} currency={currency}
               items={shown?.items ?? []} charges={shown?.charges ?? []} outcome={outcome(one.id)} onFriend={(friend) => nav.open({ name: "friend", id: friend })}
               part={(line) => partOfLine(line, one.id, ids)} />
           )}
-          {(!(payback || told) || group || (plan?.rule && coming !== "stopped")) && (
+          {(!(payback || told || waiting) || group || (plan?.rule && coming !== "stopped")) && (
             <div className="split-how">
-              {!payback && !told && <p className="split-mode">{divided}</p>}
+              {!payback && !told && !waiting && <p className="split-mode">{divided}</p>}
               {group && (
                 <Tap className="split-group in-group" onClick={() => nav.open({ name: "group", id: group.id })}>
                   <Icon name="people" size={16} /><span>{group.name}</span><Icon name="next" size={13} />
@@ -320,26 +347,14 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
           {/* Where friends can pay the one who looks: a hint to say so, or the question whether what they said is still right
               (people/Details.tsx). It waits at the bottom with the button: under a card as long as the screen it would not be seen.
               The hint waits for a card that has nothing else to say there. */}
-          {part && <part.DetailsTip split={split} quiet={unsent !== undefined || grey.length > 0} />}
+          {/* While the receipt waits for ticks nobody owes anybody: where to pay is asked about once it is shared out. */}
+          {part && waiting === null && <part.DetailsTip split={split} quiet={unsent !== undefined || grey.length > 0} />}
           {payback
             ? <Button kind="danger" icon="undo" onClick={() => setDeleting(true)}>{t.split.cancelPayback}</Button>
             // It can be sent to friends once the server has it: until then the way there is to send it to the server.
             : unsent !== undefined ? <Button icon="repeat" kind="quiet" busy={trying} onClick={() => void sendNow()}>{t.unsent.tryNow}</Button>
-            : (
-              <>
-                {/* Said where it is done: who can't see the split yet stands over the button that sends it to them, and next to
-                    it is the way for a friend without Telegram. It waits at the bottom with the button, wherever the card is read. */}
-                {grey.length > 0 && (
-                  <p className="send-note">
-                    <span>{t.split.waiting(listOrCount(grey))}</span>
-                    <Tap className="link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={16} />{t.split.webLink}</Tap>
-                  </p>
-                )}
-                <Button icon="send" kind={fresh || grey.length > 0 ? "main" : "quiet"} busy={share.busy} onClick={() => void share.send(split)}>
-                  {grey.length > 0 ? t.split.sendIn : t.split.send}
-                </Button>
-              </>
-            )}
+            // While it waits for ticks, sending it is one of the things to do about that, and not always the first: see claims/Card.tsx.
+            : waiting ? claims && <claims.WaitsFoot split={split}>{send}</claims.WaitsFoot> : send}
         </div>
       </div>
       <Sheet open={coming === "open"} onClose={() => setComing("closed")} title={t.plan.card.title}>
@@ -687,6 +702,9 @@ function Changes({ changes, currency, name, payback }: { changes: readonly Chang
       case "lines": return [said(t.split.change.lines)];
       case "weights": return [said(t.split.change.weights[after === "percent" || after === "parts" ? after : isTimeUnit(after) ? "time" : "amounts"])];
       case "web": return [said(t.split.change.web)];
+      case "claimed": return [said(t.split.change.claimed)];
+      // It began to wait for ticks, or stopped: with the last of them, or by a hand. How many it waits for is no news.
+      case "waiting": return after === null ? [said(t.split.change.counted)] : before === null ? [said(t.split.stand.waits)] : [];
       default: return [];
     }
   });

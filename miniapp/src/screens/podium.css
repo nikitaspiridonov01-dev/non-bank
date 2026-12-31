@@ -22,3 +22,6 @@
 /* Names stand on the ground, which belongs to the page below. */
 .podium-name { width: 100%; padding: 7px 2px 5px; font: 550 13px/1.2 var(--display); background: var(--field-3); color: var(--on-field); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background-color 0.16s, color 0.16s; }
 .podium-place.on .podium-name { background: var(--accent); color: var(--on-accent); }
+/* A receipt that waits for ticks: who has ticked, and who is still to, in the place of a share. */
+.podium-block b.podium-waits { opacity: 0.5; }
+.podium-block b > svg { display: block; margin: 0 auto; }

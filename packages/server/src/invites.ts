@@ -23,9 +23,10 @@ export async function createInvite(ctx: Context, input: Input): Promise<Invite> 
 }
 
 /** The same, with what the split is: for the message that brings the link to a chat (share.ts). */
-export async function splitLink(ctx: Context, split: string): Promise<{ invite: Invite; split: { title: string; kind: SplitKind } }> {
-  const visible = await ctx.db.get<{ title: string; kind: SplitKind }>(
-    `SELECT s.title, s.kind FROM split_people sp JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL
+export async function splitLink(ctx: Context, split: string): Promise<{ invite: Invite; split: { title: string; kind: SplitKind; waits: number } }> {
+  // `waits`: its receipt is still being ticked by those in it (see `Waiting`), and whoever gets the link is asked to tick their own.
+  const visible = await ctx.db.get<{ title: string; kind: SplitKind; waits: number }>(
+    `SELECT s.title, s.kind, s.waiting IS NOT NULL AS waits FROM split_people sp JOIN splits s ON s.id = sp.split_id AND s.deleted_at IS NULL
       WHERE sp.split_id = :split AND sp.user_id = :user AND sp.gone = 0`,
     { split, user: ctx.user.id },
   );
@@ -47,7 +48,8 @@ export async function splitLink(ctx: Context, split: string): Promise<{ invite: 
 export interface InvitePreview {
   /** Already in the split: open it. */
   joined: boolean;
-  split: { id: string; title: string; emoji: string; total: number; currency: string; date: number };
+  /** `waits`: its receipt is still being ticked by those in it (core `Waiting`), and nobody has a share of it yet: what stands as `owed` below is no share. */
+  split: { id: string; title: string; emoji: string; total: number; currency: string; date: number; waits?: true };
   from: string;
   /** Names nobody has taken yet; the user picks theirs. */
   people: { id: string; name: string; owed: number }[];
@@ -58,7 +60,7 @@ export async function openInvite(ctx: Context, input: Input): Promise<InvitePrev
   const joined = await isIn(ctx, split.id);
   return {
     joined,
-    split: { id: split.id, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency, date: split.date },
+    split: { id: split.id, title: split.title, emoji: split.emoji, total: split.total, currency: split.currency, date: split.date, ...(split.waiting ? { waits: true as const } : {}) },
     from,
     people: joined ? [] : (await freePeople(ctx, split)).filter(({ id }) => only === null || id === only),
   };

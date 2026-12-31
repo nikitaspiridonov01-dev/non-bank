@@ -1,4 +1,4 @@
-import { type Member, formatMoney } from "../../core/src/index.ts";
+import { type Member, type Waiting, formatMoney } from "../../core/src/index.ts";
 import type { PlanEnded } from "./plans.ts";
 import type { Change } from "./splits.ts";
 import { type Words, wordsFor } from "./words.ts";
@@ -50,6 +50,9 @@ export interface Pending {
   mine: string | null;
   /** The latest change of it. */
   diff: string | null;
+  /** Who it still waits for, to say what they had of its receipt (core's `Waiting`), and how many of its items are nobody's yet. */
+  waiting?: string | null;
+  loose?: number | null;
   /** For "joined": the name the person was added under. */
   person_name: string | null;
 }
@@ -172,6 +175,15 @@ export function render(row: Pending): Message | null {
   const total = money(row.total, row.currency);
   const open: Button = { text: w.open, open: `s_${row.ref}` };
   const gone = row.deleted_at !== null;
+  const emoji = escape(row.emoji ?? "🧾");
+  /** It waits for its people to say what they had of the receipt: who is still to say. */
+  const waits = row.waiting ? (JSON.parse(row.waiting) as Waiting).todo : null;
+  const own = new Set(JSON.parse(row.mine ?? "[]") as string[]);
+  const asked = waits !== null && waits.some((person) => own.has(person));
+  /** News of a split that waits is, for someone it waits for, the question of what was theirs: the button leads right to the ticking. */
+  const ask = (): Message => asked
+    ? { text: w.wait.ask(emoji, who, title, total), buttons: [{ text: w.wait.mark, open: `m_${row.ref}` }] }
+    : { text: w.wait.added(emoji, who, title, total), buttons: [open] };
   /** What the split comes to for the reader, on a line of its own under the news. */
   const standing = (): string => {
     const { paid, owed } = me(row);
@@ -184,7 +196,8 @@ export function render(row: Pending): Message | null {
     case "added":
       // Deleted before the message went out: nothing happened.
       if (gone) return null;
-      return { text: `${w.added(escape(row.emoji ?? "🧾"), who, title, total)}${standing()}`, buttons: [open] };
+      if (waits) return ask();
+      return { text: `${w.added(emoji, who, title, total)}${standing()}`, buttons: [open] };
     // Made by a plan. "Again" only for what repeats; the others of a single planned one read "added you".
     case "repeated":
       if (gone) return null;
@@ -194,12 +207,26 @@ export function render(row: Pending): Message | null {
       return { text: `${w.repeatedOwn(title, total)}${standing()}`, buttons: [open] };
     case "planned_own":
       if (gone) return null;
-      return { text: `${w.plannedOwn(escape(row.emoji ?? "🧾"), title, total)}${standing()}`, buttons: [open] };
+      return { text: `${w.plannedOwn(emoji, title, total)}${standing()}`, buttons: [open] };
     case "edited": {
       if (gone) return null;
+      if (asked) return ask();
       const news = describe(JSON.parse(row.diff ?? "[]") as Change[], row.currency, w, money);
       return { text: `${w.edited(who, title, news)}${standing()}`, buttons: [open] };
     }
+    // Someone has said what they had, told to whoever made the split. Shared out by a hand since then: that is other news, and was told.
+    case "claim": {
+      if (gone || !waits) return null;
+      // Said on the web page of the split, by someone without an account: the news of it has their name.
+      const web = (JSON.parse(row.diff ?? "[]") as Change[]).find(([field]) => field === "web")?.[1];
+      if (waits.length > 0) return { text: w.wait.claimed(typeof web === "string" ? bold(web) : who, title, waits.length), buttons: [open] };
+      const loose = row.loose ?? 0;
+      return { text: loose > 0 ? w.wait.loose(title, loose) : w.wait.unclear(title), buttons: [{ text: w.wait.finish, open: `s_${row.ref}` }] };
+    }
+    // All have said theirs, and it waits no more.
+    case "claims_done":
+      if (gone) return null;
+      return { text: `${w.wait.done(emoji, title, total)}${standing()}`, buttons: [open] };
     case "payback": {
       if (gone) return null;
       return {
@@ -268,6 +295,7 @@ function describe(changes: readonly Change[], currency: string, w: Words, money:
     return w.news.total(money(Number(total[1]), before), money(Number(total[2]), currency));
   }
   if (find("title")) return w.news.title(w.quote(escape(String(find("title")![1]))));
+  if (find("waiting")?.[2] === null) return w.news.counted;
   if (find("owed") || find("joined") || find("left")) return w.news.shares;
   if (find("paid")) return w.news.payer;
   return "";

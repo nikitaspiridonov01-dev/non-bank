@@ -45,6 +45,18 @@ export const de: Words = {
     title: (was) => `, vorher ${was}`,
     shares: ": Die Anteile sind jetzt anders",
     payer: ": Bezahlt hat jemand anderes",
+    counted: ": Jetzt ist alles verteilt",
+  },
+  wait: {
+    ask: (emoji, who, title, total) => `${emoji} ${who} fragt, was auf dem Beleg ${title} deins war. Insgesamt ${total}.`,
+    mark: "Meine Posten ankreuzen",
+    added: (emoji, who, title, total) => `${emoji} ${who} hat dich zu ${title} hinzugefügt, insgesamt ${total}. Die anderen kreuzen noch ihre Posten an.`,
+    claimed: (who, title, left) => `✅ ${who} hat bei ${title} die eigenen Posten angekreuzt. ${manyDe(left, { one: "Es fehlt noch # Person", other: "Es fehlen noch # Personen" })}.`,
+    loose: (title, items) =>
+      `🧾 Bei ${title} haben alle ihre Posten angekreuzt, aber ${manyDe(items, { one: "# Posten gehört", other: "# Posten gehören" })} noch niemandem. Verteile ${items === 1 ? "ihn" : "sie"}, dann ist der Split fertig.`,
+    unclear: (title) => `🧾 Bei ${title} haben alle ihre Posten angekreuzt, aber die Anteile gehen nicht auf. Sieh dir den Beleg an und verteile ihn selbst.`,
+    finish: "Split abschließen",
+    done: (emoji, title, total) => `${emoji} Bei ${title} haben alle ihre Posten angekreuzt, insgesamt ${total}.`,
   },
   deleted: (who, title) => `🗑 ${who} hat ${title} gelöscht.`,
   restored: (who, title) => `↩️ ${who} hat ${title} wiederhergestellt.`,
@@ -135,6 +147,7 @@ export const de: Words = {
   },
   share: {
     split: (title) => `„${title}“ ist in Non Bank geteilt. Öffne den Link, um deinen Anteil zu sehen.`,
+    claim: (title) => `„${title}“ ist in Non Bank. Kreuz an, was davon deins war, und die App rechnet aus, wer wem was schuldet.`,
     debts: "Alles, was wir in Non Bank geteilt haben, und wer wem was schuldet.",
     group: (name) => `Gruppe „${name}“ in Non Bank: gemeinsame Ausgaben und wer wem was schuldet.`,
     app: "Rechnungen teilen wir am besten mit Non Bank: Die App merkt sich, wer wem was schuldet, in jeder Währung.",

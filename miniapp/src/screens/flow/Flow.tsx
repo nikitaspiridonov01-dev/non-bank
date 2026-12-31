@@ -459,7 +459,15 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
             }}
             // What the app handed out and a hand then changes is marked as put right: the next receipts learn most from that.
             onChange={(lines) => setWork({ ...work, lines: corrected(work.lines, lines) })} onShare={(line) => go({ name: "line", id: line.id })}
-            onNext={() => go(place.at + 1 < work.people.length ? { name: "items", at: place.at + 1 } : { name: "review" })} />
+            onNext={() => go(place.at + 1 < work.people.length ? { name: "items", at: place.at + 1 } : { name: "review" })}
+            // The rest is left to those it is shared with: each ticks their own, and until then it is saved as shared by nobody. Who paid is
+            // known all the same, and asked as ever.
+            ticked={work.waiting ? work.people.filter((id) => !work.waiting!.todo.includes(id)) : undefined}
+            onWait={(todo) => {
+              const next = { ...work, waiting: { todo } };
+              setWork(next);
+              go(...payerSteps(next, total));
+            }} />
         );
       case "line": {
         const line = work.lines.find((one) => one.id === place.id);
@@ -475,7 +483,13 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       case "review":
         return (
           <ReviewStep lines={work.lines} bought={work.bought} people={work.people} currency={currency}
-            onShare={(line) => go({ name: "line", id: line.id })} onConfirm={() => go(...payerSteps(work, total))} />
+            onShare={(line) => go({ name: "line", id: line.id })}
+            // Whoever confirms what everyone had has said it all: it waits for nobody's ticks, if it did.
+            onConfirm={() => {
+              const next = { ...work, waiting: undefined };
+              setWork(next);
+              go(...payerSteps(next, total));
+            }} />
         );
       case "payer": {
         const payers = draftPayers(work);

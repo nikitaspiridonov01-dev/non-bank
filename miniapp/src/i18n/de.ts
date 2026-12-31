@@ -192,6 +192,7 @@ const de: Strings = {
     owe: (sum) => `du schuldest ${sum}`,
     even: "nichts offen",
     notYours: "nicht dabei",
+    waits: "wartet auf Kreuze",
     paidBack: (from, to) => (isYou(from) ? `Rückzahlung an ${to}` : isYou(to) ? `Rückzahlung von ${from}` : `Rückzahlung von ${from} an ${to}`),
     paidFor: (from, to) => `${has(from)} für ${dich(to)} bezahlt`,
     paidForWord: "bezahlt für",
@@ -202,6 +203,7 @@ const de: Strings = {
       borrowed: (sum) => `Du schuldest ${sum}`,
       even: "Hier schuldest du nichts",
       none: "Du bist hier nicht dabei",
+      waits: "Wartet, bis alle angekreuzt haben",
     },
     mode: {
       equal: (n) => (n === 2 ? "50/50 geteilt" : `Gleichmäßig auf ${n} verteilt`),
@@ -283,6 +285,8 @@ const de: Strings = {
       lines: "Wer was hatte",
       weights: { percent: "Anteile: jetzt in Prozent", parts: "Anteile: jetzt in Teilen", time: "Anteile: jetzt nach Zeit", amounts: "Anteile: jetzt in Beträgen" },
       web: "Auf der Webseite, ohne Telegram",
+      claimed: "Eigene Posten angekreuzt",
+      counted: "Alle haben angekreuzt: aufgeteilt",
       other: "Details",
     },
     conflict: "Jemand hat diesen Split gerade geändert. Schau kurz drauf und versuch es noch mal.",
@@ -330,6 +334,8 @@ const de: Strings = {
       in: "Als Einnahme speichern", own: "Als eigene Ausgabe speichern", equal: "Gleichmäßig geteilt speichern", items: "Nach Posten geteilt speichern",
       amounts: "Ungleich geteilt speichern", for: "Als Zahlung für andere speichern",
     },
+    waiting: (names) => `Kreuzen selbst an: ${names}`,
+    waitingAll: "Jeder kreuzt Eigenes selbst an",
     problems: {
       people: "Wähle, wer dabei ist",
       unassigned: (n) => `${itemsOf(n)} noch ohne Person`,
@@ -1345,4 +1351,29 @@ Beginn mit ein paar Sätzen zu diesem Monat: wie viel ich ausgebe, wofür, und w
   ],
 };
 
-export const language: Language = { words: de, parts: { wallets, more, people, exchange, pay, unfinished, access }, kinds: KINDS };
+const claims: PartWords["claims"] = {
+  hand: { one: (name) => `${name} kreuzt selbst an`, friends: "Freunde kreuzen selbst an", rest: "Die anderen kreuzen selbst an" },
+  mark: {
+    done: (n) => `Fertig, ${n} angekreuzt`,
+    none: "Nichts davon ist meins",
+    saved: "Deine Posten sind angekreuzt",
+    counted: "Alle haben angekreuzt: Der Split ist berechnet",
+    late: "Dieser Beleg ist schon aufgeteilt",
+  },
+  card: {
+    you: "Kreuz an, was vom Beleg deins war. Alle anderen haben das schon getan, der Split wird also gleich berechnet.",
+    youAnd: (names) => `Kreuz an, was vom Beleg deins war. Noch offen: ${names}.`,
+    them: (names) => `Noch nicht angekreuzt: ${names}. Bis dahin schuldet niemand etwas.`,
+    loose: (n) => many(n, {
+      one: "Alle haben angekreuzt, aber # Posten gehört noch niemandem. Verteil ihn, dann ist der Split fertig.",
+      other: "Alle haben angekreuzt, aber # Posten gehören noch niemandem. Verteil sie, dann ist der Split fertig.",
+    }),
+    unclear: "Alle haben angekreuzt, aber die Anteile gehen nicht auf. Teil den Beleg von Hand auf.",
+    mark: "Meine Posten ankreuzen",
+    again: "Meine Auswahl ändern",
+    finish: "Von Hand aufteilen",
+    rest: "Den Rest verteilen",
+  },
+};
+
+export const language: Language = { words: de, parts: { wallets, more, people, exchange, pay, unfinished, access, claims }, kinds: KINDS };

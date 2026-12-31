@@ -13,6 +13,7 @@ import { Drawn, Pic } from "../ui/Pic.tsx";
 import { boards } from "../ui/splash.tsx";
 import { more } from "../screens/settings-words.ts";
 import { w } from "../wallets/words.ts";
+import { c } from "../claims/words.ts";
 import { crowd } from "./crowd.ts";
 import { fill } from "./story.ts";
 import { type BotMessage, CAST, type Offer, type ReadyMessage, type Who, World } from "./world.ts";
@@ -50,6 +51,8 @@ const tries = (): string[] => [
   `«${t.compose.slides.amounts.name}»: кто сколько должен, можно задать суммами, процентами, долями или временем — днями, неделями, месяцами.`,
   "Верните деньги Boris и переключитесь на него: бот прислал сообщение, и платёж можно отменить.",
   "Откройте Trattoria Gatto: кто сколько должен, внизу история, кто что менял.",
+  `Плюс → «${t.compose.slides.items.name}» → «${t.scan.sample}» → выберите друзей → «${c.hand.friends}»: чек ждёт, пока каждый отметит своё у себя, и до тех пор никто никому не должен. Бот написал друзьям: нажмите «${c.card.mark}» под его сообщением и отметьте за Boris.`,
+  `Кнопка «Друг просит отметить своё» ниже: друг прочитал чек и оставил каждому отметить своё. Бот прислал кнопку «${c.card.mark}»; ваши отметки последние, и с ними сплит посчитается сам.`,
   "Кнопка «Фото чека боту» ниже: бот отвечает кнопкой, и приложение открывается уже на чтении чека.",
   `Кнопка «Оплатить телефоном» ниже: так приходит покупка, когда iPhone прикладывают к терминалу. Трата уже в списке, бот о ней написал, остаётся выбрать, с кем поделить. Настройка на iPhone: «${t.settings.title}» → «${more.pay}», там готовая команда, которая подключается сама.`,
   `«${t.settings.title}» → «${more.access}»: ChatGPT, Claude или другой ИИ прочитает ваши траты и ответит на вопросы о них. Скопируйте для него промпт и загляните, что видно по ссылке. На соседней вкладке ссылки для «Команд», таблиц и программ. Здесь все они ненастоящие, рабочие даёт бот.`,
@@ -221,6 +224,13 @@ export function Stage() {
     await stores.current.get(view.who)?.refresh();
   };
 
+  /** A friend read a receipt and asks whoever looks to tick their own: the bot writes, and the split stands in their list already. */
+  const askToTick = async () => {
+    setHelp(false);
+    await world?.askToTick(view.who);
+    await stores.current.get(view.who)?.refresh();
+  };
+
   const toClaude = taken?.startsWith("https://claude.ai/") ?? false;
   /** Whoever it is for: an AI is sent the prompt or connects, and everything else is pasted into some other app. */
   const forApp = taken !== null && !toClaude && !taken.includes("\n") && !taken.endsWith("/mcp");
@@ -281,6 +291,8 @@ export function Stage() {
       <ol>{tries().map((text) => <li key={text}>{text}</li>)}</ol>
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); void world?.sendPhoto(view.who); }}>Фото чека боту</button>
       <button type="button" className="stage-reset" onClick={() => void payByPhone()}>Оплатить телефоном</button>
+      {/* Among friends only: who starts from nothing has none yet. */}
+      {data !== "none" && <button type="button" className="stage-reset" onClick={() => void askToTick()}>Друг просит отметить своё</button>}
       <button type="button" className="stage-reset" onClick={() => { setHelp(false); setTyping(true); }}>Бот в чате</button>
       <button type="button" className="stage-reset" onClick={() => void reopen()}>Закрыть и открыть</button>
     </>

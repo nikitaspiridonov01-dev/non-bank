@@ -152,6 +152,21 @@ describe("the steps", () => {
     expect(path(draft({ mode: "items", lines: almost }), "focus")).toBe("people › items0 › items1 › items2");
   });
 
+  it("open at the first one who is still to tick, when the receipt waits for its people to", () => {
+    const some = [line("a", 600, ["me"]), line("b", 300, [])];
+    const waiting = (todo: string[], more: Partial<Draft> = {}) => draft({ mode: "items", lines: some, waiting: { todo }, ...more });
+    // Whoever shares it out by hand goes on where the ticks stop.
+    expect(path(waiting(["ana", "bo"]), "focus")).toBe("people › items0 › items1");
+    expect(path(waiting(["bo"]), "focus")).toBe("people › items0 › items1 › items2");
+    expect(path(waiting(["me", "ana", "bo"]), "focus")).toBe("people › items0");
+    // Everyone has ticked and something is nobody's: the last one can take it, as in any receipt with a line left over.
+    expect(path(waiting([]), "focus")).toBe("people › items0 › items1 › items2");
+    // It doesn't keep the split from being saved as it is, to go on waiting.
+    expect(draftProblem(waiting(["bo"]))).toBeNull();
+    expect(draftProblem(waiting([]))).toBeNull();
+    expect(draftProblem(draft({ mode: "items", lines: some }))).toBe("unassigned");
+  });
+
   it("deal with a receipt alone when that is all that was asked", () => {
     expect([path(own, "scan"), path(draft({ lines }), "receipt")]).toEqual(["scan", "receipt"]);
   });

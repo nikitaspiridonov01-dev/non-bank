@@ -1518,12 +1518,15 @@ await run({
     await step(app).locator(".pick-main", { hasText: "Margherita" }).click();
     await becomes(text(step(app).locator(".step-foot .button")), "6 items still have no owner", "nobody has the rest");
     same(await step(app).locator(".step-foot .button").isDisabled(), true, "no way on with items left over");
-    same(await step(app).locator(".step-foot").evaluate((foot) => foot.children.length), 1, "the button is all there is under the list");
+    // Under it there is the quiet way out, as there was before the tick: what he had can be left to Boris himself to say.
+    same([await step(app).locator(".step-foot").evaluate((foot) => foot.children.length), await text(step(app).locator(".step-foot .items-wait"))()], [2, "Boris ticks their own"],
+      "the button and the quiet link are all there is under the list");
     same(await step(app).locator(".pick.orphan").count(), 6, "they are marked");
     same(await room(), before, "the list is as tall as it was");
     await step(app).locator(".step-tools .link").click();
     await becomes(text(step(app).locator(".step-foot .button")), "Continue", "everything has an owner: the way on");
-    same(await room(), before, "and still as tall");
+    // The quiet link is still under it, though nobody has to be waited for now: Boris may say himself whether it is so.
+    same([await room(), await text(step(app).locator(".step-foot .items-wait"))()], [before, "Boris ticks their own"], "and still as tall, with the same under it");
     await next(app);
     // Two pizzas shared with Boris, who had a part of everything; the service follows the items.
     await becomes(text(app.locator(".review .row").first()), "You 2 items · 13% €11.28", "the user's share");
@@ -1863,7 +1866,7 @@ await run({
     await becomes(text(step(app).locator(".step-title")), "Which items did you have?", "the first of them");
     // One evening with a fourth person says too little about the three of them: nothing is offered, the receipt is ticked as ever.
     await page.waitForTimeout(600);
-    same([await magic().count(), await text(step(app).locator(".step-foot"))()], [0, "Skip this person"], "no offer among other people than before");
+    same([await magic().count(), await text(step(app).locator(".step-foot"))()], [0, "Skip this person Friends tick their own"], "no offer among other people than before");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await person(app, "Dan");
     await next(app);
@@ -1890,6 +1893,124 @@ await run({
     await next(app);
     await becomes(rows(".step-label, .handed-key"), ["The whole receipt", "automatic"], "all of it is somebody's now");
     same([await step(app).locator(".pick.orphan").count(), await step(app).locator(".handed .paper-line").count(), await text(confirm)(), await confirm.isDisabled()], [0, 11, "Confirm", false], "and can be confirmed");
+    same(page.errors, [], "errors");
+  },
+
+  "the rest of a receipt is left to the friends, who tick their own items on their own phones: it is saved to wait with nobody owing anybody, the bot asks each of them, what they tick is seen by all, and a hand can still share it out": async () => {
+    const { page, app } = await alex();
+    const foot = () => text(step(app).locator(".step-foot"))();
+    const title = () => text(step(app).locator(".step-title"))();
+    const card = () => app.locator(".layer.split").last();
+    const says = async () => [await text(card().locator(".split-stand"))(), await text(card().locator(".notice.waits"))(), await text(card().locator(".footer"))()];
+    const row = () => app.locator(".home-page .row", { hasText: "Trattoria Gatto" }).first();
+    const before = await everyone(app)();
+    await split(app);
+    await way(app, "Split by items in receipt");
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    await next(app);
+    await person(app, "Mila");
+    await person(app, "Boris");
+    await next(app);
+    await becomes(title, "Which items did you have?", "the user's own come first, as ever");
+    // Under the button of the step there is a quiet way out: the friends say what they had themselves.
+    await becomes(foot, "Skip this person Friends tick their own", "the way to leave the receipt to them");
+    for (const at of [0, 1]) await step(app).locator(".picks .pick-main").nth(at).click();
+    await becomes(foot, "Continue Friends tick their own", "with the user's own ticked");
+    await step(app).locator(".items-wait").click();
+    // Who paid is still asked, and nothing else: there is nothing to look over yet.
+    await payer(app, "You");
+    await step(app).locator(".roster .row").first().click();
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await becomes(text(app.locator(".way-line")), "They tick their own items: Mila and Boris", "what the expense says of it");
+    await save(app);
+    await card().waitFor();
+    await becomes(says, ["Waiting for everyone’s ticks", "Still to tick their items: Mila and Boris. Until then nobody owes anything.", "Send to friends Change my ticks Share it out by hand"],
+      "the card of a split that waits: what for, and what can be done about it");
+    // The bot asks whoever is on Telegram, with a button that leads straight to the ticking.
+    const asks = page.locator(".note-card", { hasText: "asks which items" });
+    await becomes(text(asks), "Бот пишет: Boris 🍕 Alex asks which items of “Trattoria Gatto” were yours, €84.15 in total. Tick my items", "what Boris is asked");
+    await asks.getByRole("button", { name: "Tick my items" }).click();
+    const mark = app.locator(".layer.mark");
+    await mark.locator(".picks").waitFor();
+    same([await text(mark.locator(".step-title"))(), await text(mark.locator(".step-foot"))()], ["Which items did you have?", "Nothing here is mine"], "Boris is asked the same of himself alone");
+    for (const at of [2, 3, 0]) await mark.locator(".picks .pick-main").nth(at).click();
+    await becomes(text(mark.locator(".step-foot")), "Done, 3 ticked", "three of them are his");
+    await mark.locator(".step-foot .button").click();
+    await toasted(app, "Your items are ticked");
+    await becomes(says, ["Waiting for everyone’s ticks", "Still to tick their items: Mila. Until then nobody owes anything.", "Send to friends Change my ticks Share it out by hand"], "it waits for Mila alone now");
+    // Whoever made it hears of that, and sees it in the list and on the card.
+    await becomes(text(page.locator(".note-card", { hasText: "ticked their items" })), "Бот пишет: Alex ✅ Boris ticked their items in “Trattoria Gatto”. Waiting for 1 more person. Open", "what Alex is told");
+    await clearNotes(page);
+    await as(page, app, "Alex");
+    await becomes(text(row()), "🍕 Trattoria Gatto €84.15 waiting for ticks", "in the list it says that it waits");
+    same(await everyone(app)(), before, "and nobody owes anybody anything for it");
+    await row().click();
+    await card().waitFor();
+    await becomes(says, ["Waiting for everyone’s ticks", "Still to tick their items: Mila. Until then nobody owes anything.", "Send to friends Change my ticks Share it out by hand"], "the same on the card of who made it");
+    // Mila has no Telegram at hand: anyone in it can say the rest for her. The steps open where there is still something to say.
+    await card().locator(".waits-ways .link", { hasText: "Share it out by hand" }).click();
+    await becomes(async () => [await title(), await foot()], ["Which items did Mila have?", "Skip this person Mila ticks their own"], "the steps, at the first one who is still to tick");
+    const picks = step(app).locator(".picks .pick-main");
+    for (let at = 4, all = await picks.count(); at < all; at += 1) await picks.nth(at).click();
+    // The quiet link stays where it was, whatever is ticked: she may still be left to say it herself, and the button over it doesn't move.
+    await becomes(foot, "Continue Mila ticks their own", "with the rest of the receipt hers the walk goes on");
+    await next(app);
+    await becomes(title, "Which items did Boris have?", "what Boris ticked himself is next");
+    same([await step(app).locator(".picks .pick.on").count(), await foot()], [3, "Continue Mila ticks their own"], "his three, as he ticked them: he is not asked again");
+    await next(app);
+    await becomes(title, "Review the split", "and it is looked over like any other");
+    await next(app);
+    await payer(app, "You");
+    await step(app).locator(".roster .row").first().click();
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await save(app);
+    await card().waitFor();
+    await becomes(() => card().locator(".notice.waits").count(), 0, "it waits no more");
+    // The user's own: half a pizza and a whole one, 4.50 + 11.50, and a tenth on top for the service.
+    await becomes(text(card().locator(".split-stand")), "You lent €66.55", "and comes to what the ticks say");
+    await becomes(text(page.locator(".note-card", { hasText: "shared out now" })), "Бот пишет: Boris ✏️ Alex changed “Trattoria Gatto”: it is shared out now. You owe €28.05. Open", "the others are told that it is shared out, and what it comes to for them");
+    same(page.errors, [], "errors");
+  },
+
+  "a friend asks what of a receipt was the user's own: the bot's button leads to the ticking, what nobody ticked waits for a hand, and the last ticks share the receipt out": async () => {
+    const { page, app } = await alex();
+    const card = () => app.locator(".layer.split").last();
+    const mark = app.locator(".layer.mark");
+    const says = async () => [await text(card().locator(".split-stand"))(), await text(card().locator(".notice.waits"))(), await text(card().locator(".footer"))()];
+    const tick = (name) => mark.locator(".picks .pick", { hasText: name }).locator(".pick-main").click();
+    const before = await everyone(app)();
+    await page.locator(".stage-bar > button").click();
+    await page.locator(".stage-help").getByRole("button", { name: "Друг просит отметить своё" }).click();
+    const asks = page.locator(".note-card", { hasText: "asks which items" });
+    await becomes(text(asks), "Бот пишет вам 🍣 Boris asks which items of “Sushi Neko” were yours, €55.60 in total. Tick my items", "what the bot asks");
+    await becomes(text(app.locator(".home-page .row", { hasText: "Sushi Neko" }).first()), "🍣 Sushi Neko €55.60 waiting for ticks", "it is in the list, and says that it waits");
+    same(await everyone(app)(), before, "nobody owes anybody for it yet");
+    await asks.getByRole("button", { name: "Tick my items" }).click();
+    await mark.locator(".picks").waitFor();
+    same([await text(mark.locator(".step-title"))(), await text(mark.locator(".step-foot"))()], ["Which items did you have?", "Nothing here is mine"], "the receipt, and the user alone to tick");
+    await tick("California roll");
+    await tick("Miso soup");
+    await becomes(text(mark.locator(".step-foot")), "Done, 2 ticked", "the roll, and the soup that the others had too");
+    await mark.locator(".step-foot .button").click();
+    // Everyone has ticked, and the mochi is nobody's: it waits for a hand, whoever's that is.
+    await becomes(says, ["Waiting for everyone’s ticks", "Everyone has ticked, but 1 item is still nobody’s. Share it out to finish the split.", "Share out the rest Change my ticks"], "what is left over, and the way to finish");
+    await becomes(text(page.locator(".note-card", { hasText: "still nobody’s" })),
+      "Бот пишет: Boris 🧾 Everyone ticked their items in “Sushi Neko”, but 1 item is still nobody’s. Share it out, and the split is done. Finish the split", "who made it is told what is missing");
+    same(await everyone(app)(), before, "and still nobody owes anybody");
+    await clearNotes(page);
+    // The mochi was the user's after all: their own ticks can be changed for as long as it waits.
+    await card().locator(".waits-ways .link", { hasText: "Change my ticks" }).click();
+    await mark.locator(".picks").waitFor();
+    await becomes(text(mark.locator(".step-foot")), "Done, 2 ticked", "what was ticked before is ticked");
+    await tick("Mochi");
+    await becomes(text(mark.locator(".step-foot")), "Done, 3 ticked", "and the mochi");
+    await mark.locator(".step-foot .button").click();
+    await toasted(app, "Everyone has ticked: the split is worked out");
+    // The roll and the mochi, and a third of the soup: 8.90 + 5.40 + 3.60.
+    await becomes(text(card().locator(".split-stand")), "You owe €17.90", "what it comes to for the user");
+    same(await card().locator(".notice.waits").count(), 0, "nothing waits any more");
+    await becomes(text(page.locator(".note-card", { hasText: "Everyone ticked" })), "Бот пишет: Boris 🍣 Everyone ticked their items in “Sushi Neko”, €55.60 in total. You get back €35.90. Open", "what Boris is told");
     same(page.errors, [], "errors");
   },
 

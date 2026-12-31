@@ -61,7 +61,9 @@ export function SplitRow({ split, onClick }: { split: Split; onClick: () => void
       right={
         <>
           <Money amount={split.total} currency={split.currency} />
-          {stand.kind === "lent" ? <small className="note" data-copy={plainAmount(stand.amount, split.currency)}>{t.split.lent(money(stand.amount, split.currency))}</small>
+          {/* Its receipt is still being ticked: what it does to who owes whom isn't known yet. */}
+          {split.waiting ? <small className="note">{t.split.waits}</small>
+            : stand.kind === "lent" ? <small className="note" data-copy={plainAmount(stand.amount, split.currency)}>{t.split.lent(money(stand.amount, split.currency))}</small>
             : stand.kind === "borrowed" ? <small className="note minus" data-copy={plainAmount(stand.amount, split.currency)}>{t.split.owe(money(stand.amount, split.currency))}</small>
             : <small className="note">{stand.kind === "even" ? t.split.even : t.split.notYours}</small>}
         </>

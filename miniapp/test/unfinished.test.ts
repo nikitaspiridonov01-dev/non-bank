@@ -20,7 +20,8 @@ const [ME, MILA] = ["u1001", "u1002"];
 type Whole<T> = { [K in keyof Required<T>]: T[K] };
 const draft: Whole<Draft> = {
   title: "Dinner", emoji: "🍽️", category: "food", note: "", currency: "EUR", date: null, mode: "equal", total: "90", people: [ME], owed: {}, weights: undefined, paid: ME, lines: [],
-  bought: undefined, group: undefined,
+  // `waiting` came later, and what a phone kept before it has none: that is a receipt that waits for nobody, as all of them were.
+  bought: undefined, group: undefined, waiting: undefined,
 };
 /**
  * All there is to an expense on its way. Should this no longer be of its

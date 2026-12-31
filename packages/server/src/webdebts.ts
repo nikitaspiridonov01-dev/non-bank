@@ -10,7 +10,7 @@ import type { Statement } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { ID, type Input, PERSON, matching } from "./input.ts";
 import type { WebPaid } from "./messages.ts";
-import type { SplitRow } from "./splits.ts";
+import { type SplitRow, claimOnPage } from "./splits.ts";
 import { type Found, type WebSplit, viewOf } from "./web.ts";
 
 const LIFETIME = 90 * 86_400;
@@ -79,6 +79,8 @@ export interface WebShared {
   currency: string;
   /** What it moved between the two. Positive: the visitor owes more by it. */
   moved: number;
+  /** A receipt that waits for its people to tick what they had: nothing has moved by it yet. */
+  waits?: true;
 }
 
 export interface WebDebts {
@@ -129,12 +131,25 @@ export async function openWebDebts(platform: Platform, token: string): Promise<W
 
 /**
  * One of the listed splits, as its own page shows it. Only to read: on the
- * way from this link everything is paid at once, on the page above it.
+ * way from this link everything is paid at once, on the page above it. All
+ * but a receipt that waits for its people to tick what they had: the
+ * visitor says theirs there (`claimOnWebDebts`).
  */
 export async function openWebDebtSplit(platform: Platform, token: string, id: string): Promise<{ view: WebSplit; debts: WebDebts }> {
   const { link, view: debts } = await open(platform, token);
   const { view } = await viewOf(platform, await findShared(platform, link, id), link.person);
   return { view, debts };
+}
+
+/**
+ * "These were mine" on the page of one of the listed splits, a receipt that
+ * waits for it: what the friend the link is for had of it. As on the split's
+ * own page (web.ts); throws "conflict" once it waits no more.
+ */
+export async function claimOnWebDebts(platform: Platform, token: string, id: string, items: readonly unknown[]): Promise<void> {
+  const link = await findLink(platform, token);
+  const { split } = await findShared(platform, link, id);
+  await claimOnPage(platform, split.id, link.person, link.name, items);
 }
 
 /** One of the splits a link to everything shared gives a look at, with the time zone of whoever made the link. */
@@ -246,9 +261,9 @@ async function open(platform: Platform, token: string): Promise<Opened> {
   // What the two share, the newest first. Payments marked here are read even when they were taken back: the page says so.
   const rows = await db.all<{
     id: string; kind: SplitKind; title: string; emoji: string; currency: string; date: number; members: string;
-    created_by: number; deleted_at: number | null; changed_at: number; people: string;
+    created_by: number; deleted_at: number | null; changed_at: number; people: string; waiting: string | null;
   }>(
-    `SELECT s.id, s.kind, s.title, s.emoji, s.currency, s.date, s.members, s.created_by, s.deleted_at, s.changed_at,
+    `SELECT s.id, s.kind, s.title, s.emoji, s.currency, s.date, s.members, s.created_by, s.deleted_at, s.changed_at, s.waiting,
             (SELECT json_group_array(json_array(x.person, x.user_id)) FROM split_people x
               WHERE x.split_id = s.id AND x.gone = 0) AS people
        FROM split_people sp JOIN splits s ON s.id = sp.split_id
@@ -290,7 +305,7 @@ async function open(platform: Platform, token: string): Promise<Opened> {
     latest.set(row.currency, Math.max(latest.get(row.currency) ?? 0, row.changed_at));
     if (row.kind === "payback" && moved < 0) paidBack.set(row.currency, Math.max(paidBack.get(row.currency) ?? 0, row.changed_at));
     if (view.splits.length < LISTED) {
-      view.splits.push({ id: row.id, kind: row.kind, title: row.title, emoji: row.emoji, date: row.date, currency: row.currency, moved });
+      view.splits.push({ id: row.id, kind: row.kind, title: row.title, emoji: row.emoji, date: row.date, currency: row.currency, moved, ...(row.waiting === null ? {} : { waits: true as const }) });
     } else {
       view.more += 1;
     }

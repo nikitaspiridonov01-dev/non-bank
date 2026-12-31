@@ -156,6 +156,13 @@
 /* Not shared equally: one word under them says how. */
 .pick-others > small { padding-right: 2px; font: 500 11.5px/1 var(--text); color: var(--ink-2); white-space: nowrap; }
 .pick-others + .pick-main, .pick:has(.pick-others) .pick-main { padding-right: 10px; }
+/* Who else has a line, where that is only to be seen: no way on from it. */
+.pick-others.plain { padding-right: 12px; }
+/* Where the rest of a receipt is left to the others to tick (claims/): under the button of the step, said quietly, and on one line
+   whoever is named in it, so that the button keeps its place. */
+.items-wait { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; height: 40px; font-size: 15px; }
+.items-wait > svg { flex: none; }
+.items-wait > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick .avatars > .avatar { box-shadow: 0 0 0 2px var(--page); }
 .pick.on .avatars > .avatar { box-shadow: 0 0 0 2px var(--card); }
 .tick { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--press); color: transparent; }

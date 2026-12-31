@@ -944,6 +944,106 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a receipt waits on the server for its people to tick their own items: one comes by the link and ticks in the app, one ticks on the web page, and the last of them shares it out for all": async () => {
+    const nora = await enter(7801, "Nora");
+    const copied = await ownClipboard(nora);
+    const receipt = {
+      storeName: "Corner shop", date: null, totalAmount: 9, currency: "USD", suggestedCategory: null, language: "en",
+      items: [{ name: "Oat milk", quantity: 1, price: 2.4, total: 2.4 }, { name: "Rye bread", quantity: 1, price: 3.1, total: 3.1 }, { name: "Dark chocolate", quantity: 2, price: 1.75, total: 3.5 }],
+    };
+    await nora.route("**/v1/parse-receipt", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ receipt, provider: "a test", pool_remaining: 50, pool_low: false }) }));
+    const told = (id) => async () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === who(id)).map(({ params }) => params.text.replace(/<\/?b>/g, "").replace(/^\S+ /, ""));
+    const says = (page) => async () => [await text(page.locator(".split-stand"))(), await text(page.locator(".notice.waits"))()];
+    /** What the server has of it, asked by hand: who it waits for by name, and what each of its people owes. */
+    const kept = () => nora.evaluate(async () => {
+      const response = await fetch("/v2/sync", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
+      });
+      const { result } = await response.json();
+      const names = Object.fromEntries(result.people.map(({ id, name }) => [id, name]));
+      return result.splits.map(({ waiting, members }) => [waiting ? waiting.todo.map((id) => names[id] ?? "Nora").sort() : null, members.map(({ owed }) => owed)]);
+    });
+
+    // Nora reads the receipt, ticks her own, and leaves the rest to the two she shares it with.
+    await nora.locator(".starts .row", { hasText: "Split a bill" }).click();
+    await way(nora, "Split by items in receipt");
+    await scanner(nora).locator("#scan-gallery").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: PICTURE });
+    await becomes(() => nora.locator(".flow .paper-line").count(), 3, "the three lines of it");
+    await step(nora).locator(".step-foot .button").click();
+    for (const name of ["Finn", "Gleb"]) {
+      await step(nora).locator(".add-friend, .row:has(.add-friend-tile)").first().click();
+      await befriend(nora, name);
+      await step(nora).locator(".roster .row.on", { hasText: name }).waitFor();
+    }
+    await step(nora).locator(".step-foot .button").click();
+    await step(nora).locator(".pick", { hasText: "Oat milk" }).locator(".pick-main").click();
+    await becomes(text(step(nora).locator(".step-foot")), "Continue Friends tick their own", "the way to leave the rest to them");
+    await step(nora).locator(".items-wait").click();
+    await step(nora).locator(".roster .row", { hasText: "You" }).click();
+    await nora.locator(".flow").waitFor({ state: "detached" });
+    await becomes(text(nora.locator(".way-line")), "They tick their own items: Gleb and Finn", "what the expense says of it");
+    await nora.locator(".compose .keypad-done, .compose-bottom .button").click();
+    await nora.locator(".compose").waitFor({ state: "detached" });
+    await becomes(says(nora), ["Waiting for everyone’s ticks", "Still to tick their items: Gleb and Finn. Until then nobody owes anything."], "it is saved to wait");
+    // The bot is who tells her of their ticks: Telegram asks whether it may write to her.
+    await becomes(async () => (await calls(nora)).filter(([name]) => name === "requestWriteAccess").length, 1, "she is asked whether the bot may write");
+    same(await nora.locator(".debt").count(), 0, "with no debt in it");
+    // The server keeps it so: all of it is Nora's own, who paid, until the others have said what was theirs.
+    await becomes(kept, [[["Finn", "Gleb"], [900, 0, 0]]], "what the server has of it");
+
+    // Sent to a chat, it asks for the ticks, and leads whoever opens it straight to them.
+    const { start, text: line } = await send(nora);
+    same(line, "“Corner shop” is in Non Bank. Tick which items were yours, and it works out who owes what.", "the line it comes to the chat with");
+    const finn = await enter(7802, "Finn", start);
+    await becomes(text(finn.locator(".invite-page h2")), "Which one are you?", "two could be meant: he says who he is");
+    // Nobody has a share yet, and so none stands under the names.
+    await becomes(() => finn.locator(".invite-cat").allInnerTexts().then((all) => all.map((one) => one.replace(/\s+/g, " ").trim())), ["Finn", "Gleb"], "the two it could be, by name alone");
+    await finn.locator(".invite-cat", { hasText: "Finn" }).click();
+    await finn.getByRole("button", { name: "I’m Finn" }).click();
+    const mark = finn.locator(".layer.mark");
+    await mark.locator(".picks").waitFor();
+    same([await text(mark.locator(".step-title"))(), await text(mark.locator(".step-foot"))()], ["Which items did you have?", "Nothing here is mine"], "the receipt, for him to tick his own");
+    for (const name of ["Rye bread", "Dark chocolate"]) await mark.locator(".pick", { hasText: name }).locator(".pick-main").click();
+    await becomes(text(mark.locator(".step-foot")), "Done, 2 ticked", "the bread and the chocolate");
+    await mark.locator(".step-foot .button").click();
+    await toasted(finn, "Your items are ticked");
+    await becomes(says(finn), ["Waiting for everyone’s ticks", "Still to tick their items: Gleb. Until then nobody owes anything."], "it waits for Gleb alone now");
+    await becomes(kept, [[["Gleb"], [900, 0, 0]]], "and on the server");
+    // Nora hears at once that he is in. Of his ticks the bot tells her a little later: by then there may be other news to tell instead (the
+    // server's tests have that).
+    await becomes(told(7801), ["Finn joined and now sees the splits you share."], "what Nora is told so far", 15_000);
+
+    // Gleb has no Telegram: the page of the split in a browser asks him the same.
+    await nora.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(says(nora), ["Waiting for everyone’s ticks", "Still to tick their items: Gleb. Until then nobody owes anything."], "Nora sees who is left");
+    await nora.getByRole("button", { name: "No Telegram?" }).click();
+    await nora.getByText("Link copied").waitFor();
+    const link = await copied();
+    const gleb = await open(link);
+    await becomes(text(gleb.locator(".hero h1")), "Corner shop", "the split, in an ordinary browser");
+    await becomes(text(gleb.locator(".me-sum")), "Gleb What did you have? Tick everything you had, shared things too.", "what he is asked");
+    same(await gleb.locator(".debt").count(), 0, "nobody owes anybody on that page either");
+    await gleb.locator(".ticks label", { hasText: "Dark chocolate" }).locator("input").check();
+    await gleb.getByRole("button", { name: "Done" }).click();
+    // His were the last ticks, and every line is somebody's: the receipt is shared out, there and for everyone.
+    await becomes(text(gleb.locator(".debt .state")), "You owe Nora $1.75", "half of the chocolate is his");
+    same(await gleb.locator(".ticks").count(), 0, "and there is nothing left to tick");
+    await becomes(kept, [[null, [240, 175, 485]]], "the server has everyone's share");
+    await nora.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(debtsOf(nora), ["Finn You $4.85", "Gleb You $1.75"], "Nora sees who owes her what");
+    await finn.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await becomes(debtsOf(finn), ["You Nora $4.85", "Gleb Nora $1.75"], "and Finn what he owes, next to what Gleb does");
+    // Whose ticks came from the web page is said in the history of the split, by the name they have there.
+    await becomes(() => nora.locator(".split-page").innerText().then((all) => /Gleb changed it\s+Own items ticked/.test(all) && all.includes("On the web page, without Telegram")), true, "Gleb's ticks in its history");
+    await becomes(told(7801), ["Finn joined and now sees the splits you share.", "Everyone ticked their items in “Corner shop”, $9 in total.\nYou get back $6.60."], "the bot tells Nora that it is done, and no more than that", 15_000);
+    await becomes(told(7802), ["Everyone ticked their items in “Corner shop”, $9 in total.\nYou owe $4.85."], "and Finn", 15_000);
+    // Said once more it changes nothing: the page is the split as it is.
+    const late = await fetch(`${link}/mine`, { method: "POST", redirect: "manual", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "me=x&item=y" });
+    same([late.status, (await fetch(`${link}/mine`)).status], [303, 404], "ticks that come too late lead back to the page, and ticking is no page of its own");
+    await becomes(kept, [[null, [240, 175, 485]]], "nothing has changed by them");
+    same([...nora.errors, ...finn.errors, ...gleb.errors], [], "errors");
+  },
+
   "everything goes to the chat as a file, and comes back from it in another account": async () => {
     const her = who(6101);
     const vera = await enter(6101, "Vera");

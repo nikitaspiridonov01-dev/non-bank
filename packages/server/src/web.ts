@@ -4,14 +4,14 @@
 // hears about it at once and can take it back.
 
 import {
-  type Member, type SplitKind, type SplitLine, type SplitMode, type Transfer, between, mergeMembers, randomId, stableId, transfers,
+  type Member, type SplitKind, type SplitLine, type SplitMode, type Transfer, type Waiting, between, mergeMembers, randomId, stableId, transfers,
 } from "../../core/src/index.ts";
 import { type Platform, countEvent } from "./context.ts";
 import type { Statement } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { ID } from "./input.ts";
 import type { WebPaid } from "./messages.ts";
-import { type SplitRow, relabel } from "./splits.ts";
+import { type SplitRow, claimOnPage, relabel } from "./splits.ts";
 
 /** A payment can be marked, taken back and marked again; after this many times only the app can. */
 const MAX_MARKS = 3;
@@ -71,6 +71,12 @@ export interface WebSplit {
   /** When it was bought, as the receipt says (core's bought.ts). */
   bought: string | null;
   people: WebPerson[];
+  /**
+   * It waits for its people to tick what they had of the receipt: who of
+   * them is still to. Until then nobody owes anybody. Null for a split
+   * that is shared out.
+   */
+  waiting: string[] | null;
 }
 
 interface Mark {
@@ -190,6 +196,20 @@ export async function markPaidOnWeb(
   const [saved] = await platform.db.batch(statements);
   // Someone was quicker with the same payment: nothing to add.
   return { marked: saved !== 0, view: await openWebSplit(platform, token) };
+}
+
+/**
+ * "These were mine", on the page of a split that waits for its people to
+ * tick their own: what one of them without Telegram had of the receipt. The
+ * same word as in the app (splits.ts), under the name they picked on the
+ * page; they may say it again for as long as the split waits. Throws
+ * "conflict" once it waits no more.
+ */
+export async function claimOnWeb(platform: Platform, token: string, person: string, items: readonly unknown[]): Promise<void> {
+  const { view } = await open(platform, token);
+  const me = view.people.find(({ id }) => id === person);
+  if (!me) throw new ApiError("not_found", "person");
+  await claimOnPage(platform, view.id, person, me.name, items);
 }
 
 /** The payback that stands for "this person paid that one for this split". There is one. */
@@ -331,6 +351,7 @@ export async function viewOf(platform: Platform, { split, owner, inviter, lang }
       date: split.date, from: inviter, lang, version: split.version, bot: platform.bot,
       members: members.map((member) => ({ ...member, name: nameOf(member.id), ...(pay.has(member.id) ? { pay: pay.get(member.id) } : {}) })),
       transfers: owes, lines, bought: split.bought, people,
+      waiting: split.waiting ? [...new Set((JSON.parse(split.waiting) as Waiting).todo.map(current))] : null,
     },
   };
 }

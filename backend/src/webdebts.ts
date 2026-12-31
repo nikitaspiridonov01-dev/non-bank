@@ -3,6 +3,7 @@
 //
 //   GET  /d/<token>           the page: what stands between the two, and the splits it comes from
 //   GET  /d/<token>/<split>   one of those splits, to read
+//   POST /d/<token>/<split>/mine   what the visitor had of it, when it is a receipt that waits for everyone's ticks
 //   POST /d/<token>/paid      "I paid" for all of one currency; answers with a redirect back
 //   GET  …/card.png           the picture messengers show a link to either page with
 //
@@ -13,8 +14,8 @@
 
 import { formatMoney } from "../../packages/core/src/index.ts";
 import {
-  type WebDebts, type WebShared, type WebSum, appLink, countWebVisit, debtsPicture, markDebtsPaidOnWeb, openWebDebtSplit, openWebDebts, pictureLink,
-  sharedSplitPicture,
+  ApiError, type WebDebts, type WebShared, type WebSum, appLink, claimOnWebDebts, countWebVisit, debtsPicture, markDebtsPaidOnWeb, openWebDebtSplit, openWebDebts,
+  pictureLink, sharedSplitPicture,
 } from "../../packages/server/src/index.ts";
 import { platformOf, send } from "./miniapp.ts";
 import {
@@ -26,11 +27,15 @@ import type { WebWords } from "./webwords.ts";
 /** The answer, or null when the path belongs to someone else. */
 export async function handleWebDebts(req: Request, env: WebSplitEnv, ctx: ExecutionContext): Promise<Response | null> {
   const url = new URL(req.url);
-  const match = /^\/d\/([^/]+?)(?:\/([^/]+?))??(\/card\.png)?$/.exec(url.pathname);
+  const match = /^\/d\/([^/]+?)(?:\/([^/]+?))??(\/card\.png|\/mine)?$/.exec(url.pathname);
   if (!match || !env.TELEGRAM_BOT_TOKEN) return null;
-  const [, token = "", part, pictured] = match;
+  const [, token = "", part, last] = match;
+  const pictured = last === "/card.png";
   const paying = part === "paid";
-  if (paying ? req.method !== "POST" || pictured : req.method !== "GET" && req.method !== "HEAD") return null;
+  // The ticks are of one split: there is no such form on the page of them all.
+  const ticking = last === "/mine" && part !== undefined && !paying;
+  if (last === "/mine" && !ticking) return null;
+  if (paying || ticking ? req.method !== "POST" || pictured : req.method !== "GET" && req.method !== "HEAD") return null;
   if (pictured) {
     const platform = platformOf(env);
     return picturePage(env, "/d", part === undefined ? debtsPicture(platform, token) : sharedSplitPicture(platform, token, part));
@@ -48,6 +53,18 @@ export async function handleWebDebts(req: Request, env: WebSplitEnv, ctx: Execut
       // The message to whoever gets the money: now, not with the next cron.
       ctx.waitUntil(send(env));
       return redirect(home);
+    }
+    if (ticking && part !== undefined) {
+      const form = await formOf(req);
+      try {
+        await claimOnWebDebts(platform, token, part, form?.getAll("item") ?? []);
+        // With the last ticks it is shared out, and everyone hears what it comes to: now.
+        ctx.waitUntil(send(env));
+      } catch (error) {
+        // Shared out by a hand meanwhile: the page says how it stands now.
+        if (!(error instanceof ApiError && error.code === "conflict")) throw error;
+      }
+      return redirect(`${home}/${part}`);
     }
     const nonce = newNonce();
     if (part !== undefined) {
@@ -101,7 +118,7 @@ function page(view: WebDebts, token: string, origin: string, nonce: string, SHAR
     const { kind, moved, currency } = split;
     const payback = kind === "payback";
     const title = payback ? TEXT.payback : split.title || TEXT.split;
-    const note = moved === 0 ? TEXT.rowEven
+    const note = split.waits ? TEXT.rowWaits : moved === 0 ? TEXT.rowEven
       : payback ? (moved < 0 ? TEXT.youPaid : TEXT.theyPaid(view.from))
       : moved > 0 ? TEXT.rowOwe : TEXT.rowOwed;
     const inside = `<span class="tile">${picture(split.emoji, 32)}</span><span class="name">${esc(title)}<small>${time(split.date)}</small></span>`

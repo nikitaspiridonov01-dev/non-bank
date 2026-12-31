@@ -7,6 +7,7 @@ import { accessPart } from "./lib/access.ts";
 import { walletsPart } from "./lib/chain.ts";
 import { paidByPhone } from "./lib/feed.ts";
 import { payPart } from "./lib/pay.ts";
+import { claimsPart } from "./lib/claims.ts";
 import { peoplePart } from "./lib/people.ts";
 import { setSounds } from "./lib/sound.ts";
 import { type Later, bringTheRest, later, useLater, usePart } from "./lib/later.ts";
@@ -199,6 +200,7 @@ function Due({ id }: { id: string }) {
 function screen(route: Route) {
   switch (route.name) {
     case "split": return <SplitScreen id={route.id} fresh={route.fresh} />;
+    case "claim": return <LaterScreen part={claimsPart}>{({ Mark }) => <Mark id={route.id} card={route.card} />}</LaterScreen>;
     case "friend": return <LaterScreen part={peoplePart}>{({ FriendScreen }) => <FriendScreen id={route.id} />}</LaterScreen>;
     case "friends": return <LaterScreen part={peoplePart}>{({ FriendsScreen }) => <FriendsScreen />}</LaterScreen>;
     case "group": return <LaterScreen part={peoplePart}>{({ GroupScreen }) => <GroupScreen id={route.id} fresh={route.fresh} />}</LaterScreen>;
@@ -217,10 +219,11 @@ function screen(route: Route) {
   }
 }
 
-/** Where a link leads: `s_<split>`, `p_<person>`, `g_<group>`, `i_<invite>` to a split and `j_<invite>` to a group, `e_<what was bought>` to look at and `b_<what was bought>` to split, `a_<an iPhone that is to tell of its payments>`, `r_<reminder>`. */
+/** Where a link leads: `s_<split>`, `p_<person>`, `g_<group>`, `i_<invite>` to a split and `j_<invite>` to a group, `e_<what was bought>` to look at and `b_<what was bought>` to split, `a_<an iPhone that is to tell of its payments>`, `m_<a split whose receipt the reader is to tick their own items of>`, `r_<reminder>`. */
 function place(start: string | null): { route: Route | null; due: string | null } {
-  const [, kind, id = ""] = /^([spgijrfbea])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
+  const [, kind, id = ""] = /^([spgijrfbeam])_([\w.-]{1,64})$/.exec(start ?? "") ?? [];
   if (kind === "s") return { route: { name: "split", id }, due: null };
+  if (kind === "m") return { route: { name: "claim", id }, due: null };
   // A photo of a receipt from the bot's chat: straight to reading it.
   if (kind === "f") return { route: { name: "compose", photo: id }, due: null };
   if (kind === "p") return { route: { name: "friend", id }, due: null };

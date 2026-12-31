@@ -8921,9 +8921,9 @@ await run({
     same([await rules.locator(".row-title").allInnerTexts(), await ticked(), await text(button)()],
       [["Off", "Splits of the whole group", "Splits of any members"], ["marked"], "Done"], "three settings, the one it has ticked, and nothing to save");
     same(await sheet.locator(".row-note").allInnerTexts(), [
-      "You pick the group yourself when you make a split.",
-      "A split is added automatically when everyone in the group is in it, and nobody else.",
-      "A split is added automatically when only members of the group are in it, even if not all of them.",
+      "You set the group yourself when you make a split.",
+      "A split is added to the group when all its members are in the split, and nobody else.",
+      "A split is added to the group when only its members are in the split, even if not all of them.",
     ], "each says in a line what it does");
     same(await text(sheet.locator(".leave-note"))(), "This setting works only for you: the group stays as it is for the others. When you change it, splits come into the group or leave it by themselves.",
       "and under them: whose setting it is, and what a change of it does");

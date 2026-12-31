@@ -89,11 +89,11 @@ const en = {
   ruleKey: { marked: "Auto-add: off", exact: "Auto-add: whole group", inside: "Auto-add: any members", pair: (who: string) => `Auto-add: splits with ${who}` },
   ruleTitle: "Add splits automatically",
   rules: {
-    marked: { name: "Off", note: "You pick the group yourself when you make a split." },
-    exact: { name: "Splits of the whole group", note: "A split is added automatically when everyone in the group is in it, and nobody else." },
-    inside: { name: "Splits of any members", note: "A split is added automatically when only members of the group are in it, even if not all of them." },
+    marked: { name: "Off", note: "You set the group yourself when you make a split." },
+    exact: { name: "Splits of the whole group", note: "A split is added to the group when all its members are in the split, and nobody else." },
+    inside: { name: "Splits of any members", note: "A split is added to the group when only its members are in the split, even if not all of them." },
   },
-  rulePair: { name: (who: string) => `Splits with ${who}`, note: (who: string) => `A split is added automatically when only you and ${who} are in it.` },
+  rulePair: { name: (who: string) => `Splits with ${who}`, note: (who: string) => `A split is added to the group when only you and ${who} are in it.` },
   ruleNote: "This setting works only for you: the group stays as it is for the others. When you change it, splits come into the group or leave it by themselves.",
   /** With another rule, so many splits come into the group, or so many leave it. */
   ruleSave: (coming: number, going: number) => {

@@ -18,7 +18,7 @@ import { payLink, takePurchases } from "./purchases.ts";
 import { saveReminders } from "./reminders.ts";
 import { settleAll } from "./settle.ts";
 import { shareApp, shareSplit } from "./share.ts";
-import { getSplit, saveSplit, setDeleted } from "./splits.ts";
+import { getSplit, pastReceipts, saveSplit, setDeleted } from "./splits.ts";
 import { sync, visit } from "./sync.ts";
 import { tipLink } from "./tips.ts";
 import { walletMoves } from "./wallets.ts";
@@ -30,6 +30,7 @@ const METHODS = {
   split_save: saveSplit,
   split_delete: (ctx: Context, input: Input) => setDeleted(ctx, input, true),
   split_restore: (ctx: Context, input: Input) => setDeleted(ctx, input, false),
+  split_habits: pastReceipts,
   settle_all: settleAll,
   person_save: savePerson,
   person_delete: deletePerson,

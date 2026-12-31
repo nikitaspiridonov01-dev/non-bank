@@ -185,6 +185,69 @@ describe("a new split", () => {
   });
 });
 
+describe("what the app learns from", () => {
+  const item = (id: string, name: string, assignees: string[], more: object = {}) => ({ id, name, amount: 100, kind: "item", assignees, ...more });
+
+  it("keeps on an item that the app handed it out, or that a person put that right, and on nothing else", async () => {
+    const person = await anna.add("Borya");
+    const fee = { id: "l5", name: "Service", amount: 100, kind: "fee", assignees: [] };
+    await anna.split("split001", [["u1", 500, 300], [person, 0, 200]], { mode: "items", lines: [
+      item("l1", "Bread", ["u1", person], { by: "auto" }), item("l2", "Milk", ["u1"], { by: "fixed" }), item("l3", "Jam", [person], { by: "hand" }), item("l4", "Tea", ["u1"], { by: 1 }),
+      { ...fee, by: "auto" },
+    ] });
+    expect((await anna.call("split_get", { id: "split001" })).lines).toEqual([
+      item("l1", "Bread", ["u1", person], { by: "auto" }), item("l2", "Milk", ["u1"], { by: "fixed" }), item("l3", "Jam", [person]), item("l4", "Tea", ["u1"]), fee,
+    ]);
+    // Shared another way after all, the items are nobody's: nothing is left to say of how they came to be whose.
+    await anna.split("split002", [["u1", 500, 250], [person, 0, 250]], { mode: "equal", lines: [item("l1", "Bread", [], { by: "auto" })] });
+    expect((await anna.call("split_get", { id: "split002" })).lines).toEqual([item("l1", "Bread", [])]);
+  });
+
+  it("gives the receipts shared by their items: when, by whom, and the items somebody had", async () => {
+    const person = await couple();
+    await anna.split("split001", [["u1", 500, 300], ["u2", 0, 200]], { mode: "items", date: world.now - 3 * 86_400, lines: [
+      item("l1", "Bread", ["u1", "u2"], { by: "auto" }), item("l2", "Milk", ["u1"], { quantity: 2 }),
+      item("l3", "Wine", ["u1", "u2"], { weights: { unit: "parts", of: { u1: 1, u2: 2 } } }), item("l4", "Nobody's", []),
+      { id: "l5", name: "Service", amount: 100, kind: "fee", assignees: ["u1"] },
+    ] });
+    const receipts = [{ date: world.now - 3 * 86_400, people: ["u1", "u2"], lines: [
+      { name: "Bread", assignees: ["u1", "u2"], by: "auto" }, { name: "Milk", assignees: ["u1"] },
+      { name: "Wine", assignees: ["u1", "u2"], weights: { unit: "parts", of: { u1: 1, u2: 2 } } },
+    ] }];
+    expect(await anna.call("split_habits")).toEqual({ receipts });
+    // Whoever takes part in it has the same to learn from; nobody else has anything.
+    expect(await boris.call("split_habits")).toEqual({ receipts });
+    expect(await vera.call("split_habits")).toEqual({ receipts: [] });
+    expect(person).toMatch(/^p/);
+  });
+
+  it("leaves out what was not shared by items, what is deleted and what the user is no longer in, and begins with the latest", async () => {
+    await couple();
+    const bread = [item("l1", "Bread", ["u1", "u2"])];
+    const members: [string, number, number][] = [["u1", 100, 50], ["u2", 0, 50]];
+    await anna.split("split001", members, { mode: "items", lines: bread, date: world.now - 9 * 86_400 });
+    await anna.split("split002", members, { mode: "items", lines: bread, date: world.now - 2 * 86_400 });
+    await anna.split("split003", members, { mode: "equal", lines: [item("l1", "Bread", [])] });
+    await anna.split("split004", members, { mode: "items", lines: bread, date: world.now - 86_400 });
+    await anna.call("split_delete", { id: "split004", base: 1 });
+    await anna.split("split005", members, { mode: "items", lines: bread, date: world.now - 5 * 86_400 });
+    const dates = async (user: User) => (await user.call("split_habits")).receipts.map(({ date }) => (world.now - date) / 86_400);
+    expect(await dates(anna)).toEqual([2, 5, 9]);
+    // Boris is taken out of one of them: it is Anna's to learn from, and no longer his.
+    await anna.call("split_save", { id: "split005", base: 1, split: splitOf(world, [["u1", 100, 100]], { mode: "items", lines: [item("l1", "Bread", ["u1"])], date: world.now - 5 * 86_400 }) });
+    expect(await dates(boris)).toEqual([2, 9]);
+    expect(await dates(anna)).toEqual([2, 5, 9]);
+  });
+
+  it("gives no more than the latest eighty", async () => {
+    const lines = [item("l1", "Bread", ["u1"])];
+    for (let n = 0; n < 83; n++) await anna.split(`split${String(n).padStart(3, "0")}`, [["u1", 100, 100]], { mode: "items", lines, date: world.now - (n + 1) * 86_400 });
+    const { receipts } = await anna.call("split_habits");
+    expect(receipts).toHaveLength(80);
+    expect([receipts[0]!.date, receipts[79]!.date]).toEqual([world.now - 86_400, world.now - 80 * 86_400]);
+  });
+});
+
 describe("who can be in a split", () => {
   it("refuses strangers, so nobody can send splits to random people", async () => {
     await boris.call("sync");

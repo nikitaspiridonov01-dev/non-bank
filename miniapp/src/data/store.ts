@@ -3,6 +3,7 @@ import {
   type GroupRule, type IosImport, type LocalStore, type Member, type Minor, type Rates, type Repeat, type RepeatRule, type Settings, type SplitLine, type TableRow,
   DEFAULT_SETTINGS, GROUP_KEY, LEFT_GROUP, NOTE_KEY, balances, fetchRates, isGroupRule, mergeMembers, randomId, readGroups, reminders, renamed,
 } from "@nonbank/core";
+import type { PastReceipt } from "@nonbank/core/receipt/habits";
 import type { DebtLink, Group, GroupInvite, Invite, InvitePreview, Joining, Person, Plan, Purchase, Shared, Split as Sent, SplitData, SplitDetails as SentDetails } from "@nonbank/server";
 import { Emitter } from "../lib/emitter.ts";
 import { later } from "../lib/later.ts";
@@ -79,6 +80,8 @@ const copies = () => part.load().catch((): never => { throw new ApiFailure("offl
 
 /** How long the kind of an expense is waited for from the server: whoever typed its name is not kept longer. */
 const KIND_MS = 7000;
+/** How long the receipts of before are waited for: whoever is handing one out by hand meanwhile has no use for them later. */
+const PAST_MS = 6000;
 
 export interface Services {
   api: Api;
@@ -1090,6 +1093,30 @@ export class Store {
       return id;
     } catch {
       return null;
+    }
+  }
+
+  /**
+   * The receipts that were shared by their items before, the latest first,
+   * with everyone in them under the id they have now: from these the app
+   * learns whose an item usually is (core's receipt/habits.ts). None when
+   * the server doesn't answer in time: the receipt is handed out by hand
+   * then, as ever, and nobody is told.
+   */
+  async pastReceipts(): Promise<PastReceipt[]> {
+    try {
+      const { receipts } = await Promise.race([this.#api("split_habits"), new Promise<never>((_, late) => setTimeout(late, PAST_MS))]);
+      const current = this.#currentId();
+      return receipts.map(({ date, people, lines }) => ({
+        date, people: [...new Set(people.map(current))],
+        lines: lines.map(({ weights, ...line }) => {
+          const of: Record<string, number> = {};
+          for (const [id, weight] of Object.entries(weights?.of ?? {})) of[current(id)] = (of[current(id)] ?? 0) + weight;
+          return { ...line, assignees: [...new Set(line.assignees.map(current))], ...(weights ? { weights: { unit: weights.unit, of } } : {}) };
+        }),
+      }));
+    } catch {
+      return [];
     }
   }
 

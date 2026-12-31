@@ -412,6 +412,10 @@ export const en = {
       none: "Deselect all",
       skip: "Skip this person",
       orphans: (n: number) => many(n, { one: "# item still has no owner", other: "# items still have no owner" }),
+      /** The way to have the app hand the receipt out by what such items were on the receipts before, and how much of it would be somebody's then. */
+      magic: "Split automatically",
+      magicAll: "Based on past receipts: the whole receipt",
+      magicSome: (n: number, of: number) => `Based on past receipts: ${n} of ${of} items`,
       /** On what opens how a line is shared: who else has it stands there. */
       share: (line: string) => `How ${line} is shared`,
       /** Next to who else has a line, when it is not shared equally: one word for how. */
@@ -436,6 +440,10 @@ export const en = {
       /** The way to every line of the receipt with who had it, to read before it is confirmed. */
       receipt: "The whole receipt",
       receiptNote: (n: number) => many(n, { one: "# line, and who had it", other: "# lines, and who had each" }),
+      /** Where the app handed the receipt out: over the items it didn't know, over the lines that are somebody's, and what the star on a line says. */
+      open: "No owner yet",
+      rest: "The rest",
+      auto: "automatic",
     },
     payer: {
       title: "Who paid",

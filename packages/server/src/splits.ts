@@ -1,7 +1,8 @@
 import {
-  type LineKind, type LineUnit, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, type TimeUnit, LINE_UNITS, TIME_UNITS, checkSplit, isBought, isCurrency, isLinePercent, mergeMembers,
-  renamed, tidyLine, weightsFit, withHonestPercents,
+  type LineBy, type LineKind, type LineUnit, type Member, type ShareWeights, type SplitKind, type SplitLine, type SplitMode, type TimeUnit, LINE_BYS, LINE_UNITS, TIME_UNITS, checkSplit, isBought, isCurrency,
+  isLinePercent, mergeMembers, renamed, tidyLine, weightsFit, withHonestPercents,
 } from "../../core/src/index.ts";
+import type { PastReceipt } from "../../core/src/receipt/habits.ts";
 import type { Context } from "./context.ts";
 import { type Statement, pick } from "./db.ts";
 import { ApiError } from "./errors.ts";
@@ -12,6 +13,8 @@ import { type MadeBy, madeBy } from "./plans.ts";
 
 const MAX_MEMBERS = 50;
 const MAX_LINES = 200;
+/** As many receipts as the app learns from at once: the latest ones, which say most about what is bought now. */
+const PAST_RECEIPTS = 80;
 const YEAR = 366 * 86_400;
 /** Quick edits one after another become one message. */
 const EDIT_DELAY = 40;
@@ -126,6 +129,36 @@ export async function getSplit(ctx: Context, input: Input): Promise<SplitDetails
   };
 }
 
+/**
+ * The receipts the user shared by their items, the latest first: what each
+ * item was called and who had it. From these the app learns whose an item
+ * usually is and offers to hand the next receipt out by itself (core's
+ * receipt/habits.ts). That is worked out on the phone: here they are only
+ * read, the same lines `split_get` gives one receipt at a time.
+ */
+export async function pastReceipts(ctx: Context): Promise<{ receipts: PastReceipt[] }> {
+  // Which ones is found first, by their dates alone: the receipts themselves are long, and only the latest are read.
+  const rows = await ctx.db.all<{ date: number; members: string; lines: string }>(
+    `SELECT s.date, s.members, s.lines FROM splits s
+      WHERE s.id IN (
+        SELECT t.id FROM splits t
+         WHERE t.id IN (SELECT split_id FROM split_people WHERE user_id = :user AND gone = 0)
+           AND t.deleted_at IS NULL AND t.kind = 'expense' AND t.mode = 'items' AND t.lines IS NOT NULL
+         ORDER BY t.date DESC, t.id LIMIT :most)
+      ORDER BY s.date DESC, s.id`,
+    { user: ctx.user.id, most: PAST_RECEIPTS },
+  );
+  return {
+    receipts: rows.map((row) => ({
+      date: row.date,
+      people: (JSON.parse(row.members) as Member[]).map((member) => member.id),
+      lines: (JSON.parse(row.lines) as SplitLine[]).flatMap((line) => (line.kind === "item" && line.assignees.length > 0
+        ? [{ name: line.name, assignees: line.assignees, ...(line.weights ? { weights: line.weights } : {}), ...(line.by ? { by: line.by } : {}) }]
+        : [])),
+    })),
+  };
+}
+
 /** Reads and checks a split from the app. Amounts must add up here too: nothing else keeps debts honest. */
 export function readSplit(ctx: Context, input: Input): { data: SplitData; lines: SplitLine[] } {
   const kind = oneOf(input, "kind", ["expense", "payback"] as const);
@@ -160,6 +193,9 @@ export function readSplit(ctx: Context, input: Input): { data: SplitData; lines:
       ...(typeof line.quantity === "number" && Number.isFinite(line.quantity) && line.quantity !== 1
         ? { quantity: line.quantity } : {}),
       ...(isLinePercent(line.percent, lineKind) ? { percent: line.percent } : {}),
+      // Whether the app handed an item out itself, and whether a person then put it right: what the next receipts learn from.
+      // Said of whose it is: an item that is nobody's, as on a receipt that isn't shared by its items, has nothing of it.
+      ...(lineKind === "item" && assignees.length > 0 && LINE_BYS.includes(line.by as LineBy) ? { by: line.by as LineBy } : {}),
     });
   });
   // The amounts are what was agreed. A percent is kept next to one only where the amount is what it comes to: the app that

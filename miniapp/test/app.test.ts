@@ -2,10 +2,12 @@
 
 import { BACKUP_APP, GENERAL, importIos, ownCategoryId, readBackup } from "@nonbank/core";
 import { classifyKind } from "@nonbank/core/receipt";
+import { autoSplit, corrected } from "@nonbank/core/receipt/habits";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Api, ApiFailure } from "../src/data/api.ts";
 import { Store } from "../src/data/store.ts";
 import { savedCc } from "../src/demo/cc.ts";
+import { RECEIPT, receiptLines } from "../src/demo/receipt.ts";
 import { fill } from "../src/demo/story.ts";
 import { type Draft, fromSplit, toSplit } from "../src/lib/draft.ts";
 import { feed, table } from "../src/lib/feed.ts";
@@ -827,6 +829,79 @@ describe("a receipt", () => {
     expect(after.lines).toHaveLength(3);
     // Nothing about the receipt changed: the history says only what did.
     expect(after.history[0]!.changes).toEqual([["title", "Maxi", "Groceries"]]);
+  });
+});
+
+describe("a receipt handed out by what the ones before it were", () => {
+  const now = () => Math.floor(Date.now() / 1000);
+  /** The people of the dinner in the story, as this store knows them: the user, and the three friends. */
+  const table = (store: Store) => [store.state.me.id, ...["Mila", "Boris", "Dan", "Alex"].flatMap((name) => store.state.people.filter((person) => person.name === name).map(({ id }) => id))];
+  const whose = (lines: readonly { name: string; assignees: readonly string[]; by?: string }[]) => lines.map(({ name, assignees, by }) => [name, [...assignees].sort(), by]);
+  /** The sample receipt as a split of those people, with its lines as they were handed out. */
+  const dinner = (people: string[], lines: Draft["lines"], title: string): Draft => ({
+    title, emoji: "🍕", category: "food", note: "", currency: RECEIPT.currency, date: null, mode: "items", total: "", people, owed: {}, paid: people[0]!, lines,
+  });
+
+  it("knows the dinner of the story: among the same people the sample receipt is handed out whole, among others not at all", async () => {
+    const alex = await open("alex");
+    const past = await alex.pastReceipts();
+    expect(past).toHaveLength(1);
+    const [me, mila, boris, dan] = table(alex) as [string, string, string, string];
+    expect([...past[0]!.people].sort()).toEqual([me, mila, boris, dan].sort());
+    // The fee is not there: only what somebody had is learned from.
+    expect(past[0]!.lines.map(({ name }) => name)).toEqual(RECEIPT.lines.slice(0, 8).map(({ name }) => name));
+
+    const offer = autoSplit(past, receiptLines(), [me, mila, boris, dan], now());
+    expect(offer).toMatchObject({ known: 8, open: 8 });
+    expect(whose(offer!.lines)).toEqual([
+      ["Margherita", [me], "auto"], ["Diavola", [boris], "auto"], ["Quattro formaggi", [mila], "auto"], ["Caesar salad", [me], "auto"],
+      ["Aperol spritz", [mila, boris].sort(), "auto"], ["Lemonade", [dan], "auto"], ["Tiramisu", [me, dan].sort(), "auto"], ["Sparkling water", [me, mila, boris, dan].sort(), "auto"],
+      ["Service 10%", [], undefined],
+    ]);
+    // One evening says too little about what the three of them would have without the fourth, or with someone new.
+    expect(autoSplit(past, receiptLines(), [me, mila, boris], now())).toBeNull();
+    expect(autoSplit(past, receiptLines(), [me, mila, boris, dan, "pnew"], now())).toBeNull();
+  });
+
+  it("is saved with whose doing each line was, and the next receipt is handed out as it was put right: for everyone at the table", async () => {
+    const [alex, boris] = [await open("alex"), await open("boris")];
+    const people = table(alex);
+    const [me, mila] = people as [string, string];
+    const offer = autoSplit(await alex.pastReceipts(), receiptLines(), people, now())!;
+    // The salad was Mila's this time: a hand says so, and the line remembers that the app had it wrong.
+    const lines = corrected(offer.lines, offer.lines.map((line) => (line.name === "Caesar salad" ? { ...line, assignees: [mila] } : line)));
+    expect(whose(lines).filter(([, , by]) => by !== "auto")).toEqual([["Caesar salad", [mila], "fixed"], ["Service 10%", [], undefined]]);
+    const saved = toSplit(dinner(people, lines, "Trattoria again"), now());
+    await alex.saveSplit("seconddinner0001", 0, saved.data, saved.lines);
+    expect(whose((await alex.details("seconddinner0001")).lines).filter(([, , by]) => by === "fixed")).toEqual([["Caesar salad", [mila], "fixed"]]);
+
+    // The correction outweighs the evening before it: the salad is Mila's from now on, the rest stays as it was.
+    const past = await alex.pastReceipts();
+    expect(past.map(({ lines }) => lines.find(({ name }) => name === "Caesar salad"))).toEqual([
+      { name: "Caesar salad", assignees: [mila], by: "fixed" }, { name: "Caesar salad", assignees: [me] },
+    ]);
+    const next = autoSplit(past, receiptLines(), people, now())!;
+    expect(next).toMatchObject({ known: 8, open: 8 });
+    expect(whose(next.lines).find(([name]) => name === "Caesar salad")).toEqual(["Caesar salad", [mila], "auto"]);
+    expect(whose(next.lines).filter(([name]) => name !== "Caesar salad")).toEqual(whose(offer.lines).filter(([name]) => name !== "Caesar salad"));
+
+    // Boris learns the same from it, with the people named as his own app knows them: he is "me" there, and Alex a friend.
+    await boris.sync();
+    const his = table(boris);
+    const forBoris = autoSplit(await boris.pastReceipts(), receiptLines(), his, now())!;
+    expect(forBoris).toMatchObject({ known: 8, open: 8 });
+    const called = (store: Store, id: string) => (id === store.state.me.id ? store.state.me.name : store.state.people.find((person) => person.id === id)!.name);
+    const named = (store: Store, split: { lines: readonly { name: string; assignees: readonly string[] }[] }) => split.lines.map(({ name, assignees }) => [name, assignees.map((id) => called(store, id)).sort()]);
+    expect(named(boris, forBoris)).toEqual(named(alex, next));
+  });
+
+  it("is nothing to wait for: without a connection there is no past, and the receipt is ticked by hand", async () => {
+    const { store, network } = withSwitch();
+    await store.start();
+    network.on = false;
+    expect(await store.pastReceipts()).toEqual([]);
+    network.on = true;
+    expect(await store.pastReceipts()).toHaveLength(1);
   });
 });
 

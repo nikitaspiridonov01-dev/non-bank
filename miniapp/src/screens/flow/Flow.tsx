@@ -1,8 +1,9 @@
 import { type Category, GENERAL, type Minor, dateOfReceipt, localDay, recentSetups } from "@nonbank/core";
+import { type PastReceipt, corrected } from "@nonbank/core/receipt/habits";
 import { PresenceContext, usePresence } from "motion/react";
 import { type ReactNode, startTransition, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Scanned } from "../../data/store.ts";
-import { nameOf, useApp } from "../../data/view.ts";
+import { nameOf, useApp, useStore } from "../../data/view.ts";
 import { t } from "../../i18n/index.ts";
 import { useBack } from "../../lib/back.ts";
 import { type Draft, type Way, draftPayers, draftTotal, paidEvenly, payingFor, withLines, withPeople } from "../../lib/draft.ts";
@@ -176,6 +177,21 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   useLayoutEffect(() => { onSheet?.(sheeted); }, [sheeted, onSheet]);
   /** A sheet under the plank of the expense, which shows the people ticked so far and who paid. Typed into, it has the whole screen. */
   const low = isLow(place) && !raised;
+
+  /**
+   * The receipts shared by their items before this one: what such items were whose, the app may hand this one out by
+   * (receipt/habits.ts). Asked for once, as soon as the run is about a receipt to hand out: by the time its people are picked
+   * they are known. Nothing comes of it where the server can't be reached.
+   */
+  const store = useStore();
+  const [past, setPast] = useState<readonly PastReceipt[] | null>(null);
+  const askedPast = useRef(false);
+  const handsOut = work.mode === "items" && work.lines.length > 0;
+  useEffect(() => {
+    if (!handsOut || askedPast.current) return;
+    askedPast.current = true;
+    void store.pastReceipts().then(setPast);
+  }, [handsOut, store]);
 
   /** The photo from the chat is read by itself once: leaving the step makes it a choice again. */
   const leftScan = useRef(false);
@@ -433,8 +449,16 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
         );
       case "items":
         return (
-          <ItemsStep lines={work.lines} people={work.people} at={place.at} currency={currency}
-            onChange={(lines) => setWork({ ...work, lines })} onShare={(line) => go({ name: "line", id: line.id })}
+          <ItemsStep lines={work.lines} people={work.people} at={place.at} currency={currency} live={live}
+            // Before the walk through the people the app may hand the receipt out itself. Each of them still has a step of their
+            // own after that, with what they got ticked: going back from what it came to leads through them, as it always does.
+            past={place.at === 0 ? past : null}
+            onAuto={(lines) => {
+              setWork({ ...work, lines });
+              go(...work.people.slice(1).map((_, at): Asked => ({ name: "items", at: at + 1 })), { name: "review" });
+            }}
+            // What the app handed out and a hand then changes is marked as put right: the next receipts learn most from that.
+            onChange={(lines) => setWork({ ...work, lines: corrected(work.lines, lines) })} onShare={(line) => go({ name: "line", id: line.id })}
             onNext={() => go(place.at + 1 < work.people.length ? { name: "items", at: place.at + 1 } : { name: "review" })} />
         );
       case "line": {
@@ -443,7 +467,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
         return line && (
           <LineStep line={line} lines={work.lines} people={work.people} currency={currency} listening={listens}
             onDone={(next) => {
-              setWork({ ...work, lines: work.lines.map((old) => (old.id === next.id ? next : old)) });
+              setWork({ ...work, lines: corrected(work.lines, work.lines.map((old) => (old.id === next.id ? next : old))) });
               back();
             }} />
         );
@@ -451,7 +475,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       case "review":
         return (
           <ReviewStep lines={work.lines} bought={work.bought} people={work.people} currency={currency}
-            onConfirm={() => go(...payerSteps(work, total))} />
+            onShare={(line) => go({ name: "line", id: line.id })} onConfirm={() => go(...payerSteps(work, total))} />
         );
       case "payer": {
         const payers = draftPayers(work);

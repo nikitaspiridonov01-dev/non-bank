@@ -89,6 +89,16 @@ export function weightsFit(weights: ShareWeights, total: Minor, members: readonl
  */
 export type LineKind = "item" | "fee" | "tip" | "discount" | "markup";
 
+/**
+ * How an item came to be whose it is, when a hand didn't say so from the
+ * start: "auto" was handed out by the app from what such items were before
+ * (see receipt/habits.ts) and left as it was, "fixed" was handed out that
+ * way and then changed by a person. The next receipts learn from both: the
+ * second says the app was wrong, which weighs more than anything else.
+ */
+export type LineBy = "auto" | "fixed";
+export const LINE_BYS: readonly LineBy[] = ["auto", "fixed"];
+
 /** A receipt line inside a split. Discounts are negative. */
 export interface SplitLine {
   id: string;
@@ -114,6 +124,8 @@ export interface SplitLine {
   /** How it is shared when that is not equally: a weight for everyone in `assignees`. */
   weights?: ShareWeights<LineUnit>;
   quantity?: number;
+  /** Only where the app handed the item out itself, see `LineBy`. */
+  by?: LineBy;
 }
 
 /** Equal shares in the given order; the first ones carry the extra units. */

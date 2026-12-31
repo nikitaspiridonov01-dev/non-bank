@@ -1757,6 +1757,142 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a receipt is handed out by the app where its people shared one like it before, and the next one as a hand put this one right": async () => {
+    const { page, app } = await alex();
+    const clean = (texts) => texts.map((one) => one.replace(/\s+/g, " ").trim());
+    const rows = (within) => () => step(app).locator(within).allInnerTexts().then(clean);
+    const magic = () => step(app).locator(".magic");
+    const line = (name) => step(app).locator(".handed .paper-line", { hasText: name });
+    /** A receipt like the dinner of the story, and who it is shared with: as far as the first of them. */
+    const dinner = async (...people) => {
+      await split(app);
+      await way(app, "Split by items in receipt");
+      await app.getByRole("button", { name: "Try a sample receipt" }).click();
+      await app.locator(".paper-line").first().waitFor();
+      await next(app);
+      for (const name of people) await person(app, name);
+      await next(app);
+      await becomes(text(step(app).locator(".step-title")), "Which items did you have?", "the first of them");
+    };
+    await dinner("Mila", "Boris", "Dan");
+    // The four of the dinner before it: the app knows whose every item was. The way to have it hand them out stands over the button
+    // that goes on, where its coming and going moves no line, and nothing is ticked until it is asked for.
+    await becomes(text(magic()), "Split automatically Based on past receipts: the whole receipt", "the offer, and how much of the receipt it is");
+    same(await text(step(app).locator(".step-tools span").first())(), "0 of 8 selected", "nothing is ticked before it is asked for");
+    const [card, button, list] = await Promise.all([magic().boundingBox(), step(app).locator(".step-foot .button").boundingBox(), step(app).locator(".scroll.step").boundingBox()]);
+    same([card.y >= list.y + list.height - 1, card.y + card.height <= button.y], [true, true], "under the list and over the button");
+    // The ticks land one after another, as if a hand set them.
+    await step(app).evaluate((sheet) => {
+      window.landed = [];
+      new MutationObserver(() => {
+        const now = sheet.querySelectorAll(".pick.on, .pick-others").length;
+        if (window.landed.at(-1) !== now) window.landed.push(now);
+      }).observe(sheet, { subtree: true, childList: true, attributes: true });
+    });
+    await magic().click();
+    // What it came to: everyone's amount, and the receipt itself with whose each line is, the app's own with a star.
+    await becomes(text(step(app).locator(".step-title")), "Review the split", "straight to what it came to");
+    same((await page.evaluate(() => window.landed)).length >= 4, true, "the lines were handed out one by one");
+    await becomes(rows(".review .row"), ["You 4 items · 32% €26.82", "Mila 3 items · 27% €22.97", "Boris 3 items · 26% €21.85", "Dan 3 items · 15% €12.51"], "shared as the dinner before it was");
+    same(await rows(".step-label, .handed-key")(), ["The whole receipt", "automatic"], "the receipt is on the page, and says what the star means");
+    same([await step(app).locator(".review-receipt").count(), await step(app).locator(".handed .paper-line").count(), await step(app).locator(".handed .spark").count()], [0, 9, 8],
+      "every line of it, the eight items with a star");
+    same(await text(step(app).locator(".step-foot .button"))(), "Confirm", "nothing is left to hand out");
+    same([await line("Aperol").locator(".avatar").count(), await line("Sparkling").locator(".avatar").count(), await line("Service").locator(".avatar").count()], [2, 4, 0], "whose each line is, by their cats");
+    same(await text(line("Service"))(), "Service 10% Shared by everyone in proportion €7.65", "and what follows the items says so");
+
+    // A line is one tap from being put right: the salad was Mila's this time.
+    await line("Caesar").click();
+    await becomes(text(step(app).locator(".step-title")), "Caesar salad", "the step that says who shares it");
+    await becomes(rows(".share"), ["You €8.50", "Mila", "Boris", "Dan"], "as the app handed it out");
+    await share(app, "Mila");
+    await share(app, "You");
+    await becomes(rows(".share"), ["You", "Mila €8.50", "Boris", "Dan"], "hers alone");
+    await next(app);
+    const fixed = ["You 3 items · 21% €17.47", "Mila 4 items · 38% €32.32", "Boris 3 items · 26% €21.85", "Dan 3 items · 15% €12.51"];
+    await becomes(rows(".review .row"), fixed, "what that makes of the shares");
+    same([await line("Caesar").locator(".spark").count(), await step(app).locator(".handed .spark").count()], [0, 7], "the line a hand put right has no star any more");
+
+    // Back leads through the people, as it always does: each with what they got ticked.
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await becomes(async () => [await text(step(app).locator(".step-title"))(), await text(step(app).locator(".step-head p"))(), await text(step(app).locator(".step-tools span").first())()],
+      ["Which items did Dan have?", "Step 4 of 4", "3 of 8 selected"], "the last of them, with his three");
+    same([await magic().count(), await step(app).locator(".pick .spark").count()], [0, 7], "nothing more to offer there, and the stars of what the app handed out");
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Review the split", "and on to what it came to again");
+    await next(app);
+    await person(app, "You");
+    await becomes(text(app.locator(".way-line")), "You paid, split by items between 4 people", "back on the expense");
+    await save(app);
+    await becomes(() => app.locator(".podium-place").count(), 4, "saved");
+    await clearNotes(page);
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+
+    // The next receipt of the four is handed out as that one was put right.
+    await dinner("Mila", "Boris", "Dan");
+    await magic().click();
+    await becomes(text(step(app).locator(".step-title")), "Review the split", "handed out again");
+    await becomes(rows(".review .row"), fixed, "as it was put right the last time");
+    same([await line("Caesar").locator(".avatar").count(), await line("Caesar").locator(".spark").count(), await step(app).locator(".handed .spark").count()], [1, 1, 8], "the salad is Mila's by the app's own doing now");
+    same(page.errors, [], "errors");
+  },
+
+  "the app hands out what it knows of a receipt and leaves the rest to be handed out, and offers nothing among people it knows too little of": async () => {
+    const { page, app } = await alex();
+    const clean = (texts) => texts.map((one) => one.replace(/\s+/g, " ").trim());
+    const rows = (within) => () => step(app).locator(within).allInnerTexts().then(clean);
+    const magic = () => step(app).locator(".magic");
+    const pick = (name) => step(app).locator(".pick", { hasText: name });
+    await split(app);
+    await way(app, "Split by items in receipt");
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    // Two things the dinner before this one didn't have.
+    for (const [name, price] of [["Bread", "2.5"], ["Olives", "3"]]) {
+      await app.locator(".paper-add").click();
+      await app.locator("#line-name").fill(name);
+      await app.locator("#line-name").blur();
+      await page.keyboard.type(price);
+      await app.locator(".sheet").getByRole("button", { name: "Save" }).click();
+      await becomes(() => app.locator(".flow .paper-line", { hasText: name }).count(), 1, `${name} is on the receipt`);
+    }
+    await next(app);
+    await person(app, "Mila");
+    await person(app, "Boris");
+    await next(app);
+    await becomes(text(step(app).locator(".step-title")), "Which items did you have?", "the first of them");
+    // One evening with a fourth person says too little about the three of them: nothing is offered, the receipt is ticked as ever.
+    await page.waitForTimeout(600);
+    same([await magic().count(), await text(step(app).locator(".step-foot"))()], [0, "Skip this person"], "no offer among other people than before");
+    await app.getByRole("button", { name: "Back", exact: true }).last().click();
+    await person(app, "Dan");
+    await next(app);
+    // With all four of that evening most of the receipt is known: eight of its ten items.
+    await becomes(text(magic()), "Split automatically Based on past receipts: 8 of 10 items", "how much of it the app would hand out");
+    // What a hand ticks first stays as it is, and counts as handed out.
+    await pick("Bread").locator(".pick-main").click();
+    await becomes(text(magic()), "Split automatically Based on past receipts: 9 of 10 items", "with the bread a hand has taken");
+    // Nothing moves for whoever asked the phone for that: it is handed out at once.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await magic().click();
+    await becomes(text(step(app).locator(".step-title")), "Review the split", "what it came to");
+    same(await rows(".step-label, .handed-key")(), ["No owner yet", "The rest", "automatic"], "what the app didn't know comes first");
+    same(await rows(".pick.orphan")(), ["Olives €3"], "the one item that is nobody's");
+    same([await step(app).locator(".handed .paper-line").count(), await step(app).locator(".handed .spark").count(), await step(app).locator(".handed .paper-line", { hasText: "Bread" }).locator(".spark").count()], [10, 8, 0],
+      "the rest of the receipt, the bread without a star: a hand ticked it");
+    const confirm = step(app).locator(".step-foot .button");
+    same([await text(confirm)(), await confirm.isDisabled()], ["1 item still has no owner", true], "nothing is confirmed while an item is nobody's");
+    // It is one tap from having an owner.
+    await pick("Olives").locator(".pick-main").click();
+    await becomes(text(step(app).locator(".step-title")), "Olives", "the step that says who shares it");
+    same(await rows(".share")(), ["You", "Mila", "Boris", "Dan"], "nobody yet");
+    await share(app, "Boris");
+    await next(app);
+    await becomes(rows(".step-label, .handed-key"), ["The whole receipt", "automatic"], "all of it is somebody's now");
+    same([await step(app).locator(".pick.orphan").count(), await step(app).locator(".handed .paper-line").count(), await text(confirm)(), await confirm.isDisabled()], [0, 11, "Confirm", false], "and can be confirmed");
+    same(page.errors, [], "errors");
+  },
+
   "a tip or what paying cost is added to a receipt by hand, as a percent of it or as an amount, and follows the receipt": async () => {
     const { page, app } = await alex();
     await split(app);

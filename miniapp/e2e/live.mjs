@@ -843,6 +843,107 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "a receipt is handed out as the one before it was, by what the server keeps of both: whose doing each line was comes back with it": async () => {
+    const page = await enter(7701, "Lena");
+    const receipt = {
+      storeName: "Corner shop", date: null, totalAmount: 9, currency: "USD", suggestedCategory: null, language: "en",
+      items: [{ name: "Oat milk", quantity: 1, price: 2.4, total: 2.4 }, { name: "Rye bread", quantity: 1, price: 3.1, total: 3.1 }, { name: "Dark chocolate", quantity: 2, price: 1.75, total: 3.5 }],
+    };
+    // Reading a photo is another service's part: here it answers with the same receipt each time.
+    await page.route("**/v1/parse-receipt", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ receipt, provider: "a test", pool_remaining: 50, pool_low: false }) }));
+    const picture = { name: "receipt.png", mimeType: "image/png", buffer: PICTURE };
+    const pick = (name) => step(page).locator(".pick", { hasText: name });
+    const next = () => step(page).locator(".step-foot .button").click();
+    const title = text(page.locator(".flow").last().locator(":scope > .layer:not([inert]) .step-title"));
+    /** What the server gives the app to learn from, asked by hand: each receipt's lines with how many people had each, and whose doing that was. */
+    const learned = () => page.evaluate(async () => {
+      const response = await fetch("/v2/split_habits", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
+      });
+      const { result } = await response.json();
+      return result.receipts.map(({ lines }) => lines.map(({ name, assignees, by }) => `${name}: ${assignees.length}${by ? ` ${by}` : ""}`));
+    });
+    /** The photo, and the receipt it becomes: as far as whose its items are. */
+    const scan = async () => {
+      await way(page, "Split by items in receipt");
+      await scanner(page).locator("#scan-gallery").setInputFiles(picture);
+      await page.locator(".flow .paper-line").first().waitFor();
+      await becomes(() => page.locator(".flow .paper-line").count(), 3, "the three lines of it");
+      await next();
+    };
+    /** Who paid, and the split saved. */
+    const pay = async () => {
+      await step(page).locator(".roster .row", { hasText: "You" }).click();
+      await page.locator(".flow").waitFor({ state: "detached" });
+      await page.locator(".compose .keypad-done, .compose-bottom .button").click();
+      await page.locator(".compose").waitFor({ state: "detached" });
+    };
+    /** Its card opens over the list when it is saved, and is left again. */
+    const leave = async () => {
+      await page.evaluate(() => window.telegramBack());
+      await page.locator(".split-page").waitFor({ state: "detached" });
+    };
+
+    // The first receipt with Zoe is ticked by hand, as ever: nothing is known of the two of them yet.
+    await page.locator(".starts .row", { hasText: "Split a bill" }).click();
+    await scan();
+    await step(page).locator(".add-friend, .row:has(.add-friend-tile)").first().click();
+    await befriend(page, "Zoe");
+    await step(page).locator(".roster .row.on", { hasText: "Zoe" }).waitFor();
+    await next();
+    await becomes(title, "Which items did you have?", "the items, person by person");
+    await page.waitForTimeout(600);
+    same(await step(page).locator(".magic").count(), 0, "no offer where nothing was shared before");
+    for (const name of ["Oat milk", "Dark chocolate"]) await pick(name).locator(".pick-main").click();
+    await next();
+    await becomes(title, "Which items did Zoe have?", "then Zoe");
+    for (const name of ["Rye bread", "Dark chocolate"]) await pick(name).locator(".pick-main").click();
+    await next();
+    await becomes(title, "Review the split", "what it comes to");
+    same(await step(page).locator(".review-receipt").count(), 1, "the receipt is one tap away, as it always was");
+    await next();
+    await pay();
+    await becomes(debtsOf(page), ["Zoe You $4.85"], "saved");
+    await becomes(learned, [["Oat milk: 1", "Rye bread: 1", "Dark chocolate: 2"]], "the server has whose each item was, and no word of the app's doing");
+    await leave();
+
+    // The next one like it: the app offers to hand it out, and does.
+    await page.locator(".fab").click();
+    await scan();
+    await step(page).locator(".roster .row", { hasText: "Zoe" }).click();
+    await next();
+    await becomes(text(step(page).locator(".magic")), "Split automatically Based on past receipts: the whole receipt", "the offer", 10_000);
+    await step(page).locator(".magic").click();
+    await becomes(title, "Review the split", "straight to what it comes to");
+    await becomes(() => step(page).locator(".review .row").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["You 2 items · 46% $4.15", "Zoe 2 items · 54% $4.85"], "as the one before it");
+    same([await step(page).locator(".handed .paper-line").count(), await step(page).locator(".handed .spark").count()], [3, 3], "the receipt on the page, every line the app's doing");
+    // The bread was shared this time.
+    await step(page).locator(".handed .paper-line", { hasText: "Rye bread" }).click();
+    await becomes(title, "Rye bread", "the line");
+    await step(page).locator(".share", { hasText: "You" }).locator(".share-row").click();
+    await next();
+    await becomes(() => step(page).locator(".handed .spark").count(), 2, "the line a hand put right has no star");
+    await next();
+    await pay();
+    await becomes(debtsOf(page), ["Zoe You $3.30"], "saved");
+    await leave();
+    await becomes(text(page.locator(".home-page .row", { hasText: "Zoe" }).first()), "Zoe owes you $8.15", "what Zoe owes by now: 4.85 and 3.30");
+    // The server keeps whose doing each line was: that is what the next receipt is handed out by, on any of the user's devices.
+    await becomes(learned, [["Oat milk: 1 auto", "Rye bread: 2 fixed", "Dark chocolate: 2 auto"], ["Oat milk: 1", "Rye bread: 1", "Dark chocolate: 2"]], "the app's own ticks and the one a hand put right");
+
+    // After a restart the third one is handed out as the second was put right.
+    await page.reload();
+    await page.locator("#splash").waitFor({ state: "detached" });
+    await page.locator(".fab").click();
+    await scan();
+    await step(page).locator(".roster .row", { hasText: "Zoe" }).click();
+    await next();
+    await becomes(text(step(page).locator(".magic")), "Split automatically Based on past receipts: the whole receipt", "the offer again", 10_000);
+    await step(page).locator(".magic").click();
+    await becomes(() => step(page).locator(".review .row").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["You 3 items · 63% $5.70", "Zoe 2 items · 37% $3.30"], "the bread is shared by the app's own doing now");
+    same(page.errors, [], "errors");
+  },
+
   "everything goes to the chat as a file, and comes back from it in another account": async () => {
     const her = who(6101);
     const vera = await enter(6101, "Vera");

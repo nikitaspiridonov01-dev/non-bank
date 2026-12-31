@@ -292,7 +292,7 @@ export class World {
     let storage = this.#storage.get(who);
     if (!storage) this.#storage.set(who, (storage = { cloud: memoryCloud(), phone: new Map() }));
     const { cloud, phone } = storage;
-    return { cloud, local: { get: async (key) => phone.get(key) ?? null, set: async (key, value) => void phone.set(key, value) } };
+    return { cloud, local: { get: async (key) => phone.get(key) ?? null, set: async (key, value) => void phone.set(key, value), roomy: true } };
   }
 
   /** Their app was closed. The next one finds on the phone what is there now: whatever the closed one still does, it does for nobody. */

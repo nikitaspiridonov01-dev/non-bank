@@ -26,6 +26,8 @@ export interface CloudStore {
 export interface LocalStore {
   get(key: string): Promise<string | null>;
   set(key: string, value: string): Promise<void>;
+  /** It has room for megabytes: nothing else needs to be found for what is large (the wallets of the app keep all that happened at an address). */
+  roomy?: true;
 }
 
 /** CloudStorage takes values up to 4096 characters and 1024 keys per user. */

@@ -226,6 +226,17 @@ export function mergeMoves(kept: readonly Move[], fresh: readonly Move[], most: 
   return [...byId.values()].sort((a, b) => b.time - a.time || (a.id < b.id ? 1 : -1)).slice(0, most);
 }
 
+/**
+ * The same with what an index told of earlier times, when it was asked to
+ * go on from where its latest ended. That says nothing of what is waiting
+ * for a block: those stay.
+ */
+export function withEarlier(kept: readonly Move[], earlier: readonly Move[], most: number): Move[] {
+  const byId = new Map(kept.map((move) => [move.id, move]));
+  for (const move of earlier) byId.set(move.id, move);
+  return [...byId.values()].sort((a, b) => b.time - a.time || (a.id < b.id ? 1 : -1)).slice(0, most);
+}
+
 /** Whether an address is one of a move's ends. */
 export const touches = (move: Move, address: string): boolean => [...move.from, ...move.to].some((side) => side.address === address);
 

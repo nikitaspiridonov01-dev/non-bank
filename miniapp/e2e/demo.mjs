@@ -4245,8 +4245,8 @@ await run({
     await becomes(() => sheet.evaluate((node) => node.getAnimations().length), 0, "the sheet has come up");
     const at = async () => Math.round((await add.boundingBox()).y);
     const stood = await at();
-    // Before there is an address the coins of all six networks stand there: whose addresses can be watched. Here, where nobody has one at hand, four of them are one to try.
-    same([await add.isDisabled(), await form.locator(".wallet-kinds .coin-tile").count(), await text(form.locator(".wallet-kinds small"))()], [true, 6, "Try one: TON, Bitcoin, Ethereum, Solana"], "nothing to add yet, and four addresses to try it on");
+    // Before there is an address the coins of all six networks stand there: whose addresses can be watched. Here, where nobody has one at hand, five of them are one to try.
+    same([await add.isDisabled(), await form.locator(".wallet-kinds .coin-tile").count(), await text(form.locator(".wallet-kinds small"))()], [true, 6, "Try one: TON, Bitcoin, Ethereum, TRON, Solana"], "nothing to add yet, and five addresses to try it on");
     // They stand in the middle of the room that is kept under the field for what an address will say: as much air over them as under, and no more than between any two things on a sheet.
     const air = await form.evaluate((node) => {
       const box = (css) => node.querySelector(css).getBoundingClientRect();
@@ -4260,7 +4260,7 @@ await run({
     await form.locator("#wallet-address").fill("");
     // What is said about an address is two lines at most, the longest of them too: the room holds it, and the button stays.
     for (const [chip, says] of [["Bitcoin", "Bitcoin Only this address. A wallet app may use a new one for every payment."], ["Ethereum", "Ethereum Ethereum, BNB Chain and 8 more: their coins, USDT, USDC and a few others."],
-      ["Solana", "Solana SOL and the tokens we know: USDC, USDT, JUP, BONK and others."]]) {
+      ["TRON", "TRON TRX and USDT."], ["Solana", "Solana SOL and the tokens we know: USDC, USDT, JUP, BONK and others."]]) {
       await form.locator(".wallet-kinds").getByRole("button", { name: chip, exact: true }).click();
       await becomes(text(form.locator(".wallet-found")), says, `an address of ${chip} is known for one`);
       same(await at(), stood, `and nothing has moved for ${chip}`);
@@ -4392,6 +4392,36 @@ await run({
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
     await becomes(async () => (await pile(page)).length, 1, "back on the first page");
     await becomes(() => fed("pizza night").count(), 0, "and it isn't among the expenses");
+    same(page.errors, [], "errors");
+  },
+  "what happened at an address long ago is read on by itself, page after page: the end of the list says that it is coming, and then that this is all": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Crypto wallets").click();
+    await app.getByRole("button", { name: "Add an address" }).click();
+    const form = app.locator(".sheet .wallet-form");
+    await form.locator(".wallet-kinds").getByRole("button", { name: "TRON", exact: true }).click();
+    await form.getByRole("button", { name: "Add", exact: true }).click();
+    const wallet = app.locator(".layer.wallet");
+    await becomes(text(wallet.locator(".split-head h1")), "TRON wallet", "the page of the wallet");
+    // Paid in dollars for three years, some five hundred transfers. The index gives its latest fifty at once; the rest comes two hundred at a time, while the page is there to be read.
+    await becomes(text(wallet.locator(".wallet-earlier")), "Fetching earlier transfers…", "the latest are there, and under them it says that more is coming", 15_000);
+    same(await wallet.locator(".wallet-whole").count(), 0, "and not yet that this is all");
+    const tall = () => wallet.locator(".long").evaluate((node) => node.offsetHeight);
+    const first = await tall();
+    await becomes(text(wallet.locator(".wallet-whole")), "That’s the whole history of this address.", "then it says that this is all of it", 40_000);
+    same([await wallet.locator(".wallet-earlier").count(), await tall() > first], [0, true], "nothing is coming any more, and the list has grown under what was there");
+    // The list goes back to the first of them.
+    await wallet.locator(".scroll").evaluate((node) => node.scrollTo(0, node.scrollHeight));
+    const oldest = async () => Math.round((Date.now() - Date.parse((await wallet.locator(".day").allInnerTexts()).at(-1))) / 86_400_000 / 365);
+    await becomes(oldest, 3, "three years ago");
+    // Back on the first page the wallet is there, with all of it among what the user spent and got.
+    for (let n = 0; n < 3; n += 1) {
+      await app.getByRole("button", { name: "Back", exact: true }).last().click();
+      await page.waitForTimeout(450);
+    }
+    const near = app.locator(".home-page .section", { has: page.getByRole("heading", { name: "Wallets", exact: true }) });
+    await becomes(() => near.locator(".row").count(), 1, "the wallet on the first page");
     same(page.errors, [], "errors");
   },
 

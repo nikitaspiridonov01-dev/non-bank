@@ -1253,7 +1253,8 @@ describe("POST /v2/wallet_moves", () => {
     const app = setup({ LOG_LEVEL: "info", ALCHEMY_KEY: KEY });
     const { body } = await app.call(anna, "wallet_moves", { address: ME, networks: ["base", "polygon", "bnb", "optimism"] });
     log.mockRestore();
-    expect(body).toEqual({ result: { moves: [], silent: ["bnb", "optimism"], unread: ["polygon"] } });
+    // What answered says how far back it was read: nothing more there (`null`). What didn't says nothing of that.
+    expect(body).toEqual({ result: { moves: [], silent: ["bnb", "optimism"], unread: ["polygon"], read: { base: null } } });
     expect(lines.map((line) => JSON.parse(line)).sort((a, b) => (a.network < b.network ? -1 : 1))).toMatchObject([
       { level: "warn", route: "transfers", network: "bnb", error: "401 Must be authenticated! ***" },
       { level: "warn", route: "transfers", network: "optimism", error: expect.stringContaining("took too long") },
@@ -1267,7 +1268,7 @@ describe("POST /v2/wallet_moves", () => {
       : node === "base" ? Response.json(body.map(({ id }) => ({ jsonrpc: "2.0", id, error: { code: 429, message: "exceeded its compute units per second capacity" } }))) : new Response("slow down", { status: 429 }));
     const app = setup({ ALCHEMY_KEY: KEY });
     const [{ body }] = await through(() => app.call(anna, "wallet_moves", { address: ME, networks: ["base", "arbitrum", "gnosis"] }));
-    expect(body).toEqual({ result: { moves: [], silent: ["gnosis"], unread: [] } });
+    expect(body).toEqual({ result: { moves: [], silent: ["gnosis"], unread: [], read: { base: null, arbitrum: null } } });
     const when = (node: string) => asked.filter(({ url }) => url.includes(`//${node}-`)).map(({ at }) => at - NOW * 1000);
     expect([when("base").length, when("arb").length, when("gnosis").length]).toEqual([2, 3, 3]);
     const [first, second, third] = when("gnosis") as [number, number, number];
@@ -1315,6 +1316,26 @@ describe("POST /v2/wallet_moves", () => {
     expect(asked.map(({ url, body }) => [url, body.map(({ method }) => method)])).toEqual([["https://solana-mainnet.g.alchemy.com/v2", ["getTransactionsForAddress"]]]);
     // None is left without one: whoever asks the server for any of them, asks for an address of its kind.
     expect(NETWORKS.filter(({ byServer, family }) => byServer && family !== "evm").map(({ id }) => id)).toEqual(["sol"]);
+  });
+
+  it("asks for what happened before a place the way each index takes it: up to a block, or from where the last list ended", async () => {
+    const app = setup({ ALCHEMY_KEY: KEY });
+    const SOL = "5mg1LQUQjrqp5GN7dT5L98ZbdWhbR5GJtzKz1fMjSTjZ";
+    // Solana's index answers with a list of its own shape, and with where the one before it begins: nowhere, at the end.
+    says = (node, body) => (node === "solana" ? Response.json(body.map(({ id }) => ({ jsonrpc: "2.0", id, result: { data: [], paginationToken: null } }))) : all(body));
+    expect((await app.call(anna, "wallet_moves", { address: ME, networks: ["base"], before: "0x1f4" })).body.result).toEqual({ moves: [], silent: [], unread: [], read: { base: null } });
+    expect((await app.call(anna, "wallet_moves", { address: SOL, networks: ["sol"], before: "301234567:12" })).body.result).toEqual({ moves: [], silent: [], unread: [], read: { sol: null } });
+    const params = asked.map(({ body }) => (body as unknown as { params: Record<string, unknown>[] }[]).map((one) => one.params));
+    // Both ways at once, two hundred each, nothing after the block that was named.
+    expect(params[0]!.map(([how]) => [how!.toBlock, how!.maxCount, how!.order])).toEqual([["0x1f4", "0xc8", "desc"], ["0x1f4", "0xc8", "desc"]]);
+    expect(JSON.stringify(params[1])).toContain('"paginationToken":"301234567:12"');
+    // A place of the other kind, one for several networks, or anything else in its stead, is asked of nobody.
+    asked = [];
+    for (const wrong of [{ address: ME, networks: ["base"], before: "301234567:12" }, { address: SOL, networks: ["sol"], before: "0x1f4" },
+      { address: ME, networks: ["base", "polygon"], before: "0x1f4" }, { address: ME, networks: ["base"], before: "latest" }, { address: ME, networks: ["base"], before: 500 }]) {
+      expect((await app.call(anna, "wallet_moves", wrong)).status).toBe(400);
+    }
+    expect(asked).toEqual([]);
   });
 });
 

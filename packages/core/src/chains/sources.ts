@@ -18,7 +18,7 @@ import { stableId } from "../id.ts";
 import type { Minor } from "../money.ts";
 import { type Family, tronAddress } from "./address.ts";
 import { type Move, type Side, moveId, toApp } from "./moves.ts";
-import { type Network, type NetworkInfo, TOKENS, WRAPPED_SOL, networkOf, networksOf } from "./networks.ts";
+import { NETWORKS, type Network, type NetworkInfo, TOKENS, WRAPPED_SOL, networkOf, networksOf } from "./networks.ts";
 import { LATER_TOKEN_PROGRAM, TOKEN_PROGRAM, tokenAccount } from "./solana.ts";
 
 /**
@@ -53,7 +53,35 @@ export interface Look {
   silent: Network[];
   /** Networks the address was used on where nobody reads what happened: the server has no key for them. One that is never asked what happened isn't among these either. */
   unread?: Network[];
+  /**
+   * Every list that was read this time, by its name: a network, or on
+   * Solana, where each token is kept in a place of its own, "sol/" and that
+   * place. With it, how far back it was read; null when it was read to its
+   * beginning.
+   */
+  read?: Record<string, Reach | null>;
 }
+
+/** How far back a list of an address has been read: there is more before it. */
+export interface Reach {
+  /** What its source is asked for what comes before. Only the source knows what it says. */
+  from: string;
+  /** Whatever happened in the list from this moment on has been told. Unix seconds. */
+  since: number;
+}
+
+/** What happened earlier in one list of an address: a page of it, newest first. */
+export interface Page {
+  moves: Move[];
+  /** Null: this was the beginning of the list. */
+  reach: Reach | null;
+}
+
+/**
+ * Thrown by a source that can't tell what happened before a place: it was
+ * asked and answered with something else. Asking again won't help.
+ */
+export class NoWayBack extends Error {}
 
 /** A network the address was used on, and what can be told of it from outside: `state` is another whenever what the address holds there is, or how many transactions it has sent. */
 export interface Used {
@@ -64,10 +92,47 @@ export interface Used {
 }
 
 /** Asks our server what happened at an address, on the networks where that takes a key (`byServer`). */
-export type AskServer = (address: string, used: readonly Used[]) => Promise<Pick<Required<Look>, "moves" | "silent" | "unread">>;
+export type AskServer = (address: string, used: readonly Used[]) => Promise<Pick<Required<Look>, "moves" | "silent" | "unread"> & Pick<Look, "read">>;
 
 /** How many of the latest transactions are asked for. */
 const LATEST = 50;
+/** As many at once when it is asked what happened earlier, where an index gives that many. */
+const EARLIER = 200;
+/** What TON's index gives at most. */
+const EARLIER_TON = 100;
+/** A page of Bitcoin's and Litecoin's indexes has this many, or twice as many when it is the first. */
+const COINS_PAGE = 25;
+
+/** What a list is called: the network alone, or with the place of a token on Solana. */
+export const listOf = (network: Network, account?: string): string => (account === undefined ? network : `${network}/${account}`);
+
+/** The network of a list, and the place of a token when it is one of those. */
+export function listed(name: string): { network: Network; account?: string } {
+  const [network, account] = name.split("/") as [Network, string?];
+  return account === undefined ? { network } : { network, account };
+}
+
+/**
+ * Lists of one address that are asked for apart, each newest first and cut
+ * off after `limit` rows: together they tell everything only down to where
+ * the first of the cut ones ends. Returns that place, by `at` (a block, or
+ * a time), or 0 when none was cut: then this is all there is. Rows that
+ * don't say where they are can't be told apart from that, so a cut list of
+ * them is an answer nobody can read.
+ */
+function wholeFrom(lists: readonly (readonly Json[])[], limit: number, at: (row: Json) => number): number {
+  const ends = lists.filter((rows) => rows.length >= limit).map((rows) => Math.min(...rows.map(at)));
+  if (ends.some((end) => !Number.isFinite(end) || end <= 0)) throw new AskError(502);
+  return Math.max(0, ...ends);
+}
+
+/**
+ * Where to go on from, after lists that were whole from `whole` on. That
+ * place is asked about again, since some of it may be past the cut. Only
+ * when nothing but that place came does the next question begin below it:
+ * it would be asked for ever otherwise.
+ */
+const below = (whole: number, asked: number | undefined): string => String(asked !== undefined && whole >= asked ? whole - 1 : whole);
 
 type Json = Record<string, unknown>;
 const object = (value: unknown): Json => (typeof value === "object" && value !== null ? value as Json : {});
@@ -103,11 +168,33 @@ function holdings(info: NetworkInfo, coin: Minor, tokens: readonly Holding[]): H
 export function look(ask: Ask, family: Family, address: string, now: number, askServer?: AskServer): Promise<Look> {
   switch (family) {
     case "ton": return lookTon(ask, address);
-    case "btc": return lookCoins(ask, "btc", address, now, ["https://mempool.space/api", "https://blockstream.info/api"]);
-    case "ltc": return lookCoins(ask, "ltc", address, now, ["https://litecoinspace.org/api"]);
+    case "btc": return lookCoins(ask, "btc", address, now, COINS.btc);
+    case "ltc": return lookCoins(ask, "ltc", address, now, COINS.ltc);
     case "tron": return lookTron(ask, address);
     case "evm": return lookEvm(ask, address, askServer);
     case "sol": return lookSol(ask, address, askServer);
+  }
+}
+
+/** The indexes of Bitcoin and Litecoin: the next is asked when one doesn't answer. */
+const COINS = { btc: ["https://mempool.space/api", "https://blockstream.info/api"], ltc: ["https://litecoinspace.org/api"] } as const;
+
+/**
+ * What happened in a list before the place its source named (`Reach.from`),
+ * for the lists the device reads for itself. Those of the networks that
+ * take a key are for our server to read: it is asked with the same place.
+ */
+export async function lookBack(ask: Ask, address: string, name: string, from: string, now: number): Promise<Page> {
+  const { network } = listed(name);
+  const info = NETWORKS.find(({ id }) => id === network);
+  if (!info || info.byServer) throw new NoWayBack(name);
+  switch (network) {
+    case "ton":
+      if (!/^\d{1,20}$/.test(from)) throw new NoWayBack(from);
+      return eventsTon(ask, address, EARLIER_TON, from);
+    case "btc": case "ltc": return backCoins(ask, network, address, from, now, COINS[network]);
+    case "tron": return pageTron(ask, `https://api.trongrid.io/v1/accounts/${address}`, EARLIER, from);
+    default: return pageEvm(ask, info, address, EARLIER, from);
   }
 }
 
@@ -128,13 +215,26 @@ async function lookTon(ask: Ask, address: string): Promise<Look> {
     return token ? [{ network: "ton", currency: token.currency, amount: toApp(string(entry.balance), token.decimals, token.currency) }] : [];
   });
   const all = holdings(info, toApp(number(account.balance), info.decimals, info.coin), held);
-  let events: Json[];
   try {
-    events = list(object(await orNothing(ask(`${base}/events?limit=${LATEST}`))).events);
+    const page = await eventsTon(ask, address, LATEST);
+    return { holdings: all, moves: page.moves, silent: [], read: { ton: page.reach } };
   } catch {
     // What it holds is known by now: that much is told, and that the rest isn't.
     return { holdings: all, moves: [], silent: ["ton"] };
   }
+}
+
+/** The latest events of an address, or those before one of them: the index says itself where the next ones begin. */
+async function eventsTon(ask: Ask, address: string, limit: number, before?: string): Promise<Page> {
+  const told = object(await orNothing(ask(`https://tonapi.io/v2/accounts/${address}/events?limit=${limit}${before === undefined ? "" : `&before_lt=${before}`}`)));
+  const events = list(told.events);
+  const from = string(told.next_from);
+  const last = events.at(-1);
+  return { moves: movesTon(events, address), reach: last && events.length >= limit && /^[1-9]\d*$/.test(from) ? { from, since: number(last.timestamp) } : null };
+}
+
+function movesTon(events: readonly Json[], address: string): Move[] {
+  const info = networkOf("ton");
   const moves: Move[] = [];
   for (const event of events) {
     // What the index itself calls a fraud is not shown: an address gets such "gifts" unasked.
@@ -187,7 +287,7 @@ async function lookTon(ask: Ask, address: string): Promise<Look> {
     if (paid && number(event.extra) < 0) paid.fee = { amount: toApp(-number(event.extra), info.decimals, info.coin), currency: info.coin, from: address };
     for (const move of made) moves.push(Object.keys(names).length > 0 ? { ...move, names } : move);
   }
-  return { holdings: all, moves, silent: [] };
+  return moves;
 }
 
 // Bitcoin and Litecoin
@@ -214,24 +314,47 @@ async function lookCoins(ask: Ask, id: "btc" | "ltc", address: string, now: numb
       const balance = stats.reduce((sum, part) => sum + number(part.funded_txo_sum) - number(part.spent_txo_sum), 0);
       const held = holdings(info, toApp(Math.round(balance), 8, info.coin), []);
       half ??= { holdings: held, moves: [], silent: [id] };
-      const moves = list(await ask(`${host}/address/${address}/txs`)).map((tx): Move => {
-        const status = object(tx.status);
-        const hash = string(tx.txid);
-        return {
-          id: moveId(id, hash), network: id, hash, currency: info.coin,
-          time: status.confirmed === true ? number(status.block_time) : now,
-          ...(status.confirmed === true ? {} : { pending: true }),
-          from: sides(list(tx.vin).map((input) => object(input.prevout)), info.coin),
-          to: sides(list(tx.vout), info.coin),
-          fee: { amount: toApp(Math.round(number(tx.fee)), 8, info.coin), currency: info.coin },
-        };
-      });
-      return { holdings: held, moves, silent: [] };
+      const page = pageCoins(id, list(await ask(`${host}/address/${address}/txs`)), now);
+      return { holdings: held, moves: page.moves, silent: [], read: { [id]: page.reach } };
     } catch (error) {
       failure = error;
     }
   }
   if (half) return half;
+  throw failure;
+}
+
+/** Transactions as an index of Bitcoin's kind lists them, newest first. The ones before are asked for by the last that is in a block. */
+function pageCoins(id: "btc" | "ltc", txs: readonly Json[], now: number): Page {
+  const info = networkOf(id);
+  const moves = txs.map((tx): Move => {
+    const status = object(tx.status);
+    const hash = string(tx.txid);
+    return {
+      id: moveId(id, hash), network: id, hash, currency: info.coin,
+      time: status.confirmed === true ? number(status.block_time) : now,
+      ...(status.confirmed === true ? {} : { pending: true }),
+      from: sides(list(tx.vin).map((input) => object(input.prevout)), info.coin),
+      to: sides(list(tx.vout), info.coin),
+      fee: { amount: toApp(Math.round(number(tx.fee)), 8, info.coin), currency: info.coin },
+    };
+  });
+  const inBlocks = txs.filter((tx) => object(tx.status).confirmed === true);
+  const last = inBlocks.at(-1);
+  // A page that isn't full was the last one. A full one that was the last as well is followed by an empty one.
+  return { moves, reach: last && inBlocks.length >= COINS_PAGE ? { from: string(last.txid), since: number(object(last.status).block_time) } : null };
+}
+
+async function backCoins(ask: Ask, id: "btc" | "ltc", address: string, from: string, now: number, hosts: readonly string[]): Promise<Page> {
+  if (!/^[0-9a-f]{64}$/.test(from)) throw new NoWayBack(from);
+  let failure: unknown;
+  for (const host of hosts) {
+    try {
+      return pageCoins(id, list(await ask(`${host}/address/${address}/txs/chain/${from}`)), now);
+    } catch (error) {
+      failure = error;
+    }
+  }
   throw failure;
 }
 
@@ -247,16 +370,34 @@ async function lookTron(ask: Ask, address: string): Promise<Look> {
   }));
   const all = holdings(info, toApp(number(account.balance), info.decimals, info.coin), held);
   try {
-    return { holdings: all, moves: await movesTron(ask, base), silent: [] };
+    const page = await pageTron(ask, base, LATEST);
+    return { holdings: all, moves: page.moves, silent: [], read: { tron: page.reach } };
   } catch {
     // What it holds is known by now: that much is told, and that the rest isn't.
     return { holdings: all, moves: [], silent: ["tron"] };
   }
 }
 
-async function movesTron(ask: Ask, base: string): Promise<Move[]> {
+/**
+ * What an address did with the coin and with tokens: two lists, the latest
+ * of each, or what happened up to a moment (in milliseconds, as the index
+ * counts). Asked about a moment, it gives only what the two tell whole.
+ */
+async function pageTron(ask: Ask, base: string, limit: number, until?: string): Promise<Page> {
+  if (until !== undefined && !/^\d{1,16}$/.test(until)) throw new NoWayBack(until);
+  const more = until === undefined ? "" : `&max_timestamp=${until}`;
+  const rows = async (path: string) => list(object(await ask(`${base}/${path}?limit=${limit}&only_confirmed=true${more}`)).data);
+  const lists = [await rows("transactions"), await rows("transactions/trc20")] as const;
+  const at = (row: Json) => number(row.block_timestamp);
+  if (until !== undefined && lists.flat().some((row) => at(row) > Number(until))) throw new NoWayBack("tron");
+  const whole = wholeFrom(lists, limit, at);
+  // The latest are all shown, the ones past the cut as well: what is missing between them comes with the page before.
+  const [own, tokens] = until === undefined ? lists : [lists[0].filter((row) => at(row) >= whole), lists[1].filter((row) => at(row) >= whole)];
+  return { moves: movesTron(own, tokens), reach: whole > 0 ? { from: below(whole, until === undefined ? undefined : Number(until)), since: Math.floor(whole / 1000) } : null };
+}
+
+function movesTron(own: readonly Json[], tokens: readonly Json[]): Move[] {
   const info = networkOf("tron");
-  const own = list(object(await ask(`${base}/transactions?limit=${LATEST}&only_confirmed=true`)).data);
   const moves: Move[] = [];
   /** What each transaction cost its sender, for the transfers of tokens, which are listed apart. */
   const fees = new Map<string, NonNullable<Move["fee"]>>();
@@ -277,7 +418,6 @@ async function movesTron(ask: Ask, base: string): Promise<Move[]> {
       ...(fee.amount > 0 ? { fee } : {}),
     });
   }
-  const tokens = list(object(await ask(`${base}/transactions/trc20?limit=${LATEST}&only_confirmed=true`)).data);
   tokens.forEach((transfer, i) => {
     const token = TOKENS.tron[string(object(transfer.token_info).address)];
     const hash = string(transfer.transaction_id);
@@ -332,7 +472,8 @@ async function lookEvm(ask: Ask, address: string, askServer?: AskServer): Promis
     const all = holdings(info, coin, held);
     if (info.byServer) return { holdings: all, moves: [], silent: [], used: { network: info.id, state: stableId("s", units(1), units(0), ...contracts.map((_, i) => units(i + 2))) } };
     try {
-      return { holdings: all, moves: await movesEvm(ask, info, address), silent: [] };
+      const page = await pageEvm(ask, info, address, LATEST);
+      return { holdings: all, moves: page.moves, silent: [], read: { [info.id]: page.reach } };
     } catch {
       return { holdings: all, moves: [], silent: [info.id] };
     }
@@ -342,25 +483,44 @@ async function lookEvm(ask: Ask, address: string, askServer?: AskServer): Promis
   // The server is asked about all of them at once, when it is known which they are.
   const rest = answered.flatMap((one) => one.used ?? []);
   const networks = rest.map(({ network }) => network);
-  const told = rest.length === 0 || !askServer ? { moves: [], silent: [], unread: networks }
+  const told: Awaited<ReturnType<AskServer>> = rest.length === 0 || !askServer ? { moves: [], silent: [], unread: networks }
     : await askServer(address, rest).catch(() => ({ moves: [], silent: networks, unread: [] }));
+  const read: NonNullable<Look["read"]> = Object.assign({}, ...answered.map((one) => one.read), told.read);
   return {
     holdings: answered.flatMap((one) => one.holdings), silent: [...answered.flatMap((one) => one.silent), ...told.silent],
     moves: newestFirst([...answered.flatMap((one) => one.moves), ...told.moves]), ...(told.unread.length > 0 && { unread: told.unread }),
+    ...(Object.keys(read).length > 0 && { read }),
   };
 }
 
-async function movesEvm(ask: Ask, info: NetworkInfo, address: string): Promise<Move[]> {
-  const index = (action: string) => ask(`https://api.routescan.io/v2/network/mainnet/evm/${info.chain}/etherscan/api?module=account&action=${action}&address=${address}&page=1&offset=${LATEST}&sort=desc`);
+/**
+ * What an address did with the coin and with tokens at the keyless index:
+ * two lists, the latest of each, or what happened up to a block. Asked
+ * about a block, it gives only what the two tell whole.
+ */
+async function pageEvm(ask: Ask, info: NetworkInfo, address: string, limit: number, until?: string): Promise<Page> {
+  if (until !== undefined && !/^\d{1,12}$/.test(until)) throw new NoWayBack(until);
+  const index = (action: string) => ask(`https://api.routescan.io/v2/network/mainnet/evm/${info.chain}/etherscan/api?module=account&action=${action}&address=${address}&page=1&offset=${limit}&sort=desc${until === undefined ? "" : `&endblock=${until}`}`);
   // With nothing to list the list is empty; a refusal comes as words where the list would be.
   const rows = async (action: string) => {
     const { result } = object(await index(action));
     if (!Array.isArray(result)) throw new AskError(502);
     return list(result);
   };
+  const lists = [await rows("txlist"), await rows("tokentx")] as const;
+  const at = (row: Json) => number(row.blockNumber);
+  // An index that tells of later blocks than it was asked about doesn't go back by blocks.
+  if (until !== undefined && lists.flat().some((row) => at(row) > Number(until))) throw new NoWayBack(info.id);
+  const whole = wholeFrom(lists, limit, at);
+  const [txs, transfers] = until === undefined ? lists : [lists[0].filter((row) => at(row) >= whole), lists[1].filter((row) => at(row) >= whole)];
+  const reach = whole > 0 ? { from: below(whole, until === undefined ? undefined : Number(until)), since: wholeFrom(lists, limit, (row) => number(row.timeStamp)) } : null;
+  return { moves: movesEvm(info, txs, transfers), reach };
+}
+
+function movesEvm(info: NetworkInfo, txs: readonly Json[], transfers: readonly Json[]): Move[] {
   const moves: Move[] = [];
   const fees = new Map<string, NonNullable<Move["fee"]>>();
-  for (const tx of await rows("txlist")) {
+  for (const tx of txs) {
     const hash = string(tx.hash);
     const from = string(tx.from).toLowerCase();
     const fee = { amount: toApp(BigInt(string(tx.gasUsed) || "0") * BigInt(string(tx.gasPrice) || "0"), info.decimals, info.coin), currency: info.coin, from };
@@ -373,7 +533,6 @@ async function movesEvm(ask: Ask, info: NetworkInfo, address: string): Promise<M
       ...(fee.amount > 0 ? { fee } : {}),
     });
   }
-  const transfers = await rows("tokentx");
   transfers.forEach((transfer, i) => {
     const token = TOKENS[info.id][string(transfer.contractAddress).toLowerCase()];
     const hash = string(transfer.hash);
@@ -447,5 +606,8 @@ async function lookSol(ask: Ask, address: string, askServer?: AskServer): Promis
     { network: "sol", state: stableId("s", String(lamports)) },
     ...accounts.flatMap((account, i): Used[] => (units[i] === null ? [] : [{ network: "sol", account, state: stableId("s", units[i]!) }])),
   ]).catch((): Awaited<ReturnType<AskServer>> => ({ moves: [], silent: ["sol"], unread: [] }));
-  return { ...seen, moves: newestFirst([...new Map(told.moves.map((move) => [move.id, move])).values()]), silent: told.silent, ...(told.unread.length > 0 && { unread: told.unread }) };
+  return {
+    ...seen, moves: newestFirst([...new Map(told.moves.map((move) => [move.id, move])).values()]), silent: told.silent, ...(told.unread.length > 0 && { unread: told.unread }),
+    ...(told.read && { read: told.read }),
+  };
 }

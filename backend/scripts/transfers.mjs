@@ -14,7 +14,7 @@
 
 import { TOKEN_PROGRAM, tokenAccount } from "../../packages/core/src/chains/index.ts";
 import { movesSolana } from "../../packages/server/src/solana.ts";
-import { questionsAbout } from "../../packages/server/src/wallets.ts";
+import { movesTold, pageSolana, questionsAbout } from "../../packages/server/src/wallets.ts";
 import { costOf, turnFor } from "../src/transfers.ts";
 
 const key = (process.env.ALCHEMY_KEY ?? "").trim();
@@ -178,3 +178,43 @@ for (const [what, at] of [["the wallet itself", FOUNDER], ["where its dollars ar
 }
 const several = await Promise.all([FOUNDER, purse, FOUNDER, purse].map((at) => ask(NODE, questionsAbout("sol", at), bearer)));
 console.log(`  four at once, as a phone asks: ${several.map((answer) => `${answer.status} ${answer.said?.[0]?.result?.data?.length ?? refused(answer)} (${answer.ms} ms)`).join(" | ")}`);
+
+// What came before the latest is asked for from the place the page before ended at: a block where transfers come by blocks, and on
+// Solana whatever the index names. Does the index take that place the way the server does? Nothing later may come back, and what
+// stands at the place itself has to come again: some of it may have been past the cut.
+console.log("\nwhat came before the latest");
+const base = async (before) => {
+  const answer = await ask("https://base-mainnet.g.alchemy.com/v2", questionsAbout("base", KNOWN, before), bearer);
+  const parts = (Array.isArray(answer.said) ? [...answer.said] : []).sort((a, b) => a.id - b.id).map((part) => part?.result);
+  const blocks = parts.slice(0, 2).flatMap((part) => (part?.transfers ?? []).map(({ blockNum }) => Number(blockNum)));
+  let page = null;
+  let failed = "";
+  try { page = movesTold("base", parts, before); } catch (error) { failed = `${error?.constructor?.name}: ${clean(error?.message ?? "")}`; }
+  return { answer, blocks, page, failed };
+};
+const where = (reach) => (reach ? `then from block ${Number(reach.from)}, ${new Date(reach.since * 1000).toISOString().slice(0, 10)}` : "then no more");
+const latest = await base();
+console.log(`  Base, the latest: ${latest.answer.status}, ${latest.blocks.length} rows, ${latest.page ? `${latest.page.moves.length} transfers, ${where(latest.page.reach)}` : `not read (${latest.failed || refused(latest.answer)})`}`);
+if (latest.page?.reach) {
+  const from = latest.page.reach.from;
+  const earlier = await base(from);
+  const told = new Set(latest.page.moves.map(({ id }) => id));
+  const span = earlier.blocks.length ? `in blocks ${Math.min(...earlier.blocks)} to ${Math.max(...earlier.blocks)}` : "";
+  console.log(`  Base, up to block ${Number(from)}: ${earlier.answer.status}, ${earlier.blocks.length} rows ${span}, ${earlier.blocks.filter((block) => block === Number(from)).length} of them in that very block; ${
+    earlier.page ? `${earlier.page.moves.length} transfers, ${earlier.page.moves.filter(({ id }) => told.has(id)).length} of them told before, ${where(earlier.page.reach)}` : `not read (${earlier.failed || refused(earlier.answer)})`}`);
+}
+/** How a place is written, without what it says. */
+const written = (place) => (typeof place === "string" ? place.replace(/\d/g, "9").replace(/[a-z]/gi, "a").slice(0, 40) : String(place));
+const first = await solana(questionsAbout("sol", FOUNDER));
+const head = first.said?.[0]?.result;
+const reached = Array.isArray(head?.data) ? pageSolana(FOUNDER, FOUNDER, head) : null;
+console.log(`  Solana, the latest: ${first.status}, ${head?.data?.length ?? refused(first)} transactions; where the ones before begin is written ${written(head?.paginationToken)}, which the server ${reached?.reach ? "takes" : "doesn't take"}`);
+if (reached?.reach) {
+  const next = await solana(questionsAbout("sol", FOUNDER, reached.reach.from));
+  const more = next.said?.[0]?.result;
+  const names = (list) => (Array.isArray(list) ? list : []).map((tx) => tx?.transaction?.signatures?.[0]);
+  const [was, came] = [names(head.data), names(more?.data)];
+  const times = (Array.isArray(more?.data) ? more.data : []).map(({ blockTime }) => blockTime);
+  console.log(`  Solana, before that place: ${next.status}, ${Array.isArray(more?.data) ? `${came.length} transactions, ${came.filter((name) => was.includes(name)).length} of them told before, the newest ${
+    times.length === 0 ? "none" : times[0] <= head.data.at(-1).blockTime ? "no later than the oldest before" : "LATER than the oldest before"}; then ${written(more?.paginationToken)}` : refused(next)}`);
+}

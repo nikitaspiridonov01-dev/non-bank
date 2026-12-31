@@ -1,13 +1,15 @@
-// What the public indexes of the networks would answer about four wallets,
+// What the public indexes of the networks would answer about five wallets,
 // made up for the demo: one on TON, one of Bitcoin, one of Ethereum and its
-// kin, which was used on Base too, and one of Solana. On the last two the
-// server asks what happened. Each answer has the shape its index gives it,
+// kin, which was used on Base too, one of Solana, and one of TRON that has
+// been paid in dollars for three years: there is more of it than an index
+// tells at once, and the rest is asked for a page at a time. On Base and
+// Solana the server asks what happened. Each answer has the shape its index gives it,
 // so the app and the server read them the way they read the real ones
 // (packages/core/src/chains/sources.ts, packages/server/src/wallets.ts and
 // solana.ts).
 // About any other address the indexes are silent here: the demo asks nobody.
 
-import { TOKEN_PROGRAM, WRAPPED_SOL, shown, toBase58, tokenAccount } from "@nonbank/core/chains";
+import { TOKEN_PROGRAM, WRAPPED_SOL, shown, toBase58, tokenAccount, tronAddress } from "@nonbank/core/chains";
 import type { AskIndex } from "@nonbank/server";
 import type { Services } from "../data/store.ts";
 import { savedCc } from "./cc.ts";
@@ -73,6 +75,58 @@ function bitcoin(path: string, now: number): unknown {
     tx(2, 10.2, [[BTC_FROM, 500_000]], [[BTC, 250_000], [BTC_FROM_REST, 249_000]], 1_000),
     tx(3, 21, [[BTC_FROM, 121_000]], [[BTC, 120_000]], 1_000),
   ];
+}
+
+// TRON. Its index writes an address in hex where it tells of the coin, and the usual way where it tells of tokens.
+
+const tronHex = (seed: string) => `41${hex(seed, 40)}`;
+const TRON_HEX = tronHex("7a11e9c3");
+const TRON = tronAddress(TRON_HEX);
+const [TRON_CLIENT, TRON_LANDLORD, TRON_EXCHANGE, TRON_FRIEND, TRON_SHOP] = ["c11e47", "4e47", "e8c4a9", "f00d", "6a3b"].map(tronHex) as [string, string, string, string, string];
+const USDT_ON_TRON = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+const SUN = 1_000_000;
+
+/**
+ * Everything that happened there in three years, newest first. Month by
+ * month: paid twice, the rent, small things every few days, something to
+ * an exchange every other month, and the coin itself bought to pay for
+ * the transfers with.
+ */
+function tronHistory(): { days: number; from: string; to: string; dollars?: number; coins?: number }[] {
+  const all: ReturnType<typeof tronHistory> = [];
+  for (let month = 0; month < 36; month += 1) {
+    const start = month * 30.4;
+    all.push({ days: start + 0.8, from: TRON_EXCHANGE, to: TRON_HEX, coins: 150 });
+    all.push({ days: start + 1.3, from: TRON_CLIENT, to: TRON_HEX, dollars: 1400 + ((month * 37) % 250) });
+    all.push({ days: start + 3.1, from: TRON_HEX, to: TRON_LANDLORD, dollars: 650 });
+    for (let n = 0; n < 9; n += 1) {
+      all.push({ days: start + 2.4 + n * 3.1 + ((month * 7 + n * 13) % 10) / 10, from: TRON_HEX, to: n % 3 === 0 ? TRON_FRIEND : TRON_SHOP, dollars: 12 + ((month * 11 + n * 29) % 70) });
+    }
+    all.push({ days: start + 16.2, from: TRON_CLIENT, to: TRON_HEX, dollars: 1250 + ((month * 53) % 300) });
+    if (month % 2 === 0) all.push({ days: start + 20.5, from: TRON_HEX, to: TRON_EXCHANGE, dollars: 800 + ((month * 91) % 400) });
+  }
+  return all.sort((a, b) => a.days - b.days);
+}
+
+/** As the index answers: what the address holds, or one of its two lists, as many as asked for and none later than asked. */
+function tron(path: string, query: URLSearchParams, now: number): unknown {
+  if (path === "") return { success: true, data: [{ address: TRON_HEX, balance: 118.4 * SUN, trc20: [{ [USDT_ON_TRON]: "2480500000" }] }] };
+  const until = Number(query.get("max_timestamp") ?? Infinity);
+  const rows = tronHistory().map((one, n) => ({ ...one, at: (now - Math.round(one.days * DAY)) * 1000, hash: hex(`${n.toString(16).padStart(4, "0")}7c`, 64) }))
+    .filter(({ at }) => at <= until);
+  const page = <T>(all: T[]) => ({ success: true, data: all.slice(0, Number(query.get("limit") ?? 20)) });
+  if (path === "/transactions/trc20") {
+    return page(rows.filter(({ dollars }) => dollars !== undefined).map(({ hash, at, from, to, dollars }) => ({
+      transaction_id: hash, block_timestamp: at, from: tronAddress(from), to: tronAddress(to), type: "Transfer", value: String(dollars! * 1_000_000),
+      token_info: { address: USDT_ON_TRON, symbol: "USDT", decimals: 6, name: "Tether USD" },
+    })));
+  }
+  // Its own transactions: the coin it was sent, and the calls of the token's contract that its own transfers of dollars were made by, each with what it cost.
+  return page(rows.filter(({ coins, from }) => coins !== undefined || from === TRON_HEX).map(({ hash, at, from, to, coins }) => ({
+    txID: hash, block_timestamp: at, ret: [{ contractRet: "SUCCESS", fee: coins === undefined ? 13.4 * SUN : 1.1 * SUN }],
+    raw_data: { contract: [coins === undefined ? { type: "TriggerSmartContract", parameter: { value: { owner_address: from, contract_address: tronHex("a614f803") } } }
+      : { type: "TransferContract", parameter: { value: { owner_address: from, to_address: to, amount: coins * SUN } } }] },
+  })));
 }
 
 // Ethereum and its kin
@@ -217,7 +271,7 @@ export const demoIndex: AskIndex = async (network, questions) => {
 };
 
 /** The addresses to try, as their owners would paste them. */
-export const SAMPLE_WALLETS: readonly string[] = [shown({ family: "ton", address: TON }), BTC, EVM, SOL];
+export const SAMPLE_WALLETS: readonly string[] = [shown({ family: "ton", address: TON }), BTC, EVM, SOL, TRON];
 
 function answer(url: string, body: string | undefined): unknown {
   const { host, pathname, searchParams } = new URL(url);
@@ -237,6 +291,10 @@ function answer(url: string, body: string | undefined): unknown {
   if (host === "api.routescan.io") {
     const chain = /\/evm\/(\d+)\//.exec(pathname)?.[1] ?? "";
     return searchParams.get("address") === EVM ? routescan(chain, searchParams.get("action") ?? "", now) : null;
+  }
+  if (host === "api.trongrid.io") {
+    const path = after(`/v1/accounts/${TRON}`);
+    return path === null ? null : tron(path, searchParams, now);
   }
   // Another index of a network: asked about nothing it has here.
   return /blockstream\.info|litecoinspace\.org|trongrid\.io/.test(host) ? null : undefined;

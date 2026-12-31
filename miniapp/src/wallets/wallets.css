@@ -57,6 +57,11 @@
 .wallet-place h3 { padding: 8px 4px; font: 500 14px/1.3 var(--text); color: var(--ink-3); }
 .wallet-says { margin: 10px 4px 0; font-size: 13px; line-height: 1.4; color: var(--ink-3); }
 .wallet-fresh { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+/* Earlier transfers are on their way: a square that blinks, as a cursor does while something is being typed out. */
+.wallet-earlier { display: flex; align-items: center; gap: 8px; }
+.wallet-earlier::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--accent); animation: wallet-blink 1s steps(2, jump-none) infinite; }
+@keyframes wallet-blink { to { opacity: 0.25; } }
+.wallet-whole { text-align: center; }
 .wallet-fresh .link { flex: none; }
 .wallet-fresh .link:disabled { color: var(--ink-3); }
 

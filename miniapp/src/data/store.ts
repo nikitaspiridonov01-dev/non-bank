@@ -1570,5 +1570,5 @@ interface Cache {
 
 /** Several Telegram accounts may use the same phone. */
 function prefixed(store: LocalStore, prefix: string): LocalStore {
-  return { get: (key) => store.get(prefix + key), set: (key, value) => store.set(prefix + key, value) };
+  return { get: (key) => store.get(prefix + key), set: (key, value) => store.set(prefix + key, value), roomy: store.roomy };
 }

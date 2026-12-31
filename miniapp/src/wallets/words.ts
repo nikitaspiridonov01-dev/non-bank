@@ -58,7 +58,15 @@ const en = {
   holds: "Holds",
   transfers: "Transfers",
   noTransfers: "No transfers here yet.",
-  latestOnly: "The latest transfers are here. Earlier ones aren’t fetched yet.",
+  /** Under the list, while what happened before the latest is being read, and when it can't be just now. */
+  earlierComing: "Fetching earlier transfers…",
+  earlierLate: "Earlier transfers haven’t come through yet.",
+  earlierRetry: "Try again",
+  /** An index that doesn't tell what came before; and a device with room for only so many. */
+  earlierShort: (names: string) => `${names}: earlier transfers can’t be read.`,
+  earlierShortOne: "Earlier transfers can’t be read.",
+  latestMany: (n: number) => `The latest ${n.toLocaleString("en")} transfers are shown.`,
+  wholeHistory: "That’s the whole history of this address.",
   silent: (names: string) => `${names}: the latest transfers couldn’t be fetched just now.`,
   silentOne: "The latest transfers couldn’t be fetched just now.",
   /** Networks of an address where nobody tells what happened: said once, in place of a list that would never come. */

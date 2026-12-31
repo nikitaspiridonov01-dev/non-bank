@@ -84,7 +84,7 @@ describe("an address of TON", () => {
   });
 
   it("is empty, not broken, when it was never used", async () => {
-    expect(await look(index({}).ask, "ton", ME, 9000)).toEqual({ holdings: [{ network: "ton", currency: "GRAM", amount: 0 }], moves: [], silent: [] });
+    expect(await look(index({}).ask, "ton", ME, 9000)).toEqual({ holdings: [{ network: "ton", currency: "GRAM", amount: 0 }], moves: [], silent: [], read: { ton: null } });
   });
 
   it("fails when the index does", async () => {
@@ -150,7 +150,7 @@ describe("an address of Bitcoin", () => {
   it("is Litecoin's the same way, at Litecoin's own index", async () => {
     const { ask } = index({ "https://litecoinspace.org/api/address/ltc1qme": { chain_stats: { funded_txo_sum: 123_456_789, spent_txo_sum: 0 } }, "https://litecoinspace.org/api/address/ltc1qme/txs": [] });
     // Eight decimals of the network, four in the app.
-    expect(await look(ask, "ltc", "ltc1qme", 9000)).toEqual({ holdings: [{ network: "ltc", currency: "LTC", amount: 12_346 }], moves: [], silent: [] });
+    expect(await look(ask, "ltc", "ltc1qme", 9000)).toEqual({ holdings: [{ network: "ltc", currency: "LTC", amount: 12_346 }], moves: [], silent: [], read: { ltc: null } });
   });
 });
 
@@ -203,7 +203,7 @@ describe("an address of TRON", () => {
   it("is empty before its first transaction", async () => {
     const empty = { success: true, data: [] };
     const seen = await look(index({ [base]: empty }).ask, "tron", ME, 9000);
-    expect(seen).toEqual({ holdings: [{ network: "tron", currency: "TRX", amount: 0 }], moves: [], silent: [] });
+    expect(seen).toEqual({ holdings: [{ network: "tron", currency: "TRX", amount: 0 }], moves: [], silent: [], read: { tron: null } });
   });
 });
 

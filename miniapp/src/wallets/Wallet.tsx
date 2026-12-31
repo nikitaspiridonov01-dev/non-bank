@@ -21,7 +21,7 @@ import { SEEN_MS } from "./watch.ts";
 import { w } from "./words.ts";
 import "./wallets.css";
 
-/** As many transfers as an index gives at once (see `look` in the core). */
+/** As many transfers as an index gives at once (see `look` in the core): with fewer listed nobody wonders whether that is all. */
 const FULL = 50;
 /** The coins that float by the cat: the ones the wallet holds most of, on all its networks together. */
 const AFLOAT = 3;
@@ -65,7 +65,7 @@ export function WalletScreen({ id }: { id: string }) {
       </div>
     );
   }
-  const { wallet, holdings, silent, unread, at, busy, failed } = seen;
+  const { wallet, holdings, silent, unread, at, busy, failed, earlier, cut, most } = seen;
   const name = walletName(wallet);
   const coin = coinOf(wallet.family);
   const some = held(holdings);
@@ -179,13 +179,22 @@ export function WalletScreen({ id }: { id: string }) {
           {/* With none to list where a network told nothing of what happened, or is never asked, "none" would be a guess: what is said above is all there is to say. */}
           {at > 0 && (moves > 0 || (silent.length === 0 && plain.length === 0)) && (
             <Section title={w.transfers}>
-              {moves === 0 ? <p className="home-none">{w.noTransfers}</p> : (
+              {moves === 0 ? <p className="home-none">{earlier === "reading" ? w.earlierComing : w.noTransfers}</p> : (
                 <Long groups={days} head={({ date }) => day(date)}>
                   {({ shown }) => <MoveRow shown={shown} wallet={wallet} onClick={() => nav.open({ name: "wallets", move: shown.move.id })} />}
                 </Long>
               )}
-              {/* An index gives its latest at once: with that many listed there may well be earlier ones. */}
-              {moves >= FULL && <p className="wallet-says">{w.latestOnly}</p>}
+              {/* An index gives its latest at once; what came before is read on by itself, and the end of the list says how far that has got. */}
+              {moves > 0 && earlier === "reading" && <p className="wallet-says wallet-earlier" role="status">{w.earlierComing}</p>}
+              {earlier === "late" && (
+                <p className="wallet-says wallet-fresh">
+                  <span>{w.earlierLate}</span>
+                  <Tap className="link" onClick={() => watcher.resume(id)}>{w.earlierRetry}</Tap>
+                </p>
+              )}
+              {earlier === "short" && <p className="wallet-says">{several ? w.earlierShort(names(cut)) : w.earlierShortOne}</p>}
+              {earlier === "most" && <p className="wallet-says">{w.latestMany(most)}</p>}
+              {earlier === "whole" && moves >= FULL && silent.length === 0 && unread.length === 0 && <p className="wallet-says wallet-whole">{w.wholeHistory}</p>}
             </Section>
           )}
         </div>

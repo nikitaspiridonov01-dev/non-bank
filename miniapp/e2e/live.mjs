@@ -1228,6 +1228,116 @@ await run({
     same(page.errors, [], "errors");
   },
 
+  "what happened at an address long ago is read page after page and kept in the browser's own database: after a restart it is all there, and nobody is asked for it again": async () => {
+    const page = await enter(7305, "Wendy", undefined, undefined, (route) => route.fulfill({
+      contentType: "application/json", headers: { "access-control-allow-origin": "*" },
+      body: JSON.stringify({ base: "USD", updated_at: new Date().toISOString(), rates: { USD: 1, EUR: 0.9, USDT: 1, TRX: 4 } }),
+    }));
+    const ME = "TM6eu67jyEXUd2Gz4s9jekJtEuZrbNszJP";
+    const TETHER = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t";
+    const SHOP = "TXrVsWu5hRVEs6yENeoGg5dkAuGX4bnPR6";
+    // 430 payments in dollars, a day apart: the index gives fifty at once, and two hundred when it is asked what came before a moment.
+    const now = Date.now();
+    const all = Array.from({ length: 430 }, (_, n) => ({
+      transaction_id: n.toString(16).padStart(64, "0"), block_timestamp: now - 3_600_000 - n * 86_400_000, from: n % 7 === 0 ? SHOP : ME, to: n % 7 === 0 ? ME : SHOP,
+      value: String((n % 9 + 1) * 1_000_000), type: "Transfer", token_info: { address: TETHER, symbol: "USDT", decimals: 6 },
+    }));
+    /** What TRON's index was asked: which list, how many, and up to when. It stands in for the public one, which this test leaves in peace. */
+    const asked = [];
+    await page.route(/^https:\/\/api\.trongrid\.io\//, (route) => {
+      const url = new URL(route.request().url());
+      const list = url.pathname.endsWith("/trc20") ? "tokens" : url.pathname.endsWith("/transactions") ? "coin" : "account";
+      const [limit, until] = [Number(url.searchParams.get("limit")), url.searchParams.get("max_timestamp")];
+      asked.push([list, limit || "", until === null ? "" : "before"].join(" ").trim());
+      const body = list === "account" ? { success: true, data: [{ balance: 5_000_000, trc20: [{ [TETHER]: "250000000" }] }] }
+        : { success: true, data: list === "coin" ? [] : all.filter((row) => until === null || row.block_timestamp <= Number(until)).slice(0, limit) };
+      return route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify(body) });
+    });
+    /** What the browser's database keeps of the wallets, and what Telegram's store on the device does. */
+    const kept = () => page.evaluate(async () => {
+      const device = Object.entries(window.telegramStorage("device")).filter(([key, value]) => key.includes(".wallet.") && value !== "").length;
+      // Asking for a database that isn't there would make an empty one.
+      if (!(await indexedDB.databases()).some(({ name }) => name === "nonbank")) return { database: null, device };
+      return new Promise((resolve) => {
+        const open = indexedDB.open("nonbank");
+        open.onsuccess = () => {
+          const store = open.result.transaction("kept").objectStore("kept");
+          const [keys, values] = [store.getAllKeys(), store.getAll()];
+          values.onsuccess = () => {
+            open.result.close();
+            resolve({ database: keys.result.map((key, i) => [String(key).split(".")[1], values.result[i].moves.length, Object.keys(values.result[i].back).join()]), device });
+          };
+        };
+      });
+    });
+
+    await page.getByRole("button", { name: "Settings" }).click();
+    await setting(page, "Crypto wallets").click();
+    await page.getByRole("button", { name: "Add an address" }).click();
+    const form = page.locator(".sheet .wallet-form");
+    await form.locator("#wallet-address").fill(ME);
+    await form.getByRole("button", { name: "Add", exact: true }).click();
+    const wallet = page.locator(".layer.wallet");
+    await becomes(text(wallet.locator(".card-amount")), "$251.25", "what it holds");
+    // The latest fifty at once; then the rest by itself, two hundred at a time, until a page isn't full.
+    await becomes(text(wallet.locator(".wallet-whole")), "That’s the whole history of this address.", "all of it has been read", 30_000);
+    same(asked, ["account", "coin 50", "tokens 50", "coin 200 before", "tokens 200 before", "coin 200 before", "tokens 200 before"],
+      "the index was asked for the latest, and twice for what came before");
+    // Kept where there is room for it: in the browser's database, and not in the few megabytes Telegram gives a device.
+    await becomes(kept, { database: [["wallet", 430, "tron"]], device: 0 }, "all 430 are kept in the database", 12_000);
+
+    // Opened again so soon, the app shows all of it from there and asks nobody.
+    const before = asked.length;
+    await page.reload();
+    const near = page.locator(".home-page .section", { has: page.getByRole("heading", { name: "Wallets", exact: true }) });
+    await becomes(() => near.locator(".row").count(), 1, "the wallet is there after a restart");
+    await near.locator(".row").click();
+    await becomes(text(wallet.locator(".wallet-whole")), "That’s the whole history of this address.", "with its whole history");
+    await wallet.locator(".scroll").evaluate((node) => node.scrollTo(0, node.scrollHeight));
+    const oldest = () => wallet.locator(".day").last().evaluate((node, at) => new Date(Date.parse(node.innerText)).toDateString() === new Date(at).toDateString(), all.at(-1).block_timestamp);
+    await becomes(oldest, true, "down to the first of them, 429 days ago");
+    same(asked.length, before, "and the index wasn't asked again");
+
+    // A phone that an earlier version of the app left its latest three hundred on, in Telegram's store: they are shown at once, the rest is read, and all of it moves to the database.
+    await page.evaluate(() => new Promise((resolve) => {
+      const open = indexedDB.open("nonbank");
+      open.onsuccess = () => {
+        const change = open.result.transaction("kept", "readwrite");
+        const store = change.objectStore("kept");
+        const keys = store.getAllKeys();
+        keys.onsuccess = () => {
+          const key = keys.result[0];
+          const value = store.get(key);
+          value.onsuccess = () => {
+            const { back: _, ...was } = value.result;
+            const device = JSON.parse(localStorage.getItem("device") ?? "{}");
+            device[key] = JSON.stringify({ ...was, at: Date.now() - 60_000, moves: was.moves.slice(0, 300) });
+            localStorage.setItem("device", JSON.stringify(device));
+            store.delete(key);
+          };
+        };
+        change.oncomplete = () => { open.result.close(); resolve(); };
+      };
+    }));
+    same(await kept(), { database: [], device: 1 }, "as that version left it");
+    await page.reload();
+    await becomes(() => near.locator(".row").count(), 1, "the wallet is there");
+    await becomes(kept, { database: [["wallet", 430, "tron"]], device: 0 }, "read to its beginning again, and moved to where there is room", 30_000);
+    same(asked.slice(before), ["account", "coin 50", "tokens 50", "coin 200 before", "tokens 200 before", "coin 200 before", "tokens 200 before"], "asked once more, from the latest on");
+
+    // The database is taken from under the app, as a system does with one that was out of sight for long: the next thing to keep opens it anew.
+    await page.evaluate(() => new Promise((resolve, reject) => {
+      const gone = indexedDB.deleteDatabase("nonbank");
+      gone.onsuccess = () => resolve();
+      gone.onerror = gone.onblocked = () => reject(new Error("the database is held and can't be taken away"));
+    }));
+    same(await kept(), { database: null, device: 0 }, "nothing is kept anywhere");
+    await near.locator(".row").click();
+    await wallet.getByRole("button", { name: "Refresh", exact: true }).first().click();
+    await becomes(kept, { database: [["wallet", 430, "tron"]], device: 0 }, "what the app knows is kept again, in a database opened anew", 12_000);
+    same(page.errors, [], "errors");
+  },
+
   "what happened at an address on Base is asked by the server, whose key stays there: the phone is told, network by network, what came of it": async () => {
     const page = await enter(7302, "Walter", undefined, undefined, (route) => route.fulfill({
       contentType: "application/json", headers: { "access-control-allow-origin": "*" },

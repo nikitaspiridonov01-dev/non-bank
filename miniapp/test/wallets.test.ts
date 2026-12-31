@@ -12,10 +12,11 @@ import { Store } from "../src/data/store.ts";
 import { SAMPLE_WALLETS, demoFetch } from "../src/demo/chain.ts";
 import { fill } from "../src/demo/story.ts";
 import { CAST, World } from "../src/demo/world.ts";
+import { FEW, MANY, type Room, roomOf } from "../src/wallets/vault.ts";
 import { OLD_MS, Watcher } from "../src/wallets/watch.ts";
 import { titleOf, whoOf } from "../src/wallets/words.ts";
 
-const [TON, BTC, EVM, SOL] = SAMPLE_WALLETS.map((text) => recognise(text)!) as [Recognised, Recognised, Recognised, Recognised];
+const [TON, BTC, EVM, SOL, TRON] = SAMPLE_WALLETS.map((text) => recognise(text)!) as [Recognised, Recognised, Recognised, Recognised, Recognised];
 /** Where the change of the demo's payment in Bitcoin went: an address of the same wallet that isn't watched. */
 const CHANGE = "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l";
 const SHOP = "bc1qa5wkgaew2dkv56kfvj49j0av5nml45x9ek9hz6";
@@ -37,22 +38,28 @@ afterEach(() => world.close());
  * how many transactions more than in the demo the address sent on Base.
  * `places` is what of an address the server was asked about by itself, and
  * `dollars` how many the wallet of Solana holds, if not as in the demo.
+ * `before` is from which places on the server was asked to go back, and
+ * `says` what it answers in place of the demo's, where it returns anything.
  * `open` is the app opened once more on the same phone: what the log and the
- * device hold is still there.
+ * device hold is still there; `room` is where it keeps what happened at the
+ * wallets, if not on the phone as it is.
  */
 function phone() {
   const network = {
     on: true, busy: 0, refuse: (_url: string): boolean => false, asked: [] as string[], waits: [] as number[], quiet: async () => {}, server: [] as Network[][], deaf: false, sent: 0,
-    places: [] as (string | undefined)[], dollars: "",
+    places: [] as (string | undefined)[], dollars: "", before: [] as (string | undefined)[], says: (_input: Record<string, unknown>): unknown => undefined,
   };
   const { cloud, local } = world.storage("alex");
-  const open = async () => {
+  const open = async (room?: Room) => {
     const store = new Store({
       api: (async (method, input) => {
         if (method === "wallet_moves") {
           network.server.push(input!.networks as Network[]);
           network.places.push(input!.account as string | undefined);
+          network.before.push(input!.before as string | undefined);
           if (network.deaf) throw new ApiFailure("offline");
+          const said = network.says(input!);
+          if (said !== undefined) return said;
         }
         return world.api(CAST.alex)(method, input);
       }) as Api,
@@ -79,7 +86,7 @@ function phone() {
       },
     });
     await store.start();
-    const watcher = new Watcher(store, { wait: async (ms) => void network.waits.push(ms) });
+    const watcher = new Watcher(store, { wait: async (ms) => void network.waits.push(ms), room });
     await watcher.settled();
     return { store, watcher };
   };
@@ -345,6 +352,7 @@ describe("what a device remembers", () => {
     expect(network.asked.length).toBeGreaterThan(asked);
 
     // What was learnt long ago is asked for again as the app opens.
+    await second.watcher.dug();
     await local.set(`${first.store.state.me.id}.wallet.${id}`, JSON.stringify({ ...kept, at: Date.now() - OLD_MS - 1000 }));
     const before = network.asked.length;
     const third = await open();
@@ -622,5 +630,189 @@ describe("a wallet that is no longer watched", () => {
     expect(lines(store, KNOWN_KEY)).toEqual([]);
     expect(watcher.picture().own.has(CHANGE)).toBe(true);
     expect(watcher.picture().moves[0]).toMatchObject({ net: -41200, who: SHOP });
+  });
+});
+
+describe("what happened long ago", () => {
+  /** The wallet of TRON in the demo: paid in dollars for three years, 450 transfers of them and 36 of the coin. */
+  const ALL = 486;
+  const earlier = (watcher: Watcher) => watcher.picture().wallets.map((seen) => seen.earlier);
+  /** What the phone asked TRON's index, by list and from where. */
+  const pages = (asked: readonly string[]) => asked.filter((host) => host === "api.trongrid.io").length;
+
+  it("is read to its beginning in the background, a page at a time, and kept: the next time it is all there at once", async () => {
+    const { network, local, open } = phone();
+    const { store, watcher } = await open();
+    // The index tells the latest, and nothing of what came before just now.
+    network.refuse = (url) => url.includes("max_timestamp");
+    const id = await watcher.add(TRON.family, TRON.address, "");
+    await watcher.settled();
+    await watcher.dug();
+    const first = watcher.picture();
+    // The latest fifty of each list, of the dollars and of what the address did itself: some are in both.
+    expect(first.wallets[0]).toMatchObject({ failed: false, silent: [], earlier: "late", cut: [] });
+    expect(first.moves.length).toBeGreaterThanOrEqual(50);
+    expect(first.moves.length).toBeLessThan(110);
+    // Asked again after a while, each time twice as long, and then no more.
+    expect(network.waits.filter((ms) => ms >= 20_000)).toEqual([20_000, 40_000, 80_000, 160_000, 320_000]);
+
+    // The index answers again, and the user asks for the rest.
+    network.refuse = () => false;
+    const asked = pages(network.asked);
+    await later(MINUTE, async () => {
+      watcher.resume(id);
+      expect(earlier(watcher)).toEqual(["reading"]);
+      await watcher.dug();
+    });
+    expect(earlier(watcher)).toEqual(["whole"]);
+    const all = watcher.picture().moves;
+    expect([all.length, new Set(all.map(({ move }) => move.id)).size]).toEqual([ALL, ALL]);
+    expect([all.filter(({ move }) => move.currency === "USDT").length, all.filter(({ move }) => move.currency === "TRX").length]).toEqual([450, 36]);
+    // Three pages of two hundred, each of the two lists. And what the address sent has what it cost, wherever its two halves were told.
+    expect(pages(network.asked) - asked).toBe(6);
+    const me = TRON.address;
+    expect(all.filter(({ move }) => move.currency === "USDT" && move.from[0]!.address === me).every(({ move }) => move.fee?.currency === "TRX")).toBe(true);
+    // Three years of it: the oldest is from then.
+    expect(Math.min(...all.map(({ move }) => move.time))).toBeLessThan(Date.now() / 1000 - 1000 * 86_400);
+    // All of it counts among what the user spent and got, like the latest.
+    expect(watcher.feed().entries.length).toBe(ALL);
+
+    // Kept on the phone, with how far back it was read: opened again, it is all there and nobody is asked for it.
+    const kept = JSON.parse((await local.get(`${store.state.me.id}.wallet.${id}`))!) as { moves: unknown[]; back: Record<string, { from?: string }> };
+    expect([kept.moves.length, Object.keys(kept.back), kept.back.tron!.from]).toEqual([ALL, ["tron"], undefined]);
+    const before = network.asked.length;
+    const again = await open();
+    await again.watcher.dug();
+    expect([again.watcher.picture().moves.length, earlier(again.watcher), network.asked.length]).toEqual([ALL, ["whole"], before]);
+    // Looked at again, only the latest are asked for: an account and its two lists.
+    await again.watcher.refresh();
+    await again.watcher.dug();
+    expect([again.watcher.picture().moves.length, earlier(again.watcher), network.asked.length - before]).toEqual([ALL, ["whole"], 3]);
+  });
+
+  it("is read first where it is missing in between: more happened since the last look than an index tells at once", async () => {
+    const { network, local, open } = phone();
+    const first = await open();
+    const id = await first.watcher.add(TRON.family, TRON.address, "");
+    await first.watcher.settled();
+    await first.watcher.dug();
+    expect(first.watcher.picture().moves.length).toBe(ALL);
+
+    // As if the phone had last looked two hundred days ago: it has all there was then, and nothing since.
+    const key = `${first.store.state.me.id}.wallet.${id}`;
+    const kept = JSON.parse((await local.get(key))!) as { at: number; moves: { time: number }[]; back: Record<string, unknown> };
+    const then = Date.now() - 200 * 86_400_000;
+    const old = kept.moves.filter(({ time }) => time < then / 1000);
+    expect(old.length).toBeGreaterThan(300);
+    await local.set(key, JSON.stringify({ ...kept, at: then, moves: old, back: { tron: { at: then } } }));
+    const asked = pages(network.asked);
+    const { watcher } = await open();
+    await watcher.dug();
+    // The latest, and one page from where they ended: it goes back past that day, and nothing further is asked for.
+    expect([watcher.picture().moves.length, earlier(watcher), pages(network.asked) - asked]).toEqual([ALL, ["whole"], 3 + 2]);
+  });
+
+  it("is read as well for a wallet that an earlier version of the app kept: that one knew only the latest, and not how far back they went", async () => {
+    const { network, local, open } = phone();
+    const first = await open();
+    const id = await first.watcher.add(TRON.family, TRON.address, "");
+    await first.watcher.settled();
+    await first.watcher.dug();
+    // As that version wrote it down a minute ago: the latest three hundred at most, and nothing about what came before.
+    const key = `${first.store.state.me.id}.wallet.${id}`;
+    const { back: _, ...kept } = JSON.parse((await local.get(key))!) as { moves: unknown[]; back: unknown };
+    await local.set(key, JSON.stringify({ ...kept, at: Date.now() - 60_000, moves: kept.moves.slice(0, 60) }));
+    const asked = pages(network.asked);
+    const { watcher } = await open();
+    await watcher.dug();
+    // Asked at once, however lately it had looked; and then for all the rest.
+    expect([watcher.picture().moves.length, earlier(watcher), pages(network.asked) - asked]).toEqual([ALL, ["whole"], 3 + 6]);
+  });
+
+  it("stops at as many as the device has room for, and says so", async () => {
+    const { local, open } = phone();
+    const plain: Room = {
+      most: FEW,
+      get: async (key) => JSON.parse((await local.get(`small.${key}`)) ?? "null") as unknown,
+      set: async (key, value) => local.set(`small.${key}`, JSON.stringify(value)),
+    };
+    const { watcher } = await open(plain);
+    await watcher.add(TRON.family, TRON.address, "");
+    await watcher.settled();
+    await watcher.dug();
+    const { wallets: [seen], moves } = watcher.picture();
+    expect([moves.length, seen!.earlier, seen!.most]).toEqual([FEW, "most", FEW]);
+    // The latest of them, without a hole: none of the others is newer than the oldest here.
+    const oldest = Math.min(...moves.map(({ move }) => move.time));
+    expect(oldest).toBeGreaterThan(Date.now() / 1000 - 800 * 86_400);
+  });
+
+  it("is asked of our server where that takes a key: from the place it named, until it says there is no more", async () => {
+    const { network, open } = phone();
+    const { watcher } = await open();
+    const move = (n: number, days: number) => ({
+      id: `base:0x${n}`, network: "base", hash: `0x${n}`, time: Math.floor(Date.now() / 1000) - days * 86_400, currency: "USDC",
+      from: [{ address: SENDER, amount: 100 * n }], to: [{ address: EVM.address, amount: 100 * n }],
+    });
+    let busy = 1;
+    network.says = ({ networks, before }) => {
+      if (!(networks as Network[]).includes("base")) return undefined;
+      const since = (days: number) => Math.floor(Date.now() / 1000) - days * 86_400;
+      if (before === undefined) return { moves: [move(1, 1), move(2, 2)], silent: [], unread: [], read: { base: { from: "0x30", since: since(2) } } };
+      // Asked only so often: the first time it has no answer.
+      if (busy > 0) return (busy -= 1, { moves: [], silent: ["base"], unread: [], read: {} });
+      if (before === "0x30") return { moves: [move(2, 2), move(3, 30)], silent: [], unread: [], read: { base: { from: "0x20", since: since(30) } } };
+      return { moves: [move(4, 400)], silent: [], unread: [], read: { base: null } };
+    };
+    await watcher.add(EVM.family, EVM.address, "");
+    await watcher.settled();
+    await watcher.dug();
+    expect(on(watcher, "base").map(({ move: { id } }) => id)).toEqual(["base:0x1", "base:0x2", "base:0x3", "base:0x4"]);
+    expect([network.before, earlier(watcher)]).toEqual([[undefined, "0x30", "0x30", "0x20"], ["whole"]]);
+    expect(network.waits.filter((ms) => ms >= 20_000)).toEqual([20_000]);
+  });
+
+  it("is said to be short where an index doesn't tell what came before", async () => {
+    const { network, open } = phone();
+    const { watcher } = await open();
+    network.says = ({ networks, before }) => {
+      if (!(networks as Network[]).includes("base")) return undefined;
+      if (before === undefined) return { moves: [], silent: [], unread: [], read: { base: { from: "0x30", since: 1_700_000_000 } } };
+      return { moves: [], silent: [], unread: ["base"], read: {} };
+    };
+    await watcher.add(EVM.family, EVM.address, "");
+    await watcher.settled();
+    await watcher.dug();
+    expect(watcher.picture().wallets[0]).toMatchObject({ earlier: "short", cut: ["base"] });
+    // It isn't asked again, however often the wallet is looked at.
+    await watcher.refresh();
+    await watcher.dug();
+    expect(network.before.filter((from) => from !== undefined)).toEqual(["0x30"]);
+  });
+});
+
+describe("where a device keeps what happened at its wallets", () => {
+  const store = (roomy?: true) => {
+    const kept = new Map<string, string>();
+    return { kept, local: { get: async (key: string) => kept.get(key) ?? null, set: async (key: string, value: string) => void (value === "" ? kept.delete(key) : kept.set(key, value)), ...(roomy && { roomy }) } };
+  };
+
+  it("is the device's own store, for thousands where that has room and for a few where it hasn't and there is no database", async () => {
+    // Under test there is no database, as in a web view that has none.
+    expect(typeof indexedDB).toBe("undefined");
+    const [wide, narrow] = [store(true), store()];
+    expect([(await roomOf(wide.local, "7.")).most, (await roomOf(narrow.local, "7.")).most]).toEqual([MANY, FEW]);
+    expect([MANY, FEW]).toEqual([10_000, 300]);
+  });
+
+  it("gives back what was put there as it was, nothing where nothing was, and forgets what is taken away", async () => {
+    const { kept, local } = store();
+    const room = await roomOf(local, "7.");
+    expect(await room.get("wallet.a")).toBeNull();
+    await room.set("wallet.a", { at: 5, moves: [{ id: "ton:x" }] });
+    expect(await room.get("wallet.a")).toEqual({ at: 5, moves: [{ id: "ton:x" }] });
+    expect([...kept.keys()]).toEqual(["wallet.a"]);
+    await room.set("wallet.a", null);
+    expect([await room.get("wallet.a"), kept.size]).toEqual([null, 0]);
   });
 });

@@ -42,11 +42,11 @@ export const fr: WebWords = {
   getBack: (name, sum) => `${name} vous doit ${sum}`,
   even: "Rien à régler dans ce partage",
   tick: {
-    heading: "En attente des coches de chacun",
+    heading: "Qui a coché ses articles",
     until: "Tant que chacun n’a pas coché ses articles, personne ne doit rien à personne.",
     rest: (name) => `Tout le monde a coché. ${name} répartira ce qui reste.`,
     done: "coché",
-    todo: "pas encore",
+    todo: "pas coché",
     who: "Choisissez votre nom pour cocher ce que vous avez pris.",
     title: "Qu’avez-vous pris\u00a0?",
     note: "Cochez tout ce que vous avez pris, y compris ce qui était partagé.",

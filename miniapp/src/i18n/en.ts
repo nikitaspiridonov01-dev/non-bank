@@ -166,6 +166,8 @@ export const en = {
       none: "You’re not part of this one",
       /** The same on its card, where what it comes to for the reader would stand. */
       waits: "Waiting for everyone’s ticks",
+      /** Of one of its people, read out with their name: the one whose ticks it still waits for. */
+      todo: "Own items not ticked yet",
     },
     /** How the bill was divided, under the shares. */
     mode: {

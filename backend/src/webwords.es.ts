@@ -42,11 +42,11 @@ export const es: WebWords = {
   getBack: (name, sum) => `${name} te debe ${sum}`,
   even: "En este reparto está todo saldado",
   tick: {
-    heading: "Falta que todos marquen lo suyo",
+    heading: "Quién ha marcado lo suyo",
     until: "Hasta que todos marquen lo suyo, nadie debe nada.",
     rest: (name) => `Todos han marcado lo suyo. ${name} repartirá lo que queda.`,
     done: "marcado",
-    todo: "aún no",
+    todo: "sin marcar",
     who: "Elige tu nombre para marcar lo tuyo.",
     title: "¿Qué fue lo tuyo?",
     note: "Marca todo lo que tomaste, también lo compartido.",

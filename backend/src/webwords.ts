@@ -57,11 +57,11 @@ const en = {
   even: "You’re even in this split",
   /** A receipt that waits for its people to tick what they had of it, as in the app (miniapp claims/): the list of who has, and the visitor's own ticks. */
   tick: {
-    heading: "Waiting for everyone’s ticks",
+    heading: "Who has ticked their items",
     until: "Until everyone has ticked their items, nobody owes anybody.",
     rest: (name: string) => `Everyone has ticked. ${name} will share out what is left.`,
     done: "ticked",
-    todo: "not yet",
+    todo: "not ticked",
     who: "Pick your name to tick what you had.",
     title: "What did you have?",
     note: "Tick everything you had, shared things too.",

@@ -43,7 +43,7 @@ export const de: WebWords = {
   getBack: (name, sum) => `${name} schuldet dir ${sum}`,
   even: "In diesem Split bist du quitt",
   tick: {
-    heading: "Wartet, bis alle angekreuzt haben",
+    heading: "Wer schon angekreuzt hat",
     until: "Bis alle ihre Posten angekreuzt haben, schuldet niemand etwas.",
     rest: (name) => `Alle haben angekreuzt. ${name} verteilt, was übrig ist.`,
     done: "angekreuzt",

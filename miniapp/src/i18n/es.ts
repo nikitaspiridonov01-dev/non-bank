@@ -192,6 +192,7 @@ const es: Strings = {
       even: "Aquí no debes nada",
       none: "No participas en este reparto",
       waits: "Falta que todos marquen lo suyo",
+      todo: "Artículos propios sin marcar",
     },
     mode: {
       equal: (n) => (n === 2 ? "A medias" : `A partes iguales entre ${n}`),

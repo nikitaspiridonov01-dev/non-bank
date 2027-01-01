@@ -204,6 +204,7 @@ const de: Strings = {
       even: "Hier schuldest du nichts",
       none: "Du bist hier nicht dabei",
       waits: "Wartet, bis alle angekreuzt haben",
+      todo: "Eigene Posten noch nicht angekreuzt",
     },
     mode: {
       equal: (n) => (n === 2 ? "50/50 geteilt" : `Gleichmäßig auf ${n} verteilt`),

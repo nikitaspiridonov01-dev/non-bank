@@ -1,4 +1,4 @@
-import { type Category, GENERAL, type Minor, dateOfReceipt, localDay, recentSetups } from "@nonbank/core";
+import { type Category, GENERAL, type Minor, dateOfReceipt, localDay, recentSetups, unassigned } from "@nonbank/core";
 import { type PastReceipt, corrected } from "@nonbank/core/receipt/habits";
 import { PresenceContext, usePresence } from "motion/react";
 import { type ReactNode, startTransition, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -450,12 +450,16 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
       case "items":
         return (
           <ItemsStep lines={work.lines} people={work.people} at={place.at} currency={currency} live={live}
-            // Before the walk through the people the app may hand the receipt out itself. Each of them still has a step of their
-            // own after that, with what they got ticked: going back from what it came to leads through them, as it always does.
+            // Before the walk through the people the app may hand the receipt out itself. Where that makes all of it somebody's,
+            // what it came to is next: each of them still has a step of their own before it, with what they got ticked, and going
+            // back leads through them, as it always does. Where something is left, the walk goes on from this first step as ever,
+            // with the app's ticks on everyone's step: whose the rest is is said on the way.
             past={place.at === 0 ? past : null}
             onAuto={(lines) => {
               setWork({ ...work, lines });
+              if (unassigned(lines, work.people).length > 0) return false;
               go(...work.people.slice(1).map((_, at): Asked => ({ name: "items", at: at + 1 })), { name: "review" });
+              return true;
             }}
             // What the app handed out and a hand then changes is marked as put right: the next receipts learn most from that.
             onChange={(lines) => setWork({ ...work, lines: corrected(work.lines, lines) })} onShare={(line) => go({ name: "line", id: line.id })}

@@ -55,7 +55,7 @@ export function Podium({ places, currency, picked, onPick, waits }: {
         return (
           // The block stays on the ground when it is picked: only the cat on it hops. A block that moved showed the sky under it for a moment.
           <button key={id} type="button" className={picked === id ? "podium-place on" : "podium-place"} aria-pressed={picked === id}
-            aria-label={`${name}: ${waits ? (waits.has(id) ? t.split.stand.waits : t.split.change.claimed) : sum}${paid > 0 ? `, ${t.split.part.paid(money(paid, currency))}` : ""}`}
+            aria-label={`${name}: ${waits ? (waits.has(id) ? t.split.stand.todo : t.split.change.claimed) : sum}${paid > 0 ? `, ${t.split.part.paid(money(paid, currency))}` : ""}`}
             onClick={(event) => {
               haptic.select();
               hop(event.currentTarget.querySelector(".podium-hop"), 9, 280);

@@ -1831,8 +1831,10 @@ await run({
     await clearNotes(page);
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
 
-    // The next receipt of the four is handed out as that one was put right.
+    // The next receipt of the four is handed out as that one was put right. Nothing moves for whoever asked the phone for that:
+    // it is handed out at once.
     await dinner("Mila", "Boris", "Dan");
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await magic().click();
     await becomes(text(step(app).locator(".step-title")), "Review the split", "handed out again");
     await becomes(rows(".review .row"), fixed, "as it was put right the last time");
@@ -1840,7 +1842,7 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "the app hands out what it knows of a receipt and leaves the rest to be handed out, and offers nothing among people it knows too little of": async () => {
+  "the app hands out what it knows of a receipt and the walk through the people goes on for the rest, and it offers nothing among people it knows too little of": async () => {
     const { page, app } = await alex();
     const clean = (texts) => texts.map((one) => one.replace(/\s+/g, " ").trim());
     const rows = (within) => () => step(app).locator(within).allInnerTexts().then(clean);
@@ -1875,24 +1877,34 @@ await run({
     // What a hand ticks first stays as it is, and counts as handed out.
     await pick("Bread").locator(".pick-main").click();
     await becomes(text(magic()), "Split automatically Partly: 9 of 10 items", "with the bread a hand has taken");
-    // Nothing moves for whoever asked the phone for that: it is handed out at once.
-    await page.emulateMedia({ reducedMotion: "reduce" });
+    // Something is left that the app doesn't know: the walk through the people goes on from this first step as ever, with the
+    // app's ticks in it, and the step is one like any other again once they have landed.
+    const here = async () => [await text(step(app).locator(".step-title"))(), await text(step(app).locator(".step-head p"))(), await text(step(app).locator(".step-tools span").first())()];
+    const button = () => step(app).locator(".step-foot .button");
     await magic().click();
-    await becomes(text(step(app).locator(".step-title")), "Review the split", "what it came to");
-    same(await rows(".step-label, .handed-key")(), ["No owner yet", "The rest", "automatic"], "what the app didn't know comes first");
-    same(await rows(".pick.orphan")(), ["Olives €3"], "the one item that is nobody's");
-    same([await step(app).locator(".handed .paper-line").count(), await step(app).locator(".handed .spark").count(), await step(app).locator(".handed .paper-line", { hasText: "Bread" }).locator(".spark").count()], [10, 8, 0],
-      "the rest of the receipt, the bread without a star: a hand ticked it");
-    const confirm = step(app).locator(".step-foot .button");
-    same([await text(confirm)(), await confirm.isDisabled()], ["1 item still has no owner", true], "nothing is confirmed while an item is nobody's");
-    // It is one tap from having an owner.
-    await pick("Olives").locator(".pick-main").click();
-    await becomes(text(step(app).locator(".step-title")), "Olives", "the step that says who shares it");
-    same(await rows(".share")(), ["You", "Mila", "Boris", "Dan"], "nobody yet");
-    await share(app, "Boris");
+    await becomes(async () => [await magic().count(), await step(app).locator(".picks.magic-lands").count(), ...(await here())],
+      [0, 0, "Which items did you have?", "Step 1 of 4", "5 of 10 selected"], "still the first of them, with what the app ticked for them and the bread");
+    same([await step(app).locator(".pick .spark").count(), await pick("Bread").locator(".spark").count(), await pick("Olives").locator(".pick-main").getAttribute("aria-checked")], [8, 0, "false"],
+      "the eight items the app handed out have its star, the bread a hand ticked has none, and the olives are nobody's");
+    same([await text(button())(), await button().isDisabled()], ["Continue", false], "and it goes on as ever");
+    // Everyone after them has what the app ticked for them, and whose the rest is is asked of the last, as ever.
     await next(app);
-    await becomes(rows(".step-label, .handed-key"), ["The whole receipt", "automatic"], "all of it is somebody's now");
-    same([await step(app).locator(".pick.orphan").count(), await step(app).locator(".handed .paper-line").count(), await text(confirm)(), await confirm.isDisabled()], [0, 11, "Confirm", false], "and can be confirmed");
+    await becomes(here, ["Which items did Mila have?", "Step 2 of 4", "3 of 10 selected"], "hers are ticked already");
+    await next(app);
+    await becomes(here, ["Which items did Boris have?", "Step 3 of 4", "3 of 10 selected"], "and his");
+    await next(app);
+    await becomes(here, ["Which items did Dan have?", "Step 4 of 4", "3 of 10 selected"], "and the last one's");
+    same([await rows(".pick.orphan")(), await text(button())(), await button().isDisabled()], [["Olives €3"], "1 item still has no owner", true], "the walk doesn't go on while an item is nobody's");
+    await pick("Olives").locator(".pick-main").click();
+    await becomes(async () => [await text(button())(), await button().isDisabled()], ["Continue", false], "it has an owner now");
+    await next(app);
+    // What it came to shows the receipt itself, as wherever the app handed out some of it.
+    await becomes(text(step(app).locator(".step-title")), "Review the split", "what it came to");
+    same(await rows(".step-label, .handed-key")(), ["The whole receipt", "automatic"], "all of it is somebody's, and the star is explained");
+    same([await step(app).locator(".pick.orphan").count(), await step(app).locator(".handed .paper-line").count(), await step(app).locator(".handed .spark").count(),
+      await step(app).locator(".handed .paper-line", { hasText: "Bread" }).locator(".spark").count(), await step(app).locator(".handed .paper-line", { hasText: "Olives" }).locator(".spark").count()], [0, 11, 8, 0, 0],
+      "every line of the receipt, the two a hand ticked without a star");
+    same([await text(button())(), await button().isDisabled()], ["Confirm", false], "and it can be confirmed");
     same(page.errors, [], "errors");
   },
 

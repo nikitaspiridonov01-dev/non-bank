@@ -46,8 +46,12 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
    * the walk through the people, on its first step. It offers that only where most of the receipt is known well.
    */
   past?: readonly PastReceipt[] | null | undefined;
-  /** It was handed out that way: the lines as they are now, each of the app's own marked as such. */
-  onAuto?: (lines: SplitLine[]) => void;
+  /**
+   * It was handed out that way: the lines as they are now, each of the app's own marked as such. The answer says whether the run
+   * goes on from here by itself, which it does where all of the receipt is somebody's now. Where something is left, this step is
+   * the first of the walk through the people, as it would have been, with what the app ticked.
+   */
+  onAuto?: (lines: SplitLine[]) => boolean;
   onChange: (lines: SplitLine[]) => void; onNext: () => void;
   /** How a line is shared is asked on a step of its own. Without it nothing but this person's own ticks is changed here. */
   onShare?: (line: SplitLine) => void;
@@ -94,9 +98,10 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
       return () => clearTimeout(next);
     }
     const over = setTimeout(() => {
-      done.current = true;
       haptic.success("magic");
-      fire.current?.(offer.lines);
+      // Where the run goes on, this step leaves as it is. Where it stays, it is a step like any other again.
+      if (fire.current?.(offer.lines)) done.current = true;
+      else setCast(null);
     }, CAST_REST_MS);
     return () => clearTimeout(over);
   }, [cast, live, offer, autos.length]);
@@ -134,7 +139,7 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
   const handOut = () => {
     if (!offer) return;
     // Nothing moves for whoever asked for that: it is handed out at once.
-    if (calm.matches) { haptic.success("magic"); return onAuto?.(offer.lines); }
+    if (calm.matches) { haptic.success("magic"); onAuto?.(offer.lines); return; }
     setCast(0);
   };
 
@@ -239,12 +244,12 @@ export function ItemsStep({ lines: said, people, at, currency, live = false, pas
  * who had it, as the card of the split will show it. How a line is shared
  * is changed where it is handed out, on the steps before this one.
  *
- * Not so where the app handed the receipt out itself (`LineBy`): nobody
- * has walked through those steps then, and this is where the outcome is
- * first seen. So the receipt is on the page itself, each line with whose
- * it is and one tap from being put right, the app's own marked with a
- * star. What the app didn't know comes first, and nothing is confirmed
- * while an item is nobody's.
+ * Not so where the app handed lines of the receipt out itself (`LineBy`):
+ * where that was all of it, nobody has walked through those steps, and
+ * this is where the outcome is first seen. So the receipt is on the page
+ * itself, each line with whose it is and one tap from being put right,
+ * the app's own marked with a star. What is nobody's comes first, and
+ * nothing is confirmed while an item is nobody's.
  */
 export function ReviewStep({ lines, bought, people, currency, onConfirm, onShare }: {
   lines: readonly SplitLine[]; bought: string | null | undefined; people: readonly string[]; currency: string; onConfirm: () => void;

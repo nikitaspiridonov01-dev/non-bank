@@ -197,6 +197,7 @@ const fr: Strings = {
       even: "Vous ne devez rien ici",
       none: "Vous n’en faites pas partie",
       waits: "En attente des coches de chacun",
+      todo: "Articles personnels pas encore cochés",
     },
     mode: {
       equal: (n) => (n === 2 ? "Moitié-moitié" : `En ${n} parts égales`),

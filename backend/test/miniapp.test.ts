@@ -944,7 +944,7 @@ describe("the page of a split in a browser", () => {
 
     // Nobody owes anybody yet: the page says who is waited for, and has no shares and nothing to pay.
     const first = (await page(`?me=${friend}`)).html;
-    expect(first).toContain("<h2>Waiting for everyone’s ticks</h2>");
+    expect(first).toContain("<h2>Who has ticked their items</h2>");
     expect(first).toContain("Until everyone has ticked their items, nobody owes anybody.");
     expect(first).not.toContain("<h2>Shares</h2>");
     expect(first).not.toContain("You’re even");
@@ -954,7 +954,7 @@ describe("the page of a split in a browser", () => {
     expect(first).toContain('<input type="checkbox" name="item" value="l1"><span>Margherita<small>Ana</small></span><b>€12</b>');
     expect(first).toContain('<input type="checkbox" name="item" value="l2"><span>Diavola</span><b>€14</b>');
     expect(first).toContain('<button class="button main" type="submit">Done</button>');
-    expect(first.split("not yet").length - 1).toBe(2);
+    expect(first.split("not ticked").length - 1).toBe(2);
     expect(first).toContain("✓ ticked");
 
     const res = await tick(friend, ["l2", "l3"]);
@@ -965,7 +965,7 @@ describe("the page of a split in a browser", () => {
     expect(second).toContain('value="l3" checked><span>Water<small>Ana</small></span>');
     expect(second).toContain("Your items are ticked. You can change them while the split waits.");
     expect(second).toContain('type="submit">Save changes</button>');
-    expect(second.split("not yet").length - 1).toBe(1);
+    expect(second.split("not ticked").length - 1).toBe(1);
     // The other one sees them next to what they took.
     expect((await page(`?me=${other}`)).html).toContain("<span>Diavola<small>&#60;b&#62;Mila&#60;/b&#62; &#38; &#34;Co&#34;</small></span>");
 

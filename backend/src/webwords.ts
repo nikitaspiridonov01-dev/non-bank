@@ -116,6 +116,10 @@ const en = {
     youPaid: "you paid",
     theyPaid: (from: string) => `${from} paid`,
     earlier: (n: number) => `And ${n} earlier ${n === 1 ? "one" : "ones"}.`,
+    /** The name of a group, as it stands in a sentence. */
+    quoted: (name: string) => `“${name}”`,
+    /** Under the sums, where the plan of a group has changed one: what is owed here is not only what the two shared. `groups`: their names, each in quotes; `several`: when there is more than one. */
+    simplified: (groups: string, several: boolean) => `This counts in the ${several ? "groups" : "group"} ${groups}, where debts are simplified: everyone pays the same in total, in fewer transfers. So a sum here can differ from the splits below.`,
     telegramNote: "Open this in Non Bank to keep it with your other splits and to split your own bills.",
     joined: (name: string) => `${name} is on Telegram now`,
     joinedNote: (from: string) => `Everything shared with ${from} is in Non Bank there.`,

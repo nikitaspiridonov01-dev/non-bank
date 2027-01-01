@@ -103,6 +103,30 @@ const en = {
     return n === 0 ? "Save" : `Save and ${coming > 0 ? "add" : "remove"} ${n === 1 ? "1 split" : `${n} splits`}`;
   },
   ruleSaved: "Saved",
+  // The debts of a group in fewer transfers (Simple.tsx): a setting of the group, one for everyone in it, and on from the start. The key
+  // next to that of the rule says whether it is on.
+  simpleKey: { on: "Simplify debts: on", off: "Simplify debts: off" },
+  simpleTitle: "Simplify debts",
+  /** By the switch: what it is now. */
+  simpleIs: { on: "On", off: "Off" },
+  /** By each way of the picture: how many transfers it takes. */
+  simpleCount: (n: number) => (n === 1 ? "1 transfer" : `${n} transfers`),
+  simpleHow: "If you owe one member and they owe another, you pay the second one directly. Everyone pays and gets the same in total, in fewer transfers.",
+  /** It has nothing to do yet: three are to take part, and `who` are yet to come into the group. */
+  simpleWaits: (who: string) => `Nothing to simplify yet. Not in the group yet: ${who}.`,
+  // Under the members of a group: what the plan has the others pay each other.
+  planTitle: "Who else pays whom",
+  /** Under the name of whoever pays: whom. */
+  planTo: (to: string) => `pays ${to}`,
+  planMore: (n: number) => `${n} more`,
+  /** Between two friends without Telegram it is the user who says that it is paid. */
+  planNote: "For friends without Telegram it is you who marks a payment: tap a transfer once it is made.",
+  planAsk: "Mark as paid?",
+  planAskNote: (from: string, to: string, sum: string) => `${from} pays ${to} ${sum}. Neither of them has Telegram, so it is you who marks it.`,
+  planYes: "It’s paid",
+  planDone: "Marked as paid",
+  /** On the page of a friend: the sum at its top counts what the plan of a group has changed; `more`: and those of so many other groups. */
+  simpleIn: (group: string, more: number) => `Includes simplified debts in “${group}”${more > 0 ? ` and ${more} more ${more === 1 ? "group" : "groups"}` : ""}`,
   // A split that the rules of several groups take: its card asks which one it counts in.
   amongTitle: "This split fits several groups",
   amongNote: "Choose where to count it, or change auto-add in the settings of the groups.",

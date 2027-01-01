@@ -96,6 +96,8 @@ export const es: WebWords = {
     youPaid: "pagaste",
     theyPaid: (from) => `pagó ${from}`,
     earlier: (n) => `Y ${n} ${esEarlier(n)}.`,
+    quoted: (name) => `«${name}»`,
+    simplified: (groups, several) => `Aquí se ${several ? "cuentan los grupos" : "cuenta el grupo"} ${groups}, donde las deudas se simplifican: cada cual paga lo mismo en total, con menos transferencias. Por eso una suma puede no coincidir con los repartos de abajo.`,
     telegramNote: "Ábrelo en Non Bank para tenerlo junto a tus otros repartos y repartir tus propias cuentas.",
     joined: (name) => `${name} ya está en Telegram`,
     joinedNote: (from) => `Todo lo que repartes con ${from} está allí, en Non Bank.`,

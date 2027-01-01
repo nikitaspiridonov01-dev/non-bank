@@ -20,8 +20,13 @@ const headers: Plugin = {
   },
 };
 
-/** The most that the script the app starts from may weigh, in bytes as they travel (gzip). */
-const START_BUDGET = 207_000;
+/**
+ * The most that the script the app starts from may weigh, in bytes as they
+ * travel (gzip). It was 207 000 until debts were simplified in groups: the
+ * first screen says who owes whom, and that is worked out with the plans of
+ * the groups now, which is some 1 300 bytes that cannot come later.
+ */
+const START_BUDGET = 208_000;
 
 /**
  * The page fetches one script before it shows anything, and this keeps it so.

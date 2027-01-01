@@ -96,6 +96,8 @@ export const fr: WebWords = {
     youPaid: "vous avez payé",
     theyPaid: (from) => `${from} a payé`,
     earlier: (n) => `Et ${n} ${frEarlier(n)}.`,
+    quoted: (name) => `«\u00a0${name}\u00a0»`,
+    simplified: (groups, several) => `${several ? "Les groupes" : "Le groupe"} ${groups} ${several ? "comptent" : "compte"} ici\u00a0: les dettes y sont simplifiées, chacun paie autant au total, avec moins de virements. Une somme peut donc différer des partages ci-dessous.`,
     telegramNote: "Ouvrez cette page dans Non Bank pour la garder avec vos autres partages et partager aussi vos propres dépenses.",
     joined: (name) => `${name} est maintenant sur Telegram`,
     joinedNote: (from) => `Tout ce que vous partagez avec ${from} est là-bas, dans Non Bank.`,

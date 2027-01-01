@@ -114,6 +114,8 @@ export interface Words {
    * where the rule is chosen. `pair`: the group is the reader and them, and what the two of them share comes into it.
    */
   groupRule: Record<"marked" | "exact" | "inside" | "pair", (who: string, group: string) => string>;
+  /** Someone has turned the simplifying of debts on or off in a group the reader sees: with it, they may owe someone else than before. */
+  groupSimple: Record<"on" | "off", (who: string, group: string) => string>;
   nudge: (who: string, sum: string) => string;
   imported: (who: string, count: number) => string;
   planStopped: (emoji: string, title: string, who: string) => string;
@@ -341,6 +343,10 @@ const en: Words = {
     exact: (who, group) => `⚙️ ${who} changed auto-add in ${group}: a split is now added to the group when all its members are in the split, and nobody else.`,
     inside: (who, group) => `⚙️ ${who} changed auto-add in ${group}: a split is now added to the group when only its members are in the split, even if not all of them.`,
     pair: (who, group) => `⚙️ ${who} turned on auto-add in ${group}: a split is now added to the group when only the two of you are in it.`,
+  },
+  groupSimple: {
+    on: (who, group) => `⚙️ ${who} turned on simplified debts in ${group}: fewer transfers, the same totals for everyone. You may now owe someone else in the group, or be owed by someone else.`,
+    off: (who, group) => `⚙️ ${who} turned off simplified debts in ${group}: everyone owes whoever they shared expenses with again.`,
   },
   nudge: (who, sum) => `👋 ${who} reminds you: you owe ${sum}.`,
   imported: (who, count) =>

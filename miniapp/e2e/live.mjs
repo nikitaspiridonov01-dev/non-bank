@@ -518,6 +518,94 @@ await run({
     same([alex.errors, dan.errors], [[], []], "errors");
   },
 
+  // Whether debts are simplified is the group's to say, kept on the server with it. Each app says what stands in the group for it, and the server makes
+  // one plan of that for everyone. The column, what the apps say and the plan read back all go through the real database here.
+  "the debts of a group are simplified on the server for everyone in it: each app says what it has, all of them get one plan, and whoever turns the switch turns it for all": async () => {
+    const alex = await enter(5451, "Alex");
+    await split(alex, "Dan", "48.50", "Taxi");
+    await alex.evaluate(() => window.telegramBack());
+    await alex.locator(".layer.split").waitFor({ state: "detached" });
+    await alex.locator(".home-page .section header .link", { hasText: "Groups" }).click();
+    await alex.locator(".group-add").click();
+    await alex.locator("#group-name").fill("Trip");
+    await alex.locator(".layer.group .roster .row", { hasText: "Dan" }).click();
+    await alex.locator(".layer.group .footer .button").click();
+    const page = (who) => who.locator(".layer:has(.group-scene)").last();
+    const words = (rows) => rows.map((row) => row.innerText.replace(/\s+/g, " ").trim());
+    const people = (who) => async () => (await page(who).locator(".section").first().locator(".row:not(.group-me)").evaluateAll(words)).sort();
+    const plan = (who) => () => page(who).locator(".group-plan .row").evaluateAll(words);
+    /** What the server has for somebody's groups: whether debts are simplified there, and how many transfers its plan has. */
+    const kept = (who) => () => who.evaluate(async () => {
+      const response = await fetch("/v2/sync", {
+        method: "POST", headers: { "content-type": "application/json", authorization: `tma ${window.Telegram.WebApp.initData}` }, body: "{}",
+      });
+      const { result } = await response.json();
+      return (result.groups ?? []).map(({ name, simple, plan }) => `${name}: ${simple ? "simple" : "as it is"}, ${plan ? `${plan.moves.length} to pay` : "no plan"}`);
+    });
+    await page(alex).getByRole("button", { name: "Add an earlier split" }).click();
+    await alex.getByRole("button", { name: "Add 1 split" }).click();
+    await becomes(people(alex), ["Dan owes you $24.25"], "what was shared before is in it");
+    same([await page(alex).locator(".group-simple").count(), await kept(alex)()], [0, ["Trip: simple, no plan"]],
+      "a group is simplified unless it is told otherwise; between two there is nothing to simplify, so it has no switch and no plan");
+
+    // Two more come into it by its link, and Mila pays a dinner of all three there.
+    await alex.getByRole("button", { name: "Invite" }).click();
+    await becomes(async () => (await calls(alex)).filter(([name]) => name === "shareMessage").length, 1, "the choice of a chat");
+    const [, ready] = (await calls(alex)).findLast(([name]) => name === "shareMessage");
+    const start = new URL(botCalls[Number(ready.replace("ready", "")) - 1].params.result.reply_markup.inline_keyboard[0][0].url).searchParams.get("startapp");
+    const dan = await enter(5454, "Dan", start);
+    await dan.getByRole("button", { name: "I’m Dan" }).click();
+    await becomes(people(dan), ["Alex you owe $24.25"], "Dan is in it, with what he owes");
+    const mila = await enter(5453, "Mila", start);
+    await toasted(mila, "You’re in · 2 new friends");
+    await becomes(people(mila), ["Alex settled up", "Dan settled up"], "and Mila, who has shared nothing with them yet");
+    await page(mila).getByRole("button", { name: "New split" }).click();
+    await mila.locator(".compose").waitFor();
+    await mila.keyboard.type("30");
+    await mila.locator(".compose-title").click();
+    await mila.locator("#expense-title").fill("Dinner");
+    await mila.getByRole("button", { name: "Done" }).click();
+    await mila.locator(".sheet").waitFor({ state: "detached" });
+    await mila.locator(".compose .keypad-done").click();
+    await mila.locator(".compose").waitFor({ state: "detached" });
+    await mila.locator(".layer.split").last().waitFor();
+    await mila.evaluate(() => window.telegramBack());
+    await mila.locator(".layer.split").waitFor({ state: "detached" });
+
+    // Dan owed Alex for the taxi, and Alex and Dan owe Mila for the dinner. With the plan Alex pays nobody: Dan pays Mila what Alex owed her as well.
+    // Every app says what it has with its next look, and each of them is given the same plan.
+    const look = (who) => who.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const all = async () => {
+      for (const who of [alex, dan, mila]) await look(who);
+      return [await people(alex)(), await plan(alex)(), await people(mila)(), await plan(mila)(), await people(dan)(), await plan(dan)()];
+    };
+    const SIMPLE = [
+      ["Dan owes you $14.25", "Mila settled up"], ["Dan pays Mila $20"],
+      ["Alex settled up", "Dan owes you $20"], ["Dan pays Alex $14.25"],
+      ["Alex you owe $14.25", "Mila you owe $20"], [],
+    ];
+    await becomes(all, SIMPLE, "one plan for the three of them: two transfers where there were three", 15_000);
+    same([await kept(alex)(), await kept(dan)(), await text(page(dan).locator(".group-simple"))()], [["Trip: simple, 2 to pay"], ["Trip: simple, 2 to pay"], "Simplify debts: on"],
+      "the server has the plan, the same for whoever asks, and the switch is there now");
+
+    // Dan turns it off. It is off for all of them: everyone owes whoever they shared with, and the server has no plan.
+    await page(dan).locator(".group-simple").click();
+    await dan.locator('.sheet [role="switch"]').click();
+    await becomes(async () => [await people(dan)(), await kept(dan)()], [["Alex you owe $24.25", "Mila you owe $10"], ["Trip: as it is, no plan"]], "off for Dan at once, and on the server");
+    await dan.evaluate(() => window.telegramBack());
+    await dan.locator(".sheet").waitFor({ state: "detached" });
+    await becomes(async () => { await look(alex); return [await text(page(alex).locator(".group-simple"))(), await people(alex)(), await plan(alex)()]; },
+      ["Simplify debts: off", ["Dan owes you $24.25", "Mila you owe $10"], []], "and for Alex with the next look", 15_000);
+    // Mila turns it on again, and the plan is back for everyone.
+    await becomes(async () => { await look(mila); return text(page(mila).locator(".group-simple"))(); }, "Simplify debts: off", "Mila has it off as well", 15_000);
+    await page(mila).locator(".group-simple").click();
+    await mila.locator('.sheet [role="switch"]').click();
+    await mila.evaluate(() => window.telegramBack());
+    await mila.locator(".sheet").waitFor({ state: "detached" });
+    await becomes(all, SIMPLE, "turned on by Mila, it is simplified for all three again", 15_000);
+    same([await kept(mila)(), alex.errors, dan.errors, mila.errors], [["Trip: simple, 2 to pay"], [], [], []], "the server has it so, and nothing went wrong");
+  },
+
   // A group can be told its setting while it is made, and a split that two groups would have is put into one of them by hand: both go through the real database here.
   "a group that is made with its setting has what its people shared before, and a hand says which of two groups a split counts in, on the server too": async () => {
     const alex = await enter(5361, "Alex");

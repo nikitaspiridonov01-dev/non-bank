@@ -1,6 +1,7 @@
-import { type ByCurrency, type Member, balances, mergeMembers } from "../../core/src/index.ts";
-import { type Context, personUser } from "./context.ts";
+import { type ByCurrency, type Member, addSums, balances, mergeMembers } from "../../core/src/index.ts";
+import { type Context, personUser, userPerson } from "./context.ts";
 import { ApiError } from "./errors.ts";
+import { shiftsWith } from "./groups.ts";
 import { type Input, PERSON, bad, matching } from "./input.ts";
 
 /** Not more often than this for the same person. */
@@ -11,7 +12,8 @@ export async function nudge(ctx: Context, input: Input): Promise<Record<string, 
   const person = matching(input, "person", PERSON);
   const user = personUser(person);
   if (user === null || user === ctx.user.id) throw bad("person");
-  const owes = Object.entries(await debtsWith(ctx, user)).filter(([, amount]) => amount > 0);
+  // As the user's app shows it: with what the plans of their groups move to this person, or away from them.
+  const owes = Object.entries(addSums(await debtsWith(ctx, user), (await shiftsWith(ctx.db, ctx.user.id, userPerson(user))).sums)).filter(([, amount]) => amount > 0);
   if (owes.length === 0) throw bad("person");
   if (!(await ctx.once(`nudge/${ctx.user.id}/${user}`, PAUSE))) throw new ApiError("too_often");
   await ctx.db.run(
@@ -22,7 +24,7 @@ export async function nudge(ctx: Context, input: Input): Promise<Record<string, 
   return {};
 }
 
-/** What stands between the user and one other Telegram user, by currency. */
+/** What stands between the user and one other Telegram user, by currency, as the two alone have it. */
 export async function debtsWith(ctx: Context, user: number): Promise<ByCurrency> {
   const rows = await ctx.db.all<{ currency: string; date: number; members: string; mine: string; theirs: string }>(
     `SELECT s.currency, s.date, s.members,

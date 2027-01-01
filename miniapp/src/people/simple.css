@@ -1,0 +1,27 @@
+/* The debts of a group in fewer transfers (Simple.tsx). */
+
+/* The switch, in its sheet. Over it the same debt paid both ways: through the one in the middle, and past them. The way that holds is lit. */
+.simple-picture { flex: none; display: grid; grid-template-columns: minmax(0, 178px) max-content; justify-content: space-between; align-items: center; gap: 10px 12px; margin: 2px 0 16px; padding: 14px 16px; border-radius: 18px; background: var(--card); }
+.simple-way { display: contents; }
+.simple-way > * { opacity: 0.38; transition: opacity 0.25s; }
+.simple-way.lit > * { opacity: 1; }
+.simple-way small { font: 600 13px/1.2 var(--text); color: var(--ink-2); text-align: right; white-space: nowrap; }
+.simple-way.lit small { color: var(--ink); }
+/* Both ways are as long as each other, so that whoever is paid stands in the same place in both. */
+.simple-chain { display: flex; align-items: center; gap: 6px; }
+.simple-arrow { flex: 1; display: flex; align-items: center; min-width: 0; color: var(--ink-2); }
+.simple-arrow > i { flex: 1; height: 0; margin-right: -9px; border-top: 2px dotted currentColor; }
+.simple-arrow > svg { flex: none; }
+.simple-switch { flex: none; margin-bottom: 12px; }
+.simple-words { min-height: 0; margin: 0 -16px; padding: 0 16px; overflow-y: auto; overscroll-behavior: contain; }
+.simple-how { padding: 0 4px 10px; font-size: 15px; line-height: 1.4; color: var(--ink); }
+.simple-how + .leave-note { padding-top: 2px; }
+
+/* Under the members of a group: what the others pay each other. Over the list, whose it is to say that a transfer is paid. */
+.group-plan-note { margin: -6px 0 12px; padding: 0 4px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+
+/* On the page of a friend: that their sum counts what a plan has changed, and the way to the group it is of. */
+.simple-note { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 36px; padding: 4px 4px; font-size: 14px; line-height: 1.3; color: var(--ink-2); text-align: left; }
+.simple-note > span { flex: 1; min-width: 0; }
+.simple-note > svg { flex: none; }
+.simple-note > svg:last-child { opacity: 0.55; }

@@ -88,6 +88,10 @@ export const fr: Words = {
     inside: (who, group) => `⚙️ ${who} a modifié l’ajout automatique dans le groupe ${group}\u00a0: un partage y est désormais ajouté s’il ne réunit que des membres du groupe, même pas tous.`,
     pair: (who, group) => `⚙️ ${who} a activé l’ajout automatique dans le groupe ${group}\u00a0: un partage y est désormais ajouté s’il est seulement entre vous deux.`,
   },
+  groupSimple: {
+    on: (who, group) => `⚙️ ${who} a activé la simplification des dettes dans le groupe ${group}\u00a0: moins de virements, les mêmes totaux pour tous. Vous devez peut-être désormais de l’argent à une autre personne du groupe, ou une autre vous en doit.`,
+    off: (who, group) => `⚙️ ${who} a désactivé la simplification des dettes dans le groupe ${group}\u00a0: chacun doit de nouveau à ceux avec qui il a partagé des dépenses.`,
+  },
   nudge: (who, sum) => `👋 ${who} vous rappelle que vous devez ${sum}.`,
   imported: (who, count) => `📥 ${who} a importé son historique depuis une autre appli\u00a0: ${many(count, {
     one: "# partage qui vous concerne est maintenant dans votre liste",

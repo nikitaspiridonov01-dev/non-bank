@@ -1,7 +1,7 @@
 // The demo: the real server code on a database in the browser, a few people
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
-import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
+import { type CloudStore, type LocalStore, linesTotal, mergeMembers, randomId, sameBooks } from "@nonbank/core";
 import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, BotError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, hearShortcut, readAccess, splitPicture, talk } from "@nonbank/server";
 import smallApp from "../../public/bot/app.png?inline";
 import smallGroup from "../../public/bot/group.png?inline";
@@ -10,6 +10,8 @@ import { type Api, ApiFailure, zone } from "../data/api.ts";
 import { type Paid, type Scanned, type Services, Store } from "../data/store.ts";
 import { spoken, t } from "../i18n/index.ts";
 import { Emitter } from "../lib/emitter.ts";
+import { placed, withMe } from "../lib/place.ts";
+import { booksOf, closedBooks } from "../lib/simple.ts";
 import { SAMPLE_WALLETS, demoFetch, demoIndex } from "./chain.ts";
 import { type MemoryDb, memoryDatabase } from "./database.ts";
 import { SAMPLE_FILES } from "./files.ts";
@@ -121,6 +123,9 @@ const FILES: Record<string, string> = { "/app/bot/app.png": smallApp, "/app/bot/
 /** The pictures it draws, by the first letter of the path: the server's own code, asked as Telegram asks. */
 const DRAWN = { d: debtsPicture, g: groupPicture, s: splitPicture };
 
+/** After these, what stands in a group may be another thing for someone: who shared what, where a split stands, and who is in which group. */
+const MOVES = /^(split_(save|delete|restore|claim|group)|settle_all|group_(create|change|leave|bring|join)|invite_accept|person_unlink|import_)/;
+
 /** How long a request takes, so that the screens have to deal with it. */
 const LATENCY_MS = 120;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -139,6 +144,13 @@ export class World {
   #quiet = true;
   /** How long a request takes. */
   latency = 0;
+  /**
+   * Mila comes into a group right after Boris has, where she was put into
+   * it as he was. She has no phone on the page to do it from, and it takes
+   * three who see a group for its debts to be put into fewer transfers:
+   * the page says so (Stage.tsx), and so she comes along there.
+   */
+  together = false;
   #sent = 0;
   /** The index the server asks what happened at an address. */
   index: AskIndex = demoIndex;
@@ -201,6 +213,7 @@ export class World {
   static async create(fill?: (world: World) => Promise<void>): Promise<World> {
     const world = new World(await memoryDatabase());
     await fill?.(world);
+    await world.#tell();
     // All that was written about the past was read long ago.
     await world.#deliver(1000);
     world.#shift = 0;
@@ -224,6 +237,9 @@ export class World {
         // Through JSON, as over the network: neither side can change the other's objects. With the language the app is in and the time
         // zone of the device, as the real one sends them.
         const result = await call(this.#platform, { ...user, language_code: spoken(), zone: zone() }, method, JSON.parse(JSON.stringify(input)), this.#bot);
+        if (method === "group_join" && user.id === CAST.boris.id && this.together) await this.#follow(input.token);
+        // While the past is filled in, nobody looks: all of it is said once, at the end.
+        if (MOVES.test(method) && !this.#quiet) await this.#tell(user.id);
         if (method !== "sync" && !this.#quiet) void this.#deliver();
         return JSON.parse(JSON.stringify(result)) as never;
       } catch (error) {
@@ -237,6 +253,52 @@ export class World {
   store(who: Who, { scan = sampleScan, pay = (link) => this.pay(who, link), ...stage }: Pick<Services, "onShare" | "device" | "pay" | "quiet" | "shortcut" | "stickers" | "taken" | "visit"> & Partial<Pick<Services, "scan">> = {}): Store {
     const { cloud, local } = this.storage(who);
     return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, files: SAMPLE_FILES, scan, sample, pay, site: this.#platform.site, ...stage });
+  }
+
+  /** Mila comes into the group of a link as Boris has, if she was put into it and is not there yet. */
+  async #follow(token: unknown): Promise<void> {
+    const named = await this.#platform.db.get(
+      "SELECT 1 FROM invites i JOIN group_people gp ON gp.group_id = i.group_id WHERE i.token = :token AND gp.user_id = :mila AND gp.joined = 0",
+      { token: String(token), mila: CAST.mila.id },
+    );
+    if (named) await this.#ask(CAST.mila)("group_join", { token: String(token) });
+  }
+
+  /** The server as somebody's app asks it, with nothing of what the page does around that: no wait, and no messages. */
+  #ask(user: TelegramUser): Api {
+    return async (method, input = {}) => (await call(this.#platform, { ...user, language_code: spoken(), zone: zone() }, method, input, this.#bot)) as never;
+  }
+
+  /**
+   * The apps of the others say what stands in the groups whose debts are
+   * simplified, as each of them would with its next look (lib/simple.ts).
+   * On the page one app is open at a time, and Mila has none at all: the
+   * plan of a group would know one side of every debt without this. `but`:
+   * whose app has just done something, and says it itself.
+   */
+  async #tell(but = 0): Promise<void> {
+    for (const user of Object.values(CAST)) {
+      if (user.id === but) continue;
+      const there = await this.#platform.db.get(
+        "SELECT 1 FROM group_people gp JOIN groups g ON g.id = gp.group_id WHERE gp.user_id = :user AND gp.joined = 1 AND g.simple = 1 LIMIT 1", { user: user.id });
+      if (!there) continue;
+      const ask = this.#ask(user);
+      const me = `u${user.id}`;
+      let page = await ask("sync");
+      const sent = [...page.splits];
+      while (page.more) sent.push(...(page = await ask("sync", { cursor: page.cursor })).splits);
+      // As their app would have them: everyone under the id they have now, and every split in the group it stands in for them (store.ts).
+      const groups = page.groups ?? [];
+      const current = new Map((page.people ?? []).flatMap(({ id, aliases }) => aliases.map((alias) => [alias, id])));
+      const rules = withMe(groups, me);
+      const splits = sent.map((split) => placed({ ...split, members: mergeMembers(split.members, (id) => current.get(id) ?? id) }, rules, me));
+      const closed = closedBooks(splits, me, groups);
+      for (const group of groups) {
+        if (!group.plan) continue;
+        const books = booksOf(group, splits, me, closed.get(group.id));
+        if (!sameBooks(books, group.plan.books)) await ask("group_books", { id: group.id, ...books });
+      }
+    }
   }
 
   /** What somebody reads who was given a link to a user's expenses: the user's AI, say. */

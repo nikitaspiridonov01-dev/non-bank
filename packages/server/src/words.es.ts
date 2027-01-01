@@ -86,6 +86,10 @@ export const es: Words = {
     inside: (who, group) => `⚙️ ${who} cambió el añadido automático en el grupo ${group}: ahora un reparto se añade al grupo si en él solo hay miembros suyos, aunque no estén todos.`,
     pair: (who, group) => `⚙️ ${who} activó el añadido automático en el grupo ${group}: ahora un reparto se añade al grupo si es solo entre tú y ${who}.`,
   },
+  groupSimple: {
+    on: (who, group) => `⚙️ ${who} activó la simplificación de deudas en el grupo ${group}: menos transferencias y los mismos totales para todos. Puede que ahora le debas a otra persona del grupo, o que te deba otra.`,
+    off: (who, group) => `⚙️ ${who} desactivó la simplificación de deudas en el grupo ${group}: cada cual vuelve a deber a quienes compartieron gastos con él.`,
+  },
   nudge: (who, sum) => `👋 ${who} te recuerda que debes ${sum}.`,
   imported: (who, count) => `📥 ${who} trajo su historial de otra app, con ${many(count, {
     one: "# reparto en el que participas. Ya está",

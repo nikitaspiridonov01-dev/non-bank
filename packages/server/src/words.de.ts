@@ -92,6 +92,10 @@ export const de: Words = {
     inside: (who, group) => `⚙️ ${who} hat das automatische Hinzufügen in der Gruppe ${group} geändert: Ein Split kommt jetzt in die Gruppe, wenn nur ihre Mitglieder dabei sind, auch wenn nicht alle.`,
     pair: (who, group) => `⚙️ ${who} hat das automatische Hinzufügen in der Gruppe ${group} eingeschaltet: Ein Split kommt jetzt in die Gruppe, wenn nur ihr beide dabei seid.`,
   },
+  groupSimple: {
+    on: (who, group) => `⚙️ ${who} hat das Vereinfachen der Schulden in der Gruppe ${group} eingeschaltet: weniger Überweisungen, für alle dieselben Summen. Vielleicht schuldest du jetzt jemand anderem in der Gruppe etwas, oder jemand anderes dir.`,
+    off: (who, group) => `⚙️ ${who} hat das Vereinfachen der Schulden in der Gruppe ${group} ausgeschaltet: Alle schulden wieder denen, mit denen sie Ausgaben geteilt haben.`,
+  },
   nudge: (who, sum) => `👋 ${who} erinnert dich: Du schuldest ${sum}.`,
   imported: (who, count) => `📥 ${who} hat den Verlauf aus einer anderen App mitgebracht. ${manyDe(count, {
     one: "# Split mit dir ist jetzt in deiner Liste",

@@ -29,6 +29,7 @@ import { Button, Fit, Sheet, Tap, typedInto } from "../ui/kit.tsx";
 import { Pic } from "../ui/Pic.tsx";
 import { toast } from "../ui/toast.tsx";
 import { FriendGroups } from "./Groups.tsx";
+import { SimpleNote } from "./Simple.tsx";
 import { f } from "./words.ts";
 import "./details.css";
 
@@ -71,6 +72,8 @@ export function FriendPapers({ id }: { id: string }) {
   const [writing, setWriting] = useState(false);
   return (
     <div className="about">
+      {/* Their sum counts what the plan of a group has changed: the splits below don't add up to it. */}
+      <SimpleNote id={id} />
       {/* The groups they are in, and next to them the way to a note while there is none. */}
       <FriendGroups id={id}>
         {!note && <Tap className="chip about-add" aria-label={f.noteAdd} onClick={() => setWriting(true)}><Icon name="plus" size={16} />{f.noteShort}</Tap>}

@@ -41,19 +41,23 @@ const names = async (user: User): Promise<string[]> => (await user.everything())
 describe("a group", () => {
   it("is a list of its maker's own, until others come into it", async () => {
     expect(await anna.call("group_create", { id: "flat0001", name: "  The  flat ", at: expect.any(Number), people: [dan, "u2", "u2", "u1"] })).toEqual({ made: true });
-    expect(await groupsOf(anna)).toEqual([{ id: "flat0001", name: "The  flat", at: expect.any(Number), people: [dan, "u2"], joined: [], rule: "marked" }]);
+    expect(await groupsOf(anna)).toEqual([{ id: "flat0001", name: "The  flat", at: expect.any(Number), people: [dan, "u2"], joined: [], rule: "marked", simple: true }]);
     expect(await groupsOf(boris)).toEqual([]);
 
     await comes(boris, "flat0001");
     expect(await groupsOf(anna)).toMatchObject([{ people: [dan, "u2"], joined: ["u2"] }]);
-    expect(await groupsOf(boris)).toEqual([{ id: "flat0001", name: "The  flat", at: expect.any(Number), people: [dan, "u1"], joined: ["u1"], rule: "marked" }]);
+    // Three take part by now, Dan without Telegram among them: the debts of the group are put into fewer transfers, and nothing is said of any yet.
+    expect(await groupsOf(boris)).toEqual([{
+      id: "flat0001", name: "The  flat", at: expect.any(Number), people: [dan, "u1"], joined: ["u1"], rule: "marked", simple: true,
+      plan: { moves: [], shifts: [], books: null },
+    }]);
   });
 
   it("is the same one when it is sent twice, and not made over what it has become", async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: [dan] });
     await anna.call("group_change", { id: "flat0001", name: "Home", add: ["u2"], remove: [dan] });
     expect(await anna.call("group_create", { id: "flat0001", name: "Flat", at: expect.any(Number), people: [dan] })).toEqual({ made: false });
-    expect(await groupsOf(anna)).toEqual([{ id: "flat0001", name: "Home", at: expect.any(Number), people: ["u2"], joined: [], rule: "marked" }]);
+    expect(await groupsOf(anna)).toEqual([{ id: "flat0001", name: "Home", at: expect.any(Number), people: ["u2"], joined: [], rule: "marked", simple: true }]);
     // The id of a group of somebody else's.
     expect(await code(boris.call("group_create", { id: "flat0001", name: "Mine", people: [] }))).toBe("conflict");
     expect(world.rows("SELECT event, n FROM stats WHERE event LIKE 'groups%'")).toEqual([{ event: "groups_new", n: 1 }]);
@@ -125,7 +129,7 @@ describe("a group", () => {
     await anna.call("group_change", { id: "flat0001", add: ["u3"] });
     const { people, groups } = await anna.everything();
     expect(people.filter(({ id }) => id === "u3")).toMatchObject([{ name: "Dan", telegram: true, own: true, aliases: [dan] }]);
-    expect(groups[0]).toEqual({ id: "flat0001", name: "Flat", at: expect.any(Number), people: ["u3"], joined: [], rule: "marked" });
+    expect(groups[0]).toEqual({ id: "flat0001", name: "Flat", at: expect.any(Number), people: ["u3"], joined: [], rule: "marked", simple: true });
     // And goes under all their names at once.
     await anna.call("group_change", { id: "flat0001", remove: ["u3"] });
     expect((await groupsOf(anna))[0]!.people).toEqual([]);
@@ -282,7 +286,7 @@ describe("going out of a group", () => {
     await boris.call("group_leave", { id: "flat0001" });
     expect(await groupsOf(boris)).toEqual([]);
     expect(await places(boris)).toMatchObject({ split001: "~flat0001" });
-    expect(await groupsOf(anna)).toEqual([{ id: "flat0001", name: "Flat", at: expect.any(Number), people: [dan], joined: [], rule: "marked" }]);
+    expect(await groupsOf(anna)).toEqual([{ id: "flat0001", name: "Flat", at: expect.any(Number), people: [dan], joined: [], rule: "marked", simple: true }]);
     expect(await places(anna)).toMatchObject({ split001: "flat0001" });
     // He may have it in another group from now on; Anna's stays hers.
     await boris.call("group_create", { id: "home0001", name: "Home", people: ["u1"] });
@@ -340,7 +344,7 @@ describe("a friend in a group", () => {
     const { cursor } = await anna.everything();
     world.wait(60);
     await vera.join((await anna.call("invite_create", { split: "split001" })).token, "Dan");
-    expect((await anna.look(cursor)).groups).toEqual([{ id: "flat0001", name: "Flat", at: expect.any(Number), people: ["u3"], joined: [], rule: "marked" }]);
+    expect((await anna.look(cursor)).groups).toEqual([{ id: "flat0001", name: "Flat", at: expect.any(Number), people: ["u3"], joined: [], rule: "marked", simple: true }]);
     expect(await groupsOf(vera)).toEqual([]);
     expect(await places(vera)).toEqual({ split001: null });
 
@@ -376,7 +380,7 @@ describe("a friend in a group", () => {
   it("is removed with it as long as nobody else sees the group", async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: [dan, "u2"] });
     await anna.call("person_delete", { id: dan });
-    expect(await groupsOf(anna)).toEqual([{ id: "flat0001", name: "Flat", at: expect.any(Number), people: ["u2"], joined: [], rule: "marked" }]);
+    expect(await groupsOf(anna)).toEqual([{ id: "flat0001", name: "Flat", at: expect.any(Number), people: ["u2"], joined: [], rule: "marked", simple: true }]);
     expect(await names(anna)).toEqual(["Borya"]);
     const goran = await anna.add("Goran");
     await anna.call("group_change", { id: "flat0001", add: [goran] });

@@ -150,7 +150,8 @@ ${shownAs(heading, TEXT.description(view.from), pictureLink(`${origin}${path}`, 
 </header>
 <section class="mine">
   ${view.sums.length > 0 ? view.sums.map(sum).join("\n  ") : `<div class="card pad debt"><p class="state ok">✓ ${esc(TEXT.even(view.from))}</p></div>`}${
-    view.pay && view.sums.some(({ amount }) => amount > 0) ? `\n  ${where(esc(TEXT.where(view.from)), view.pay)}` : ""}
+    view.pay && view.sums.some(({ amount }) => amount > 0) ? `\n  ${where(esc(TEXT.where(view.from)), view.pay)}` : ""}${
+    view.groups.length > 0 ? `\n  <p class="hint">${esc(TEXT.simplified(view.groups.map((name) => TEXT.quoted(name)).join(", "), view.groups.length > 1))}</p>` : ""}
 </section>
 <section>
   <h2>${TEXT.shared}</h2>

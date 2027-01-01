@@ -103,6 +103,16 @@ export interface GroupRuled {
   pair: boolean;
 }
 
+/** What a "group_simple" row of the outbox carries: someone has turned the simplifying of a group's debts on or off (groups.ts). */
+export interface GroupSimpled {
+  id: string;
+  name: string;
+  /** Its debts are put into fewer transfers now. */
+  simple: boolean;
+  /** As the reader knows it: what it was before the first change they were not told of yet. */
+  was: boolean;
+}
+
 /** What a "purchase" row of the outbox carries: the reader's phone told of a payment (purchases.ts). */
 export interface Purchased {
   id: string;
@@ -146,6 +156,12 @@ export function render(row: Pending): Message | null {
     // Set back before anyone was told of it, or what is the same rule between two people: the group takes what it took.
     if (taking(rule) === taking(was)) return null;
     return { text: w.groupRule[taking(rule)](who, w.quote(escape(name))), buttons: [{ text: w.open, open: `g_${id}` }] };
+  }
+  if (row.kind === "group_simple") {
+    const { id, name, simple, was } = JSON.parse(row.ref) as GroupSimpled;
+    // Set back before anyone was told of it.
+    if (simple === was) return null;
+    return { text: w.groupSimple[simple ? "on" : "off"](who, w.quote(escape(name))), buttons: [{ text: w.open, open: `g_${id}` }] };
   }
   if (row.kind === "web_paid") {
     const { id, name, to, title, amount, currency, all } = JSON.parse(row.ref) as WebPaid;

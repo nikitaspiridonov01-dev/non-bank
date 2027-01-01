@@ -24,7 +24,7 @@
 /* What makes another stands by the title of the page, where it is seen however many there are: a key in the colour that leads on. */
 .group-add { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 5px; height: 34px; margin-right: 8px; padding: 0 13px 0 9px; border-radius: 17px; background: var(--accent); color: var(--on-accent); font: 600 15px/1 var(--text); white-space: nowrap; }
 /* The rule of a new group, under the field of its name. */
-.group-form .group-rule { justify-self: start; margin: 0 0 4px; background: var(--card); color: var(--ink); box-shadow: var(--lift); }
+.group-form .group-rule { justify-self: start; align-self: auto; margin: 0 0 4px; background: var(--card); color: var(--ink); box-shadow: var(--lift); }
 
 /* On the page of a friend: the groups they are in, the way into another, and the way to a note. */
 .friend-chips { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -91,14 +91,15 @@ describe("the web page of everything shared", () => {
     world.queries = 0;
     expect(await open()).toEqual({
       from: "Anna", lang: "en", changed: world.ms, name: "Borya", owner: "u1", person: borya, bot: "test_bot", pay: "", joined: false,
-      sums: [{ currency: "EUR", amount: 2600, canMark: true, last: null }],
+      sums: [{ currency: "EUR", amount: 2600, canMark: true, last: null }], groups: [],
       splits: [
         { id: "split002", kind: "expense", title: "Taxi", emoji: "🚕", date: world.now - 60, currency: "EUR", moved: 600 },
         { id: "split001", kind: "expense", title: "Dinner", emoji: "🍕", date: world.now - 120, currency: "EUR", moved: 2000 },
       ],
       more: 0,
     });
-    expect(world.queries).toBeLessThanOrEqual(2);
+    // The link, what the two share, and the groups of the one who sent it: their plans may move a debt.
+    expect(world.queries).toBeLessThanOrEqual(3);
   });
 
   it("says where to pay the one who sent the link, once they have said so themselves", async () => {
@@ -159,7 +160,7 @@ describe("the web page of everything shared", () => {
   it("has nothing to show once the friend is on Telegram: it is all in their app", async () => {
     await boris.join(token);
     expect(await open()).toEqual({
-      from: "Anna", lang: "en", changed: 0, name: "Borya", owner: "u1", person: borya, bot: "test_bot", pay: "", joined: true, sums: [], splits: [], more: 0,
+      from: "Anna", lang: "en", changed: 0, name: "Borya", owner: "u1", person: borya, bot: "test_bot", pay: "", joined: true, sums: [], groups: [], splits: [], more: 0,
     });
     expect((await pay()).marked).toBe(false);
     expect(await code(openWebDebtSplit(world.platform, token, "split001"))).toBe("invite_expired");

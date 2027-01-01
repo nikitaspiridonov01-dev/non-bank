@@ -135,12 +135,15 @@ const group = async (app, name) => {
 /** What it says: what the user gets back or owes in all of it, who is in it besides the user with what stands between them, who of them is awake at the fire, and what was shared there. */
 const said = (place) => () => place.evaluate((place) => {
   const words = (node) => node.innerText.replace(/\s+/g, " ").trim();
-  const [people, shared] = place.querySelectorAll(".section");
+  // Where debts are simplified and others have something to pay each other, that stands between the two: `plan`, and only then.
+  const plan = place.querySelector(".group-plan");
+  const [people, shared] = [...place.querySelectorAll(".section")].filter((section) => !section.contains(plan));
   return {
     head: words(place.querySelector(".friend-head")),
     people: [...people.querySelectorAll(".row:not(.group-me)")].map(words),
     awake: [...place.querySelectorAll(".group-mate")].filter((mate) => !mate.querySelector(".cat.asleep")).map((mate) => mate.getAttribute("aria-label")),
     shared: [...shared.querySelectorAll(".row .row-title")].map(words),
+    ...(plan && { plan: [...plan.querySelectorAll(".row:not(.all-friends)")].map(words) }),
   };
 });
 /** Everyone in the list of the first page, with what stands between them and the user in all. */
@@ -9423,6 +9426,7 @@ await run({
     const place = app.locator(".layer:has(.group-scene)").last();
     const link = place.locator(".group-rule");
     await becomes(text(link), "Auto-add: off", "a new group takes what is put into it by hand, until it is told otherwise");
+    same(await place.locator(".group-simple").count(), 0, "between two there is nothing to simplify, so the group has no switch for it");
     await link.click();
     const sheet = app.locator(".sheet", { hasText: "Add splits automatically" });
     await sheet.waitFor();
@@ -9571,18 +9575,21 @@ await run({
     same([await text(message.locator("figcaption"))(), await text(message.locator("figure > span"))()], ["“Weekend crew” in Non Bank: what we share, and who owes whom.", "Join the group"], "a line about it, and the button");
 
     // Boris is in it by his Telegram. He isn't asked for anything, and is on the page of the group, with his side of what is owed there.
+    // On this stage Mila comes with him, and with three who see it the debts of the group are simplified: she pays him what she owed Alex too.
     await message.getByRole("button", { name: "Boris" }).click();
     await toasted(app, "You’re in the group");
-    await becomes(async () => { const { head, people, shared } = await said(place)(); return [head, people, shared]; },
-      ["You get back €158", ["Mila owes you · not here yet €120", "Alex owes you €38"], ["Alex paid you back", "Concert tickets", "Weekend house"]], "what is his in it");
+    await becomes(async () => { const { head, people, shared, plan } = await said(place)(); return [head, people, shared, plan]; },
+      ["You get back €158", ["Mila owes you €152", "Alex owes you €6"], ["Alex paid you back", "Concert tickets", "Weekend house"], undefined], "what is his in it");
     same((await cats(place)).sort(), ["Alex", "Mila", "You"], "everyone is at the fire");
     await becomes(() => place.locator(".group-mate.me").evaluate((node) => [getComputedStyle(node).visibility, node.getAnimations({ subtree: true }).filter(({ effect }) => effect.getTiming().iterations !== Infinity).length]), ["visible", 0], "he has come to it, and sits still");
 
     // Alex hears of it, and gets there from the message. The card is gone; another way to invite is next to the members.
     const note = page.locator(".note-card", { hasText: "joined" });
-    same([await text(note.locator("p"))(), await note.getByRole("button").allInnerTexts()], ["👋 Boris joined “Weekend crew”.", ["Open"]], "what the bot says");
-    await note.getByRole("button", { name: "Open" }).click();
-    await becomes(async () => { const { head, people } = await said(place)(); return [head, people]; }, ["You owe €6", ["Boris you owe €38", "Mila owes you · not here yet €32"]], "his own page of it");
+    const came = note.filter({ hasText: "Boris" });
+    same([await note.locator("p").allInnerTexts(), await came.getByRole("button").allInnerTexts()], [["👋 Boris joined “Weekend crew”.", "👋 Mila joined “Weekend crew”."], ["Open"]], "what the bot says");
+    await came.getByRole("button", { name: "Open" }).click();
+    await becomes(async () => { const { head, people, plan } = await said(place)(); return [head, people, plan]; }, ["You owe €6", ["Boris you owe €6", "Mila settled up"], ["Mila pays Boris €152"]],
+      "his own page of it: he owes as much as before, all of it to Boris, and what Mila pays Boris is under the members");
     same(await place.locator(".send-card").count(), 0, "he isn't the only one who sees it");
     await place.locator(".group-invite").click();
     await comes();
@@ -9592,14 +9599,147 @@ await run({
     await becomes(async () => [await text(app.locator(".join-head"))(), await text(app.locator(".invite-page h2"))(), await app.locator(".invite-page .link").innerText()], ["Weekend crew Alex invites you", "Are you Dan?", "That’s not me"], "whose name it is that he has");
     await app.getByRole("button", { name: "I’m Dan" }).click();
     await toasted(app, "You’re in · 3 new friends");
-    await becomes(async () => { const { head, people, shared } = await said(place)(); return [head, people, shared]; },
-      ["All square", ["Alex settled up", "Mila settled up · not here yet", "Boris settled up"], []], "nothing in it is his yet");
+    await becomes(async () => { const { head, people, shared, plan } = await said(place)(); return [head, people, shared, plan]; },
+      ["All square", ["Alex settled up", "Mila settled up", "Boris settled up"], [], ["Mila pays Boris €152", "Alex pays Boris €6"]], "nothing in it is his yet, and he sees what the others pay each other");
     same((await note.last().getByRole("button").allInnerTexts()), ["Open", "That’s not them"], "Alex can still say that it is somebody else");
     await clearNotes(page);
     await page.keyboard.press("Escape");
     await place.waitFor({ state: "detached" });
     await becomes(async () => (await everyone(app)()).sort(), ["Alex you owe €33.31", "Boris settled up", "Mila settled up"], "all of them are friends of his now, and what Alex wrote down for him is his");
     same(await text(app.locator(".home-page .group-tile"))(), "Weekend crew All square", "and the group stands over them");
+    same(page.errors, [], "errors");
+  },
+
+  "the debts of a group are simplified once three see it, by a switch under its name that is on from the start and that anyone in it turns for everyone; what the others pay each other stands under the members, and the page of a friend says which group has changed their sum": async () => {
+    const { page, app } = await alex();
+    const owed = await everyone(app)();
+    const place = await group(app, "Weekend crew");
+    const stands = (place) => async () => { const { head, people, plan } = await said(place)(); return [head, people, plan]; };
+    const raw = ["You owe €6", ["Boris you owe €38", "Mila owes you €32"], undefined];
+    same([await text(place.locator(".group-rule"))(), await text(place.locator(".group-simple"))(), await stands(place)()], ["Auto-add: off", "Simplify debts: on", raw],
+      "it is on unless somebody says otherwise; while only one sees the group, everyone owes whoever they shared with");
+    // The switch is in a sheet, under the same debt paid both ways. It says what it is waiting for, and that stays where it is whichever way the switch is turned.
+    await place.locator(".group-simple").click();
+    const sheet = app.locator(".sheet", { hasText: "Simplify debts" });
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    const turn = sheet.locator('[role="switch"]');
+    const shown = async () => [await turn.getAttribute("aria-checked"), await text(sheet.locator(".simple-switch .row-title"))(), await text(sheet.locator(".simple-way.lit small"))(), await sheet.locator(".simple-how").allInnerTexts()];
+    const HOW = "If you owe one member and they owe another, you pay the second one directly. Everyone pays and gets the same in total, in fewer transfers.";
+    const WAITS = "Nothing to simplify yet. Not in the group yet: Mila and Boris.";
+    same(await shown(), ["true", "On", "1 transfer", [HOW, WAITS]], "on, the shorter way lit, what it does, and whom it waits for");
+    same(await sheet.locator(".simple-way").evaluateAll((ways) => ways.map((way) => way.querySelectorAll(".avatar").length)), [3, 2], "the same debt through a third cat, and straight to whoever is owed");
+    const tall = async () => Math.round((await sheet.boundingBox()).height);
+    const height = await tall();
+    await sheet.locator(".simple-switch .row-title").click();
+    await becomes(shown, ["false", "Off", "2 transfers", [HOW, WAITS]], "a tap on its row turns it off, and the longer way is the one that holds");
+    await rest(page, ".sheet");
+    same([await tall(), await text(place.locator(".group-simple"))()], [height, "Simplify debts: off"], "nothing in the sheet has moved under the finger, and the key under the name says it");
+    await turn.click();
+    await becomes(shown, ["true", "On", "1 transfer", [HOW, WAITS]], "and on again");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    same(await page.locator(".note-card").count(), 0, "nobody else sees the group, so nobody is told");
+
+    // Boris comes by the invitation, and on this stage Mila with him. Three see the group now, and it has one plan for all of them: Mila pays Boris what she owed Alex as well.
+    await place.locator(".send-card").getByRole("button", { name: "Invite" }).click();
+    await page.locator(".stage-chat").getByRole("button", { name: "Boris" }).click();
+    await toasted(app, "You’re in the group");
+    await becomes(stands(place), ["You get back €158", ["Mila owes you €152", "Alex owes you €6"], undefined], "Boris gets back what he did, most of it from Mila");
+    await as(page, app, "Alex");
+    await clearNotes(page);
+    await becomes(text(app.locator(".home-page .group-tile")), "Weekend crew You owe €6", "what Alex owes in the group is what it was");
+    const mine = await group(app, "Weekend crew");
+    await becomes(stands(mine), ["You owe €6", ["Boris you owe €6", "Mila settled up"], ["Mila pays Boris €152"]], "all of it to Boris now, and what Mila pays Boris stands under the members");
+    same([await text(mine.locator(".section", { has: page.locator(".group-plan") }).locator("h2"))(), await mine.locator(".group-plan-note").count(), await mine.locator(".group-plan button.row").count()],
+      ["Who else pays whom", 0, 0], "under a heading of its own; both are on Telegram and say themselves when it is paid, so nothing there is tapped");
+    // In all, Alex owes Boris 32 less, which Mila pays for him, and Mila owes Alex that much less. Outside the group Boris owed Alex something, so between
+    // the two it is Boris who owes now. Her page says which group it is, and leads there.
+    await page.keyboard.press("Escape");
+    await mine.waitFor({ state: "detached" });
+    const all = (rows) => rows.filter((row) => /^(Boris|Mila) /.test(row)).sort();
+    same([all(owed), all(await everyone(app)())], [["Boris you owe €16.15 RSD 1,200", "Mila owes you €75.77"], ["Boris owes you, you owe €15.85 RSD 1,200", "Mila owes you €43.77"]],
+      "what stands between them in all, before and now");
+    await app.locator(".home-page .list").first().locator(".row", { hasText: "Mila" }).click();
+    const note = app.locator(".simple-note");
+    await note.waitFor();
+    same(await text(note)(), "Includes simplified debts in “Weekend crew”", "why it isn't what the two of them shared");
+    same(await note.evaluate((node) => node.parentElement.classList.contains("about") && node.previousElementSibling === null), true, "on her page, first in what is said of her");
+    await note.click();
+    const crew = app.locator(".layer:has(.group-scene)").last();
+    await becomes(async () => (await stands(crew)())[2], ["Mila pays Boris €152"], "the note leads to the group");
+
+    // Anyone in the group turns it off, for everyone. They owe whoever they shared with again, at once, and the bot tells the others.
+    await crew.locator(".group-simple").click();
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    same((await shown())[3], [HOW], "with three in it there is nobody to wait for");
+    await turn.click();
+    await becomes(stands(crew), raw, "switched off, it is as it was before anyone came");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    const told = page.locator(".note-card", { hasText: "simplified debts" });
+    const notes = async () => (await told.evaluateAll((all) => all.map((card) => card.innerText.replace(/\s+/g, " ").trim()))).sort();
+    const OFF = "⚙️ Alex turned off simplified debts in “Weekend crew”: everyone owes whoever they shared expenses with again. Open";
+    // Mila is told the same; the stage shows what the bot writes to those who can be looked through here.
+    await becomes(notes, [`Бот пишет: Boris ${OFF}`], "what the others are told");
+    await told.filter({ hasText: "Бот пишет: Boris" }).getByRole("button", { name: "Open" }).click();
+    const his = app.locator(".layer:has(.group-scene)").last();
+    await becomes(async () => [await text(his.locator(".group-simple"))(), ...await stands(his)()], ["Simplify debts: off", "You get back €158", ["Mila owes you €120", "Alex owes you €38"], undefined], "for Boris it is off too");
+    // And what Boris turns on is on for Alex.
+    await clearNotes(page);
+    await his.locator(".group-simple").click();
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    await turn.click();
+    await becomes(stands(his), ["You get back €158", ["Mila owes you €152", "Alex owes you €6"], undefined], "turned on by Boris, his group is simplified again");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    const ON = "⚙️ Boris turned on simplified debts in “Weekend crew”: fewer transfers, the same totals for everyone. You may now owe someone else in the group, or be owed by someone else. Open";
+    await becomes(notes, [`Бот пишет: Alex ${ON}`], "and the others hear of that");
+    await told.filter({ hasText: "Бот пишет: Alex" }).getByRole("button", { name: "Open" }).click();
+    const back = app.locator(".layer:has(.group-scene)").last();
+    await becomes(async () => [await text(back.locator(".group-simple"))(), ...await stands(back)()], ["Simplify debts: on", "You owe €6", ["Boris you owe €6", "Mila settled up"], ["Mila pays Boris €152"]], "Alex has what Boris chose");
+    same(page.errors, [], "errors");
+  },
+
+  "what two friends without Telegram pay each other by the plan of a group is the user's to mark: a line over the list says so, a tap asks, and the transfer is gone at once and stays gone": async () => {
+    const page = await open(`${url}?data=crowd`);
+    const app = page.locator(".app");
+    await app.locator(".home-page .row").first().waitFor();
+    await page.waitForTimeout(900);
+    const place = await group(app, "Лыжи");
+    same(await text(place.locator(".group-simple"))(), "Simplify debts: on", "a group with friends who have no Telegram is simplified from the start: nobody has to come");
+    const plan = place.locator(".group-plan");
+    await plan.evaluate((node) => node.closest(".section").scrollIntoView({ block: "start", behavior: "instant" }));
+    const rows = () => plan.locator(".row:not(.all-friends)").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
+    same(await text(place.locator(".group-plan-note"))(), "For friends without Telegram it is you who marks a payment: tap a transfer once it is made.", "whose it is to say that one of these is paid");
+    const first = await rows();
+    same([first.length, first[0], await text(plan.locator(".all-friends"))()], [4, "Йо pays Александра Константинопольская CHF 236.62", "7 more"], "the largest four, each with who pays whom on lines of their own, and the rest behind a row");
+    same(await plan.locator(".row:not(.all-friends)").evaluateAll((all) => all.every((row) => {
+      const [title, note] = [row.querySelector(".row-title"), row.querySelector(".row-note")];
+      return title.scrollWidth <= title.clientWidth && note.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1;
+    })), true, "a short name is never cut by a long one next to it");
+    await plan.locator(".all-friends").click();
+    await becomes(async () => (await rows()).length, 11, "all of them after a tap");
+    same(await plan.locator("button.row:not(.all-friends)").count(), 11, "neither side of any has Telegram here, so each can be marked");
+
+    // A tap asks before anything is written down.
+    await plan.locator(".row:not(.all-friends)").first().click();
+    const ask = app.locator(".sheet", { hasText: "Mark as paid?" });
+    await ask.waitFor();
+    same(await text(ask)(), "Mark as paid? Йо pays Александра Константинопольская CHF 236.62. Neither of them has Telegram, so it is you who marks it. It’s paid Cancel", "what it asks, with who pays whom how much");
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await ask.waitFor({ state: "detached" });
+    same((await rows()).length, 11, "left alone, nothing has changed");
+    await plan.locator(".row:not(.all-friends)").first().click();
+    await ask.getByRole("button", { name: "It’s paid" }).click();
+    await toasted(app, "Marked as paid");
+    await becomes(async () => { const now = await rows(); return [now.length, now.includes(first[0])]; }, [10, false], "it is gone from the plan at once");
+    await becomes(async () => (await said(place)()).shared[0], "Йо paid Александра Константинопольская back", "and is the latest thing the group has shared");
+    // The server hears of it and makes the plan anew: the transfer doesn't come back, and nothing is counted twice.
+    await page.waitForTimeout(1500);
+    same([(await rows()).length, (await rows()).some((row) => row.startsWith("Йо pays Александра"))], [10, false], "it stays gone");
     same(page.errors, [], "errors");
   },
 

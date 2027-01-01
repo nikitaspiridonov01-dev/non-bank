@@ -11,12 +11,12 @@
 // The others see the group once they have come by its link, which goes to a
 // chat from here: Join.tsx is what it opens for them.
 
-import { type ByCurrency, type GroupRule, addSums, inCurrency } from "@nonbank/core";
+import { type ByCurrency, type GroupRule, SIMPLE_FROM, addSums, inCurrency, takingPart } from "@nonbank/core";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { Group, Split } from "../data/store.ts";
 import { byValue, explain, nameOf, useApp, useStore } from "../data/view.ts";
-import { day, money, plainAmount } from "../lib/format.ts";
+import { day, list, money, plainAmount } from "../lib/format.ts";
 import { standings } from "../lib/groups.ts";
 import { fitting, moving } from "./taking.ts";
 import { byDay } from "../lib/near.ts";
@@ -40,6 +40,7 @@ import { uncovered } from "../ui/splash.tsx";
 import { toast } from "../ui/toast.tsx";
 import { Campfire } from "./Campfire.tsx";
 import { Rule, RuleKey } from "./Rule.tsx";
+import { Plan, Simple, SimpleKey } from "./Simple.tsx";
 import { leap } from "./leap.ts";
 import { When } from "./Period.tsx";
 import { f } from "./words.ts";
@@ -91,6 +92,9 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
   const [full, setFull] = useState(false);
   /** Which splits come into it by themselves is being said. */
   const [ruling, setRuling] = useState(false);
+  /** Whether its debts are simplified is being said, and the answer of the switch is on its way. */
+  const [easing, setEasing] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [inviting, setInviting] = useState(false);
   const ranked = useRanked();
   const shared = useMemo(() => splits.filter((split) => split.group === id), [splits, id]);
@@ -164,6 +168,21 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
     }
     setRuling(false);
   };
+  /** The switch holds the moment it is turned, and is as it was if the server wouldn't have it. */
+  const simplify = async (on: boolean) => {
+    setSwitching(true);
+    try {
+      await store.changeGroup(id, { simple: on });
+      haptic.success();
+    } catch (error) {
+      haptic.error();
+      toast(explain(error));
+    } finally {
+      setSwitching(false);
+    }
+  };
+  /** Nothing is simplified before three take part, and those of the group who have Telegram do once they have come into it: who is still awaited. */
+  const awaited = takingPart(group.people, group.joined).length + 1 < SIMPLE_FROM ? group.people.filter((person) => person.startsWith("u") && !group.joined.includes(person)) : [];
   const about = (person: string, sums: ByCurrency) =>
     [standing(sums), !group.people.includes(person) ? f.groupLeft : group.joined.length > 0 && !group.joined.includes(person) ? t.flow.people.notHere : ""].filter(Boolean).join(" · ");
 
@@ -184,7 +203,13 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
           </Header>
           <div className="group-scene">
             {/* Which splits it takes by itself is a thing of the group, like its name: it stands under that, and not by the list, where it looked like a way to sift it. */}
-            {first !== undefined && <RuleKey rule={group.rule} friend={pair} onClick={() => setRuling(true)} />}
+            {/* Next to it, whether its debts are simplified: among three and more, where there is a third to pay through. */}
+            {first !== undefined && (
+              <div className="group-keys">
+                <RuleKey rule={group.rule} friend={pair} onClick={() => setRuling(true)} />
+                {others.length > 0 && <SimpleKey on={group.simple} onClick={() => setEasing(true)} />}
+              </div>
+            )}
             <Head open={open.map(([, sums]) => sums)} />
             <Fireside people={[me.id, ...ranked.filter((person) => group.people.includes(person))]} awake={open.map(([person]) => person)} name={name} onArrived={fresh === undefined ? undefined : () => void welcome()} />
           </div>
@@ -223,6 +248,7 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
               </div>
             </Section>
           )}
+          <Plan group={group} />
           <Section title={t.friend.together}>
             {shared.length === 0 ? (
               <Empty picture={<Pic emoji="🧾" size={56} />} title={f.groupNone} note={f.groupNoneNote}>
@@ -264,6 +290,9 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
       </Sheet>
       <Sheet open={ruling} onClose={() => setRuling(false)} title={f.ruleTitle}>
         <Rule before={group.rule} friend={pair} moving={moved} onSave={rule} />
+      </Sheet>
+      <Sheet open={easing} onClose={() => setEasing(false)} title={f.simpleTitle}>
+        <Simple on={group.simple} busy={switching} through={first ?? ""} to={others[0] ?? ""} waiting={awaited.length > 0 ? list(awaited.map(name)) : null} onChange={(on) => void simplify(on)} />
       </Sheet>
     </div>
   );

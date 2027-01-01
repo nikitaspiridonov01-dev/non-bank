@@ -97,6 +97,8 @@ export const ru: WebWords = {
     youPaid: "вы вернули",
     theyPaid: () => "вам вернули",
     earlier: (n) => `И ещё ${n} ${ruEarlier(n)}.`,
+    quoted: (name) => `«${name}»`,
+    simplified: (groups, several) => `Здесь учтены долги из ${several ? "групп" : "группы"} ${groups}, где они упрощены: каждый платит столько же, но переводов меньше. Поэтому сумма может не совпадать со сплитами ниже.`,
     telegramNote: "Откройте это в Non Bank: всё будет рядом с другими вашими сплитами, а вы сможете делить и свои счета.",
     joined: (name) => `${name} теперь в Telegram`,
     joinedNote: (from) => `Всё общее (вы и ${from}) теперь там, в Non Bank.`,

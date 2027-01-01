@@ -3,6 +3,7 @@ export * from "./crypto.ts";
 export * from "./currency.ts";
 export * from "./split.ts";
 export * from "./debts.ts";
+export * from "./simplify.ts";
 export * from "./rules.ts";
 export * from "./repeat.ts";
 export * from "./recent.ts";

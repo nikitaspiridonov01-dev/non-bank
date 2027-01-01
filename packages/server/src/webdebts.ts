@@ -8,6 +8,7 @@ import { type Member, type SplitKind, between, mergeMembers, randomId, stableId 
 import { type Context, type Platform, appLink, countEvent, debtsLink } from "./context.ts";
 import type { Statement } from "./db.ts";
 import { ApiError } from "./errors.ts";
+import { shiftsWith } from "./groups.ts";
 import { ID, type Input, PERSON, matching } from "./input.ts";
 import type { WebPaid } from "./messages.ts";
 import { type SplitRow, claimOnPage } from "./splits.ts";
@@ -102,6 +103,12 @@ export interface WebDebts {
   joined: boolean;
   /** Currencies with something open, and those where the last thing was a payment marked here. */
   sums: WebSum[];
+  /**
+   * Groups whose debts are put into fewer transfers, by name, where that
+   * changes a sum: the visitor owes the one who sent the link what they
+   * shared with somebody else, or owes somebody else what these two shared.
+   */
+  groups: string[];
   /** Newest first. */
   splits: WebShared[];
   /** Older ones that are not listed. */
@@ -254,7 +261,7 @@ async function open(platform: Platform, token: string): Promise<Opened> {
   const owner = `u${link.owner}`;
   const view: WebDebts = {
     from: link.sender, lang: link.lang, changed: 0, name: link.name, owner, person: link.person, bot: platform.bot, pay: link.user_id === null ? link.details ?? "" : "",
-    joined: link.user_id !== null, sums: [], splits: [], more: 0,
+    joined: link.user_id !== null, sums: [], groups: [], splits: [], more: 0,
   };
   if (view.joined) return { link, view };
 
@@ -310,6 +317,11 @@ async function open(platform: Platform, token: string): Promise<Opened> {
       view.more += 1;
     }
   }
+
+  // As the app of the one who sent the link has it: with what the plans of their groups move to this friend, or away from them.
+  const moved = await shiftsWith(db, link.owner, link.person);
+  for (const [currency, amount] of Object.entries(moved.sums)) open.set(currency, (open.get(currency) ?? 0) + amount);
+  view.groups = moved.groups;
 
   for (const [currency, amount] of open) {
     const marked = last.get(currency);

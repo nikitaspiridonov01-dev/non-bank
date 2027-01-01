@@ -87,7 +87,7 @@ describe("what stands in a group", () => {
   it("stands first where it is used most", () => {
     const day = 86400;
     const now = 1000 * day;
-    const group = (id: string, made: number): Group => ({ id, name: id, at: now - made * day, rule: "marked", people: [], joined: [] });
+    const group = (id: string, made: number): Group => ({ id, name: id, at: now - made * day, rule: "marked", simple: true, people: [], joined: [] });
     const split = (of: string | null, ago: number) => ({ group: of, date: now - ago * day }) as Split;
     // The flat is used every week. The trip was busier, but long ago. Two new ones have nothing in them, and one has a split that is still ahead.
     const groups = [group("trip", 400), group("empty", 3), group("flat", 300), group("fresh", 1), group("once", 50), group("ahead", 2)];
@@ -520,7 +520,7 @@ describe("the rule of a group", () => {
     expect([of(loose, ALEX), of(loose, ALEX, BORIS, dan), of(loose, ALEX, dan)]).toEqual([undefined, undefined, undefined]);
     expect([of(whole, ALEX, BORIS), of(whole, ALEX, MILA, BORIS), of(whole, ALEX, MILA, BORIS, dan)]).toEqual([undefined, "Weekend crew", undefined]);
     // Of two that take it, the one that names just these people is the closer; the wider one has the rest.
-    const two: Group = { id: "TwoOfThem001", name: "Two", at: 5, rule: "inside", people: [BORIS], joined: [] };
+    const two: Group = { id: "TwoOfThem001", name: "Two", at: 5, rule: "inside", simple: true, people: [BORIS], joined: [] };
     expect([of([...loose, two], ALEX, BORIS), of([two, ...loose], ALEX, BORIS), of([...loose, two], ALEX, MILA), of([...loose, two], ALEX, MILA, BORIS)]).toEqual(["Two", "Two", "Weekend crew", "Weekend crew"]);
   });
 

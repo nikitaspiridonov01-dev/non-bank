@@ -6,7 +6,7 @@ import { deleteMe, saveDetails, saveMe } from "./account.ts";
 import type { Bot } from "./bot.ts";
 import { sendFile } from "./files.ts";
 import { inviteToGroup, joinGroup } from "./grouplinks.ts";
-import { bringIntoGroup, changeGroup, createGroup, leaveGroup, placeSplit } from "./groups.ts";
+import { bringIntoGroup, changeGroup, createGroup, leaveGroup, placeSplit, tellBooks } from "./groups.ts";
 import { guessCategory } from "./guess.ts";
 import { importFile, importIos } from "./import.ts";
 import { acceptInvite, createInvite, openInvite, refuseInvite, unlinkPerson } from "./invites.ts";
@@ -41,6 +41,7 @@ const METHODS = {
   group_change: changeGroup,
   group_leave: leaveGroup,
   group_bring: bringIntoGroup,
+  group_books: tellBooks,
   split_group: placeSplit,
   group_invite: inviteToGroup,
   group_join: joinGroup,

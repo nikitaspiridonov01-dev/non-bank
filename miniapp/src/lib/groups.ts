@@ -2,10 +2,11 @@
 // and everyone who has come into it sees it; what stands in it is worked
 // out here, from the splits this device has, like every other balance.
 
-import { type ByCurrency, addSums, groupBalances, groupByRule } from "@nonbank/core";
+import { type ByCurrency, addSums, groupByRule } from "@nonbank/core";
 import type { Group, Split, State } from "../data/store.ts";
 import { overview, useApp } from "../data/view.ts";
 import { withMe } from "./place.ts";
+import { closedOf, standingsOf } from "./simple.ts";
 
 export { crowdOf, withMe } from "./place.ts";
 
@@ -17,12 +18,17 @@ export type Standing = ReadonlyMap<string, ByCurrency>;
 
 const known = new WeakMap<State["debts"], ReadonlyMap<string, Standing>>();
 
-/** Every group's standing, by its id. Worked out when a screen first asks for it, and anew only when the debts have been. */
-export function standings({ splits, me, debts }: Pick<State, "splits" | "me" | "debts">): ReadonlyMap<string, Standing> {
-  let now = known.get(debts);
+/**
+ * Every group's standing, by its id. Worked out when a screen first asks
+ * for it, and anew only when the debts have been. Where the debts of a
+ * group are put into fewer transfers, it is what the plan of the group has
+ * the user pay or get (lib/simple.ts).
+ */
+export function standings(state: Pick<State, "splits" | "me" | "debts" | "groups">): ReadonlyMap<string, Standing> {
+  let now = known.get(state.debts);
   if (!now) {
-    now = groupBalances(splits, me.id);
-    known.set(debts, now);
+    now = standingsOf(closedOf(state), state.groups);
+    known.set(state.debts, now);
   }
   return now;
 }

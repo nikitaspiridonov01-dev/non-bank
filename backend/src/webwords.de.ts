@@ -97,6 +97,8 @@ export const de: WebWords = {
     youPaid: "du hast gezahlt",
     theyPaid: (from) => `${from} hat gezahlt`,
     earlier: (n) => `Und ${n} ${deEarlier(n)}.`,
+    quoted: (name) => `„${name}“`,
+    simplified: (groups, several) => `Hier ${several ? "zählen die Gruppen" : "zählt die Gruppe"} ${groups} mit: Dort werden Schulden vereinfacht, alle zahlen insgesamt gleich viel, mit weniger Überweisungen. Deshalb kann eine Summe von den Splits unten abweichen.`,
     telegramNote: "Öffne das in Non Bank: Dort bleibt es bei deinen anderen Splits, und du kannst eigene Rechnungen teilen.",
     joined: (name) => `${name} ist jetzt bei Telegram`,
     joinedNote: (from) => `Alles, was du mit ${from} teilst, findest du dort in Non Bank.`,

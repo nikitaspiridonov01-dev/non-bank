@@ -299,7 +299,11 @@ export async function saveSplit(ctx: Context, input: Input): Promise<{ version: 
   const waiting = data.waiting ? { todo: [...new Set(data.waiting.todo.map(current))] } : null;
   if (data.bought === undefined) data.bought = before?.bought ?? null;
   if (new Set(data.members.map((m) => m.id)).size !== data.members.length) throw bad("members: duplicate_person");
-  if (!before && data.kind === "payback" && !data.members.some((m) => m.id === ctx.me)) throw bad("members: bad_payback");
+  // Money handed over is said by one of the two it was between. Friends without Telegram cannot say it: whoever keeps
+  // their debts does, as where the plan of a group has one of them pay the other (core's simplify.ts).
+  if (!before && data.kind === "payback" && !data.members.some((m) => m.id === ctx.me) && data.members.some((m) => m.id.startsWith("u"))) {
+    throw bad("members: bad_payback");
+  }
 
   const write = ctx.newId();
   const version = base + 1;

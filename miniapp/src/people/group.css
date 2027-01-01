@@ -25,16 +25,20 @@
 /* Which splits the group takes by itself: a key under its name, as wide as what it says. With it the page begins, and the fire stays at its foot.
    It is the name's own: it stands close under that, in the air the row of the name has under its letters, and further from what the group
    comes to below. A full row of air over it made it one more thing on the page, and nobody's. */
-.group-scene:has(> .group-rule) { justify-content: flex-start; }
-.group-scene:has(> .group-rule) > .group-fireside { margin-top: auto; }
-.group-rule { position: relative; flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; margin: -18px 0 14px -2px; padding: 0 7px 0 9px; border-radius: 14px; background: var(--field-3); color: var(--on-field); font: 600 13px/1 var(--text); }
-.group-rule > svg { flex: none; }
-.group-rule > svg:last-child { opacity: 0.55; }
-.group-rule > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A finger needs more than it shows. Not upwards: there the button that changes the group has its own room. */
-.group-rule::before { content: ""; position: absolute; inset: 0 -4px -10px; }
+.group-scene:has(> .group-keys) { justify-content: flex-start; }
+.group-scene:has(> .group-keys) > .group-fireside { margin-top: auto; }
+/* Next to it, whether the debts of the group are simplified (Simple.tsx): a key of the same kind, beside the first where both have room
+   in a row and under it where they don't. */
+.group-keys { flex: none; align-self: stretch; display: flex; flex-wrap: wrap; gap: 6px; margin: -18px 0 14px -2px; }
+.group-rule, .group-simple { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 7px 0 9px; border-radius: 14px; background: var(--field-3); color: var(--on-field); font: 600 13px/1 var(--text); }
+:is(.group-rule, .group-simple) > svg { flex: none; }
+:is(.group-rule, .group-simple) > svg:last-child { opacity: 0.55; }
+:is(.group-rule, .group-simple) > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A finger needs more than it shows. Not upwards: there the button that changes the group has its own room. Two of them share what is between them. */
+:is(.group-rule, .group-simple)::before { content: ""; position: absolute; inset: -3px; }
+:is(.group-rule, .group-simple):only-child::before { inset: 0 -4px -10px; }
 /* On a short screen the row of the name is lower, and has less air to stand in. */
-:where(:root[data-short]) .group-rule { margin-top: -14px; }
+:where(:root[data-short]) .group-keys { margin-top: -14px; }
 /* The rules to pick one of: each says in a line or two what it takes, and the one that is picked has the round mark. */
 .group-rules { margin-bottom: 12px; }
 .group-rules .row { align-items: flex-start; height: auto; padding: 12px 14px; text-align: left; }

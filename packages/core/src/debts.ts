@@ -142,40 +142,79 @@ export const LEFT_GROUP = "~";
  * outside of it then. So money handed over in a group, where less than
  * that is owed there, pays what else is open between the two, and only the
  * rest of it stays in the group.
+ *
+ * `simplified` are the groups whose debts are simplified (simplify.ts).
+ * What stands between `me` and someone who takes part in that is a sum of
+ * its own there: what the group's splits come to, and nothing else. The
+ * plan of the group is made of these sums, by everyone's app alike, so
+ * money that was handed over elsewhere must not reach into them. It pays
+ * what is open outside of such groups first, and what is left of it counts
+ * in the group the two share: whoever pays from a friend's page what the
+ * plan of a group says they owe has paid it.
  */
-export function groupBalances(splits: Iterable<SplitOfGroup>, me: string, now: number = Math.floor(Date.now() / 1000)): Map<string, Map<string, ByCurrency>> {
+export function groupBalances(
+  splits: Iterable<SplitOfGroup>, me: string, now: number = Math.floor(Date.now() / 1000), simplified: Simplified | null = null,
+): Map<string, Map<string, ByCurrency>> {
   const pairs = new Map<string, Map<string, Open>>();
+  const shut = new Map<string, Map<string, Open>>();
+  const of = (all: Map<string, Map<string, Open>>, person: string, currency: string): Open => {
+    if (!all.has(person)) all.set(person, new Map());
+    const sums = all.get(person)!;
+    if (!sums.has(currency)) sums.set(currency, new Map());
+    return sums.get(currency)!;
+  };
+  /** The simplified group the two share: the same one for both of them. */
+  const shared = (other: string): string | undefined => {
+    let first: string | undefined;
+    for (const [group, people] of simplified ?? []) if (people.has(other) && (first === undefined || compareIds(group, first) < 0)) first = group;
+    return first;
+  };
   // In the order things happened in: what a payment paid is what was open on that day.
   const past = [...splits].filter((split) => split.date <= now).sort((a, b) => a.date - b.date || compareIds(a.id, b.id));
   for (const { members, currency, kind, group } of past) {
     for (const t of transfers(members)) {
       const other = t.to === me ? t.from : t.from === me ? t.to : null;
       if (other === null) continue;
-      if (!pairs.has(other)) pairs.set(other, new Map());
-      const sums = pairs.get(other)!;
-      if (!sums.has(currency)) sums.set(currency, new Map());
-      const open = sums.get(currency)!;
       const amount = t.to === me ? t.amount : -t.amount;
+      if (group && simplified?.get(group)?.has(other)) {
+        add(of(shut, other, currency), group, amount);
+        continue;
+      }
+      const open = of(pairs, other, currency);
       if (kind === "expense") owe(open, group || NO_GROUP, amount);
       else if (group) payIn(open, group, amount);
-      else payOff(open, amount);
+      else {
+        const left = payOff(open, amount);
+        const there = shared(other);
+        if (there === undefined) add(open, AHEAD, left);
+        else add(of(shut, other, currency), there, left);
+      }
     }
   }
   const result = new Map<string, Map<string, ByCurrency>>();
+  const put = (group: string, person: string, currency: string, amount: Minor) => {
+    if (!result.has(group)) result.set(group, new Map());
+    const people = result.get(group)!;
+    people.set(person, { ...people.get(person), [currency]: amount });
+  };
   for (const [person, sums] of pairs) {
     for (const [currency, open] of sums) {
       const ahead = open.get(AHEAD) ?? 0;
       open.delete(AHEAD);
       add(open, NO_GROUP, ahead);
-      for (const [group, amount] of open) {
-        if (!result.has(group)) result.set(group, new Map());
-        const people = result.get(group)!;
-        people.set(person, { ...people.get(person), [currency]: amount });
-      }
+      for (const [group, amount] of open) put(group, person, currency, amount);
     }
   }
+  for (const [person, sums] of shut) for (const [currency, open] of sums) for (const [group, amount] of open) put(group, person, currency, amount);
   return result;
 }
+
+/**
+ * The groups whose debts are simplified, for the balances by group: each
+ * with the people who take part in that, other than the one whose balances
+ * they are.
+ */
+export type Simplified = ReadonlyMap<string, ReadonlySet<string>>;
 
 /** What is open between two people in one currency, by group, the longest open first. */
 type Open = Map<string, Minor>;
@@ -216,7 +255,8 @@ function payIn(open: Open, group: string, amount: Minor): void {
   add(open, group, against(open, amount - there));
 }
 
-function payOff(open: Open, amount: Minor): void {
+/** Money handed over outside of any group: for what is open between the two. Returns what is left of it, which is ahead. */
+function payOff(open: Open, amount: Minor): Minor {
   const sums = [...open.values()];
   const net = sums.reduce((all, sum) => all + sum, 0);
   if (net !== 0 && net > 0 !== amount > 0 && Math.abs(amount) >= Math.abs(net)) {
@@ -226,7 +266,7 @@ function payOff(open: Open, amount: Minor): void {
     against(open, both);
     against(open, -both);
   }
-  add(open, AHEAD, against(open, amount));
+  return against(open, amount);
 }
 
 /**

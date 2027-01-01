@@ -14,6 +14,7 @@ import { boards } from "../ui/splash.tsx";
 import { more } from "../screens/settings-words.ts";
 import { w } from "../wallets/words.ts";
 import { c } from "../claims/words.ts";
+import { f } from "../people/words.ts";
 import { crowd } from "./crowd.ts";
 import { fill } from "./story.ts";
 import { type BotMessage, CAST, type Offer, type ReadyMessage, type StickerSet, type Who, World } from "./world.ts";
@@ -62,6 +63,7 @@ const tries = (): string[] => [
   `«${t.settings.title}» → «${more.share}»: приглашение в приложение, с картинкой и кнопкой.`,
   `«${t.settings.title}» → «${more.stickers}»: набор стикеров с вашим собственным котиком. В Telegram бот соберёт его и откроет с кнопкой «Добавить»; здесь набор показывает карточка.`,
   "Кнопка «Бот в чате» ниже: в любом чате Telegram наберите имя бота, и он предложит ваши группы и само приложение. Выберите группу и откройте приглашение как Boris: его котик прибежит к костру. А Dan сначала скажет, он ли это.",
+  `«${t.home.groups}» → Weekend crew → «${f.groupInvite}» → откройте приглашение как Boris: вместе с ним в группу заходит Mila, и долги упрощаются. Mila была должна вам, а вы — Boris: теперь она платит ему сама, а вам остаётся вернуть 6 € вместо 38 €. Ключ «${f.simpleKey.on}» под названием группы это выключает: долги станут прежними у всех троих. В «Много данных» в группах есть и список «${f.planTitle}».`,
   `Новая трата → категория → плюс: своя категория с картинкой. Переименовать или удалить её можно в «${t.settings.title}» → «${t.category.title}».`,
   `«${t.home.groups}» над списком друзей: группы, и на странице друга — заметка о нём и его реквизиты.`,
   `«${t.settings.title}» → «${t.settings.language}»: язык приложения и сообщений бота. Здесь он один на всех, чьими глазами вы смотрите.`,
@@ -160,6 +162,8 @@ export function Stage() {
       if (!current) return w.close();
       made.current?.close();
       made.current = w;
+      // Mila has no phone on this page: she comes into a group with Boris, so that three see it and its debts are simplified.
+      w.together = true;
       stores.current.clear();
       setNotes([]);
       setView((now) => ({ who: "alex", start: null, visit: now.visit + 1 }));

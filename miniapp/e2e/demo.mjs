@@ -9610,7 +9610,7 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "the debts of a group are simplified once three see it, by a switch under its name that is on from the start and that anyone in it turns for everyone; what the others pay each other stands under the members, and the page of a friend says which group has changed their sum": async () => {
+  "the debts of a group are simplified once three see it, by a switch that is on from the start and that anyone in it turns for everyone: a quiet line under its members leads to it, and the name of the group keeps its one key; what the others pay each other stands under the members too, and the page of a friend says which group has changed their sum": async () => {
     const { page, app } = await alex();
     const owed = await everyone(app)();
     const place = await group(app, "Weekend crew");
@@ -9618,6 +9618,11 @@ await run({
     const raw = ["You owe €6", ["Boris you owe €38", "Mila owes you €32"], undefined];
     same([await text(place.locator(".group-rule"))(), await text(place.locator(".group-simple"))(), await stands(place)()], ["Auto-add: off", "Simplify debts: on", raw],
       "it is on unless somebody says otherwise; while only one sees the group, everyone owes whoever they shared with");
+    // Two keys under the name of the group were a wall. The name keeps the one it had, and this stands by the sums it changes.
+    same([await place.locator(".hero .group-rule").count(), await place.locator(".hero .group-simple").count(), await place.locator(".section", { hasText: "Members" }).locator(".list + .group-simple").count()], [1, 0, 1],
+      "under the name stands what the group takes by itself, and nothing else; whether its debts are simplified is said right under its members");
+    same(await place.locator(".group-simple").evaluate((line) => { const [box, list] = [line.getBoundingClientRect(), line.previousElementSibling.getBoundingClientRect()]; return [box.top >= list.bottom, box.top - list.bottom < 12, box.width < list.width, getComputedStyle(line).backgroundColor]; }),
+      [true, true, true, "rgba(0, 0, 0, 0)"], "a line of words close under the list, as wide as what it says, and no plate of its own");
     // The switch is in a sheet, under the same debt paid both ways. It says what it is waiting for, and that stays where it is whichever way the switch is turned.
     await place.locator(".group-simple").click();
     const sheet = app.locator(".sheet", { hasText: "Simplify debts" });
@@ -9634,7 +9639,7 @@ await run({
     await sheet.locator(".simple-switch .row-title").click();
     await becomes(shown, ["false", "Off", "2 transfers", [HOW, WAITS]], "a tap on its row turns it off, and the longer way is the one that holds");
     await rest(page, ".sheet");
-    same([await tall(), await text(place.locator(".group-simple"))()], [height, "Simplify debts: off"], "nothing in the sheet has moved under the finger, and the key under the name says it");
+    same([await tall(), await text(place.locator(".group-simple"))()], [height, "Simplify debts: off"], "nothing in the sheet has moved under the finger, and the line under the members says it");
     await turn.click();
     await becomes(shown, ["true", "On", "1 transfer", [HOW, WAITS]], "and on again");
     await page.keyboard.press("Escape");

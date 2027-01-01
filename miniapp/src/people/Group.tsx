@@ -203,13 +203,7 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
           </Header>
           <div className="group-scene">
             {/* Which splits it takes by itself is a thing of the group, like its name: it stands under that, and not by the list, where it looked like a way to sift it. */}
-            {/* Next to it, whether its debts are simplified: among three and more, where there is a third to pay through. */}
-            {first !== undefined && (
-              <div className="group-keys">
-                <RuleKey rule={group.rule} friend={pair} onClick={() => setRuling(true)} />
-                {others.length > 0 && <SimpleKey on={group.simple} onClick={() => setEasing(true)} />}
-              </div>
-            )}
+            {first !== undefined && <RuleKey rule={group.rule} friend={pair} onClick={() => setRuling(true)} />}
             <Head open={open.map(([, sums]) => sums)} />
             <Fireside people={[me.id, ...ranked.filter((person) => group.people.includes(person))]} awake={open.map(([person]) => person)} name={name} onArrived={fresh === undefined ? undefined : () => void welcome()} />
           </div>
@@ -246,6 +240,9 @@ export function GroupScreen({ id, fresh }: { id: string; fresh?: number }) {
                     note={t.home.restOfFriends(Math.max(open.length - listed.length, 0), Math.min(rest, square.length))} right={<Icon name="down" size={18} />} onClick={() => setEveryone(true)} />
                 )}
               </div>
+              {/* Whether the debts of the group are simplified stands here, by the sums it changes, and not as a second key under the name:
+                  two of those were a wall. Among three and more, where there is a third to pay through. */}
+              {others.length > 0 && <SimpleKey on={group.simple} onClick={() => setEasing(true)} />}
             </Section>
           )}
           <Plan group={group} />

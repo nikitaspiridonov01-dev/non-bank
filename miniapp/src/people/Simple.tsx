@@ -4,9 +4,11 @@
 // everyone pays and gets as much as before, in fewer transfers. The plan of
 // it is made by the server of what the apps of the group have told it
 // (simplify.ts of core, lib/simple.ts). It is a setting of the group, one
-// for everyone who sees it, and on unless somebody has turned it off. A key
-// under the name of the group says which, next to the key of what the group
-// takes by itself, and opens the switch over a picture of what it does.
+// for everyone who sees it, and on unless somebody has turned it off. A quiet
+// line under the members of the group, whose sums it changes, says which, and
+// opens the switch over a picture of what it does. (It was a second key under
+// the name of the group at first, next to the key of what the group takes by
+// itself: two of them there were heavy.)
 //
 // What the plan has the user pay or get stands at the members of the group,
 // where it always did. Under them is what it has the others pay each other.
@@ -32,13 +34,13 @@ import "./simple.css";
 /** So many transfers between the others are listed at once. One row that says "1 more" would take the place of that one. */
 const MOVES_FIRST = 4;
 
-/** The key that says whether the debts are simplified, and opens the switch. */
+/** The line that says whether the debts are simplified, and opens the switch. */
 export function SimpleKey({ on, onClick }: { on: boolean; onClick: () => void }) {
   return (
     <Tap className="group-simple" data-on={on} onClick={onClick}>
-      <Icon name="swap" size={15} />
+      <Icon name="swap" size={16} />
       <span>{f.simpleKey[on ? "on" : "off"]}</span>
-      <Icon name="next" size={13} />
+      <Icon name="next" size={14} />
     </Tap>
   );
 }

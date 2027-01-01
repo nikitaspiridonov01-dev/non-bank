@@ -10,6 +10,7 @@ import { unsettle } from "./settle.ts";
 import { setDeleted } from "./splits.ts";
 import { unlinkPerson } from "./invites.ts";
 import { visit } from "./sync.ts";
+import { sendStickers } from "./stickers.ts";
 import { type Checkout, type Payment, answerCheckout, keepTip, paySupport } from "./tips.ts";
 import { type Words, wordsFor } from "./words.ts";
 
@@ -182,7 +183,7 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
   if (!message?.from || message.chat.type !== "private") return;
 
   // Writing to the bot also lets it write back.
-  const ctx = new Context(platform, { ...message.from, allows_write_to_pm: true });
+  const ctx = new Context(platform, { ...message.from, allows_write_to_pm: true }, bot);
   await visit(ctx, true);
   const w = wordsFor(ctx.lang);
   if (message.successful_payment) return keepTip(platform, bot, message.from.id, message.successful_payment, w);
@@ -201,7 +202,9 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
     return;
   }
   const [command = ""] = (message.text ?? "").split(/[\s@]/);
-  const forwarded = command === "/start" && platform.site ? TO_FORWARD.get((message.text ?? "").split(" ")[1] ?? "") : undefined;
+  /** What a link to the bot was opened with: t.me/<bot>?start=<this>. */
+  const started = command === "/start" ? (message.text ?? "").split(" ")[1] ?? "" : "";
+  const forwarded = command === "/start" && platform.site ? TO_FORWARD.get(started) : undefined;
   const open: Button[] = [{ text: w.openApp, open: "home" }];
   const under = (buttons: Button[]) => ({
     chat_id: message.chat.id, parse_mode: "HTML", ...(buttons.length > 0 ? { reply_markup: keyboard(platform, buttons) } : {}),
@@ -211,6 +214,8 @@ export async function handleUpdate(platform: Platform, bot: Bot, update: Update)
   if (forwarded !== undefined) {
     // Alone, without a word or a button: all of the message goes to BotFather.
     await bot.call("sendAnimation", { chat_id: message.chat.id, animation: `${platform.site}${forwarded}`, ...FORWARDED });
+  } else if (command === "/stickers" || started === "stickers") {
+    await sendStickers(ctx, message.chat.id);
   } else if (command === "/start") {
     const hello = w.start(escape(message.from.first_name));
     const { path, ...size } = HELLO;

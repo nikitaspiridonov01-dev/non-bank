@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHmac } from "node:crypto";
 import { NETWORKS } from "../../packages/core/src/chains/index.ts";
+import { catStickers } from "../../packages/core/src/stickers/index.ts";
 import worker, { type Env } from "../src/index.ts";
 import { DB_CALLS_PER_RUN } from "../src/miniapp.ts";
 import { costOf, spent } from "../src/transfers.ts";
@@ -337,6 +338,70 @@ describe("POST /v2/file_send", () => {
     expect(lines.length).toBeGreaterThanOrEqual(2);
     expect(lines.join("\n")).not.toContain("4711");
     expect(lines.join("\n")).not.toContain(TOKEN);
+  });
+});
+
+describe("POST /v2/sticker_set and /stickers", () => {
+  const ana = initData(1001, "Ana");
+  const own = catStickers("u1001");
+  /** The bytes of a picture as the record of what Telegram was asked has them: read as a text. */
+  const read = (png: Uint8Array) => new TextDecoder().decode(png);
+
+  it("uploads the user's own stickers to Telegram as one call with every file in it", async () => {
+    const app = setup();
+    answer = () => Response.json({ ok: true, result: true });
+    const { status, body } = await app.call(ana, "sticker_set");
+    const { name } = body.result as { name: string };
+    expect({ status, body }).toEqual({ status: 200, body: { result: { name, url: `https://t.me/addstickers/${name}`, made: true } } });
+    expect(name).toMatch(/^cat_[a-z0-9]{12}_by_test_bot$/);
+
+    expect(telegram.map(({ method }) => method)).toEqual(["createNewStickerSet"]);
+    const { stickers, ...params } = telegram[0]!.params;
+    // The list is JSON in a form, and names each file by the part it comes in.
+    expect(JSON.parse(stickers)).toEqual(own.map(({ emoji }, at) => ({ sticker: `attach://s${at}`, format: "static", emoji_list: emoji })));
+    expect(params).toEqual({
+      user_id: "1001", name, title: "My cat · @test_bot",
+      ...Object.fromEntries(own.map(({ name: file, png }, at) => [`s${at}`, { name: `${file}.png`, type: "image/png", text: read(png) }])),
+    });
+    expect(own).toHaveLength(14);
+    expect(app.raw.prepare("SELECT stickers FROM users WHERE id = 1001").all()).toEqual([{ stickers: name }]);
+    expect(app.raw.prepare("SELECT event, n FROM stats WHERE event = 'stickers'").all()).toEqual([{ event: "stickers", n: 1 }]);
+
+    // Asked again: Telegram is only asked whether the set is still there.
+    telegram = [];
+    answer = () => Response.json({ ok: true, result: { name, stickers: [{ file_id: "first" }] } });
+    expect((await app.call(ana, "sticker_set")).body).toEqual({ result: { name, url: `https://t.me/addstickers/${name}`, made: false } });
+    expect(telegram).toEqual([{ method: "getStickerSet", params: { name } }]);
+  });
+
+  it("says so when Telegram wants the user to let the bot write first, and is not for a stranger", async () => {
+    const app = setup();
+    answer = () => Response.json({ ok: false, error_code: 400, description: "Bad Request: PEER_ID_INVALID" }, { status: 400 });
+    expect(await app.call(ana, "sticker_set")).toMatchObject({ status: 403, body: { error: "cant_write", detail: "" } });
+    expect((await app.call(null, "sticker_set")).status).toBe(401);
+    expect(app.raw.prepare("SELECT stickers FROM users WHERE id = 1001").all()).toEqual([{ stickers: null }]);
+    // They let it, and the very next try goes through.
+    answer = () => Response.json({ ok: true, result: true });
+    expect(await app.call(ana, "sticker_set")).toMatchObject({ status: 200, body: { result: { made: true } } });
+
+    // Telegram is down: the app hears of a failure, and a second try waits its turn.
+    const app2 = setup();
+    answer = () => new Response("<html>", { status: 502 });
+    expect(await app2.call(ana, "sticker_set")).toMatchObject({ status: 500, body: { error: "internal" } });
+    expect(await app2.call(ana, "sticker_set")).toMatchObject({ status: 429, body: { error: "too_often", detail: "stickers" } });
+  });
+
+  it("answers /stickers in the chat with one of them and the button that adds the set", async () => {
+    const app = setup();
+    answer = (method) => Response.json({ ok: true, result: method === "getStickerSet" ? { stickers: [{ file_id: "first" }, { file_id: "second" }] } : true });
+    const res = await app.webhook({ message: { message_id: 7, from: { id: 1001, first_name: "Ana", language_code: "ru" }, chat: { id: 1001, type: "private" }, text: "/stickers" } });
+    expect(res.status).toBe(200);
+    expect(telegram.map(({ method }) => method)).toEqual(["createNewStickerSet", "getStickerSet", "sendSticker"]);
+    const { name } = app.raw.prepare("SELECT stickers AS name FROM users WHERE id = 1001").get() as { name: string };
+    expect(telegram[0]!.params).toMatchObject({ user_id: "1001", name, title: "Мой котик · @test_bot", s13: { name: "ok.png", type: "image/png" } });
+    expect(telegram[2]!.params).toEqual({
+      chat_id: 1001, sticker: "first", reply_markup: { inline_keyboard: [[{ text: "Добавить стикеры", url: `https://t.me/addstickers/${name}` }]] },
+    });
   });
 });
 

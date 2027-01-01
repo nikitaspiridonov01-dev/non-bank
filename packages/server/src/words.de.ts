@@ -119,6 +119,7 @@ export const de: Words = {
     "Schick ein Foto vom Beleg in diesen Chat, und die App öffnet sich mit allen Zeilen: einmal tippen, und du sagst, wer was hatte.\n\n" +
     "Hältst du im Laden das iPhone ans Terminal, kann der Kauf von selbst dazukommen: in der App unter Einstellungen → Apple Pay.\n\n" +
     "ChatGPT, Claude oder eine andere KI kann Fragen zu deinen Ausgaben beantworten: in der App unter Einstellungen → KI und API.\n\n" +
+    "Deine eigene Katze als Sticker für jeden Chat: Schick /stickers.\n\n" +
     `Um Freunde in eine Gruppe einzuladen, gib in einem beliebigen Chat @${bot} ein und wähle die Gruppe: Wer auf den Button tippt, ist dabei.`,
   receipt: "🧾 Ein Beleg? Ich lese, was draufsteht, und du sagst, wer was hatte.",
   done: "Erledigt",
@@ -140,6 +141,13 @@ export const de: Words = {
     export: "📦 Deine Daten aus Non Bank, wie gewünscht.",
     copy: "📦 Eine Kopie deiner eigenen Ausgaben: Jeden Monat kommt eine. Heb die Datei auf. Einstellungen → Import stellt alles daraus wieder her.",
     other: "📤 Deine Splits für eine andere App. Öffne dort den Import und wähle diese Datei.",
+  },
+
+  stickers: {
+    title: (bot) => `Meine Katze · @${bot}`,
+    add: "Sticker hinzufügen",
+    ready: "Deine eigene Katze als Sticker. Tippe auf den Button, und das Set gehört dir.",
+    failed: "Die Sticker ließen sich gerade nicht erstellen. Versuch es in einer Minute noch einmal.",
   },
 
   card: {

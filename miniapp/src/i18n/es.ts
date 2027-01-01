@@ -876,6 +876,8 @@ const more: PartWords["more"] = {
   accessNote: "Preguntar a ChatGPT por tus gastos",
   share: "Compartir Non Bank",
   shareNote: "Una invitación para tus amigos",
+  stickers: "Stickers con tu gato",
+  stickersNote: "Para cualquier chat de Telegram",
 };
 
 const people: PartWords["people"] = {
@@ -1366,6 +1368,20 @@ const claims: PartWords["claims"] = {
     finish: "Repartir a mano",
     rest: "Repartir lo que queda",
   },
+  code: {
+    show: "Mostrar el código QR",
+    label: "Código QR",
+    title: "Enseña el código a tus amigos",
+    note: "Apuntan con la cámara del móvil y marcan lo suyo en el tique. No hace falta Telegram.",
+  },
 };
 
-export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay, unfinished, access, claims }, kinds: KINDS };
+const stickers: PartWords["stickers"] = {
+  title: "Tu gato, en stickers",
+  note: (n) => `${n} stickers sobre el dinero entre amigos, cada uno con tu propio gato.`,
+  add: "Añadir a Telegram",
+  making: "Preparando tu pack…",
+  busy: "Tu pack aún se está preparando. Inténtalo de nuevo en unos segundos.",
+};
+
+export const language: Language = { words: es, parts: { wallets, more, people, exchange, pay, unfinished, access, claims, stickers }, kinds: KINDS };

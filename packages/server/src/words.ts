@@ -152,6 +152,16 @@ export interface Words {
   /** Under a file the bot sends. */
   files: { export: string; copy: string; other: string };
 
+  /**
+   * The stickers with a user's own cat (stickers.ts). `title`: what their set
+   * is called at Telegram, up to 64 characters. It is read by whoever taps
+   * such a sticker in a chat, so it names the bot: that is where one gets a
+   * cat. `add`: the button under the sticker the bot sends to /stickers,
+   * `ready`: what it says where the sticker itself can't be sent, `failed`:
+   * the set could not be made.
+   */
+  stickers: { title: (bot: string) => string; add: string; ready: string; failed: string };
+
   /** On the picture a link is shown with (cards.ts). It is read by everyone in the chat, so it says "you" to nobody in particular. */
   card: {
     /** What dates are written by. */
@@ -357,6 +367,7 @@ const en: Words = {
     "A photo of a receipt sent to this chat opens the app with its lines read: one tap, and you say who had what.\n\n" +
     "Hold an iPhone to the terminal in a shop, and the purchase can add itself: in the app, Settings → Apple Pay.\n\n" +
     "ChatGPT, Claude or another AI can answer questions about your expenses: in the app, Settings → AI and API.\n\n" +
+    "Your own cat as stickers for any chat: send /stickers.\n\n" +
     `To invite friends to a group, type @${bot} in any chat and pick the group: whoever taps the button is in it.`,
   receipt: "🧾 A receipt? I’ll read what is on it, and you say who had what.",
   done: "Done",
@@ -378,6 +389,13 @@ const en: Words = {
     export: "📦 Your Non Bank data, as you asked.",
     copy: "📦 A copy of your own expenses: one comes every month. Keep the file. Settings → Import brings everything back from it.",
     other: "📤 Your splits, written for another app. Open its import and choose this file.",
+  },
+
+  stickers: {
+    title: (bot) => `My cat · @${bot}`,
+    add: "Add the stickers",
+    ready: "Your own cat, in stickers. Tap the button, and they are yours.",
+    failed: "Couldn’t make the stickers just now. Try again in a minute.",
   },
 
   card: {

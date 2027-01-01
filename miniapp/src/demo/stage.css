@@ -51,6 +51,10 @@ body > #splash { inset: auto; left: min(50% + 18px, 100% - 400px); top: calc(50%
 .stage-chat figcaption { margin-top: -4px; padding: 9px 12px 10px; border-radius: 0 0 14px 14px; background: var(--card); line-height: 1.35; }
 .stage-chat figure span { min-height: 38px; border-radius: 10px; background: color-mix(in srgb, var(--on-field) 24%, transparent); font: 550 14px/38px var(--text); text-align: center; color: var(--ink); }
 .stage-chat div button:last-child { background: var(--accent-soft); color: var(--ink); }
+/* A set of stickers as Telegram lists it: five in a row. */
+.stage-set figure { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; margin: 8px -4px 0; padding: 8px; border-radius: 18px; background: color-mix(in srgb, var(--field) 55%, var(--card)); }
+.stage-set img { display: block; width: 100%; aspect-ratio: 1; }
+.stage-set div button:last-child { background: var(--accent-soft); color: var(--ink); }
 .note-card button { flex: 1; min-height: 38px; padding: 0 12px; border-radius: 13px; background: var(--accent-soft); font: 550 14px/1 var(--display); text-align: center; color: var(--ink); }
 .stage-help { color: var(--on-field); position: absolute; inset: 0; z-index: 40; padding: 24px 20px; background: var(--field-3); overflow-y: auto; }
 .stage-help h2:first-child { margin-top: 0; }

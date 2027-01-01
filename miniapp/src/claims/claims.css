@@ -7,3 +7,25 @@
 /* The quiet ways under the card's button: the reader's own ticks once more, and sharing it out by hand. */
 .waits-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 22px; padding-top: 6px; }
 .waits-ways > .link { display: inline-flex; align-items: center; min-height: 36px; font-size: 14px; }
+/* The button that sends it, and by it a square key that shows its page as a code instead. What is said over them is as wide as both. */
+.waits-send { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
+.waits-send > .send-note { grid-column: 1 / -1; }
+.code-key { display: grid; place-items: center; width: 52px; min-height: 52px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); }
+:root[data-shade="dark"] .code-key { color: var(--on-field); }
+/* The code on its sheet: black on white in either shade, which is what a camera reads best, its squares a whole number of pixels each. */
+.code { display: grid; justify-items: center; gap: 16px; padding: 6px 0 10px; }
+.code.sat-on { padding-top: 30px; }
+.code-plate { position: relative; max-width: 100%; border-radius: 24px; background: #fff; box-shadow: 0 0 0 1px var(--line); line-height: 0; }
+.code-plate > svg { display: block; max-width: 100%; height: auto; border-radius: inherit; fill: #000; }
+/* Those it is shown to sit on its upper edge, and look on. What is under that edge isn't seen: they climb up from behind it. */
+.code-cats { position: absolute; right: 22px; bottom: 100%; display: flex; gap: 4px; padding-top: 4px; overflow: hidden; }
+.code-note { max-width: 320px; font-size: 15px; line-height: 1.4; text-align: center; text-wrap: pretty; color: var(--ink-2); }
+@media (prefers-reduced-motion: no-preference) {
+  /* It comes out from the top down, a band at a time, as from a printer; the cats climb up once it is there. */
+  .code-plate > svg { animation: code-print 0.5s 0.12s steps(12) both; }
+  .code-cats > .cat { animation: code-cat 0.36s 0.62s cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
+  .code-cats > .cat:nth-child(2) { animation-delay: 0.7s; }
+  .code-cats > .cat:nth-child(3) { animation-delay: 0.78s; }
+}
+@keyframes code-print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@keyframes code-cat { from { translate: 0 100%; } to { translate: 0 0; } }

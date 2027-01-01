@@ -57,6 +57,12 @@ describe("setting the bot up", () => {
     // As long as Telegram takes them.
     expect(sent("setMyDescription").every(({ description }) => description.length <= 512)).toBe(true);
     expect(sent("setMyShortDescription").every(({ short_description: short }) => short.length <= 120)).toBe(true);
+    // The commands Telegram lists next to the field for a message: the same ones in every language, each with a word on what it is for.
+    expect(sent("setMyCommands").map(({ language_code: code = "" }) => code)).toEqual(["", "de", "es", "fr", "ru"]);
+    for (const { commands } of sent("setMyCommands") as { commands: { command: string; description: string }[] }[]) {
+      expect(commands.map(({ command }) => command)).toEqual(["start", "help", "stickers", "paysupport"]);
+      expect(commands.every(({ description }) => description.length >= 3 && description.length <= 256)).toBe(true);
+    }
     expect(sent("setChatMenuButton")).toEqual([{ menu_button: { type: "web_app", text: "Open", web_app: { url: "https://site.test/app/" } } }]);
   });
 

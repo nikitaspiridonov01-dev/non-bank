@@ -2,6 +2,8 @@
 
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { qrCode, qrPath } from "../../packages/core/src/qr.ts";
+import { STICKER_NAMES, catStickers } from "../../packages/core/src/stickers/index.ts";
 import { becomes, debtsOf, finish, frame, glide, open, ownClipboard, rest, run, same, still, toasted } from "./browser.mjs";
 
 const whole = readFileSync(new URL("../dist-demo/index.html", import.meta.url), "utf8");
@@ -1939,6 +1941,8 @@ await run({
     await card().waitFor();
     await becomes(says, ["Waiting for everyone’s ticks", "Still to tick their items: Mila and Boris. Until then nobody owes anything.", "Send to friends Change my ticks Share it out by hand"],
       "the card of a split that waits: what for, and what can be done about it");
+    // Both of them have the app, and the bot asks each there: there is nobody to show a code on the screen to.
+    same(await card().locator(".code-key").count(), 0, "no key for a code by the button that sends it");
     // The bot asks whoever is on Telegram, with a button that leads straight to the ticking.
     const asks = page.locator(".note-card", { hasText: "asks which items" });
     await becomes(text(asks), "Бот пишет: Boris 🍕 Alex asks which items of “Trattoria Gatto” were yours, €84.15 in total. Tick my items", "what Boris is asked");
@@ -1982,6 +1986,65 @@ await run({
     // The user's own: half a pizza and a whole one, 4.50 + 11.50, and a tenth on top for the service.
     await becomes(text(card().locator(".split-stand")), "You lent €66.55", "and comes to what the ticks say");
     await becomes(text(page.locator(".note-card", { hasText: "shared out now" })), "Бот пишет: Boris ✏️ Alex changed “Trattoria Gatto”: it is shared out now. You owe €28.05. Open", "the others are told that it is shared out, and what it comes to for them");
+    same(page.errors, [], "errors");
+  },
+
+  "a receipt that waits is shown to the people at the table as a code: its key stands by the button that sends it while somebody asked has no app, the code is the very link that goes to a friend without Telegram, and both ways of sending it stay": async () => {
+    const { page, app } = await alex();
+    const copied = await ownClipboard(page);
+    const card = () => app.locator(".layer.split").last();
+    const key = () => card().locator(".code-key");
+    // A sample receipt left to Dan and Boris. Dan has no app: the bot can't ask him. Sitting at the same table, he can be shown the screen.
+    await split(app);
+    await way(app, "Split by items in receipt");
+    await app.getByRole("button", { name: "Try a sample receipt" }).click();
+    await app.locator(".paper-line").first().waitFor();
+    await next(app);
+    for (const name of ["Dan", "Boris"]) await person(app, name);
+    await next(app);
+    for (const at of [0, 1]) await step(app).locator(".picks .pick-main").nth(at).click();
+    await step(app).locator(".items-wait").click();
+    await payer(app, "You");
+    await step(app).locator(".roster .row").first().click();
+    await app.locator(".flow").waitFor({ state: "detached" });
+    await save(app);
+    await card().waitFor();
+    await becomes(text(card().locator(".footer")), "Dan can’t see this yet No Telegram? Send in Telegram Change my ticks Share it out by hand", "the card of one that waits for somebody without the app");
+    same([await key().count(), await key().getAttribute("aria-label")], [1, "Show a QR code"], "a key for the code");
+    await still(key());
+    const [button, square] = [await card().locator(".waits-send > .button").boundingBox(), await key().boundingBox()];
+    same([square.width, square.height, square.y === button.y, Math.round(square.x - button.x - button.width), Math.round(square.x + square.width + button.x)], [52, 52, true, 8, 390],
+      "a square by the button that sends it: as high, and the two as wide as the card");
+    // The link for a friend without Telegram goes as it always did.
+    await card().locator(".send-note .link").click();
+    await toasted(app, "Link copied. It opens in any browser.");
+    const link = await copied();
+    same(/^https:\/\/non-bank\.app\/s\/[\w-]{22}$/.test(link), true, "the link to the split's page in a browser");
+    await key().click();
+    const sheet = app.locator(".sheet");
+    const drawn = sheet.locator(".code-plate > svg");
+    await drawn.waitFor();
+    same([await text(sheet.locator("h2"))(), await text(sheet.locator(".code-note"))(), await drawn.getAttribute("aria-label")],
+      ["Show this code to friends", "They point a phone camera at it and tick their own items. No Telegram needed.", "QR code"], "the sheet says what to do with it");
+    // The code is that very link, its squares a whole number of pixels each, with the empty margin a reader needs around it.
+    const code = qrCode(link);
+    same(await drawn.locator("path").getAttribute("d") === qrPath(code), true, "the squares are those of the link");
+    await still(drawn);
+    const { width, height } = await drawn.boundingBox();
+    same([await drawn.getAttribute("viewBox"), width, height, width % (code.size + 8)], [`0 0 ${code.size + 8} ${code.size + 8}`, 287, 287, 0], "seven pixels a square, four empty squares around");
+    same(await drawn.evaluate((svg) => [getComputedStyle(svg).fill, getComputedStyle(svg.parentElement).backgroundColor]), ["rgb(0, 0, 0)", "rgb(255, 255, 255)"], "black on white, whatever the shade");
+    // Who it is shown to sits on it: Dan alone, Boris has the app.
+    same(await sheet.locator(".code-cats .cat").count(), 1, "Dan's cat on the code");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    // A second look needs no asking, and the button next to the key still sends it to a chat.
+    await key().click();
+    await drawn.waitFor();
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+    await app.getByRole("button", { name: "Send in Telegram" }).click();
+    const message = page.locator(".stage-chat");
+    await becomes(text(message.locator("figure > span")), "Tick my items", "the message for a chat, with the button that leads to the ticking");
     same(page.errors, [], "errors");
   },
 
@@ -4501,6 +4564,59 @@ await run({
       "⭐ Thank you! 500 Stars received: it helps keep Non Bank free for everyone.", "the bot's thanks, in the chat");
     await sheet.getByRole("button", { name: "Done" }).click();
     await sheet.waitFor({ state: "detached" });
+    same(page.errors, [], "errors");
+  },
+
+  "the stickers in Settings are the user's own cat, and the bot makes a set of them that Telegram would open": async () => {
+    const { page, app } = await alex();
+    await app.getByRole("button", { name: "Settings" }).click();
+    same(await text(setting(app, "Stickers with your cat"))(), "Stickers with your cat For any chat in Telegram", "the way to the stickers");
+    const drawn = (cat) => cat.locator("path").evaluateAll((all) => all.map((path) => path.outerHTML).join(""));
+    same(await drawn(setting(app, "Stickers with your cat").locator(".cat")) === await drawn(page.locator(".stage-people button:visible", { hasText: "Alex" }).locator(".cat")), true, "with Alex's own cat on it");
+    await setting(app, "Stickers with your cat").click();
+    const sheet = app.locator(".sheet");
+    await becomes(text(sheet.locator(".sheet-grip h2")), "Your cat, in stickers", "the sheet of the stickers");
+    same(await text(sheet.locator(".stickers-note"))(), "14 stickers about money between friends, each with your own cat.", "what they are");
+
+    // The pictures are the very files the bot uploads for this person: drawn once, and coloured as their cat.
+    const link = (png) => `data:image/png;base64,${Buffer.from(png).toString("base64")}`;
+    const shown = (within) => within.locator("img").evaluateAll((all) => all.map((img) => [img.src, img.naturalWidth, img.naturalHeight, img.complete]));
+    const of = (id) => catStickers(id).map(({ png }) => [link(png), 512, 512, true]);
+    await becomes(() => sheet.locator(".sticker img").evaluateAll((all) => all.filter((img) => img.complete && img.naturalWidth > 0).length), 14, "every picture is drawn");
+    same(await shown(sheet.locator(".stickers-strip")), of("u1001"), "Alex's stickers, as core draws them");
+    same(await sheet.locator(".sticker").evaluateAll((all) => all.map((one) => one.dataset.sticker)), [...STICKER_NAMES], "in the order of the set");
+    await becomes(() => sheet.evaluate((node) => node.getAnimations({ subtree: true }).length), 0, "the sheet has come up, and the stickers have landed on it");
+    const strip = sheet.locator(".stickers-strip");
+    const [room, whole] = await strip.evaluate((node) => [node.clientWidth, node.scrollWidth]);
+    same([whole > room, (await strip.boundingBox()).width], [true, 390], "two rows that go on past the edge of the sheet, from edge to edge");
+    const spot = (at) => sheet.locator(".sticker").nth(at).evaluate((one) => { const box = one.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.height)]; });
+    same([await spot(0), await spot(13)], [[104, 104], [104, 104]], "each as large as the others");
+
+    // The bot makes the set, which takes a moment, and Telegram is sent to it. Here a card of the demo stands for Telegram.
+    await sheet.getByRole("button", { name: "Add to Telegram" }).click();
+    const set = page.locator(".stage-set");
+    await becomes(text(set.locator("p b")), "My cat · @nonbank_bot", "the set as the bot called it");
+    same(await shown(set), of("u1001"), "with the files it was given");
+    await sheet.waitFor({ state: "detached" });
+    same([await app.locator(".toast").count(), await page.locator(".note-card:not(.stage-set)").count()], [0, 0], "no complaint, and no message from the bot");
+    await set.getByRole("button", { name: "Закрыть" }).click();
+    await set.waitFor({ state: "detached" });
+
+    // Asked again, the bot has the set already: the same one comes.
+    await setting(app, "Stickers with your cat").click();
+    await sheet.getByRole("button", { name: "Add to Telegram" }).click();
+    await becomes(() => set.locator("img").count(), 14, "the set once more");
+    same(await shown(set), of("u1001"), "the very same");
+    await set.getByRole("button", { name: "Закрыть" }).click();
+
+    // Someone else has a cat of their own, and so stickers of their own.
+    await as(page, app, "Boris");
+    await app.getByRole("button", { name: "Settings" }).click();
+    await setting(app, "Stickers with your cat").click();
+    await becomes(() => sheet.locator(".sticker img").evaluateAll((all) => all.filter((img) => img.complete && img.naturalWidth > 0).length), 14, "Boris's pictures are drawn");
+    const his = await shown(sheet.locator(".stickers-strip"));
+    same(his, of("u1003"), "Boris's stickers");
+    same(his.filter(([picture], at) => picture === of("u1001")[at][0]).length, 0, "not one of them is Alex's");
     same(page.errors, [], "errors");
   },
 
@@ -10495,6 +10611,8 @@ await run({
     // It is as they left it when they come again.
     await page.keyboard.press("Escape");
     await setting(app, "AI and API").click();
+    // On a busy machine the page that was left is still on its way out when the new one stands: there are two of them for a moment.
+    await becomes(() => screen.count(), 1, "the page of it, and no other");
     same(/^Connected: \d/.test(await text(row("Claude").locator(".row-note"))()), true, "at once");
     same(page.errors, [], "errors");
   },

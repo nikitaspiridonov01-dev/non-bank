@@ -21,6 +21,8 @@ export interface Sent {
   quiet?: true;
 }
 export interface SentFile { to: number; name: string; type: string; text: string; caption: string }
+/** A set of stickers as Telegram keeps it: whose it is, what it is called, and the stickers as they came. */
+export interface StickerSet { owner: number; title: string; stickers: { emoji: string[]; file: string; png: Uint8Array }[] }
 
 /** A whole server in memory: database, clock, bot, and people who use it. */
 export class World {
@@ -42,6 +44,10 @@ export class World {
   offered: { id: string; items: { title: string; about: string; text: string; picture: string; button: { text: string; url: string } }[] }[] = [];
   /** What the bot said when Telegram asked before taking the Stars. */
   checkouts: { id: string; ok: boolean; error?: string }[] = [];
+  /** The sets of stickers Telegram has, by name. */
+  sets = new Map<string, StickerSet>();
+  /** Stickers the bot sent: to whom, which one of a set, and the buttons under it. */
+  stickers: { to: number; file: string; buttons: Sent["buttons"] }[] = [];
   /** Makes the bot fail the next time: an error to throw. */
   refuse: BotError | null = null;
   /** Without transactions, like Telegram Serverless; stops after this many statements. */
@@ -135,6 +141,35 @@ export class World {
         if (method === "answerPreCheckoutQuery") {
           this.checkouts.push({ id: params.pre_checkout_query_id as string, ok: params.ok as boolean, ...(typeof params.error_message === "string" && { error: params.error_message }) });
           return true;
+        }
+        if (method === "getStickerSet") {
+          const set = this.sets.get(params.name as string);
+          if (!set) throw new BotError(400, "getStickerSet: Bad Request: STICKERSET_INVALID");
+          return { name: params.name, title: set.title, stickers: set.stickers.map(({ emoji }, at) => ({ file_id: `${params.name}#${at}`, emoji: emoji[0] })) };
+        }
+        if (method === "createNewStickerSet") {
+          const { user_id: owner, name, title, stickers } = params as { user_id: number; name: string; title: string; stickers: Record<string, any>[] };
+          // As Telegram has it (core.telegram.org/bots/api#createnewstickerset): a name of letters, digits and single
+          // underscores that begins with a letter and ends in the bot's own, a title, and from one to fifty stickers.
+          if (!/^[a-z][a-z0-9]*(_[a-z0-9]+)*$/i.test(name) || name.length > 64 || !name.toLowerCase().endsWith(`_by_${this.platform.bot}`)) throw new BotError(400, "createNewStickerSet: Bad Request: invalid sticker set name is specified");
+          if (this.sets.has(name)) throw new BotError(400, "createNewStickerSet: Bad Request: sticker set name is already occupied");
+          if (typeof owner !== "number" || title.length < 1 || title.length > 64 || stickers.length < 1 || stickers.length > 50) throw new Error("a bad set");
+          this.sets.set(name, {
+            owner, title,
+            stickers: stickers.map(({ sticker, format, emoji_list: emoji }) => {
+              // Each is a file that comes along with the call, under the name the list has for it.
+              const file = params[String(sticker).replace(/^attach:\/\//, "")];
+              if (!String(sticker).startsWith("attach://") || !(file instanceof Upload) || file.type !== "image/png" || typeof file.body === "string") throw new Error("a sticker without its file");
+              if (format !== "static" || !Array.isArray(emoji) || emoji.length < 1 || emoji.length > 20) throw new Error("a bad sticker");
+              return { emoji, file: file.name, png: file.body };
+            }),
+          });
+          return true;
+        }
+        if (method === "sendSticker") {
+          const markup = params.reply_markup as { inline_keyboard: Sent["buttons"][] } | undefined;
+          this.stickers.push({ to: params.chat_id as number, file: params.sticker as string, buttons: markup?.inline_keyboard.flat() ?? [] });
+          return { message_id: this.stickers.length };
         }
         if (method === "setChatMenuButton") {
           const { text, web_app } = params.menu_button as { text: string; web_app: { url: string } };

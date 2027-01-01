@@ -15,6 +15,8 @@
     "./chains": "./src/chains/index.ts",
     "./exchange": "./src/exchange/index.ts",
     "./purchase": "./src/purchase.ts",
+    "./qr": "./src/qr.ts",
+    "./stickers": "./src/stickers/index.ts",
     "./access": "./src/access/index.ts",
     "./card": "./src/card/index.ts",
     "./ios": "./src/ios.ts"

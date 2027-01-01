@@ -14,7 +14,7 @@ import { walletsPart } from "../lib/chain.ts";
 import { feed, table } from "../lib/feed.ts";
 import { fullDate, percent } from "../lib/format.ts";
 import { BALLOON } from "../lib/balloon.ts";
-import { later, useLater } from "../lib/later.ts";
+import { later, useLater, usePart } from "../lib/later.ts";
 import { payPart } from "../lib/pay.ts";
 import { setSounds, sound } from "../lib/sound.ts";
 import { STAR } from "../lib/star.ts";
@@ -38,6 +38,8 @@ import "./settings.css";
 
 /** What reads the files of other apps for splitting expenses, and writes files for them: fetched when it is asked for (exchange/). */
 const exchange = later(() => import("../exchange/index.ts"));
+/** The stickers with the user's own cat, pictures and all: fetched when their row is tapped (stickers/). */
+const stickers = later(() => import("../stickers/index.ts"));
 
 /** Asks Telegram to let the bot write to the user, and remembers a yes. */
 async function allowWriting(store: Store): Promise<boolean> {
@@ -152,6 +154,7 @@ export function Settings() {
         <Section>
           <div className="list">
             <ShareRow />
+            <StickersRow />
             <Row left={<span className="tile"><Drawn art={STAR} size={24} /></span>} title={t.tip.row} note={t.tip.rowNote}
               right={<Icon name="next" size={18} />} onClick={() => setThanking(true)} />
             <Row left={<span className="tile"><Icon name="help" /></span>} title={t.account.support} note={t.account.supportNote}
@@ -181,6 +184,29 @@ export function Settings() {
         </div>
       </Sheet>
     </div>
+  );
+}
+
+/** The stickers with the user's own cat: what they look like, and the way to a set of them at Telegram. */
+function StickersRow() {
+  const store = useStore();
+  const me = useApp((s) => s.me.id);
+  const [open, setOpen] = useState(false);
+  const { here: part, failed, again } = usePart(stickers, open);
+  // Their file didn't come, with no connection most likely: that is said, and the next tap asks for it again.
+  useEffect(() => {
+    if (!failed) return;
+    toast(t.errors.offline);
+    setOpen(false);
+    again();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [failed]);
+  return (
+    <>
+      <Row left={<span className="tile"><Cat id={me} size={30} /></span>} title={more.stickers} note={more.stickersNote}
+        right={open && !part ? <span className="spinner" /> : <Icon name="next" size={18} />} onClick={() => setOpen(true)} />
+      {part && <part.StickersSheet open={open} onClose={() => setOpen(false)} allow={() => allowWriting(store)} />}
+    </>
   );
 }
 

@@ -4,8 +4,10 @@ import type { Split } from "../data/store.ts";
 import { nameOf, useApp } from "../data/view.ts";
 import { listOrCount } from "../lib/format.ts";
 import { useNav } from "../nav.tsx";
+import { isGrey } from "../ui/Cat.tsx";
 import { Icon } from "../ui/Icon.tsx";
 import { Button, Tap } from "../ui/kit.tsx";
+import { CodeKey } from "./Code.tsx";
 import { c } from "./words.ts";
 
 /**
@@ -39,6 +41,8 @@ export function Waits({ split, lines }: { split: Split; lines: readonly SplitLin
  * their ticks, that comes first. Then the card's own way to send the split
  * to friends (`children`), which now asks them for theirs: quieter under
  * the reader's own ticks, and gone once there is nobody left to ask.
+ * While somebody asked can't see the split in the app, a key next to that
+ * shows its page as a code for the people at the table (Code.tsx).
  * Under it, quietly: the reader's own ticks can be changed while it waits,
  * and anyone in it can share it out by hand and end the waiting.
  */
@@ -53,7 +57,9 @@ export function WaitsFoot({ split, children }: { split: Split; children: ReactNo
   return (
     <>
       {asked && <div className="waits-first"><Button icon="check" onClick={mark}>{c.card.mark}</Button></div>}
-      {todo.length === 0 ? <Button icon="edit" onClick={finish}>{c.card.rest}</Button> : children}
+      {todo.length === 0 ? <Button icon="edit" onClick={finish}>{c.card.rest}</Button>
+        : todo.some(isGrey) ? <div className="waits-send">{children}<CodeKey split={split} /></div>
+        : children}
       {(todo.length > 0 || inIt) && (
         <p className="waits-ways">
           {inIt && !asked && <Tap className="link" onClick={mark}>{c.card.again}</Tap>}

@@ -1,6 +1,6 @@
 // What the settings say of what the app has learned since: the wallets,
 // payments with Apple Pay, the date of a receipt, an address an AI can read
-// the expenses at, and an invitation to the app. The rest of their words comes with the first script of the app
+// the expenses at, an invitation to the app, and the stickers. The rest of their words comes with the first script of the app
 // (i18n/en.ts), where there is no room to spare: these come with the settings
 // themselves.
 
@@ -22,6 +22,9 @@ const en = {
   /** Sends an invitation to the app itself, to a chat the user picks. */
   share: "Share Non Bank",
   shareNote: "An invitation for your friends",
+  /** Opens the stickers with the user's own cat (stickers/), which the bot makes a set of at Telegram. */
+  stickers: "Stickers with your cat",
+  stickersNote: "For any chat in Telegram",
 } as const;
 
 export type MoreWords = Loose<typeof en>;

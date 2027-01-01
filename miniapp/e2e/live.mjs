@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { catStickers } from "../../packages/core/src/stickers/index.ts";
 import { becomes, before, debtsOf, finish, open, ownClipboard, run, same, toasted } from "./browser.mjs";
 import { signedIn, standIn } from "./telegram.mjs";
 
@@ -24,6 +25,16 @@ const BACKEND = fileURLToPath(new URL("../../backend/", import.meta.url));
 
 /** @type {{ method: string, params: Record<string, any> }[]} */
 const botCalls = [];
+/** The sets of stickers the bot has made: how many stickers each has, by its name. */
+const stickerSets = new Map();
+/** Whom the bot may not write to yet, by their id: Telegram makes no set for such a one, and says so once. */
+const strangers = new Set();
+/** What Telegram refuses about stickers, in its own words. Nothing for what it does. */
+const refusal = (method, params) => {
+  if (method === "getStickerSet" && !stickerSets.has(params.name)) return "Bad Request: STICKERSET_INVALID";
+  if (method === "createNewStickerSet" && strangers.delete(String(params.user_id))) return "Bad Request: PEER_ID_INVALID";
+  return null;
+};
 /** A picture Telegram keeps for the bot: the smallest there is, one grey dot. */
 const PICTURE = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==", "base64");
 const botApi = createServer(async (req, res) => {
@@ -50,8 +61,16 @@ const botApi = createServer(async (req, res) => {
   }
   const ok = token === TOKEN && Boolean(method);
   if (ok) botCalls.push({ method, params });
+  const refused = ok ? refusal(method, params) : null;
+  if (refused) {
+    res.writeHead(400, { "content-type": "application/json" });
+    return res.end(JSON.stringify({ ok: false, error_code: 400, description: refused }));
+  }
+  if (ok && method === "createNewStickerSet") stickerSets.set(params.name, JSON.parse(params.stickers).length);
   res.writeHead(ok ? 200 : 404, { "content-type": "application/json" });
   const result = method === "getFile" ? { file_id: params.file_id, file_size: PICTURE.length, file_path: "photos/receipt.png" }
+    // A set of stickers, as far as the bot looks into one: that it is there, and the files in it.
+    : method === "getStickerSet" ? { name: params.name, stickers: Array.from({ length: stickerSets.get(params.name) }, (_, at) => ({ file_id: `${params.name}#${at}` })) }
     // A payment form is a link of Telegram's own.
     : method === "createInvoiceLink" ? `https://t.me/$form${botCalls.filter((call) => call.method === method).length}`
     // A message left for someone to send has an id they find it by.
@@ -1632,6 +1651,56 @@ await run({
     same(asked, [{ address: SOLANA, networks: ["sol"] }, { address: SOLANA, networks: ["sol"], account: PURSE }], "and our server what happened, of each place by itself");
     const calls = indexCalls.slice(earlier).filter(({ url }) => url === "/solana");
     same([calls.map(({ url, body }) => [url, JSON.parse(body)[0].params[0]]).sort((a, b) => (a[1] < b[1] ? -1 : 1)), calls.every(({ key }) => key === `Bearer ${INDEX_KEY}`)], [[["/solana", SOLANA], ["/solana", PURSE]], true], "which asked the index with its key");
+    same(page.errors, [], "errors");
+  },
+
+  "the stickers are one's own cat, and the bot makes a set of them once it may write to their owner": async () => {
+    const page = await enter(7901, "Tessa");
+    await becomes(text(page.locator(".hero-head h1")), "Who owes whom?", "the app, for the first time");
+    const id = who(7901);
+    await page.getByRole("button", { name: "Settings" }).click();
+    same(await text(setting(page, "Stickers with your cat"))(), "Stickers with your cat For any chat in Telegram", "the way to the stickers");
+    // The pictures come in a file of their own, once the row is tapped. Should it not come, that is said, and the next tap asks for it again.
+    let cut = true;
+    const fetched = [];
+    await page.route(/\/assets\/stickers-[^/]+\.js$/, (route) => { fetched.push(cut); return cut ? route.abort() : route.continue(); });
+    await setting(page, "Stickers with your cat").click();
+    await toasted(page, "No connection. Try again in a moment.");
+    await becomes(() => setting(page, "Stickers with your cat").locator(".spinner").count(), 0, "the row waits for nothing");
+    // The browser asks for such a file twice: ahead of its need, and when it is needed.
+    same([await page.locator(".sheet").count(), fetched.length > 0, fetched.every((was) => was)], [0, true, true], "and no sheet stands there without its file, which was asked for");
+    cut = false;
+    await setting(page, "Stickers with your cat").click();
+    const sheet = page.locator(".sheet");
+    await becomes(text(sheet.locator(".sheet-grip h2")), "Your cat, in stickers", "the sheet, whose code and pictures came when they were asked for");
+    const mine = catStickers(`u${id}`);
+    await becomes(() => sheet.locator(".sticker img").evaluateAll((all) => all.filter((img) => img.complete && img.naturalWidth === 512).length), 14, "every picture is drawn");
+    same(await sheet.locator(".sticker img").evaluateAll((all) => all.map((img) => img.src)), mine.map(({ png }) => `data:image/png;base64,${Buffer.from(png).toString("base64")}`), "her own stickers, as core draws them");
+
+    // She has never written to the bot, and Telegram makes a set only for whom the bot may write to: it refuses, she is asked, and with her yes the set is made.
+    strangers.add(String(id));
+    const earlier = botCalls.length;
+    await sheet.getByRole("button", { name: "Add to Telegram" }).click();
+    const links = async () => (await calls(page)).filter(([name]) => name === "openTelegramLink").map(([, link]) => link);
+    await becomes(async () => (await links()).length, 1, "Telegram is sent to the set");
+    const asked = botCalls.slice(earlier).filter(({ method }) => method.includes("Sticker"));
+    same(asked.map(({ method }) => method), ["createNewStickerSet", "createNewStickerSet"], "the bot asked twice: before her yes, and after it");
+    same((await calls(page)).filter(([name]) => name === "requestWriteAccess").length, 1, "she was asked by Telegram, once");
+    const { params } = asked[1];
+    same([params.user_id, /^cat_[a-z0-9]{12}_by_test_bot$/.test(params.name), params.title], [String(id), true, "My cat · @test_bot"], "whose set it is, and what it is called");
+    same(await links(), [`https://t.me/addstickers/${params.name}`], "where Telegram is sent");
+    same(JSON.parse(params.stickers).map(({ sticker, format, emoji_list }) => [sticker, format, emoji_list.length > 0]), mine.map((_, at) => [`attach://s${at}`, "static", true]), "fourteen stickers, each with its signs");
+    same(mine.map((_, at) => params[`s${at}`]), mine.map(({ name, png }) => ({ name: `${name}.png`, type: "image/png", text: new TextDecoder().decode(png) })), "and the very pictures she was shown");
+    await sheet.waitFor({ state: "detached" });
+    same(await page.evaluate(() => window.toasts), [], "with nothing more said on the way: no complaint");
+
+    // Asked again, the bot looks whether the set is still there, and makes nothing new.
+    const then = botCalls.length;
+    await setting(page, "Stickers with your cat").click();
+    await sheet.getByRole("button", { name: "Add to Telegram" }).click();
+    await becomes(async () => (await links()).length, 2, "Telegram is sent there again");
+    same((await links())[1], `https://t.me/addstickers/${params.name}`, "to the same set");
+    same(botCalls.slice(then).filter(({ method }) => method.includes("Sticker")).map(({ method, params: asked }) => [method, asked.name]), [["getStickerSet", params.name]], "which the bot only looked up");
     same(page.errors, [], "errors");
   },
 

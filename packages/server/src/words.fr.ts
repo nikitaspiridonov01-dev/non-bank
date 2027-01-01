@@ -115,6 +115,7 @@ export const fr: Words = {
     "Envoyez la photo d’un ticket dans cette discussion\u00a0: l’appli s’ouvre avec les lignes déjà lues, il ne reste qu’à dire qui a pris quoi.\n\n" +
     "En magasin, quand vous approchez l’iPhone du terminal, l’achat peut s’ajouter tout seul\u00a0: dans l’appli, Paramètres → Apple Pay.\n\n" +
     "ChatGPT, Claude ou une autre IA peut répondre à vos questions sur vos dépenses\u00a0: dans l’appli, Paramètres → IA et API.\n\n" +
+    "Votre propre chat en stickers pour toutes vos discussions\u00a0: envoyez /stickers.\n\n" +
     `Pour inviter des amis dans un groupe, tapez @${bot} dans n’importe quelle discussion et choisissez le groupe\u00a0: il suffit de toucher le bouton pour en faire partie.`,
   receipt: "🧾 Un ticket\u00a0? Je lis ce qu’il y a dessus, et vous dites qui a pris quoi.",
   done: "C’est fait",
@@ -136,6 +137,13 @@ export const fr: Words = {
     export: "📦 Vos données Non Bank, comme demandé.",
     copy: "📦 Une copie de vos dépenses perso\u00a0: il en arrive une chaque mois. Gardez ce fichier. Paramètres → Importer permet de tout récupérer.",
     other: "📤 Vos partages, prêts pour une autre appli. Ouvrez son import et choisissez ce fichier.",
+  },
+
+  stickers: {
+    title: (bot) => `Mon chat · @${bot}`,
+    add: "Ajouter les stickers",
+    ready: "Votre propre chat, en stickers. Touchez le bouton, et ils sont à vous.",
+    failed: "Impossible de créer les stickers pour l’instant. Réessayez dans une minute.",
   },
 
   card: {

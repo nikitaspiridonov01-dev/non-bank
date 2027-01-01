@@ -9,9 +9,10 @@
 // page, up to 120.
 
 // Telegram's terms want a bot that is paid in Stars to answer /paysupport.
-const commands = (start, help, paysupport) => [
+const commands = (start, help, stickers, paysupport) => [
   { command: "start", description: start },
   { command: "help", description: help },
+  { command: "stickers", description: stickers },
   { command: "paysupport", description: paysupport },
 ];
 
@@ -26,7 +27,7 @@ export const TEXTS = {
       "Your own expenses stay in your Telegram cloud: only you see them.",
     ].join("\n"),
     short: "Split bills with friends and see who owes whom, in any currency.",
-    commands: commands("Open Non Bank", "How it works", "Questions about a payment"),
+    commands: commands("Open Non Bank", "How it works", "Stickers with your own cat", "Questions about a payment"),
   },
   de: {
     about: [
@@ -38,7 +39,7 @@ export const TEXTS = {
       "Deine eigenen Ausgaben bleiben in deiner Telegram-Cloud: Nur du siehst sie.",
     ].join("\n"),
     short: "Teile Rechnungen mit Freunden und sieh, wer wem was schuldet, in jeder Währung.",
-    commands: commands("Non Bank öffnen", "So funktioniert’s", "Fragen zu einer Zahlung"),
+    commands: commands("Non Bank öffnen", "So funktioniert’s", "Sticker mit deiner Katze", "Fragen zu einer Zahlung"),
   },
   es: {
     about: [
@@ -50,7 +51,7 @@ export const TEXTS = {
       "Tus gastos personales se quedan en tu nube de Telegram: solo los ves tú.",
     ].join("\n"),
     short: "Reparte cuentas con amigos y mira quién le debe a quién, en cualquier moneda.",
-    commands: commands("Abrir Non Bank", "Cómo funciona", "Dudas sobre un pago"),
+    commands: commands("Abrir Non Bank", "Cómo funciona", "Stickers con tu gato", "Dudas sobre un pago"),
   },
   fr: {
     about: [
@@ -62,7 +63,7 @@ export const TEXTS = {
       "Vos dépenses perso restent dans votre cloud Telegram\u00a0: personne d’autre ne les voit.",
     ].join("\n"),
     short: "Partagez les dépenses entre amis et voyez qui doit combien à qui, dans toutes les devises.",
-    commands: commands("Ouvrir Non Bank", "Comment ça marche", "Une question sur un paiement"),
+    commands: commands("Ouvrir Non Bank", "Comment ça marche", "Des stickers avec votre chat", "Une question sur un paiement"),
   },
   ru: {
     about: [
@@ -74,6 +75,6 @@ export const TEXTS = {
       "Ваши личные траты остаются в вашем облаке Telegram: их видите только вы.",
     ].join("\n"),
     short: "Делите счета с друзьями и смотрите, кто кому должен, в любой валюте.",
-    commands: commands("Открыть Non Bank", "Как это работает", "Вопрос об оплате"),
+    commands: commands("Открыть Non Bank", "Как это работает", "Стикеры с вашим котиком", "Вопрос об оплате"),
   },
 };

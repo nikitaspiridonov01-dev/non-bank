@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { wordsFor } from "../../packages/server/src/words.ts";
 import { a } from "../src/access/words.ts";
 import { c } from "../src/claims/words.ts";
+import { k } from "../src/stickers/words.ts";
 import { x } from "../src/exchange/words.ts";
 import { en } from "../src/i18n/en.ts";
 import { LANGUAGES, type Language, languageFor, remember, remembered, setLanguage, spoken, t } from "../src/i18n/index.ts";
@@ -47,7 +48,7 @@ function said(words: object, path = ""): Map<string, unknown[]> {
 }
 
 /** The English of the whole app: what comes with its first script, and the words of the parts that come later. */
-const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, more, people: f, exchange: x, pay: p, unfinished: u, access: a, claims: c } });
+const english = (): Pick<Language, "words" | "parts"> => ({ words: en, parts: { wallets: w, more, people: f, exchange: x, pay: p, unfinished: u, access: a, claims: c, stickers: k } });
 
 /** What is no text to read: how numbers and days are written. */
 const SETTINGS = new Set(["words.locale", "words.weekdays"]);

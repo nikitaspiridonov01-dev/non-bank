@@ -1,0 +1,21 @@
+/* The user's own stickers, two rows of them to scroll sideways: see Stickers.tsx. */
+.stickers-strip {
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 104px); grid-auto-columns: 104px; gap: 4px;
+  margin: 0 -16px 12px; padding: 6px 16px 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; touch-action: pan-x pan-y;
+  /* The rows go on past the edge of the sheet: they fade there, and don't end. */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 40px), transparent);
+}
+.stickers-strip::-webkit-scrollbar { display: none; }
+.sticker { display: block; width: 104px; height: 104px; }
+.sticker img { display: block; width: 100%; height: 100%; pointer-events: none; -webkit-user-drag: none; }
+.stickers-note { min-height: 2.6em; padding-bottom: 12px; text-align: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* They land one after another, as if stuck on. */
+  /* It holds them small only until their turn: once landed, nothing is left to keep. */
+  .sticker { animation: sticker-on 0.42s cubic-bezier(0.2, 1.5, 0.4, 1) backwards; animation-delay: calc(var(--at) * 30ms + 140ms); }
+  @keyframes sticker-on {
+    from { opacity: 0; transform: scale(0.55) rotate(-10deg); }
+  }
+}

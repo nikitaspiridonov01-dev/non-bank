@@ -88,7 +88,7 @@ describe("what Telegram shows of the bot before anyone has written to it", () =>
       expect(about.length, code).toBeLessThanOrEqual(512);
       expect(short.length, code).toBeGreaterThan(40);
       expect(short.length, code).toBeLessThanOrEqual(120);
-      expect(commands.map(({ command }) => command), code).toEqual(["start", "help", "paysupport"]);
+      expect(commands.map(({ command }) => command), code).toEqual(["start", "help", "stickers", "paysupport"]);
       for (const { description } of commands) expect(description.length, code).toBeGreaterThan(5);
       expect(new Set(commands.map(({ description }) => description)).size, code).toBe(commands.length);
     }

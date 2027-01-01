@@ -112,6 +112,8 @@ export interface Services {
   quiet?: () => Promise<void>;
   /** Going to Apple's Shortcuts app to add the shortcut that tells of payments, in the demo: there is no such app there. */
   shortcut?: () => void;
+  /** Going to the user's set of stickers at Telegram, by its link, in the demo: there is no Telegram there to show it. */
+  stickers?: (url: string) => void;
   /** The user has taken along a link their expenses are read by, or a text with some in it, in the demo: outside of it they lead nowhere. */
   taken?: (text: string) => void;
   /** Going to somebody else's page with such a link, in the demo: over there it would be tried in vain. */
@@ -1078,6 +1080,16 @@ export class Store {
   }
 
   /**
+   * The stickers with the user's own cat, as a set of theirs at Telegram, by
+   * the link that opens it there. The bot makes the set the first time,
+   * which takes Telegram a few seconds. Throws `ApiFailure`: "cant_write"
+   * until they let the bot write to them.
+   */
+  async stickerSet(): Promise<string> {
+    return (await this.#api("sticker_set", {})).url;
+  }
+
+  /**
    * A thank-you in Telegram Stars. The server asks the bot for a payment
    * form, Telegram shows it, and the Stars go from Telegram to the bot: the
    * app only hears what came of it.
@@ -1574,6 +1586,9 @@ export class Store {
 
   get onShare(): Services["onShare"] {
     return this.#services.onShare;
+  }
+  get onStickers(): Services["stickers"] {
+    return this.#services.stickers;
   }
 
   // Memory of this device

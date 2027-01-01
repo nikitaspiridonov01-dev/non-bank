@@ -113,6 +113,7 @@ export const es: Words = {
     "Si envías a este chat la foto de un recibo, la app se abre con las líneas ya leídas: un toque y dices qué es de quién.\n\n" +
     "Si pagas en una tienda acercando el iPhone al lector, la compra puede añadirse sola: en la app, Ajustes → Apple Pay.\n\n" +
     "ChatGPT, Claude u otra IA pueden responder a preguntas sobre tus gastos: en la app, Ajustes → IA y API.\n\n" +
+    "Tu propio gato en stickers para cualquier chat: envía /stickers.\n\n" +
     `Para invitar a tus amigos a un grupo, escribe @${bot} en cualquier chat y elige el grupo: quien toque el botón ya está dentro.`,
   receipt: "🧾 ¿Un recibo? Yo lo leo y tú dices qué es de quién.",
   done: "Listo",
@@ -134,6 +135,13 @@ export const es: Words = {
     export: "📦 Tus datos de Non Bank, como pediste.",
     copy: "📦 Una copia de tus gastos personales: llega una cada mes. Guarda el archivo. Ajustes → Importar lo recupera todo.",
     other: "📤 Tus repartos, en un archivo para otra app. Abre allí la importación y elige este archivo.",
+  },
+
+  stickers: {
+    title: (bot) => `Mi gato · @${bot}`,
+    add: "Añadir los stickers",
+    ready: "Tu propio gato, en stickers. Toca el botón y son tuyos.",
+    failed: "Ahora mismo no se han podido crear los stickers. Prueba de nuevo en un minuto.",
   },
 
   card: {

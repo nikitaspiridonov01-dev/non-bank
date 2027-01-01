@@ -16,7 +16,7 @@ import { w } from "../wallets/words.ts";
 import { c } from "../claims/words.ts";
 import { crowd } from "./crowd.ts";
 import { fill } from "./story.ts";
-import { type BotMessage, CAST, type Offer, type ReadyMessage, type Who, World } from "./world.ts";
+import { type BotMessage, CAST, type Offer, type ReadyMessage, type StickerSet, type Who, World } from "./world.ts";
 import "./stage.css";
 
 const PEOPLE: readonly Who[] = ["alex", "boris", "dan"];
@@ -59,6 +59,7 @@ const tries = (): string[] => [
   `Новая трата → листок календаря → «${t.repeat.short.month}»: она повторяется сама. Или дата завтра: ждёт в «${t.expenses.planned}».`,
   `Отправьте сплит («${t.split.sendIn}»): видно, каким он придёт в чат, с картинкой. И откройте ссылку как Dan: он ещё не в приложении.`,
   `«${t.settings.title}» → «${more.share}»: приглашение в приложение, с картинкой и кнопкой.`,
+  `«${t.settings.title}» → «${more.stickers}»: набор стикеров с вашим собственным котиком. В Telegram бот соберёт его и откроет с кнопкой «Добавить»; здесь набор показывает карточка.`,
   "Кнопка «Бот в чате» ниже: в любом чате Telegram наберите имя бота, и он предложит ваши группы и само приложение. Выберите группу и откройте приглашение как Boris: его котик прибежит к костру. А Dan сначала скажет, он ли это.",
   `Новая трата → категория → плюс: своя категория с картинкой. Переименовать или удалить её можно в «${t.settings.title}» → «${t.category.title}».`,
   `«${t.home.groups}» над списком друзей: группы, и на странице друга — заметка о нём и его реквизиты.`,
@@ -95,6 +96,8 @@ export function Stage() {
   const [help, setHelp] = useState(false);
   /** The app has sent the user to Apple's Shortcuts, to add the ready shortcut there. */
   const [adding, setAdding] = useState(false);
+  /** The app has sent the user to Telegram, to their set of stickers: the set as the bot made it. */
+  const [stuck, setStuck] = useState<StickerSet | null>(null);
   /** What the user has just taken along for an AI, or for a program of theirs: a link to their expenses, or a text with some. Or Claude's window, which they were about to go to with one. */
   const [taken, setTaken] = useState<string | null>(null);
   const [data, setData] = useState<Data>(asked);
@@ -185,6 +188,7 @@ export function Stage() {
     setSharing(null);
     setTyping(false);
     setAdding(false);
+    setStuck(null);
     setTaken(null);
     setHelp(false);
     setView((now) => ({ who, start, visit: now.visit + 1 }));
@@ -200,6 +204,7 @@ export function Stage() {
         // Telegram's form asks for a yes before anything is paid: here a card of the draft does.
         pay: (link) => new Promise((answer) => setForm({ who, link, stars: world.invoice(link) ?? 0, answer })),
         shortcut: () => setAdding(true),
+        stickers: (url) => setStuck(world.stickers(url)),
         taken: setTaken,
         visit: setTaken,
         ...(readForReal ? { scan: readForReal } : {}),
@@ -374,6 +379,18 @@ export function Stage() {
               <div>
                 <button type="button" onClick={() => setTaken(null)}>Закрыть</button>
                 <button type="button" onClick={() => void useTaken()}>{taken.endsWith("/mcp") ? "Подключить" : forApp ? "Открыть за него" : "Открыть за ИИ"}</button>
+              </div>
+            </div>
+          </div>
+        )}
+        {stuck && (
+          <div className="stage-pay">
+            <div className="note-card stage-set" role="dialog" aria-label="Набор стикеров в Telegram">
+              <small>Здесь Telegram покажет набор, который бот только что собрал, и свою кнопку «Добавить стикеры».</small>
+              <p><b>{stuck.title}</b></p>
+              <figure>{stuck.pictures.map((picture, at) => <img key={at} src={picture} alt="" />)}</figure>
+              <div>
+                <button type="button" onClick={() => setStuck(null)}>Закрыть</button>
               </div>
             </div>
           </div>

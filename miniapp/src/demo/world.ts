@@ -2,7 +2,7 @@
 // who use it, and the bot's messages shown on the page instead of Telegram.
 
 import { type CloudStore, type LocalStore, linesTotal, randomId } from "@nonbank/core";
-import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, hearShortcut, readAccess, splitPicture, talk } from "@nonbank/server";
+import { type AskIndex, type Bot, type Platform, type TelegramUser, ApiError, BotError, Upload, call, debtsPicture, deliver, groupPicture, handleUpdate, hearPhone, hearShortcut, readAccess, splitPicture, talk } from "@nonbank/server";
 import smallApp from "../../public/bot/app.png?inline";
 import smallGroup from "../../public/bot/group.png?inline";
 import night from "../../public/bot/night.png?inline";
@@ -125,6 +125,9 @@ const DRAWN = { d: debtsPicture, g: groupPicture, s: splitPicture };
 const LATENCY_MS = 120;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** A set of stickers at Telegram: what it is called, and its pictures as addresses to show them by. */
+export interface StickerSet { title: string; pictures: string[] }
+
 export class World {
   readonly messages = new Emitter<BotMessage>();
   /** Puts the world away: nothing that is still asked in it is answered. */
@@ -152,6 +155,8 @@ export class World {
   readonly #ready = new Map<string, ReadyMessage>();
   /** What the bot has answered to its name in the field of a chat, by the question. */
   readonly #offers = new Map<string, Offer[]>();
+  /** The sets of stickers the bot has made at Telegram, by their names. */
+  readonly #sets = new Map<string, StickerSet>();
 
   private constructor(db: MemoryDb) {
     this.close = db.close;
@@ -170,6 +175,19 @@ export class World {
           return link;
         }
         if (method === "answerPreCheckoutQuery") this.#agreed = params.ok === true;
+        // A set of stickers is kept as Telegram keeps it: under its name, with the pictures that came along.
+        if (method === "getStickerSet") {
+          const set = this.#sets.get(String(params.name));
+          if (!set) throw new BotError(400, "getStickerSet: Bad Request: STICKERSET_INVALID");
+          return { name: params.name, title: set.title, stickers: set.pictures.map((_, at) => ({ file_id: `${String(params.name)}#${at}` })) };
+        }
+        if (method === "createNewStickerSet") {
+          const pictures = (params.stickers as { sticker: string }[]).map(({ sticker }) => params[sticker.replace("attach://", "")]);
+          this.#sets.set(String(params.name), {
+            title: String(params.title),
+            pictures: pictures.map((file) => (file instanceof Upload && typeof file.body !== "string" ? pngLink(file.body) : "")),
+          });
+        }
         if (method === "savePreparedInlineMessage") return { id: this.#keep(params.result as Prepared) };
         if (method === "answerInlineQuery") {
           this.#offers.set(String(params.inline_query_id), (params.results as Prepared[]).map((each) => (
@@ -216,7 +234,7 @@ export class World {
   }
 
   /** The app of one person. `scan` replaces the scanner that always reads the sample, `pay` the payment form that is paid as soon as it is shown. */
-  store(who: Who, { scan = sampleScan, pay = (link) => this.pay(who, link), ...stage }: Pick<Services, "onShare" | "device" | "pay" | "quiet" | "shortcut" | "taken" | "visit"> & Partial<Pick<Services, "scan">> = {}): Store {
+  store(who: Who, { scan = sampleScan, pay = (link) => this.pay(who, link), ...stage }: Pick<Services, "onShare" | "device" | "pay" | "quiet" | "shortcut" | "stickers" | "taken" | "visit"> & Partial<Pick<Services, "scan">> = {}): Store {
     const { cloud, local } = this.storage(who);
     return new Store({ api: this.api(CAST[who]), user: CAST[who], cloud, local, fetch: demoFetch, wallets: SAMPLE_WALLETS, files: SAMPLE_FILES, scan, sample, pay, site: this.#platform.site, ...stage });
   }
@@ -237,6 +255,11 @@ export class World {
       body: { jsonrpc: "2.0", id: 0, method: "initialize", params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name, version: "1" } } }, version: null, method: null, name: null,
     });
     if (status !== 200) throw new Error(`the service was answered: ${status}`);
+  }
+
+  /** The set of stickers a link of Telegram's opens, as the bot made it. Null for a link that isn't one to a set of its making. */
+  stickers(link: string): StickerSet | null {
+    return this.#sets.get(link.replace("https://t.me/addstickers/", "")) ?? null;
   }
 
   /** How many Stars a payment form of the bot's asks for. Null for a link that isn't one of its forms. */

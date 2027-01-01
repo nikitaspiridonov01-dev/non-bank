@@ -25,9 +25,11 @@ export function png(sheet: Sheet): Uint8Array {
   return file;
 }
 
-const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+/** What every PNG file begins with. */
+export const SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 
-function chunk(name: string, data: Uint8Array): Uint8Array {
+/** One part of a PNG file: how long it is, its name, what is in it, and the sum of that. */
+export function chunk(name: string, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(data.length + 12);
   const view = new DataView(out.buffer);
   view.setUint32(0, data.length);

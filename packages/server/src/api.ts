@@ -19,6 +19,7 @@ import { saveReminders } from "./reminders.ts";
 import { settleAll } from "./settle.ts";
 import { shareApp, shareSplit } from "./share.ts";
 import { claimSplit, getSplit, pastReceipts, saveSplit, setDeleted } from "./splits.ts";
+import { stickerSet } from "./stickers.ts";
 import { sync, visit } from "./sync.ts";
 import { tipLink } from "./tips.ts";
 import { walletMoves } from "./wallets.ts";
@@ -50,6 +51,7 @@ const METHODS = {
   debts_link: createDebtLink,
   split_share: shareSplit,
   app_share: shareApp,
+  sticker_set: stickerSet,
   nudge,
   reminders_save: saveReminders,
   plan_save: savePlan,

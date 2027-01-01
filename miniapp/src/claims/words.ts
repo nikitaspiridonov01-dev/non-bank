@@ -41,6 +41,13 @@ const en = {
     finish: "Share it out by hand",
     rest: "Share out the rest",
   },
+  /** The split's page as a code on the screen, for the people at the table: the key that shows it, what the picture is, and the sheet it is on. */
+  code: {
+    show: "Show a QR code",
+    label: "QR code",
+    title: "Show this code to friends",
+    note: "They point a phone camera at it and tick their own items. No Telegram needed.",
+  },
 };
 
 export type ClaimsWords = Loose<typeof en>;

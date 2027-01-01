@@ -82,6 +82,12 @@ export const fr: Words = {
   reminder: (emoji, what) => `${emoji} C’est prévu aujourd’hui\u00a0: ${what}.`,
   joined: (who, name) => `👋 ${who} a rejoint Non Bank${name === null ? "" : ` («\u00a0${name}\u00a0» dans vos partages)`} et voit maintenant ce que vous partagez.`,
   groupJoined: (who, group, name) => `👋 ${who} a rejoint le groupe ${group}${name === null ? "" : ` («\u00a0${name}\u00a0» chez vous)`}.`,
+  groupRule: {
+    marked: (who, group) => `⚙️ ${who} a désactivé l’ajout automatique dans le groupe ${group}\u00a0: un partage n’y entre que si quelqu’un indique le groupe.`,
+    exact: (who, group) => `⚙️ ${who} a modifié l’ajout automatique dans le groupe ${group}\u00a0: un partage y est désormais ajouté si tous les membres du groupe y participent, et personne d’autre.`,
+    inside: (who, group) => `⚙️ ${who} a modifié l’ajout automatique dans le groupe ${group}\u00a0: un partage y est désormais ajouté s’il ne réunit que des membres du groupe, même pas tous.`,
+    pair: (who, group) => `⚙️ ${who} a activé l’ajout automatique dans le groupe ${group}\u00a0: un partage y est désormais ajouté s’il est seulement entre vous deux.`,
+  },
   nudge: (who, sum) => `👋 ${who} vous rappelle que vous devez ${sum}.`,
   imported: (who, count) => `📥 ${who} a importé son historique depuis une autre appli\u00a0: ${many(count, {
     one: "# partage qui vous concerne est maintenant dans votre liste",

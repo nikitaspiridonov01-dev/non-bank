@@ -130,14 +130,8 @@ export async function joinGroup(ctx: Context, input: Input): Promise<Joining> {
             SELECT id, :me, :user, 1 FROM groups WHERE id = :id AND NOT EXISTS (SELECT 1 FROM group_people WHERE group_id = :id AND user_id = :user)`,
       params: { id, me: ctx.me, user: ctx.user.id },
     },
-    // Which splits come into it by themselves is each one's own to say. They begin with the rule of whoever let them in.
-    {
-      sql: `UPDATE group_people
-               SET joined = 1, rule = coalesce((SELECT max(theirs.rule) FROM group_people theirs
-                                                 WHERE theirs.group_id = :id AND theirs.user_id = :owner AND theirs.joined = 1), 'marked')
-             WHERE group_id = :id AND user_id = :user`,
-      params: { id, user: ctx.user.id, owner },
-    },
+    // Which splits come into it by themselves is the group's to say (`groups.rule`): they find the rule it has.
+    { sql: "UPDATE group_people SET joined = 1 WHERE group_id = :id AND user_id = :user", params: { id, user: ctx.user.id } },
     // What a hand has put into it is in it for them as well now, and what they had in it when they left it once.
     {
       sql: `UPDATE split_people SET group_id = :id, changed_at = :ms

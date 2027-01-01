@@ -1780,7 +1780,7 @@ await run({
     await dinner("Mila", "Boris", "Dan");
     // The four of the dinner before it: the app knows whose every item was. The way to have it hand them out stands over the button
     // that goes on, where its coming and going moves no line, and nothing is ticked until it is asked for.
-    await becomes(text(magic()), "Split automatically Based on past receipts: the whole receipt", "the offer, and how much of the receipt it is");
+    await becomes(text(magic()), "Split automatically Based on your past expenses", "the offer, and what it goes by");
     same(await text(step(app).locator(".step-tools span").first())(), "0 of 8 selected", "nothing is ticked before it is asked for");
     const [card, button, list] = await Promise.all([magic().boundingBox(), step(app).locator(".step-foot .button").boundingBox(), step(app).locator(".scroll.step").boundingBox()]);
     same([card.y >= list.y + list.height - 1, card.y + card.height <= button.y], [true, true], "under the list and over the button");
@@ -1871,10 +1871,10 @@ await run({
     await person(app, "Dan");
     await next(app);
     // With all four of that evening most of the receipt is known: eight of its ten items.
-    await becomes(text(magic()), "Split automatically Based on past receipts: 8 of 10 items", "how much of it the app would hand out");
+    await becomes(text(magic()), "Split automatically Partly: 8 of 10 items", "that it would be a part of the receipt, and how much of it the app would hand out");
     // What a hand ticks first stays as it is, and counts as handed out.
     await pick("Bread").locator(".pick-main").click();
-    await becomes(text(magic()), "Split automatically Based on past receipts: 9 of 10 items", "with the bread a hand has taken");
+    await becomes(text(magic()), "Split automatically Partly: 9 of 10 items", "with the bread a hand has taken");
     // Nothing moves for whoever asked the phone for that: it is handed out at once.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await magic().click();
@@ -2893,11 +2893,18 @@ await run({
       await app.getByRole("button", { name: "Try a sample receipt" }).click();
       await becomes(text(step(app).locator(".paper-bought")), printed(1), "over what was read stands when it was bought", 12_000);
     };
-    /** The month of the date sheet with that day in it, and a tap on the day. */
+    /**
+     * The month of the date sheet with that day in it, and a tap on the day. The sheet opens on the month of the day it has,
+     * which on the first days of a month is not the month of today: how far to turn is read off its title.
+     */
     const pick = async (days) => {
       const day = new Date();
       day.setDate(day.getDate() - days);
-      if (day.getMonth() !== new Date().getMonth()) await app.locator(".calendar header").getByRole("button", { name: "Back" }).click();
+      const head = app.locator(".calendar header");
+      const shown = new Date(`1 ${await head.locator("h2").innerText()}`);
+      const turns = (day.getFullYear() - shown.getFullYear()) * 12 + day.getMonth() - shown.getMonth();
+      same(Number.isFinite(turns) && Math.abs(turns) <= 2, true, `the month the sheet shows is read, and next to the day: ${turns}`);
+      for (let turn = 0; turn < Math.abs(turns); turn += 1) await head.getByRole("button", { name: turns < 0 ? "Back" : "Next" }).click();
       await app.locator(".calendar-days button:not(.out)", { hasText: new RegExp(`^${day.getDate()}$`) }).click();
       // The sheet of an expense asks how often as well, and stays for that.
       if (await app.locator(".repeat").count()) await app.locator(".repeat .button").click();
@@ -4931,9 +4938,11 @@ await run({
     await becomes(text(app.locator(".friend-head")), "Nora owes you €94", "her page");
     const rows = () => app.locator(".split-page", { has: page.locator(".friend-actions") }).locator(".list .row").evaluateAll((all) => all.map((row) => row.innerText.replace(/\s+/g, " ").trim()));
     // Each with a picture of its own: what the other app filed it under says the kind, what it is called says the picture.
+    // The days of the file are of 2026: a day of another year than this one is said with its year.
+    const on = (day) => (new Date().getFullYear() === 2026 ? day : `${day}, 2026`);
     same(await rows(), [
-      "🚕 Taxi to the airport Thu, Nov 5 you lent €6", "🍽️ Dinner at Ramiro Wed, Nov 4 you owe €32", "🛒 Groceries Tue, Nov 3 nothing owed",
-      "🏨 Apartment Tue, Nov 3 nothing owed", "✈️ Flights to Lisbon Mon, Nov 2 you lent €120",
+      `🚕 Taxi to the airport ${on("Thu, Nov 5")} you lent €6`, `🍽️ Dinner at Ramiro ${on("Wed, Nov 4")} you owe €32`, `🛒 Groceries ${on("Tue, Nov 3")} nothing owed`,
+      `🏨 Apartment ${on("Tue, Nov 3")} nothing owed`, `✈️ Flights to Lisbon ${on("Mon, Nov 2")} you lent €120`,
     ], "what the two of them were in");
     await app.getByRole("button", { name: "Back", exact: true }).last().click();
 
@@ -5198,8 +5207,9 @@ await run({
     same([Math.abs(cat.y + cat.height - ground.y) < 1.5, cat.x > post.x + post.width, Math.round(ground.y + ground.height) === Math.round(view.y + view.height)], [true, true, true], "on the grass next to the sign, at the very end");
     // The last of the list is the first there was.
     const last = (await app.locator(".feed .day").last().innerText()).replace(/^\w+, /, "");
-    const [month, date] = last.split(" ");
-    same(new RegExp(`^It all began ${month}\\w* ${date}, 20\\d\\d$`).test((await sign.innerText()).replace(/\s+/g, " ")), true, `the sign and "${last}"`);
+    // A day of another year than this one has its year in the list; the sign always has.
+    const [month, date, year = "20\\d\\d"] = last.replace(",", "").split(" ");
+    same(new RegExp(`^It all began ${month}\\w* ${date}, ${year}$`).test((await sign.innerText()).replace(/\s+/g, " ")), true, `the sign and "${last}"`);
     // What is looked for has the page to itself.
     await app.locator(".filters > .icon-button").click();
     await becomes(() => app.locator(".home-end:visible, .walk-cat:visible").count(), 0, "neither while something is looked for");
@@ -9022,7 +9032,7 @@ await run({
     same(page.errors, [], "errors");
   },
 
-  "a group takes what its people share by the setting the user has for it: splits come into it and leave it with the setting, and a friend in the group keeps their own": async () => {
+  "a group takes what its people share by the setting it has, one for everyone in it: splits come into it and leave it with the setting, for a friend in the group too, and the bot tells them who has set it": async () => {
     const { page, app } = await alex();
     const place = await group(app, "Weekend crew");
     const link = place.locator(".group-rule");
@@ -9046,8 +9056,8 @@ await run({
       "A split is added to the group when all its members are in the split, and nobody else.",
       "A split is added to the group when only its members are in the split, even if not all of them.",
     ], "each says in a line what it does");
-    same(await text(sheet.locator(".leave-note"))(), "This setting works only for you: the group stays as it is for the others. When you change it, splits come into the group or leave it by themselves.",
-      "and under them: whose setting it is, and what a change of it does");
+    same(await text(sheet.locator(".leave-note"))(), "This setting is shared by the whole group. Any member can change it, and the bot tells the others.",
+      "and under them: whose setting it is, who can change it, and that the others hear of it");
     // All three of them had a coffee once. The taxi was shared by two of them: only the looser setting takes that.
     await rules.nth(1).click();
     await becomes(async () => [await ticked(), await text(button)()], [["exact"], "Save and add 1 split"], "what all of them shared would come in, and the button says so in words");
@@ -9060,12 +9070,13 @@ await run({
     await becomes(async () => [await text(link)(), (await said(place)()).shared], ["Auto-add: any members", now], "the key says the setting, and both are among what was shared");
     await becomes(async () => (await said(place)()).people, ["Boris you owe €38 RSD 1,200", "Mila owes you €32"], "the taxi is owed in the group now");
 
-    // Whoever comes into the group by its link begins with the setting of the one who sent it: Boris has what it takes of his.
+    // The setting is the group's: whoever comes into the group by its link finds it, and Boris has what it takes of his. Nobody but Alex saw the group when it was set, so nobody was told.
+    same(await page.locator(".note-card", { hasText: "auto-add" }).count(), 0, "no message about a setting that nobody else has");
     await place.locator(".send-card").getByRole("button", { name: "Invite" }).click();
     await page.locator(".stage-chat").getByRole("button", { name: "Boris" }).click();
     await toasted(app, "You’re in the group");
     const theirs = ["Taxi to the airport", "Alex paid you back", "Concert tickets", "Weekend house", "Coffee"];
-    await becomes(async () => [await text(link)(), (await said(place)()).shared], ["Auto-add: any members", theirs], "Boris begins with the same setting, and the splits it takes are in the group for him as well");
+    await becomes(async () => [await text(link)(), (await said(place)()).shared], ["Auto-add: any members", theirs], "Boris finds the setting of the group, and the splits it takes are in the group for him as well");
 
     // Switched off again, the group lets go of what only the setting had brought, and keeps what a hand had put in. The button says how many leave.
     await as(page, app, "Alex");
@@ -9083,10 +9094,28 @@ await run({
     await sheet.waitFor({ state: "detached" });
     await toasted(app, "2 splits removed from the group");
     await becomes(async () => [await text(again.locator(".group-rule"))(), (await said(again)()).shared], ["Auto-add: off", crew], "it is off, and the group has what a hand had put into it, as before");
-    // The setting is each one's own: Boris has his still, and the splits it takes.
-    await as(page, app, "Boris");
-    const his = await group(app, "Weekend crew");
-    await becomes(async () => [await text(his.locator(".group-rule"))(), (await said(his)()).shared], ["Auto-add: any members", theirs], "for Boris nothing has changed");
+    // It is off for everyone in the group. The bot tells Boris who has done it, and what the group takes now; its button leads him to the group, which has let the two go for him as well.
+    const told = page.locator(".note-card", { hasText: "auto-add" });
+    await becomes(text(told), "Бот пишет: Boris ⚙️ Alex turned off auto-add in “Weekend crew”: a split is in the group only when someone sets it. Open", "what Boris is told");
+    await told.getByRole("button", { name: "Open" }).click();
+    const his = app.locator(".layer:has(.group-scene)").last();
+    await becomes(async () => [await text(his.locator(".group-rule"))(), (await said(his)()).shared], ["Auto-add: off", ["Alex paid you back", "Concert tickets", "Weekend house"]],
+      "for Boris it is off too, and his group has what a hand had put into it");
+    // And the other way: what Boris sets is the setting Alex has.
+    await clearNotes(page);
+    await his.locator(".group-rule").click();
+    await sheet.waitFor();
+    await rest(page, ".sheet");
+    await rules.nth(1).click();
+    await becomes(text(button), "Save and add 1 split", "what all three shared would come in");
+    await button.click();
+    await sheet.waitFor({ state: "detached" });
+    await becomes(text(page.locator(".note-card", { hasText: "auto-add" })),
+      "Бот пишет: Alex ⚙️ Boris changed auto-add in “Weekend crew”: a split is now added to the group when all its members are in the split, and nobody else. Open", "what Alex is told of it");
+    await clearNotes(page);
+    await as(page, app, "Alex");
+    const back = await group(app, "Weekend crew");
+    await becomes(async () => [await text(back.locator(".group-rule"))(), (await said(back)()).shared], ["Auto-add: whole group", [...crew, "Coffee"]], "Alex has the setting that Boris chose, and the coffee of all three in the group again");
     same(page.errors, [], "errors");
   },
 

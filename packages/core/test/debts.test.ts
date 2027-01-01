@@ -142,7 +142,7 @@ describe("balances by group", () => {
   });
 
   it("add up the same for two people who have the same splits in different groups", () => {
-    // Each of the two has a rule of their own for a group (rules.ts): one has their splits in it, the other one outside of it.
+    // One of the two keeps a group that the other one has not come into: one has their splits in it, the other one outside of any.
     const theirs = (group: string | undefined) => parts(owes("A", 50, group), owes("A", 30, group), paysMe("A", 80, "flat"));
     expect(theirs("flat")).toEqual({});
     // Handed over in the group, where nothing is owed for this one: it pays what is open outside.

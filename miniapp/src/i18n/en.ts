@@ -423,10 +423,14 @@ export const en = {
       none: "Deselect all",
       skip: "Skip this person",
       orphans: (n: number) => many(n, { one: "# item still has no owner", other: "# items still have no owner" }),
-      /** The way to have the app hand the receipt out by what such items were on the receipts before, and how much of it would be somebody's then. */
+      /**
+       * The way to have the app hand the receipt out by what such items were on the receipts before. Under it, what it goes by: what
+       * the user has shared before. Where that is enough for a part of the receipt only, the line says so instead, and for how many
+       * of its items.
+       */
       magic: "Split automatically",
-      magicAll: "Based on past receipts: the whole receipt",
-      magicSome: (n: number, of: number) => `Based on past receipts: ${n} of ${of} items`,
+      magicAll: "Based on your past expenses",
+      magicSome: (n: number, of: number) => `Partly: ${n} of ${of} items`,
       /** On what opens how a line is shared: who else has it stands there. */
       share: (line: string) => `How ${line} is shared`,
       /** Next to who else has a line, when it is not shared equally: one word for how. */

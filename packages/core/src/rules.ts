@@ -1,14 +1,15 @@
 // Which group a split is in.
 //
 // A split is of a group when somebody says so. A group can take that work
-// off whoever sees it with a rule: every split of exactly its people is one
-// of it, or every split between people of it, with nobody from outside. The
-// rule is each one's own. It says which splits *they* have in the group,
-// and it holds at every moment: with another rule, or other people in the
-// group, splits come into it and leave it by themselves. So nothing of it is
-// written down. The server keeps the rule and what a hand has said
-// (`split_people.group_id`), and where a split stands is worked out here,
-// by whoever looks (`placeOf`).
+// off its people with a rule: every split of exactly its people is one of
+// it, or every split between people of it, with nobody from outside. The
+// rule is the group's, one for everyone who sees it, so that the group is
+// the same list for all of them and what two of them owe each other in it
+// is the same sum for both. It holds at every moment: with another rule, or
+// other people in the group, splits come into it and leave it by
+// themselves. So nothing of it is written down. The server keeps the rule
+// and what a hand has said (`split_people.group_id`), and where a split
+// stands is worked out here, by whoever looks (`placeOf`).
 //
 // A split is in one group. Where the rules of several would take it, the
 // one that names its people most closely has it: a group of exactly these
@@ -110,7 +111,7 @@ export interface Place {
  * holds the split (`holdsGroup`), and else the one whose rule takes it.
  * `people` is everyone in the split, whoever made it among them; `marked`
  * is what a hand has said, as the server keeps it; `groups` are the ones
- * `me` sees, each with the rule they have given it. Money handed back comes
+ * `me` sees, each with its rule. Money handed back comes
  * into no group by a rule: it pays what is open wherever that is, unless a
  * hand has said where.
  */

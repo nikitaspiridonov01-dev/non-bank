@@ -187,6 +187,8 @@
 .magic:disabled { opacity: 1; }
 /* How much of the receipt it would hand out is the point of it: on a narrow phone that goes onto a second line, not behind three dots. */
 .magic .row-note { white-space: normal; }
+/* On the narrowest phones its two lines have a few points more, so that neither is cut nor broken in two. */
+@media (max-width: 340px) { .magic { gap: 10px; padding-right: 10px; } .magic .row-note { font-size: 13px; } }
 .magic-sparks { background: var(--accent-soft); }
 .magic-sparks > i, .spark { width: 14px; height: 14px; background: #f0a202; clip-path: polygon(42.86% 0, 57.14% 0, 57.14% 28.57%, 71.43% 28.57%, 71.43% 42.86%, 100% 42.86%, 100% 57.14%, 71.43% 57.14%, 71.43% 71.43%, 57.14% 71.43%, 57.14% 100%, 42.86% 100%, 42.86% 71.43%, 28.57% 71.43%, 28.57% 57.14%, 0 57.14%, 0 42.86%, 28.57% 42.86%, 28.57% 28.57%, 42.86% 28.57%); }
 .magic-sparks > i { position: absolute; animation: magic-twinkle 2.8s steps(1) infinite; }

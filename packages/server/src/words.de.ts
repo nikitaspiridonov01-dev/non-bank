@@ -86,6 +86,12 @@ export const de: Words = {
   reminder: (emoji, what) => `${emoji} Heute fällig: ${what}.`,
   joined: (who, name) => `👋 ${who} ist jetzt ${name === null ? "" : `als ${name} `}dabei und sieht eure gemeinsamen Splits.`,
   groupJoined: (who, group, name) => `👋 ${who} ist jetzt in der Gruppe ${group}${name === null ? "" : `, bei dir als ${name}`}.`,
+  groupRule: {
+    marked: (who, group) => `⚙️ ${who} hat das automatische Hinzufügen in der Gruppe ${group} ausgeschaltet: Ein Split gehört nur noch dazu, wenn jemand die Gruppe selbst festlegt.`,
+    exact: (who, group) => `⚙️ ${who} hat das automatische Hinzufügen in der Gruppe ${group} geändert: Ein Split kommt jetzt in die Gruppe, wenn alle ihre Mitglieder dabei sind und sonst niemand.`,
+    inside: (who, group) => `⚙️ ${who} hat das automatische Hinzufügen in der Gruppe ${group} geändert: Ein Split kommt jetzt in die Gruppe, wenn nur ihre Mitglieder dabei sind, auch wenn nicht alle.`,
+    pair: (who, group) => `⚙️ ${who} hat das automatische Hinzufügen in der Gruppe ${group} eingeschaltet: Ein Split kommt jetzt in die Gruppe, wenn nur ihr beide dabei seid.`,
+  },
   nudge: (who, sum) => `👋 ${who} erinnert dich: Du schuldest ${sum}.`,
   imported: (who, count) => `📥 ${who} hat den Verlauf aus einer anderen App mitgebracht. ${manyDe(count, {
     one: "# Split mit dir ist jetzt in deiner Liste",

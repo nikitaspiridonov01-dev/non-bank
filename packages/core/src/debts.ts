@@ -136,10 +136,12 @@ export const LEFT_GROUP = "~";
  * has paid all there was between them and `me`, they owe nothing in any
  * group either. So the parts always add up to the balance with a person.
  *
- * Which group a split is in is each one's own (rules.ts): what one of the
- * two owes in a group, the other may owe outside of it. So money handed
- * over in a group, where less than that is owed there, pays what else is
- * open between the two, and only the rest of it stays in the group.
+ * Which group a split is in can differ between two people: each of them
+ * sees groups of their own, and one may keep a list the other has not come
+ * into, or has left. What one of the two owes in a group, the other may owe
+ * outside of it then. So money handed over in a group, where less than
+ * that is owed there, pays what else is open between the two, and only the
+ * rest of it stays in the group.
  */
 export function groupBalances(splits: Iterable<SplitOfGroup>, me: string, now: number = Math.floor(Date.now() / 1000)): Map<string, Map<string, ByCurrency>> {
   const pairs = new Map<string, Map<string, Open>>();

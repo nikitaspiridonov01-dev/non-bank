@@ -902,10 +902,9 @@ export class Store {
   /**
    * Another name for a group, who comes into it or goes, and which splits
    * come into it by themselves: only what is different, others may be
-   * changing it too. The name and the people are the group's, for everyone
-   * in it. The rule is the user's own: what it takes is in the group at
-   * once, here and on their other devices, and what it takes no more is
-   * out of it.
+   * changing it too. All of it is the group's, for everyone in it, and so
+   * is the rule: what it takes is in the group at once, here and for the
+   * others with their next look, and what it takes no more is out of it.
    */
   async changeGroup(id: string, { name, add = [], remove = [], rule }: { name?: string; add?: readonly string[]; remove?: readonly string[]; rule?: GroupRule }): Promise<void> {
     await this.#reach(id);

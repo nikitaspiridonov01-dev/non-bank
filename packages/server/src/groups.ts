@@ -18,18 +18,24 @@
 // more splits by a group either: only the ones they are in, as ever.
 //
 // A split is in a group by a hand that says so, or by the rule of the
-// group (core's rules.ts). The rule is each one's own (`group_people.rule`):
-// it says which splits *they* have in the group, and it holds at every
-// moment, so with another rule splits come into the group and leave it by
-// themselves. Nothing of that is written down. What is kept with a split is
-// only what a hand has said, and where a split stands is worked out by the
-// app of whoever looks (`placeOf` of core), from that and from their rules.
+// group (core's rules.ts). The rule is the group's, like its name: one for
+// everyone who sees it (`groups.rule`), and any of them may set another. It
+// holds at every moment, so with another rule splits come into the group
+// and leave it by themselves, for all of them at once. Nothing of that is
+// written down. What is kept with a split is only what a hand has said, and
+// where a split stands is worked out by the app of whoever looks (`placeOf`
+// of core), from that and from the rules of the groups they see.
+//
+// For a while the rule was each one's own (`group_people.rule`, read no
+// more). Then one group was two lists, and what two people owed each other
+// in it was not the same sum for both.
 
 import { type GroupRule, LEFT_GROUP, MAX_GROUPS, MAX_GROUP_NAME, MAX_GROUP_PEOPLE, isGroupRule } from "../../core/src/index.ts";
 import { type Context, userPerson } from "./context.ts";
 import type { Statement } from "./db.ts";
 import { ApiError } from "./errors.ts";
 import { ID, type Input, PERSON, bad, list, matching, text } from "./input.ts";
+import type { GroupRuled } from "./messages.ts";
 import { resolvePeople } from "./people.ts";
 
 /** As the app makes them. */
@@ -38,6 +44,12 @@ export const GROUP = /^[0-9A-Za-z]{8,32}$/;
 const GROUP_OF_SPLIT = new RegExp(`^${LEFT_GROUP}?[0-9A-Za-z]{8,32}$`);
 /** Splits brought into a group in one call. */
 const MAX_BROUGHT = 500;
+/**
+ * How long the news of another rule waits, in seconds: whoever sets one and
+ * sees what leaves the group by it may well set it back, and then there was
+ * nothing to tell.
+ */
+const RULE_DELAY = 40;
 
 export interface Group {
   id: string;
@@ -48,7 +60,7 @@ export interface Group {
   people: string[];
   /** Those of them who see it too. */
   joined: string[];
-  /** Which splits come into it by themselves, for the user: each one who sees the group has a rule of their own for it. */
+  /** Which splits come into it by themselves: one rule, for everyone who sees the group. */
   rule: GroupRule;
 }
 
@@ -62,7 +74,7 @@ export const sees = (group: string, user: string): string =>
 /** The groups the user sees, by name. */
 export async function listGroups(ctx: Context): Promise<Group[]> {
   const rows = await ctx.db.all<Row & { id: string; name: string; created_at: number; rule: string }>(
-    `SELECT DISTINCT g.id, g.name, g.created_at, mine.rule, gp.person, gp.user_id, gp.joined
+    `SELECT DISTINCT g.id, g.name, g.created_at, g.rule, gp.person, gp.user_id, gp.joined
        FROM group_people mine JOIN groups g ON g.id = mine.group_id JOIN group_people gp ON gp.group_id = g.id
       WHERE mine.user_id = :user AND mine.joined = 1 ORDER BY g.id, gp.person`,
     { user: ctx.user.id },
@@ -134,14 +146,14 @@ export async function createGroup(ctx: Context, input: Input): Promise<{ made: b
   try {
     // One that was made in the meantime under this id stops all of it: nobody comes into a group of somebody else's.
     await ctx.db.batch([
+      // The rule it is made with is the group's: whoever comes into it finds the same one.
       {
-        sql: "INSERT INTO groups (id, name, created_by, created_at, changed_at) VALUES (:id, :name, :user, :now, :ms)",
-        params: { id, name, user: ctx.user.id, now: ctx.now, ms: ctx.ms },
+        sql: "INSERT INTO groups (id, name, created_by, created_at, changed_at, rule) VALUES (:id, :name, :user, :now, :ms, :rule)",
+        params: { id, name, user: ctx.user.id, now: ctx.now, ms: ctx.ms, rule },
       },
-      // The rule it is made with is its maker's: whoever comes into it by their link begins with the same one (grouplinks.ts).
       {
-        sql: "INSERT INTO group_people (group_id, person, user_id, joined, rule) VALUES (:id, :me, :user, 1, :rule)",
-        params: { id, me: ctx.me, user: ctx.user.id, rule },
+        sql: "INSERT INTO group_people (group_id, person, user_id, joined) VALUES (:id, :me, :user, 1)",
+        params: { id, me: ctx.me, user: ctx.user.id },
       },
       coming(id, others),
       ctx.count("groups_new"),
@@ -160,17 +172,20 @@ export async function createGroup(ctx: Context, input: Input): Promise<{ made: b
  * so that two people who change it at the same time don't undo what the
  * other one did.
  *
- * The name and the people are the group's, for everyone who sees it. The
- * rule is the user's own: nobody else's changes with it.
+ * All of it is the group's, for everyone who sees it: the rule as well.
+ * With another rule the others find other splits in the group than before,
+ * so the bot tells them who has set it and what it takes now (`ruleNews`).
  */
 export async function changeGroup(ctx: Context, input: Input): Promise<Record<string, never>> {
   const id = matching(input, "id", GROUP);
   const name = input.name === undefined ? null : text(input, "name", MAX_GROUP_NAME);
   const asked = ruleOf(input);
   const [adding, going] = [named(input, "add"), named(input, "remove")];
-  const here = await ctx.db.all<Row & { rule: string }>("SELECT person, user_id, joined, rule FROM group_people WHERE group_id = :id", { id });
+  const here = await ctx.db.all<Row & { name: string; rule: string }>(
+    "SELECT gp.person, gp.user_id, gp.joined, g.name, g.rule FROM group_people gp JOIN groups g ON g.id = gp.group_id WHERE gp.group_id = :id", { id });
   const mine = here.find((row) => row.user_id === ctx.user.id && row.joined === 1);
   if (!mine) throw new ApiError("not_found", "group");
+  const was: GroupRule = isGroupRule(mine.rule) ? mine.rule : "marked";
 
   const already = new Set(here.map(nowOf));
   const ids = await resolvePeople(ctx, adding, already);
@@ -180,26 +195,53 @@ export async function changeGroup(ctx: Context, input: Input): Promise<Record<st
   const stay = new Set(here.filter((row) => !gone.includes(row)).map(nowOf));
   if (stay.size + added.length > MAX_GROUP_PEOPLE) throw bad("add");
   // An app that says nothing of a rule changes none.
-  const rule = asked === undefined || asked === mine.rule ? null : asked;
+  const rule = asked === undefined || asked === was ? null : asked;
   if (name === null && added.length === 0 && gone.length === 0 && rule === null) return {};
 
   const out = [...new Set(gone.filter((row) => row.joined === 1 && row.user_id !== null).map((row) => row.user_id!))];
   await ctx.db.batch([
     ...(name === null ? [] : [{ sql: "UPDATE groups SET name = :name WHERE id = :id", params: { id, name } }]),
-    // Under every name the user is in it by: they are one person.
-    ...(rule === null ? [] : [{ sql: "UPDATE group_people SET rule = :rule WHERE group_id = :id AND user_id = :user", params: { id, rule, user: ctx.user.id } }]),
+    ...(rule === null ? [] : [{ sql: "UPDATE groups SET rule = :rule WHERE id = :id", params: { id, rule } }]),
     ...(gone.length === 0 ? [] : [{
       sql: "DELETE FROM group_people WHERE group_id = :id AND person IN (SELECT value FROM json_each(:gone))",
       params: { id, gone: JSON.stringify(gone.map((row) => row.person)) },
     }]),
     // The links that went out until now would let them in again.
-    ...(out.length === 0 ? [] : [leaving(ctx, id, out), { sql: "DELETE FROM invites WHERE group_id = :id", params: { id } }]),
+    ...(out.length === 0 ? [] : [leaving(ctx, id, out), { sql: "DELETE FROM invites WHERE group_id = :id", params: { id } }, untold(id, out)]),
     ...(added.length === 0 ? [] : [coming(id, added)]),
-    // With a rule alone, too: the user's other devices hear of it.
+    // After who goes has gone: they are told nothing of it any more.
+    ...(rule === null ? [] : ruleNews(ctx, id, { id, name: name ?? mine.name, rule, was, pair: stay.size + added.length === 2 })),
     stamped(ctx, id),
   ]);
   return {};
 }
+
+/**
+ * The bot's word to everyone else who sees a group: its rule is another one
+ * now, set by the user. News of it replaces older news of it that is not
+ * sent yet, and keeps what that one began from: so set back in time,
+ * nothing is told at all (`render` of messages.ts).
+ */
+function ruleNews(ctx: Context, id: string, news: GroupRuled): Statement[] {
+  return [
+    // What the user themselves was to be told of a rule is no news to them: they have just set another one.
+    untold(id, [ctx.user.id]),
+    {
+      sql: `INSERT INTO outbox (key, user_id, kind, ref, actor, send_at)
+            SELECT DISTINCT gp.user_id || '/rule/' || :id, gp.user_id, 'group_rule', :ref, :user, :at
+              FROM group_people gp WHERE gp.group_id = :id AND gp.joined = 1 AND gp.user_id IS NOT NULL AND gp.user_id <> :user
+            ON CONFLICT (key) DO UPDATE SET actor = excluded.actor, attempts = 0, send_at = excluded.send_at,
+              ref = json_set(excluded.ref, '$.was', json_extract(outbox.ref, '$.was'))`,
+      params: { id, ref: JSON.stringify(news), user: ctx.user.id, at: ctx.now + RULE_DELAY },
+    },
+  ];
+}
+
+/** News of the rule of a group that these users were still to get: they don't see the group any more, or know better. */
+const untold = (id: string, users: readonly number[]): Statement => ({
+  sql: "DELETE FROM outbox WHERE key IN (SELECT value || '/rule/' || :id FROM json_each(:users))",
+  params: { id, users: JSON.stringify(users) },
+});
 
 /**
  * The user goes out of a group. What they shared in it stays with them, as
@@ -214,6 +256,7 @@ export async function leaveGroup(ctx: Context, input: Input): Promise<Record<str
     { sql: "DELETE FROM group_people WHERE group_id = :id AND user_id = :user", params: { id, user: ctx.user.id } },
     { sql: "DELETE FROM invites WHERE group_id = :id AND owner = :user", params: { id, user: ctx.user.id } },
     leaving(ctx, id, [ctx.user.id]),
+    untold(id, [ctx.user.id]),
     stamped(ctx, id),
   ]);
   return {};

@@ -109,6 +109,11 @@ export interface Words {
   joined: (who: string, name: string | null) => string;
   /** Someone came into a group by the reader's link. `name`: what the reader calls them, where it isn't `who`. */
   groupJoined: (who: string, group: string, name: string | null) => string;
+  /**
+   * Someone has set another rule for a group the reader sees: which splits come into it by themselves from now on, as the app says it
+   * where the rule is chosen. `pair`: the group is the reader and them, and what the two of them share comes into it.
+   */
+  groupRule: Record<"marked" | "exact" | "inside" | "pair", (who: string, group: string) => string>;
   nudge: (who: string, sum: string) => string;
   imported: (who: string, count: number) => string;
   planStopped: (emoji: string, title: string, who: string) => string;
@@ -321,6 +326,12 @@ const en: Words = {
   reminder: (emoji, what) => `${emoji} ${what} is due today.`,
   joined: (who, name) => `👋 ${who} joined${name === null ? "" : ` as ${name}`} and now sees the splits you share.`,
   groupJoined: (who, group, name) => `👋 ${who} joined ${group}${name === null ? "" : ` as ${name}`}.`,
+  groupRule: {
+    marked: (who, group) => `⚙️ ${who} turned off auto-add in ${group}: a split is in the group only when someone sets it.`,
+    exact: (who, group) => `⚙️ ${who} changed auto-add in ${group}: a split is now added to the group when all its members are in the split, and nobody else.`,
+    inside: (who, group) => `⚙️ ${who} changed auto-add in ${group}: a split is now added to the group when only its members are in the split, even if not all of them.`,
+    pair: (who, group) => `⚙️ ${who} turned on auto-add in ${group}: a split is now added to the group when only the two of you are in it.`,
+  },
   nudge: (who, sum) => `👋 ${who} reminds you: you owe ${sum}.`,
   imported: (who, count) =>
     `📥 ${who} brought their history from another app, with ${count === 1 ? "a split you are in. It is" : `${count} splits you are in. They are`} in your list now.`,

@@ -133,10 +133,13 @@ describe("the copy is kept as the app has it", () => {
     expect(month).toHaveLength(1);
     expect(month[0]).toMatch(/^\d{4}-\d{2}$/);
     expect(await read("/expenses/today")).toContain("Coffee");
+    // In the first hours of a month the coffee is the first thing in it, and the copy has a part more for that month.
+    const parts = asked[0]!.marks;
+    expect([all[0]!.marks, all[0]!.marks + 1]).toContain(parts);
     // Another device begins anew, and finds it all there.
     asked.length = 0;
     expect(await new Copier(source).bring(true)).toBe(true);
-    expect(asked).toEqual([{ marks: all[0]!.marks, parts: [] }]);
+    expect(asked).toEqual([{ marks: parts, parts: [] }]);
     // What is sent is locked: only the link opens it.
     const lock = await lockOf(secret);
     await expect(lock.open("2026-01", await lock.seal("2026-02", "[]"))).rejects.toThrow();

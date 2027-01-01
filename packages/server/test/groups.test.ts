@@ -412,25 +412,26 @@ describe("the rule of a group", () => {
   const ruleOf = async (user: User, id: string): Promise<string | undefined> => (await groupsOf(user)).find((group) => group.id === id)?.rule;
   const marks = () => world.rows("SELECT split_id, person, group_id FROM split_people WHERE group_id IS NOT NULL ORDER BY 1, 2");
 
-  it("is each one's own: whoever comes into a group begins with the rule of the one who let them in, and changes only theirs", async () => {
+  it("is the group's, one for everyone who sees it: whoever comes into the group finds it, and any of them sets another for all", async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: ["u2", dan], rule: "exact" });
     expect(await ruleOf(anna, "flat0001")).toBe("exact");
     await comes(boris, "flat0001");
     expect(await ruleOf(boris, "flat0001")).toBe("exact");
     await boris.call("group_change", { id: "flat0001", rule: "inside" });
-    expect([await ruleOf(anna, "flat0001"), await ruleOf(boris, "flat0001")]).toEqual(["exact", "inside"]);
+    expect([await ruleOf(anna, "flat0001"), await ruleOf(boris, "flat0001")]).toEqual(["inside", "inside"]);
     await anna.call("group_change", { id: "flat0001", rule: "marked" });
-    expect([await ruleOf(anna, "flat0001"), await ruleOf(boris, "flat0001")]).toEqual(["marked", "inside"]);
-    // By Boris's link, with his rule.
+    expect([await ruleOf(anna, "flat0001"), await ruleOf(boris, "flat0001")]).toEqual(["marked", "marked"]);
+    // By Boris's link: what she finds is the rule of the group, whoever set it.
+    await anna.call("group_change", { id: "flat0001", rule: "inside" });
     await befriend(boris, vera, "Vera", "known002");
     const { token } = await boris.call("group_invite", { id: "flat0001" });
     expect(await vera.call("group_join", { token, person: null })).toMatchObject({ fresh: true });
-    expect([await ruleOf(anna, "flat0001"), await ruleOf(boris, "flat0001"), await ruleOf(vera, "flat0001")]).toEqual(["marked", "inside", "inside"]);
-    // Somebody who is only named in it has none to speak of, and none is taken from them when they come.
-    expect(world.rows("SELECT person, joined, rule FROM group_people WHERE group_id = 'flat0001' ORDER BY person")).toEqual([
-      { person: dan, joined: 0, rule: "marked" }, { person: "u1", joined: 1, rule: "marked" },
-      { person: "u2", joined: 1, rule: "inside" }, { person: "u3", joined: 1, rule: "inside" },
-    ]);
+    expect([await ruleOf(anna, "flat0001"), await ruleOf(boris, "flat0001"), await ruleOf(vera, "flat0001")]).toEqual(["inside", "inside", "inside"]);
+    await vera.call("group_change", { id: "flat0001", rule: "exact" });
+    expect([await ruleOf(anna, "flat0001"), await ruleOf(boris, "flat0001"), await ruleOf(vera, "flat0001")]).toEqual(["exact", "exact", "exact"]);
+    // It stands with the group, and with nobody in it.
+    expect(world.rows("SELECT rule FROM groups WHERE id = 'flat0001'")).toEqual([{ rule: "exact" }]);
+    expect(world.rows("SELECT DISTINCT rule FROM group_people WHERE group_id = 'flat0001'")).toEqual([{ rule: "marked" }]);
   });
 
   it("writes nothing into a split: where one stands is worked out by the app of whoever looks", async () => {
@@ -448,7 +449,7 @@ describe("the rule of a group", () => {
     expect(await places(anna)).toEqual({ known001: null, split001: null, split002: null });
   });
 
-  it("is heard of by the user's other devices, and is no change of any split", async () => {
+  it("is heard of by everyone who sees the group with their next look, and is no change of any split", async () => {
     await anna.call("group_create", { id: "flat0001", name: "Flat", people: ["u2"] });
     await comes(boris, "flat0001");
     await anna.split("split001", pair);
@@ -461,9 +462,11 @@ describe("the rule of a group", () => {
     const news = await anna.look(cursor);
     expect(news.groups).toMatchObject([{ id: "flat0001", rule: "exact" }]);
     expect(news.splits).toEqual([]);
-    // Boris reads the groups again and finds his own as it was.
-    expect((await boris.look(theirs)).groups).toMatchObject([{ id: "flat0001", rule: "marked" }]);
-    expect(await world.messages()).toEqual([]);
+    // Boris reads the groups again and finds the rule the group has now. The split is in it for both of them by the rule alone.
+    const heard = await boris.look(theirs);
+    expect(heard.groups).toMatchObject([{ id: "flat0001", rule: "exact" }]);
+    expect(heard.splits).toEqual([]);
+    expect(marks()).toEqual([]);
     expect((await anna.call("split_get", { id: "split001" })).history).toHaveLength(1);
   });
 
@@ -554,6 +557,158 @@ describe("the rule of a group", () => {
     world.wait(60);
     await anna.call("group_change", { id: "flat0001", rule: "inside" });
     expect((await anna.look(cursor)).groups).toBeNull();
+  });
+});
+
+describe("news of another rule for a group", () => {
+  const told = async () => (await world.messages()).map(({ to, text, buttons }) => `${to}: ${text} [${buttons.map((button) => button.text).join(" | ")}]`).sort();
+  const news = (to: number, who: string, what: "exact" | "inside" | "off", group = "Flat") => `${to}: ⚙️ <b>${who}</b> ${{
+    exact: `changed auto-add in “${group}”: a split is now added to the group when all its members are in the split, and nobody else.`,
+    inside: `changed auto-add in “${group}”: a split is now added to the group when only its members are in the split, even if not all of them.`,
+    off: `turned off auto-add in “${group}”: a split is in the group only when someone sets it.`,
+  }[what]} [Open]`;
+  /** The flat of Anna, Boris and Vera, who all see it, and of Dan, who is only a name of Anna's. */
+  const flat = async (rule?: string) => {
+    await befriend(anna, vera, "Vera", "known002");
+    await anna.call("group_create", { id: "flat0001", name: "Flat", people: ["u2", "u3", dan], ...(rule ? { rule } : {}) });
+    await comes(boris, "flat0001");
+    await comes(vera, "flat0001");
+    await world.messages();
+  };
+
+  it("comes from the bot to everyone else who sees the group, once the rule has stood for a while", async () => {
+    await flat();
+    await anna.call("group_change", { id: "flat0001", rule: "exact" });
+    expect(await told()).toEqual([]);
+    world.wait(40);
+    const sent = await world.messages();
+    expect(sent.map(({ to }) => to).sort()).toEqual([2, 3]);
+    expect(sent[0]).toMatchObject({
+      text: "⚙️ <b>Anna</b> changed auto-add in “Flat”: a split is now added to the group when all its members are in the split, and nobody else.",
+      buttons: [{ text: "Open", url: "https://t.me/test_bot?startapp=g_flat0001" }],
+    });
+    // Whoever sees the group may set another one, and the others hear of theirs.
+    await boris.call("group_change", { id: "flat0001", rule: "inside" });
+    world.wait(40);
+    expect(await told()).toEqual([news(1, "Boris", "inside"), news(3, "Boris", "inside")]);
+    // Together with another name for the group: the news has the name it goes by now.
+    await vera.call("group_change", { id: "flat0001", rule: "marked", name: "Home" });
+    world.wait(40);
+    expect(await told()).toEqual([news(1, "Vera", "off", "Home"), news(2, "Vera", "off", "Home")]);
+    expect(world.rows("SELECT key FROM outbox")).toEqual([]);
+  });
+
+  it("is one message for what was set in a row, and none at all when it is set back in time", async () => {
+    await flat();
+    await anna.call("group_change", { id: "flat0001", rule: "exact" });
+    world.wait(30);
+    await anna.call("group_change", { id: "flat0001", rule: "inside" });
+    world.wait(30);
+    // The second one has put the first off: what is told is where it has come to.
+    expect(await told()).toEqual([]);
+    world.wait(10);
+    expect(await told()).toEqual([news(2, "Anna", "inside"), news(3, "Anna", "inside")]);
+    // Off, and on again as it was: the group takes what it took, and there is nothing to tell.
+    await anna.call("group_change", { id: "flat0001", rule: "marked" });
+    world.wait(10);
+    await anna.call("group_change", { id: "flat0001", rule: "inside" });
+    world.wait(60);
+    expect(await told()).toEqual([]);
+    expect(world.rows("SELECT key FROM outbox")).toEqual([]);
+  });
+
+  it("is told by the one who set the rule last, from what each reader knew it to be", async () => {
+    await flat("exact");
+    await anna.call("group_change", { id: "flat0001", rule: "inside" });
+    world.wait(10);
+    await boris.call("group_change", { id: "flat0001", rule: "marked" });
+    world.wait(40);
+    // Boris is told nothing of what Anna set: he has set another one since. Anna hears of his, and so does Vera, once.
+    expect(await told()).toEqual([news(1, "Boris", "off"), news(3, "Boris", "off")]);
+    // Back to what Vera knew before she was told anything: only Anna, who set the one between, has something to hear.
+    await anna.call("group_change", { id: "flat0001", rule: "inside" });
+    world.wait(10);
+    await boris.call("group_change", { id: "flat0001", rule: "marked" });
+    world.wait(40);
+    expect(await told()).toEqual([news(1, "Boris", "off")]);
+  });
+
+  it("is not for who has gone from the group since, nor for who is only named in it", async () => {
+    await flat();
+    await anna.call("group_change", { id: "flat0001", rule: "exact" });
+    await vera.call("group_leave", { id: "flat0001" });
+    await anna.call("group_change", { id: "flat0001", remove: ["u2"] });
+    world.wait(40);
+    expect(await told()).toEqual([]);
+    // Taken out with the same word that sets another rule: the group is no longer theirs to hear of.
+    await anna.call("group_change", { id: "flat0001", add: ["u2"] });
+    await comes(boris, "flat0001");
+    await world.messages();
+    await anna.call("group_change", { id: "flat0001", rule: "inside", remove: ["u2"] });
+    world.wait(40);
+    expect(await told()).toEqual([]);
+    expect(world.rows("SELECT key FROM outbox")).toEqual([]);
+  });
+
+  it("between two people says what the two of them share, in the language of the reader, and takes the two rules that are one then for one", async () => {
+    // Boris has Telegram in Russian: what he is told is in Russian.
+    const borya = world.user(2, "Boris", { language_code: "ru" });
+    await anna.call("group_create", { id: "pair0001", name: "Pair", people: ["u2"] });
+    await comes(borya, "pair0001");
+    await world.messages();
+    await anna.call("group_change", { id: "pair0001", rule: "exact" });
+    world.wait(40);
+    expect(await told()).toEqual(["2: ⚙️ <b>Anna</b> включает автодобавление в группе «Pair»: теперь сплит добавится в неё, если в нём только вы двое. [Открыть]"]);
+    // An app of before could still set the other one of the two: between two people it takes the same.
+    await borya.call("group_change", { id: "pair0001", rule: "inside" });
+    world.wait(40);
+    expect(await told()).toEqual([]);
+    await borya.call("group_change", { id: "pair0001", rule: "marked" });
+    world.wait(40);
+    expect(await told()).toEqual(["1: ⚙️ <b>Boris</b> turned off auto-add in “Pair”: a split is in the group only when someone sets it. [Open]"]);
+    // With a third one in it the two rules are two again.
+    await anna.call("group_change", { id: "pair0001", rule: "inside", add: [dan] });
+    world.wait(40);
+    expect(await told()).toEqual(["2: ⚙️ <b>Anna</b> меняет автодобавление в группе «Pair»: теперь сплит добавится в неё, если в нём только её участники, пусть и не все. [Открыть]"]);
+  });
+});
+
+describe("the rules that each one had of their own for a group", () => {
+  /** The step that made the rule the group's again. */
+  const step = readFileSync(new URL("../../../backend/migrations/0032_miniapp_shared_rules.sql", import.meta.url), "utf8");
+
+  it("become one, the group's: the widest that anyone who sees it had, so that nobody loses a split from a group", async () => {
+    for (const id of ["wide0001", "half0001", "none0001", "name0001"]) {
+      await anna.call("group_create", { id, name: id, people: ["u2", dan] });
+      if (id !== "name0001") await comes(boris, id);
+    }
+    // As the server of before left it: a rule with each one who sees a group, and with the group itself whatever it had before that.
+    world.sqlite.exec(`
+      UPDATE group_people SET rule = 'exact' WHERE group_id = 'wide0001' AND person = 'u1';
+      UPDATE group_people SET rule = 'inside' WHERE group_id = 'wide0001' AND person = 'u2';
+      UPDATE group_people SET rule = 'exact' WHERE group_id = 'half0001' AND person = 'u2';
+      UPDATE group_people SET rule = 'inside' WHERE group_id = 'name0001' AND person = 'u2';
+      UPDATE groups SET rule = 'inside' WHERE id = 'none0001';
+      UPDATE groups SET changed_at = 1;
+    `);
+    world.sqlite.exec(step);
+    const rules = () => world.rows("SELECT id, rule FROM groups ORDER BY id");
+    expect(rules()).toEqual([
+      // One of the two had it: both have it now.
+      { id: "half0001", rule: "exact" },
+      // Somebody who is only named in a group has no rule to speak of. And what the group itself had from before that is not what anyone had.
+      { id: "name0001", rule: "marked" }, { id: "none0001", rule: "marked" },
+      { id: "wide0001", rule: "inside" },
+    ]);
+    for (const user of [anna, boris]) {
+      expect((await groupsOf(user)).filter(({ id }) => id !== "name0001").map(({ id, rule }) => [id, rule])).toEqual([["half0001", "exact"], ["none0001", "marked"], ["wide0001", "inside"]]);
+    }
+    // Every app reads its groups again.
+    expect(world.rows("SELECT count(*) AS n FROM groups WHERE changed_at > 1")).toEqual([{ n: 4 }]);
+    // Done once more, it changes nothing.
+    world.sqlite.exec(step);
+    expect(rules()).toHaveLength(4);
+    expect(rules().map(({ rule }) => rule)).toEqual(["exact", "marked", "marked", "inside"]);
   });
 });
 

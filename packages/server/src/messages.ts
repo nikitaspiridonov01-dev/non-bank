@@ -1,4 +1,4 @@
-import { type Member, type Waiting, formatMoney } from "../../core/src/index.ts";
+import { type GroupRule, type Member, type Waiting, formatMoney } from "../../core/src/index.ts";
 import type { PlanEnded } from "./plans.ts";
 import type { Change } from "./splits.ts";
 import { type Words, wordsFor } from "./words.ts";
@@ -91,6 +91,18 @@ export interface GroupJoined {
   said: string | null;
 }
 
+/** What a "group_rule" row of the outbox carries: someone has set another rule for a group that the reader sees (groups.ts). */
+export interface GroupRuled {
+  id: string;
+  name: string;
+  /** Which splits come into the group by themselves now. */
+  rule: GroupRule;
+  /** The rule the reader knows it by: the one it had before the first change they were not told of yet. */
+  was: GroupRule;
+  /** Nobody is in the group but the reader and the one who set the rule: the two rules that take anything are one then. */
+  pair: boolean;
+}
+
 /** What a "purchase" row of the outbox carries: the reader's phone told of a payment (purchases.ts). */
 export interface Purchased {
   id: string;
@@ -127,6 +139,13 @@ export function render(row: Pending): Message | null {
       text: w.groupJoined(who, w.quote(escape(name)), as === null ? null : escape(as)),
       buttons: [{ text: w.open, open: `g_${id}` }, ...(said === null ? [] : [{ text: w.notThem, action: `unlink ${said}` }])],
     };
+  }
+  if (row.kind === "group_rule") {
+    const { id, name, rule, was, pair } = JSON.parse(row.ref) as GroupRuled;
+    const taking = (one: GroupRule) => (one === "marked" ? "marked" : pair ? "pair" : one);
+    // Set back before anyone was told of it, or what is the same rule between two people: the group takes what it took.
+    if (taking(rule) === taking(was)) return null;
+    return { text: w.groupRule[taking(rule)](who, w.quote(escape(name))), buttons: [{ text: w.open, open: `g_${id}` }] };
   }
   if (row.kind === "web_paid") {
     const { id, name, to, title, amount, currency, all } = JSON.parse(row.ref) as WebPaid;

@@ -80,6 +80,12 @@ export const es: Words = {
   reminder: (emoji, what) => `${emoji} Hoy toca: ${what}.`,
   joined: (who, name) => `👋 ${who} se unió${name === null ? "" : ` como ${name}`} y ya ve los repartos en común.`,
   groupJoined: (who, group, name) => `👋 ${who} se unió al grupo ${group}${name === null ? "" : ` como ${name}`}.`,
+  groupRule: {
+    marked: (who, group) => `⚙️ ${who} desactivó el añadido automático en el grupo ${group}: un reparto entra en el grupo solo si alguien se lo asigna.`,
+    exact: (who, group) => `⚙️ ${who} cambió el añadido automático en el grupo ${group}: ahora un reparto se añade al grupo si participan todos sus miembros y nadie más.`,
+    inside: (who, group) => `⚙️ ${who} cambió el añadido automático en el grupo ${group}: ahora un reparto se añade al grupo si en él solo hay miembros suyos, aunque no estén todos.`,
+    pair: (who, group) => `⚙️ ${who} activó el añadido automático en el grupo ${group}: ahora un reparto se añade al grupo si es solo entre tú y ${who}.`,
+  },
   nudge: (who, sum) => `👋 ${who} te recuerda que debes ${sum}.`,
   imported: (who, count) => `📥 ${who} trajo su historial de otra app, con ${many(count, {
     one: "# reparto en el que participas. Ya está",

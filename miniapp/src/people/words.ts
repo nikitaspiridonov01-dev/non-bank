@@ -84,8 +84,9 @@ const en = {
   groupBringYes: (n: number) => `Add ${n} ${n === 1 ? "split" : "splits"}`,
   groupBrought: (n: number) => `${n} ${n === 1 ? "split" : "splits"} added to the group`,
   groupTaken: (n: number) => `${n} ${n === 1 ? "split" : "splits"} removed from the group`,
-  // Which splits come into a group by themselves: the rule the user has for it (rules.ts of core). The key under the name of the group says
-  // which one, in a word or two. Between the user and one friend the two rules that take anything are one: `pair`, with the name of that friend.
+  // Which splits come into a group by themselves: the rule of the group (rules.ts of core), one for everyone in it. The key under the name
+  // of the group says which one, in a word or two. Between the user and one friend the two rules that take anything are one: `pair`, with
+  // the name of that friend.
   ruleKey: { marked: "Auto-add: off", exact: "Auto-add: whole group", inside: "Auto-add: any members", pair: (who: string) => `Auto-add: splits with ${who}` },
   ruleTitle: "Add splits automatically",
   rules: {
@@ -94,7 +95,8 @@ const en = {
     inside: { name: "Splits of any members", note: "A split is added to the group when only its members are in the split, even if not all of them." },
   },
   rulePair: { name: (who: string) => `Splits with ${who}`, note: (who: string) => `A split is added to the group when only you and ${who} are in it.` },
-  ruleNote: "This setting works only for you: the group stays as it is for the others. When you change it, splits come into the group or leave it by themselves.",
+  /** Under the choice: whose it is, who may set another one, and that the others hear of it. */
+  ruleNote: "This setting is shared by the whole group. Any member can change it, and the bot tells the others.",
   /** With another rule, so many splits come into the group, or so many leave it. */
   ruleSave: (coming: number, going: number) => {
     const n = coming || going;

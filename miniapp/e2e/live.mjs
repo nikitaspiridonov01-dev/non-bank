@@ -401,9 +401,10 @@ await run({
     same([alex.errors, dan.errors, mila.errors], [[], [], []], "errors");
   },
 
-  // The setting is each one's own, and the server keeps it with them; which group a split stands in is worked out by the app. The statements behind it are
-  // tried here on the real database, which reads SQL more strictly than the SQLite of the other tests.
-  "a group takes the splits of its people by the setting each of them has for it, kept on the server: the ones before, each new one, and for the friend who comes into it with the setting of the one who sent it": async () => {
+  // The setting is the group's, one for everyone in it, and the server keeps it with the group; which group a split stands in is worked out by the app.
+  // The statements behind it, and the one that leaves word for the others with the bot, are tried here on the real database, which reads SQL more
+  // strictly than the SQLite of the other tests.
+  "a group takes the splits of its people by the setting it has, kept on the server and one for everyone in it: the ones before, each new one, for the friend who comes into it, and for both when either of them sets another": async () => {
     const alex = await enter(5351, "Alex");
     await split(alex, "Dan", "48.50", "Taxi");
     await alex.evaluate(() => window.telegramBack());
@@ -426,7 +427,7 @@ await run({
     await becomes(text(alex.locator(".group-rules ~ .button")), "Save and add 1 split", "how much comes with it");
     await alex.locator(".group-rules ~ .button").click();
     await toasted(alex, "1 split added to the group");
-    await becomes(async () => [await onServer(alex)(), await shared(alex)()], [[["Flat: exact"], ["Taxi: no group"]], ["Taxi"]], "the server has the setting with Alex, and the page of the group has the split");
+    await becomes(async () => [await onServer(alex)(), await shared(alex)()], [[["Flat: exact"], ["Taxi: no group"]], ["Taxi"]], "the server has the setting with the group, and the page of the group has the split");
 
     /** A split with the friend who is known already, from the first page: the group that takes it is lit where the friend is ticked. */
     const another = async (who, friend, amount, title) => {
@@ -456,7 +457,7 @@ await run({
     await another(alex, "Dan", "20", "Bread");
     await becomes(onServer(alex), [["Flat: exact"], ["Bread: no group", "Taxi: no group"]], "a new split is in the group by the setting alone: the server keeps nothing of a group with it");
 
-    // Dan comes by the link of the group: he begins with the setting of the one who sent it, so what it takes is in the group for him as well, and so is a split that he makes.
+    // Dan comes by the link of the group and finds its setting: what it takes is in the group for him as well, and so is a split that he makes.
     await alex.locator(".home-page .group-tile", { hasText: "Flat" }).click();
     await page(alex).getByRole("button", { name: "Invite" }).click();
     await becomes(async () => (await calls(alex)).filter(([name]) => name === "shareMessage").length, 1, "the choice of a chat");
@@ -466,20 +467,35 @@ await run({
     await dan.getByRole("button", { name: "I’m Dan" }).click();
     await page(dan).waitFor();
     await becomes(async () => [await onServer(dan)(), await shared(dan)()], [[["Flat: exact"], ["Bread: no group", "Taxi: no group"]], ["Bread", "Taxi"]],
-      "Dan has the setting of Alex to begin with, and both splits in the group");
+      "Dan has the setting of the group, and both splits in it");
     await dan.evaluate(() => window.telegramBack());
     await page(dan).waitFor({ state: "detached" });
     await another(dan, "Alex", "10", "Eggs");
 
-    // The setting is each one's own. Dan switches his off: the group is empty for him, and Alex has it as it was.
+    // The setting is one for both. Alex looks again: the split that Dan made is in the group by it.
+    const look = (who) => who.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await look(alex);
+    await becomes(async () => [await text(page(alex).locator(".group-rule"))(), await shared(alex)()], ["Auto-add: splits with Dan", ["Bread", "Eggs", "Taxi"]], "Alex has all three in the group");
+    // Dan switches it off: the group is empty for him, and for Alex with the next look. The word for Alex is left with the bot in the same step.
     await dan.locator(".home-page .group-tile", { hasText: "Flat" }).click();
     await page(dan).locator(".group-rule").click();
     await dan.locator(".group-rules [data-rule=marked]").click();
-    await becomes(text(dan.locator(".group-rules ~ .button")), "Save and remove 3 splits", "all three would leave his group");
+    await becomes(text(dan.locator(".group-rules ~ .button")), "Save and remove 3 splits", "all three would leave the group");
     await dan.locator(".group-rules ~ .button").click();
     await toasted(dan, "3 splits removed from the group");
-    await becomes(onServer(dan), [["Flat: marked"], ["Bread: no group", "Eggs: no group", "Taxi: no group"]], "the server has Dan's own setting");
-    await becomes(onServer(alex), [["Flat: exact"], ["Bread: no group", "Eggs: no group", "Taxi: no group"]], "and the one Alex has is untouched by it");
+    await becomes(onServer(dan), [["Flat: marked"], ["Bread: no group", "Eggs: no group", "Taxi: no group"]], "the server has what Dan set");
+    await becomes(onServer(alex), [["Flat: marked"], ["Bread: no group", "Eggs: no group", "Taxi: no group"]], "and it is what Alex has as well");
+    await look(alex);
+    await becomes(async () => [await text(page(alex).locator(".group-rule"))(), await shared(alex)()], ["Auto-add: off", []], "the page of the group that Alex has open says so, and has let all three go");
+    // Alex sets it again before anything was sent: the word that waited for Alex goes, and one for Dan is left.
+    await page(alex).locator(".group-rule").click();
+    await alex.locator(".group-rules [data-rule=exact]").click();
+    await becomes(text(alex.locator(".group-rules ~ .button")), "Save and add 3 splits", "all three would come back");
+    await alex.locator(".group-rules ~ .button").click();
+    await toasted(alex, "3 splits added to the group");
+    await look(dan);
+    await becomes(async () => [await onServer(dan)(), await text(page(dan).locator(".group-rule"))(), await shared(dan)()],
+      [[["Flat: exact"], ["Bread: no group", "Eggs: no group", "Taxi: no group"]], "Auto-add: splits with Alex", ["Bread", "Eggs", "Taxi"]], "Dan has them back in the group, by the setting Alex chose");
     same([alex.errors, dan.errors], [[], []], "errors");
   },
 
@@ -912,7 +928,7 @@ await run({
     await scan();
     await step(page).locator(".roster .row", { hasText: "Zoe" }).click();
     await next();
-    await becomes(text(step(page).locator(".magic")), "Split automatically Based on past receipts: the whole receipt", "the offer", 10_000);
+    await becomes(text(step(page).locator(".magic")), "Split automatically Based on your past expenses", "the offer", 10_000);
     await step(page).locator(".magic").click();
     await becomes(title, "Review the split", "straight to what it comes to");
     await becomes(() => step(page).locator(".review .row").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["You 2 items · 46% $4.15", "Zoe 2 items · 54% $4.85"], "as the one before it");
@@ -938,7 +954,7 @@ await run({
     await scan();
     await step(page).locator(".roster .row", { hasText: "Zoe" }).click();
     await next();
-    await becomes(text(step(page).locator(".magic")), "Split automatically Based on past receipts: the whole receipt", "the offer again", 10_000);
+    await becomes(text(step(page).locator(".magic")), "Split automatically Based on your past expenses", "the offer again", 10_000);
     await step(page).locator(".magic").click();
     await becomes(() => step(page).locator(".review .row").allInnerTexts().then((rows) => rows.map((row) => row.replace(/\s+/g, " ").trim())), ["You 3 items · 63% $5.70", "Zoe 2 items · 37% $3.30"], "the bread is shared by the app's own doing now");
     same(page.errors, [], "errors");

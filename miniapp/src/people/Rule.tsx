@@ -1,11 +1,13 @@
 // Which splits a group takes by itself.
 //
-// Everyone has a rule of their own for a group (rules.ts of core). The app
-// calls it adding by itself: off, as every group begins; every split of all
-// its people; or every split among any of them. It says which splits the
-// user has in the group, and holds at every moment: with another rule,
-// splits come into the group and leave it. Nobody else's group changes by
-// it. A key under the name of the group says which one it is and opens the
+// A group has a rule (rules.ts of core), one for everyone who sees it. The
+// app calls it adding by itself: off, as every group begins; every split of
+// all its people; or every split among any of them. It says which splits
+// are in the group, and holds at every moment: with another rule, splits
+// come into the group and leave it, for everyone in it, and the bot tells
+// the others who has set it. So the group is the same list for all of
+// them, and what two of them owe each other in it is the same sum for both.
+// A key under the name of the group says which rule it has and opens the
 // choice; a group that is only being made has the same key under the field
 // of its name.
 

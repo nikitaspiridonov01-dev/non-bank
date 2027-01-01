@@ -554,21 +554,44 @@ describe("the rule of a group", () => {
     expect((await opened()).store.state.splits.filter((split) => split.group === CREW)).toHaveLength(marked.length);
   });
 
-  it("is the user's own: a friend in the same group has theirs, and the two add up to the same between them", async () => {
+  it("is the group's, one for everyone in it: a friend's group changes with it, the bot tells them, and the two have the same between them there", async () => {
     const { store } = await opened();
     const boris = await others("boris");
-    const theirs = () => boris.state.groups.find((group) => group.id === CREW);
-    const between = (mine: Store, other: string) => [...standings(mine.state).values()].map((standing) => standing.get(other)?.EUR ?? 0).reduce((a, b) => a + b, 0);
-    const [before, his] = [between(store, BORIS), between(boris, ALEX)];
-    expect(before).toBe(-his);
+    const { token } = await store.inviteToGroup(CREW);
+    await boris.joinGroup(token);
+    await settle();
+    messages.length = 0;
+    const theirs = () => boris.state.groups.find((group) => group.id === CREW)!;
+    const taxi = (mine: Store) => titled(mine, "Taxi to the airport").group;
+    /** What stands between the two in the group, as each of them has it. */
+    const there = () => [standings(store.state).get(CREW)?.get(BORIS) ?? {}, standings(boris.state).get(CREW)?.get(ALEX) ?? {}];
+    const between = (mine: Store, other: string) => mine.state.debts.get(other);
+    const [whole, his] = [between(store, BORIS), between(boris, ALEX)];
+    expect([theirs().rule, taxi(store), taxi(boris)]).toEqual(["marked", undefined, undefined]);
+    expect(there()).toEqual([{ EUR: -3800 }, { EUR: 3800 }]);
+
     await store.changeGroup(CREW, { rule: "inside" });
     await boris.sync();
-    // Boris sees the group if he has come into it, with the rule he had; either way the taxi is in no group for him.
-    expect(theirs()?.rule ?? "marked").toBe("marked");
-    expect(boris.state.splits.find((split) => split.title === "Taxi to the airport")?.group).toBeUndefined();
-    expect(titled(store, "Taxi to the airport").group).toBe(CREW);
-    // What stands between the two is the same sum, whichever group each of them has it in.
-    expect([between(store, BORIS), between(boris, ALEX)]).toEqual([before, his]);
+    // Boris has set nothing, and has the rule: the taxi of the two is in the group for both, and owed in it from both sides.
+    expect([theirs().rule, taxi(store), taxi(boris)]).toEqual(["inside", CREW, CREW]);
+    expect(there()).toEqual([{ EUR: -3800, RSD: -120_000 }, { EUR: 3800, RSD: 120_000 }]);
+    expect(boris.state.splits.filter((split) => split.group === CREW).map((split) => split.title || split.kind).sort()).toEqual(inside(store, CREW).sort());
+    // What is owed in all is what it was.
+    expect([between(store, BORIS), between(boris, ALEX)]).toEqual([whole, his]);
+    // The bot tells Boris who it was and what the group takes now. Alex, who set it, is told nothing, and neither is Mila, who has not come into the group.
+    await settle();
+    expect(messages.map(({ to, html, buttons }) => [to, html, buttons.map(({ text }) => text)])).toEqual([
+      ["boris", "⚙️ <b>Alex</b> changed auto-add in “Weekend crew”: a split is now added to the group when only its members are in the split, even if not all of them.", ["Open"]],
+    ]);
+
+    // And the other way: Boris switches it off, and the group lets the taxi go for Alex too.
+    messages.length = 0;
+    await boris.changeGroup(CREW, { rule: "marked" });
+    await store.sync();
+    expect([crew(store).rule, theirs().rule, taxi(store), taxi(boris)]).toEqual(["marked", "marked", undefined, undefined]);
+    expect([inside(store, CREW), there()]).toEqual([marked, [{ EUR: -3800 }, { EUR: 3800 }]]);
+    await settle();
+    expect(messages.map(({ to, html }) => [to, html])).toEqual([["alex", "⚙️ <b>Boris</b> turned off auto-add in “Weekend crew”: a split is in the group only when someone sets it."]]);
   });
 
   it("is as it was when the server won't have it", async () => {

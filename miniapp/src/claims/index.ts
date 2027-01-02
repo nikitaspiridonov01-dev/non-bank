@@ -9,5 +9,5 @@
 
 import "./claims.css";
 
-export { Waits, WaitsFoot } from "./Card.tsx";
+export { Again, Waits, WaitsFoot } from "./Card.tsx";
 export { Mark } from "./Mark.tsx";

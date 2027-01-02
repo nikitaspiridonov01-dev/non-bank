@@ -2,7 +2,7 @@ import { type LineSharing, type MemberBreakdown, type Minor, type SplitLine, bre
 import { formatQuantity } from "@nonbank/core/receipt/quantity";
 import type { Change, HistoryEntry } from "@nonbank/server";
 import { motion } from "motion/react";
-import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { t } from "../i18n/index.ts";
 import type { SplitDetails } from "../data/store.ts";
 import { explain, nameOf, useApp, useStore } from "../data/view.ts";
@@ -200,13 +200,14 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
   /**
    * The way to send it to friends. Said where it is done: who can't see the split yet stands over the button that sends it to them, and
    * next to it is the way for a friend without Telegram. It waits at the bottom with the button, wherever the card is read.
+   * `web`: with that way. A receipt that waits for ticks has a line of its own for the ways without Telegram (claims/Card.tsx).
    */
-  const send = (
+  const send = (web = true) => (
     <>
       {grey.length > 0 && (
         <p className="send-note">
           <span>{t.split.waiting(listOrCount(grey))}</span>
-          <Tap className="link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={16} />{t.split.webLink}</Tap>
+          {web && <Tap className="link" onClick={() => void share.copyWeb(split)}><Icon name="link" size={16} />{t.split.webLink}</Tap>}
         </p>
       )}
       {/* A receipt that waits for ticks is sent to be ticked: that is what there is to do about it, after the reader's own ticks. */}
@@ -321,7 +322,10 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             </Section>
           )}
 
-          {lines.length > 0 && <Receipt lines={lines} bought={details?.bought} currency={currency} people={byItems ? readers : undefined} name={name} />}
+          {lines.length > 0 && (
+            <Receipt lines={lines} bought={details?.bought} currency={currency} people={byItems ? readers : undefined} name={name}
+              action={waiting && claims ? <claims.Again split={split} /> : undefined} />
+          )}
 
           {split.note && <Section><p className="split-note">{split.note}</p></Section>}
 
@@ -354,7 +358,7 @@ export function SplitScreen({ id, fresh = false }: { id: string; fresh?: boolean
             // It can be sent to friends once the server has it: until then the way there is to send it to the server.
             : unsent !== undefined ? <Button icon="repeat" kind="quiet" busy={trying} onClick={() => void sendNow()}>{t.unsent.tryNow}</Button>
             // While it waits for ticks, sending it is one of the things to do about that, and not always the first: see claims/Card.tsx.
-            : waiting ? claims && <claims.WaitsFoot split={split}>{send}</claims.WaitsFoot> : send}
+            : waiting ? claims && <claims.WaitsFoot split={split} send={send} onWeb={() => void share.copyWeb(split)} /> : send()}
         </div>
       </div>
       <Sheet open={coming === "open"} onClose={() => setComing("closed")} title={t.plan.card.title}>
@@ -487,12 +491,16 @@ interface Written {
  * here: the card has the date of the expense, and another one next to that
  * would only be taken for it.
  */
-export function Receipt({ bought, ...receipt }: Written & { bought: string | null | undefined }) {
+export function Receipt({ bought, action, ...receipt }: Written & {
+  bought: string | null | undefined;
+  /** Next to its heading: what can be done about this receipt from here. */
+  action?: ReactNode;
+}) {
   const [whole, setWhole] = useState(false);
   const { lines } = receipt;
   const more = lines.length - RECEIPT_FIRST;
   return (
-    <Section title={t.split.receipt}>
+    <Section title={t.split.receipt} action={action}>
       {/* A receipt longer than its place here says so itself: how many more lines there are. One that is all here leads on where there is a date to read. */}
       <Paper {...receipt} lines={lines.slice(0, RECEIPT_FIRST)} all={lines}
         more={more > 0 || bought ? { text: more > 0 ? t.split.moreLines(more) : t.flow.review.receipt, onOpen: () => setWhole(true) } : undefined} />

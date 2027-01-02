@@ -31,8 +31,10 @@
     var(--side) calc(100% - 2 * var(--px)), calc(var(--side) - var(--px)) calc(100% - 2 * var(--px)), calc(var(--side) - var(--px)) calc(100% - var(--px)), calc(var(--side) - 2 * var(--px)) calc(100% - var(--px)), calc(var(--side) - 2 * var(--px)) 100%,
     calc(2 * var(--px)) 100%, calc(2 * var(--px)) calc(100% - var(--px)), var(--px) calc(100% - var(--px)), var(--px) calc(100% - 2 * var(--px)), 0 calc(100% - 2 * var(--px)),
     0 calc(2 * var(--px)), var(--px) calc(2 * var(--px)), var(--px) var(--px), calc(2 * var(--px)) var(--px)); }
+/* Its words come in two lines, as they are written (`receipt.friends`): the bubble is as wide as the longer of them. */
+.peek-says > span { white-space: pre-line; }
 .peek-says svg { flex: none; opacity: 0.6; }
 @keyframes peek-say { from { transform: scale(0.4); opacity: 0; } }
-/* A narrow screen has room for two of them next to what they ask, and the narrowest for two smaller ones: the question stays on one line in every language. */
+/* A narrow screen has room for two of them next to what they ask, and the narrowest for two smaller ones: the question stays in its two lines in every language. */
 @media (max-width: 385px) { .peek-cats > span:first-child:nth-last-child(3) { display: none; } }
 @media (max-width: 340px) { .peek-room { --dot: 4px; } }

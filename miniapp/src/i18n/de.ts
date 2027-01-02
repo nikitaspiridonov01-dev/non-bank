@@ -472,7 +472,7 @@ const de: Strings = {
     removed: "Beleg entfernt",
     charges: "Anteilig auf alle verteilt",
     mismatch: (lines, total) => `Die Zeilen ergeben ${lines}, auf dem Beleg steht ${total}. Prüfe die Preise.`,
-    friends: "Mit Freunden teilen?",
+    friends: "Posten mit\nFreunden teilen?",
     line: {
       name: "Name", item: "Posten", new: "Neue Zeile",
       kind: "Art der Zeile",
@@ -1370,7 +1370,7 @@ Beginn mit ein paar Sätzen zu diesem Monat: wie viel ich ausgebe, wofür, und w
 };
 
 const claims: PartWords["claims"] = {
-  hand: { one: (name) => `${name} kreuzt selbst an`, friends: "Freunde kreuzen selbst an", rest: "Die anderen kreuzen selbst an" },
+  hand: { one: (name) => `${name} bitten, selbst anzukreuzen`, friends: "Freunde bitten, selbst anzukreuzen", rest: "Andere bitten, selbst anzukreuzen" },
   mark: {
     done: (n) => `Fertig, ${n} angekreuzt`,
     none: "Nichts davon ist meins",
@@ -1389,11 +1389,13 @@ const claims: PartWords["claims"] = {
     unclear: "Alle haben angekreuzt, aber die Anteile gehen nicht auf. Teil den Beleg von Hand auf.",
     mark: "Meine Posten ankreuzen",
     again: "Meine Auswahl ändern",
-    finish: "Von Hand aufteilen",
+    finish: "Nicht warten, für die anderen ankreuzen",
     rest: "Den Rest verteilen",
   },
   code: {
-    show: "QR-Code zeigen",
+    without: "Ohne Telegram:",
+    link: "Link",
+    show: "QR-Code",
     label: "QR-Code",
     title: "Zeig den Code deinen Freunden",
     note: "Sie halten die Handykamera darauf und kreuzen ihre Posten an. Telegram braucht es dafür nicht.",

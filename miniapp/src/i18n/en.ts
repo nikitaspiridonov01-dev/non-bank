@@ -493,8 +493,13 @@ export const en = {
     removed: "Receipt removed",
     charges: "Shared by everyone in proportion",
     mismatch: (lines: string, total: string) => `The lines add up to ${lines}, the receipt says ${total}. Check the prices.`,
-    /** What the friends ask who drop in under a receipt of the user's own: a bubble of a word or two, that is tapped for a yes. */
-    friends: "Split with friends?",
+    /**
+     * What the friends ask who drop in under a receipt of the user's own, or of an expense shared evenly: a bubble of a few words, that is
+     * tapped for a yes. It names the way it leads to, by items: a plain "split with friends" was taken for any way of sharing.
+     * That is more than one line has room for next to them, and so it is written in two, each short enough for the narrowest
+     * screen: the bubble is as wide as the longer one, not as wide as the room that is left.
+     */
+    friends: "Split by items\nwith friends?",
     line: {
       name: "Name", item: "Item", new: "New line",
       kind: "What the line is",

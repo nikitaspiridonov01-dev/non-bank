@@ -66,7 +66,7 @@ const SAME = /Non Bank|Apple(?: Pay)?|\*(?:Wallet|shop|sum|Continue|Add|Connect|
 
 /** Words that are the same in English and in a language of the same letters: the only ones that may be left as they are. */
 const TWINS: Readonly<Record<string, string>> = {
-  de: "Plus|Minus|Service|Details|Name|Smileys|Export|Import|Wallets|Transfers?",
+  de: "Plus|Minus|Service|Details|Name|Smileys|Export|Import|Wallets|Transfers?|Link",
   es: "Total",
   fr: "Plus|Service|[Pp]arts?|Total|Smileys|Transaction|Note",
 };

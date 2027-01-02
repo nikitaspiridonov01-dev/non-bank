@@ -15,10 +15,11 @@ const CATS = 3;
 /**
  * For the people at the table: the split's page as a code on the screen.
  * Whoever points a camera at it ticks their own items in a browser, with
- * no Telegram and nothing sent to them. The key stands by the button that
- * sends the split, which does what it did. The link comes first and the
- * sheet opens with the code drawn: the key waits meanwhile, and a second
- * look needs no asking.
+ * no Telegram and nothing sent to them. Its key is one of the ways that
+ * need no Telegram, in their line under the button that sends the split
+ * (Card.tsx): as a square next to that button it was taken for a second
+ * way to send it there. The link comes first and the sheet opens with the
+ * code drawn: the key waits meanwhile, and a second look needs no asking.
  */
 export function CodeKey({ split }: { split: Split }) {
   const store = useStore();
@@ -47,12 +48,13 @@ export function CodeKey({ split }: { split: Split }) {
   };
   return (
     <>
-      <Tap className="code-key" aria-label={c.code.show} aria-busy={busy} disabled={busy} onClick={() => void show()}>
+      <Tap className="link code-key" aria-busy={busy} disabled={busy} onClick={() => void show()}>
         {busy ? <span className="spinner" /> : (
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14v2.5M17.5 14H20v2M14 20h2.5M20 19.5v.5" />
           </svg>
         )}
+        {c.code.show}
       </Tap>
       <Sheet open={open && code !== null} onClose={() => setOpen(false)} title={c.code.title}>
         {code && (

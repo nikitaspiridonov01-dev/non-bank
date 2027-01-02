@@ -1076,7 +1076,7 @@ await run({
     };
     await nora.route("**/v1/parse-receipt", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ receipt, provider: "a test", pool_remaining: 50, pool_low: false }) }));
     const told = (id) => async () => botCalls.filter(({ method, params }) => method === "sendMessage" && params.chat_id === who(id)).map(({ params }) => params.text.replace(/<\/?b>/g, "").replace(/^\S+ /, ""));
-    const says = (page) => async () => [await text(page.locator(".split-stand"))(), await text(page.locator(".notice.waits"))()];
+    const says = (page) => async () => [await text(page.locator(".split-stand"))(), await text(page.locator(".notice.waits p"))()];
     /** What the server has of it, asked by hand: who it waits for by name, and what each of its people owes. */
     const kept = () => nora.evaluate(async () => {
       const response = await fetch("/v2/sync", {
@@ -1100,7 +1100,7 @@ await run({
     }
     await step(nora).locator(".step-foot .button").click();
     await step(nora).locator(".pick", { hasText: "Oat milk" }).locator(".pick-main").click();
-    await becomes(text(step(nora).locator(".step-foot")), "Continue Friends tick their own", "the way to leave the rest to them");
+    await becomes(text(step(nora).locator(".step-foot")), "Continue Ask friends to tick their own", "the way to leave the rest to them");
     await step(nora).locator(".items-wait").click();
     await step(nora).locator(".roster .row", { hasText: "You" }).click();
     await nora.locator(".flow").waitFor({ state: "detached" });
@@ -1139,7 +1139,11 @@ await run({
     // Gleb has no Telegram: the page of the split in a browser asks him the same.
     await nora.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     await becomes(says(nora), ["Waiting for everyone’s ticks", "Still to tick their items: Gleb. Until then nobody owes anything."], "Nora sees who is left");
-    await nora.getByRole("button", { name: "No Telegram?" }).click();
+    // Under the button that sends it in Telegram stand the ways that need none: the link, and the same as a code on the screen.
+    const foot = nora.locator(".layer.split").last().locator(".footer");
+    await becomes(text(foot), "Gleb can’t see this yet Send in Telegram Without Telegram: Link QR code", "what Nora can do for the one without the app");
+    same(await text(nora.locator(".notice.waits .waits-skip"))(), "Don’t wait: tick for the others", "and the way not to wait, under what it waits for");
+    await foot.locator(".waits-web .link:not(.code-key)").click();
     await nora.getByText("Link copied").waitFor();
     const link = await copied();
     const gleb = await open(link);
@@ -1165,6 +1169,64 @@ await run({
     same([late.status, (await fetch(`${link}/mine`)).status], [303, 404], "ticks that come too late lead back to the page, and ticking is no page of its own");
     await becomes(kept, [[null, [240, 175, 485]]], "nothing has changed by them");
     same([...nora.errors, ...finn.errors, ...gleb.errors], [], "errors");
+  },
+
+  "ticks said on the web page can be changed there while the split waits: the button that saves them is off until a tick is other than it was": async () => {
+    const olga = await enter(7911, "Olga");
+    const copied = await ownClipboard(olga);
+    const receipt = {
+      storeName: "Night kiosk", date: null, totalAmount: 6, currency: "USD", suggestedCategory: null, language: "en",
+      items: [{ name: "Cola", quantity: 1, price: 2, total: 2 }, { name: "Chips", quantity: 1, price: 3, total: 3 }, { name: "Gum", quantity: 1, price: 1, total: 1 }],
+    };
+    await olga.route("**/v1/parse-receipt", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ receipt, provider: "a test", pool_remaining: 50, pool_low: false }) }));
+    // A receipt left to two friends, neither of them on Telegram.
+    await olga.locator(".starts .row", { hasText: "Split a bill" }).click();
+    await way(olga, "Split by items in receipt");
+    await scanner(olga).locator("#scan-gallery").setInputFiles({ name: "receipt.png", mimeType: "image/png", buffer: PICTURE });
+    await becomes(() => olga.locator(".flow .paper-line").count(), 3, "the three lines of it");
+    await step(olga).locator(".step-foot .button").click();
+    for (const name of ["Pia", "Rolf"]) {
+      await step(olga).locator(".add-friend, .row:has(.add-friend-tile)").first().click();
+      await befriend(olga, name);
+      await step(olga).locator(".roster .row.on", { hasText: name }).waitFor();
+    }
+    await step(olga).locator(".step-foot .button").click();
+    await step(olga).locator(".pick", { hasText: "Cola" }).locator(".pick-main").click();
+    await step(olga).locator(".items-wait").click();
+    await step(olga).locator(".roster .row", { hasText: "You" }).click();
+    await olga.locator(".flow").waitFor({ state: "detached" });
+    await olga.locator(".compose .keypad-done, .compose-bottom .button").click();
+    await olga.locator(".compose").waitFor({ state: "detached" });
+    const web = olga.locator(".layer.split").last().locator(".footer .waits-web");
+    await becomes(text(web), "Without Telegram: Link QR code", "the ways to it that need no Telegram");
+    await web.locator(".link:not(.code-key)").click();
+    await olga.getByText("Link copied").waitFor();
+
+    // Pia opens it in an ordinary browser, and says which of the two she is.
+    const pia = await open(await copied());
+    await becomes(text(pia.locator(".hero h1")), "Night kiosk", "the split, in a browser");
+    await pia.locator("a.row", { hasText: "Pia" }).click();
+    const save = pia.locator(".mine form button");
+    const box = (name) => pia.locator(".ticks label", { hasText: name }).locator("input");
+    const heard = async () => (await text(pia.locator(".me-sum"))()).replace(/ ?Not you\?/, "");
+    await becomes(heard, "Pia What did you have? Tick everything you had, shared things too.", "what she is asked");
+    // The first answer is one whatever it is, "nothing here is mine" too: its button is on from the start.
+    same([await text(save)(), await save.isEnabled()], ["Done", true], "the first button is on with nothing ticked");
+    await box("Chips").check();
+    await save.click();
+    // Rolf is still to tick: the split waits, and what she said can be changed. While it is as she saved it, there is nothing to save.
+    await becomes(heard, "Pia What did you have? Your items are ticked. You can change them while the split waits.", "back on the page, with her ticks");
+    await becomes(async () => [await text(save)(), await save.isDisabled(), await box("Chips").isChecked()], ["Save changes", true, true], "nothing has changed: the button is off");
+    await box("Gum").check();
+    await becomes(() => save.isEnabled(), true, "one more ticked: now there is something to save");
+    await box("Gum").uncheck();
+    await becomes(() => save.isDisabled(), true, "unticked again, it is as it was saved");
+    await box("Chips").uncheck();
+    await box("Gum").check();
+    await becomes(() => save.isEnabled(), true, "as many as before, but other ones");
+    await save.click();
+    await becomes(async () => [await save.isDisabled(), await box("Chips").isChecked(), await box("Gum").isChecked()], [true, false, true], "saved, and off again until the next change");
+    same([...olga.errors, ...pia.errors], [], "errors");
   },
 
   "everything goes to the chat as a file, and comes back from it in another account": async () => {

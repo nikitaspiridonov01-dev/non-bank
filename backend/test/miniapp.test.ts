@@ -7,6 +7,7 @@ import { DB_CALLS_PER_RUN } from "../src/miniapp.ts";
 import { costOf, spent } from "../src/transfers.ts";
 import { PROVIDERS } from "../src/router.ts";
 import { verifyInitData } from "../src/telegram.ts";
+import { TICKS } from "../src/websplit.ts";
 import { WEB_WORDS } from "../src/webwords.ts";
 import { testDatabase } from "./d1.ts";
 
@@ -1031,6 +1032,37 @@ describe("the page of a split in a browser", () => {
     expect(second).toContain("Your items are ticked. You can change them while the split waits.");
     expect(second).toContain('type="submit">Save changes</button>');
     expect(second.split("not ticked").length - 1).toBe(1);
+    // That button is for changes. The form says that it is the one, and the page's script keeps it off while every box is as it was saved:
+    // here the script is run on the boxes of the page, with no more of a browser than it asks for.
+    expect(second).toContain(`<form class="card" method="post" action="/s/${token}/mine" data-again>`);
+    expect(second).toContain(TICKS);
+    const boxes = [...second.matchAll(/<input type="checkbox" name="item" value="([^"]*)"( checked)?>/g)].map(([, id, on]) => ({ id, checked: on !== undefined, defaultChecked: on !== undefined }));
+    expect(boxes.map(({ id, checked }) => [id, checked])).toEqual([["l1", false], ["l2", true], ["l3", true]]);
+    const button = { disabled: false };
+    const heard: Record<string, () => void> = {};
+    const form = { querySelector: () => button, querySelectorAll: () => boxes, addEventListener: (name: string, run: () => void) => { heard[name] = run; } };
+    const watch = (found: typeof form | null) => new Function("document", "window", TICKS)(
+      { querySelector: (what: string) => (what === "form[data-again]" ? found : null) }, { addEventListener: (name: string, run: () => void) => { heard[`window ${name}`] = run; } });
+    const box = (id: string) => boxes.find((one) => one.id === id)!;
+    watch(form);
+    expect(button.disabled).toBe(true);
+    box("l1").checked = true;
+    heard.change!();
+    expect(button.disabled).toBe(false);
+    // Ticked and unticked again, nothing has changed.
+    box("l1").checked = false;
+    heard.change!();
+    expect(button.disabled).toBe(true);
+    box("l2").checked = false;
+    heard.change!();
+    expect(button.disabled).toBe(false);
+    // A browser that comes back to the page with its boxes as they were left is asked once more.
+    box("l2").checked = true;
+    heard["window pageshow"]!();
+    expect(button.disabled).toBe(true);
+    // The first ticks are an answer whatever they are, "nothing here is mine" too: that form has no such mark, and its button is left alone.
+    expect(first).not.toContain(" data-again>");
+    expect(() => watch(null)).not.toThrow();
     // The other one sees them next to what they took.
     expect((await page(`?me=${other}`)).html).toContain("<span>Diavola<small>&#60;b&#62;Mila&#60;/b&#62; &#38; &#34;Co&#34;</small></span>");
 
@@ -1220,6 +1252,8 @@ describe("the page of everything shared with a friend, in a browser", () => {
     const one = (await page("/split0000003")).html;
     expect(one).toContain(`<form class="card" method="post" action="/d/${token}/split0000003/mine">`);
     expect(one).toContain('<input type="checkbox" name="item" value="l2"><span>Diavola</span><b>€14</b>');
+    // The same page as by the link to one split, with the same script for the button that saves changed ticks.
+    expect(one).toContain(TICKS);
     expect(one).not.toContain("Not you?");
     expect(one).not.toContain("Pay it with everything else");
 

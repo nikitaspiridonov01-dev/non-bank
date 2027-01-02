@@ -462,7 +462,7 @@ const es: Strings = {
     removed: "Se quitó el recibo",
     charges: "Se reparte entre todos en proporción",
     mismatch: (lines, total) => `Las líneas suman ${lines}, pero el recibo dice ${total}. Revisa los precios.`,
-    friends: "¿Repartir con amigos?",
+    friends: "¿Repartir por\nproductos con amigos?",
     line: {
       // Five kinds stand in one row, too narrow for "Producto".
       name: "Nombre", item: "Ítem", new: "Nueva línea",
@@ -1361,7 +1361,7 @@ Empieza con unas frases sobre este mes: cuánto estoy gastando, en qué y qué l
 };
 
 const claims: PartWords["claims"] = {
-  hand: { one: (name) => `${name} marca lo suyo`, friends: "Los amigos marcan lo suyo", rest: "Los demás marcan lo suyo" },
+  hand: { one: (name) => `Enviar a ${name}: marca lo suyo`, friends: "Enviar a los amigos: marcan lo suyo", rest: "Enviar a los demás: marcan lo suyo" },
   mark: {
     done: (n) => `Listo, marcados: ${n}`,
     none: "Aquí no hay nada mío",
@@ -1380,11 +1380,13 @@ const claims: PartWords["claims"] = {
     unclear: "Todos han marcado, pero las partes no cuadran. Reparte el tique a mano.",
     mark: "Marcar lo mío",
     again: "Cambiar lo que marqué",
-    finish: "Repartir a mano",
+    finish: "No esperar: marcar por los demás",
     rest: "Repartir lo que queda",
   },
   code: {
-    show: "Mostrar el código QR",
+    without: "Sin Telegram:",
+    link: "Enlace",
+    show: "Código QR",
     label: "Código QR",
     title: "Enseña el código a tus amigos",
     note: "Apuntan con la cámara del móvil y marcan lo suyo en el tique. No hace falta Telegram.",

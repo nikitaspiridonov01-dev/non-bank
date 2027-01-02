@@ -467,7 +467,7 @@ const fr: Strings = {
     removed: "Ticket retiré",
     charges: "Partagé entre tous, au prorata",
     mismatch: (lines, total) => `Les lignes font ${lines}, mais le ticket indique ${total}. Vérifiez les prix.`,
-    friends: "Partager entre amis\u00a0?",
+    friends: "Partager par article\nentre amis\u00a0?",
     line: {
       name: "Nom", item: "Article", new: "Nouvelle ligne",
       kind: "Type de ligne",
@@ -1365,7 +1365,7 @@ Commence par quelques phrases sur ce mois-ci\u00a0: combien je dépense, pour qu
 };
 
 const claims: PartWords["claims"] = {
-  hand: { one: (name) => `${name} coche ses articles`, friends: "Les amis cochent les leurs", rest: "Les autres cochent les leurs" },
+  hand: { one: (name) => `Demander à ${name} de cocher`, friends: "Demander aux amis de cocher", rest: "Demander aux autres de cocher" },
   mark: {
     done: (n) => `Terminé, ${n} cochés`,
     none: "Rien ici n’est à moi",
@@ -1384,11 +1384,13 @@ const claims: PartWords["claims"] = {
     unclear: "Tout le monde a coché, mais les parts ne tombent pas juste. Partagez le ticket à la main.",
     mark: "Cocher mes articles",
     again: "Modifier mes coches",
-    finish: "Partager à la main",
+    finish: "Ne pas attendre\u00a0: cocher pour les autres",
     rest: "Attribuer le reste",
   },
   code: {
-    show: "Afficher le code QR",
+    without: "Sans Telegram\u00a0:",
+    link: "Lien",
+    show: "Code QR",
     label: "Code QR",
     title: "Montrez ce code à vos amis",
     note: "Ils le visent avec l’appareil photo du téléphone et cochent leurs articles. Pas besoin de Telegram.",

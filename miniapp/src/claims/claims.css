@@ -1,17 +1,28 @@
 /* What the card of a split that waits for ticks says in the place of a share: a calm notice with a clock, as wide as the card's own blocks. */
 .notice.waits { display: flex; align-items: flex-start; gap: 10px; margin: 0 16px 4px; line-height: 1.4; text-wrap: pretty; }
 .notice.waits > svg { flex: none; margin-top: 1px; color: var(--ink-3); }
-.notice.waits > p { flex: 1; }
+.notice.waits > div { flex: 1; min-width: 0; }
+/*
+ * Under what it waits for: the way not to wait. It is of the notice, as wide as its words, and on a narrow screen it goes on to a second
+ * line as they do. Its arrow is a letter of that line: it takes no room of its own (the margin takes back what it is wide) and stands in
+ * the link's right padding, and so it never goes to a line alone, or away from the last word to the far edge. Named with `.link`: these
+ * styles come before the common ones on one page and after them on another, and are to win on both.
+ */
+.link.waits-skip { position: relative; display: inline-block; min-height: 0; margin: 2px 0 -7px; padding: 7px 17px 7px 0; font-size: 14px; line-height: 1.3; text-align: left; }
+.waits-skip > svg { display: inline; margin: 0 -17px 0 3px; vertical-align: -2px; opacity: 0.6; }
+.waits-skip::before { content: ""; position: absolute; inset: -4px -10px; }
+/* Next to the heading of the receipt: the reader's own ticks once more. */
+.link.waits-again { display: inline-flex; flex: none; align-items: center; gap: 5px; }
+.waits-again > svg { flex: none; }
 /* The reader's own ticks come first, and the way to send it to the others stands under that. */
 .waits-first { margin-bottom: 8px; }
-/* The quiet ways under the card's button: the reader's own ticks once more, and sharing it out by hand. */
-.waits-ways { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 22px; padding-top: 6px; }
-.waits-ways > .link { display: inline-flex; align-items: center; min-height: 36px; font-size: 14px; }
-/* The button that sends it, and by it a square key that shows its page as a code instead. What is said over them is as wide as both. */
-.waits-send { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; }
-.waits-send > .send-note { grid-column: 1 / -1; }
-.code-key { display: grid; place-items: center; width: 52px; min-height: 52px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); }
-:root[data-shade="dark"] .code-key { color: var(--on-field); }
+/* Under the button that sends it in Telegram, the ways that need none, with a word that says so: the link to its page, and that page as a code. */
+.waits-web { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0 16px; padding-top: 6px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+.waits-web > .link { position: relative; display: inline-flex; align-items: center; gap: 5px; min-height: 36px; font-size: 14px; font-weight: 600; }
+.waits-web > .link > svg { flex: none; }
+.waits-web > .link::after { content: ""; position: absolute; inset: 0 -8px; }
+/* While the link for the code is asked for, a ring turns in the place of its picture, and is as large. */
+.code-key > .spinner { flex: none; width: 12px; height: 12px; margin: 2px; border-width: 2px; }
 /* The code on its sheet: black on white in either shade, which is what a camera reads best, its squares a whole number of pixels each. */
 .code { display: grid; justify-items: center; gap: 16px; padding: 6px 0 10px; }
 .code.sat-on { padding-top: 30px; }

@@ -263,6 +263,9 @@ ${view.lines.length === 0 ? "" : `<section>
  * What the visitor had of a receipt that waits for everyone's ticks: theirs
  * to say, here as in the app. Ticked boxes are what they said before, and
  * under an item stand the others who have it, as in the receipt below.
+ * Once they have said it, the button saves changes, and the form says so
+ * (`data-again`): the page's script keeps that button off until a box is
+ * other than it was (TICKS).
  */
 function ticks(
   view: WebSplit, me: WebPerson, path: string, money: (amount: number) => string, name: (id: string) => string, TEXT: WebWords,
@@ -271,7 +274,7 @@ function ticks(
   const others = (line: SplitLine) => line.assignees.filter((id) => id !== me.id).map(name).join(", ");
   return `
 <section class="mine">
-  <form class="card" method="post" action="${path}/mine">
+  <form class="card" method="post" action="${path}/mine"${asked ? "" : " data-again"}>
     <input type="hidden" name="me" value="${me.id}">
     <div class="me-head">${cat(me.id, 56)}<div class="me-sum"><small><span>${esc(me.name)}</span>${
       view.people.length > 1 ? `<a class="link" href="${path}?me=-">${TEXT.notYou}</a>` : ""}</small><b class="q">${TEXT.tick.title}</b><i>${asked ? TEXT.tick.note : TEXT.tick.saved}</i></div></div>
@@ -521,12 +524,25 @@ e[i].innerHTML='<svg width="'+z+'" height="'+z+'"'+made[m];e[i].setAttribute("ro
 /** The script of a page that has only dates and pictures to put right. The page is complete without it. */
 export const PAGE_SCRIPT = `(function(){${DATES}})();${PICTURES}`;
 
+/**
+ * The button that saves changed ticks is for changes: while every box is as
+ * it was saved, there is nothing to save, and it is off. A box ticked and
+ * unticked again leaves it off as well. A browser that comes back to the
+ * page with boxes as they were left is asked once more. Without the script
+ * the button is simply on, as the first one always is: "nothing here is
+ * mine" is an answer too.
+ */
+export const TICKS = `(function(){var f=document.querySelector("form[data-again]");if(!f)return;var b=f.querySelector("button"),x=f.querySelectorAll("input[type=checkbox]");
+function s(){var d=false;for(var i=0;i<x.length;i++)if(x[i].checked!==x[i].defaultChecked)d=true;b.disabled=!d}
+f.addEventListener("change",s);window.addEventListener("pageshow",s);s()})();`;
+
 // Remembers who the visitor said they are, writes dates in their own time
-// zone, and makes the picture of the split. The page is complete without it.
+// zone, keeps the button for changed ticks off until there is a change, and
+// makes the picture of the split. The page is complete without it.
 const SCRIPT = `(function(){var b=document.body,k=b.dataset.key,u=new URL(location.href),m=u.searchParams.get("me");
 try{if(m==="-")localStorage.removeItem(k);else if(m)localStorage.setItem(k,m);else{var s=localStorage.getItem(k);
 if(s&&b.dataset.people.split(" ").indexOf(s)>=0&&!document.querySelector(".mine")){u.searchParams.set("me",s);location.replace(u);return}}}catch(e){}
-${DATES}})();${PICTURES}`;
+${DATES}})();${TICKS}${PICTURES}`;
 
 // The app's colors and shapes (miniapp/src/styles/base.css), light and dark by the browser's setting.
 export const STYLE = `
@@ -586,6 +602,7 @@ h2{margin:0 4px 8px;font:600 19px/1.2 var(--display)}
 .button{display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:8px 20px;border:0;border-radius:18px;font:600 17px/1.2 var(--display);text-align:center;text-decoration:none;cursor:pointer;-webkit-appearance:none;appearance:none}
 .button.main{background:var(--accent);color:var(--on-accent)}
 .button.quiet{background:var(--accent-soft);color:var(--on-soft)}
+.button:disabled{background:var(--fill);color:var(--ink-3);cursor:default}
 .pay{margin-top:14px}
 .pay summary{display:block;list-style:none;cursor:pointer}
 .pay summary::-webkit-details-marker{display:none}

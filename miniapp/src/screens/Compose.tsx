@@ -1019,7 +1019,7 @@ function Composer({ draft: first, saved, expense, card = false, repeat, plan, fr
 
       <AnimatePresence>
         {flow && Flow && (
-          <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} own={mine && !income} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
+          <Flow key={flow.run} draft={flow.as ? turn(book, way, flow.as, me).draft : draft} way={flow.as ?? way} own={(mine || way === "equal") && !income} start={flow.start} photo={photo} printed={printed} still={flow.still} chosen={picked}
             kept={flow.kept} keeping={keeping} covered={open !== null} rules={rules}
             onPreview={onPreview} onSheet={setSheet} byItems={(read) => turn({ ...book, draft: read }, way, "items", me).draft}
             onReceipt={(changes, read, on) => {

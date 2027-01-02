@@ -467,7 +467,7 @@ const ru: Strings = {
     removed: "Чек убран",
     charges: "Делится между всеми пропорционально",
     mismatch: (lines, total) => `Строки в сумме дают ${lines}, а в чеке ${total}. Проверьте цены.`,
-    friends: "Разделить с\u00a0друзьями?",
+    friends: "Разделить позиции\nчека с\u00a0друзьями?",
     line: {
       name: "Название", item: "Позиция", new: "Новая строка",
       kind: "Что это за строка",
@@ -1376,7 +1376,8 @@ const access: PartWords["access"] = {
 };
 
 const claims: PartWords["claims"] = {
-  hand: { one: (name) => `${name} отметит своё`, friends: "Друзья отметят своё сами", rest: "Остальные отметят своё сами" },
+  // A name stays as it is written: the words around it are such that no case is asked of it.
+  hand: { one: (name) => `Отправить чек: ${name} отметит своё`, friends: "Отправить друзьям: отметят сами", rest: "Отправить остальным: отметят сами" },
   mark: {
     done: (n) => `Готово, отмечено: ${n}`,
     none: "Моего здесь нет",
@@ -1397,11 +1398,13 @@ const claims: PartWords["claims"] = {
     unclear: "Все отметили своё, но доли не сходятся. Поделите чек вручную.",
     mark: "Отметить своё",
     again: "Изменить мои отметки",
-    finish: "Поделить вручную",
+    finish: "Не ждать, отметить за остальных",
     rest: "Раздать оставшееся",
   },
   code: {
-    show: "Показать QR-код",
+    without: "Без Telegram:",
+    link: "Ссылка",
+    show: "QR-код",
     label: "QR-код",
     title: "Покажите код друзьям",
     note: "Они наведут камеру телефона и отметят своё в чеке. Telegram для этого не нужен.",

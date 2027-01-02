@@ -41,7 +41,7 @@ export function ScanSheet({ onScanned, onType, onBusy, given }: {
  * line changes its name, its price or what kind of line it is, and one on
  * the day it was bought puts that right.
  */
-export function ReceiptStep({ lines, bought, currency, printed, next, needed, onChange, onBought, onNext, onFriends }: {
+export function ReceiptStep({ lines, bought, currency, printed, next, needed, onChange, onBought, onNext, onFriends, company }: {
   lines: readonly SplitLine[]; bought: string | null | undefined; currency: string;
   /** The receipt's own total, when it was read. */
   printed: Minor | null;
@@ -50,8 +50,12 @@ export function ReceiptStep({ lines, bought, currency, printed, next, needed, on
   /** Without a line there is no way forward. */
   needed: boolean;
   onChange: (lines: SplitLine[]) => void; onBought: (bought: string) => void; onNext: () => void;
-  /** The receipt is of the user's own expense: friends ask under it whether it is to be shared, by what everyone had. Without an item there is nothing to share. */
+  /**
+   * The receipt is of the user's own expense, or of one shared evenly: friends ask under it whether it is to be shared by what everyone
+   * had. Without an item there is nothing to share. `company`: the friends it is shared with already, who are the ones to ask then.
+   */
   onFriends?: (() => void) | undefined;
+  company?: readonly string[] | undefined;
 }) {
   const [editing, setEditing] = useState<LineAsked>(null);
   const [dating, setDating] = useState(false);
@@ -105,7 +109,7 @@ export function ReceiptStep({ lines, bought, currency, printed, next, needed, on
         </div>
         {lines.length > 0 && <p className="paper-total"><span>{t.receipt.total}</span><Money amount={sum} currency={currency} /></p>}
       </div>
-      {asked && <Peek onClick={onFriends} />}
+      {asked && <Peek onClick={onFriends} company={company} />}
       <LineSheet line={editing} lines={lines} currency={currency} onClose={() => setEditing(null)}
         onSave={(line) => onChange(lines.some(({ id }) => id === line.id) ? lines.map((old) => (old.id === line.id ? line : old)) : [...lines, line])}
         onDelete={(id) => onChange(lines.filter((line) => line.id !== id))} />

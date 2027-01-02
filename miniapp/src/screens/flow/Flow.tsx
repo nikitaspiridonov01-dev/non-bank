@@ -104,7 +104,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
   rules?: ((draft: Draft) => { id: string } | undefined) | undefined;
   /** The way in the middle of the expense. While nobody is in it, the draft alone doesn't tell which one it is. */
   way: Way;
-  /** Something the user spent on their own: under its receipt friends ask to be let in. */
+  /** Something the user spent on their own, or shares evenly: under its receipt friends ask for it to be shared by its items. */
   own?: boolean;
   start: Start;
   /** With the start "photo": which one, by the id in the button under the bot's answer. */
@@ -421,6 +421,7 @@ export function Flow({ draft, way, own = false, start, photo, printed: firstPrin
         return (
           <ReceiptStep lines={work.lines} bought={work.bought} currency={currency} printed={printed} needed={place.then === "split"}
             next={place.then === "split" ? t.flow.next : t.done} onFriends={own && place.then === "done" ? () => keepReceipt("split") : undefined}
+            company={work.people.filter((id) => id !== me)}
             onChange={(lines) => setWork(withLines(work, lines))} onBought={(bought) => setWork({ ...work, bought })} onNext={() => keepReceipt(place.then)} />
         );
       case "people":

@@ -7,11 +7,14 @@ import { onLanguage, partWords } from "../i18n/index.ts";
 import type { Loose } from "../i18n/parts.ts";
 
 const en = {
-  /** Under the button of a step that asks whose items are whose: the rest is left to the people it is shared with, each on their own phone. */
+  /**
+   * Under the button of a step that asks whose items are whose: the rest is left to the people it is shared with, each on their own
+   * phone. It names what the tap does, asking them: "Friends tick their own" read as a fact, and nobody knew that it was a way on.
+   */
   hand: {
-    one: (name: string) => `${name} ticks their own`,
-    friends: "Friends tick their own",
-    rest: "The others tick their own",
+    one: (name: string) => `Ask ${name} to tick their own`,
+    friends: "Ask friends to tick their own",
+    rest: "Ask the others to tick their own",
   },
   /** The screen one person ticks their own on. */
   mark: {
@@ -36,14 +39,24 @@ const en = {
       : `Everyone has ticked, but ${n} items are still nobody’s. Share them out to finish the split.`),
     unclear: "Everyone has ticked, but the shares don’t add up. Share the receipt out by hand to finish.",
     mark: "Tick my items",
+    /** Next to the heading of the receipt, once the reader has ticked. */
     again: "Change my ticks",
-    /** Not waiting any longer: whoever taps it says whose every item is, as they always could. */
-    finish: "Share it out by hand",
+    /**
+     * Under the words about who is still to tick. Not waiting any longer: whoever taps it says whose every item is, as they always could.
+     * It says both, what it ends and what there is to do: "Share it out by hand" alone, at the bottom of the card, told nobody what it was for.
+     */
+    finish: "Don’t wait: tick for the others",
     rest: "Share out the rest",
   },
-  /** The split's page as a code on the screen, for the people at the table: the key that shows it, what the picture is, and the sheet it is on. */
+  /**
+   * The ways to a split that waits which need no Telegram, in a line under the button that sends it there: what they have in common, the
+   * link to its page in a browser, and that page as a code on the screen for the people at the table. Then what the picture of the code
+   * is, and the sheet it is on.
+   */
   code: {
-    show: "Show a QR code",
+    without: "Without Telegram:",
+    link: "Link",
+    show: "QR code",
     label: "QR code",
     title: "Show this code to friends",
     note: "They point a phone camera at it and tick their own items. No Telegram needed.",

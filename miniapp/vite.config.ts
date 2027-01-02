@@ -10,13 +10,16 @@ const withoutTelegram: Plugin = {
   transformIndexHtml: (html) => html.replace(/\s*<script src="https:\/\/telegram\.org[^>]*><\/script>/, ""),
 };
 
-/** Cloudflare's rules for the files: names in assets/ change with their content, the page doesn't. */
+/**
+ * Cloudflare's rules for the files: names in assets/ change with their content, the page doesn't.
+ * And none of it is for a search engine: on non-bank.app the app stands next to the site, whose pages are.
+ */
 const headers: Plugin = {
   name: "headers",
   apply: "build",
   closeBundle() {
     mkdirSync("dist", { recursive: true });
-    writeFileSync("dist/_headers", "/app/\n  Cache-Control: no-cache\n\n/app/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n");
+    writeFileSync("dist/_headers", "/app/\n  Cache-Control: no-cache\n\n/app/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n\n/app/*\n  X-Robots-Tag: noindex\n");
   },
 };
 

@@ -45,7 +45,9 @@ migrations_dir = "migrations"
 # and, in [vars], TELEGRAM_BOT_USERNAME (without the @) and
 # TELEGRAM_OWNER_IDS (comma-separated Telegram ids that may use /stats).
 # TELEGRAM_APP_NAME, once the app has a link of its own at the bot
-# (BotFather, /newapp): its short name, "app" in t.me/<bot>/app.
+# (BotFather, /newapp): its short name, "app" in t.me/<bot>/app. Nothing
+# outside Telegram tells whether a bot has one, so it is written here only
+# after the bot's owner says it is made: staging has it, production not yet.
 # TELEGRAM_API_URL is only for a Bot API that isn't Telegram's own (a local
 # Bot API server, or the stand-in of miniapp/e2e/live.mjs): leave it unset.
 # What happened at a wallet on Base, Polygon, Solana and others is told only
@@ -91,8 +93,19 @@ APP_ATTEST_REQUIRED = "0"
 # 04:10 UTC = off-peak for the EU/RU user base and far from the
 # midnight quota-reset boundary in `quota.ts`, so the sweep can't
 # race a per-IP counter rollover.
+# The second one sends the Mini App's reminders and messages
+# (src/miniapp.ts); without a bot token it does nothing. The free plan has
+# five of these for the whole account: two here and two on staging.
 [triggers]
-crons = ["10 4 * * *"]
+crons = ["10 4 * * *", "* * * * *"]
+
+# The Mini App at /app/, built from miniapp/ (`npm run build -w miniapp` in
+# the repository root: a deploy without it has nothing to upload and stops).
+# These files are answered without the Worker, so they don't count towards
+# its daily requests; every other path goes to the Worker as before, the
+# site's pages and the iPhone app's /v1/ among them.
+[assets]
+directory = "../miniapp/dist"
 
 # -----------------------------------------------------------------------------
 # Staging environment
@@ -175,9 +188,6 @@ TELEGRAM_APP_NAME = "app"
 [env.staging.triggers]
 crons = ["10 4 * * *", "* * * * *"]
 
-# The Mini App at /app/, built from miniapp/ (`npm run build -w miniapp` in
-# the repository root). These files are answered without the Worker, so they
-# don't count towards its daily requests. Production gets the same two lines
-# as `[assets]`, and the second cron, when the Mini App goes public.
+# The Mini App at /app/, the same as `[assets]` above.
 [env.staging.assets]
 directory = "../miniapp/dist"

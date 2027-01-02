@@ -102,6 +102,9 @@ if (action === "setup") {
 
 const { url, pending_update_count: waiting, last_error_message: error } = await call("getWebhookInfo");
 console.log(`@${username}: updates go to ${url || "nobody"}, ${waiting} waiting${error ? `, last error: ${error}` : ""}`);
+// A bot may have more names than the one @BotFather gave it: one bought at Fragment opens it as well. The links are made with the first.
+const { active_usernames: names = [] } = await call("getChat", { chat_id: id }).catch(() => ({}));
+if (names.length > 1) console.log(`It answers to ${names.map((name) => `@${name}`).join(", ")} as well.`);
 // Asked for only now: the setup may have changed it.
 const { has_main_web_app: hasApp, supports_inline_queries: answers } = await call("getMe");
 console.log(`In other chats it ${answers ? "offers its user's groups to invite to" : "doesn't answer: send /setinline to @BotFather, see docs/telegram-bots.md"}.`);

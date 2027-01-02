@@ -17,12 +17,15 @@ let calls: { method: string; type: string; body: Buffer }[];
 let pictures: number;
 let inline: boolean;
 let refused: Record<string, string>;
+/** The names it answers to: the one from @BotFather, and one bought next to it. */
+let names: string[];
 
 beforeEach(async () => {
   calls = [];
   pictures = 0;
   inline = false;
   refused = {};
+  names = ["test_bot"];
   server = createServer(async (req, res) => {
     const chunks: Buffer[] = [];
     for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -32,6 +35,7 @@ beforeEach(async () => {
     const result = method === "getMe" ? { id: 12345678, username: "test_bot", has_main_web_app: true, supports_inline_queries: inline }
       : method === "getUserProfilePhotos" ? { total_count: pictures, photos: [] }
       : method === "getWebhookInfo" ? { url: "https://site.test/tg/webhook", pending_update_count: 0 }
+      : method === "getChat" ? { id: 12345678, type: "private", active_usernames: names }
       : true;
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(method in refused ? { ok: false, description: refused[method] } : { ok: true, result }));
@@ -93,6 +97,15 @@ describe("setting the bot up", () => {
     expect(said).toContain("In other chats it doesn't answer: send /setinline to @BotFather");
     expect(said).toContain("::warning::The bot doesn't answer in other chats yet: send /setinline to @BotFather. setMySettings: Not Found: method not found");
     expect(said).toContain("@test_bot is set up for https://site.test");
+  });
+
+  it("says which other names the bot answers to, and only when it has them", async () => {
+    expect(await setup()).not.toContain("as well");
+    names = ["test", "test_bot"];
+    expect(await setup()).toContain("It answers to @test, @test_bot as well.");
+    // A Telegram that doesn't tell is no reason to stop.
+    refused = { getChat: "Bad Request: chat not found" };
+    expect(await setup()).toContain("@test_bot is set up for https://site.test");
   });
 
   it("goes on without a picture that Telegram doesn't take, and says so", async () => {

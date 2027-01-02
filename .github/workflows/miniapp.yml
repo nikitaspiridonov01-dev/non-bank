@@ -2,13 +2,21 @@ name: miniapp
 
 # Checks of the Telegram Mini App and what it stands on: types, tests, and the
 # app in a browser, on demo data and against a local Worker. A push only
-# checks. Run by hand with `deploy`, it goes on to staging:
-#   check    what would be migrated and uploaded; changes nothing
-#   staging  the database, the Worker with the app, and the test bot itself
+# checks. Run by hand with `deploy`, it goes on to a server:
+#   check             what would be migrated and uploaded to staging; changes nothing
+#   staging           the database, the Worker with the app, and the test bot itself
+#   production-check  the same questions of production; changes nothing
+#   production        non-bank.app: the database, the Worker with the app, and
+#                     the bot people use. That Worker is also the site and the
+#                     iPhone app's API, so it is looked at right after the
+#                     upload, and put back as it was if any of that is gone.
+#                     Only on the owner's word.
 #
 # Secrets (repo → Settings → Secrets and variables → Actions):
 #   BOT_TEST_KEY                the test bot's token from @BotFather
 #                               (or TELEGRAM_BOT_TOKEN_STAGING, which wins)
+#   TELEGRAM_BOT_TOKEN          the token of the bot people use; only a
+#                               production run is given it
 #   TELEGRAM_OWNER_IDS          optional: Telegram ids that may use /stats
 #   ALCHEMY_KEY                 optional: opens what happened at an address on
 #                               Base, Polygon, BNB Chain, Solana and others;
@@ -29,7 +37,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: "nothing | check | staging"
+        description: "nothing | check | staging | production-check | production"
         required: false
         default: "nothing"
       photo:
@@ -98,13 +106,20 @@ jobs:
       - run: npm run e2e:live -w miniapp
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && (inputs.deploy == 'check' || inputs.deploy == 'staging')
+    if: github.event_name == 'workflow_dispatch' && contains(fromJSON('["check", "staging", "production-check", "production"]'), inputs.deploy)
     needs: [code, browser]
     runs-on: ubuntu-latest
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      SITE: https://staging.non-bank.app
+      # Where it goes. Production is the Worker at the top of wrangler.toml: it has no `--env`.
+      # (`a && b || c` gives c for an empty b, so the empty one is always last.)
+      PRODUCTION: ${{ startsWith(inputs.deploy, 'production') }}
+      SITE: ${{ startsWith(inputs.deploy, 'production') && 'https://non-bank.app' || 'https://staging.non-bank.app' }}
+      DATABASE: ${{ startsWith(inputs.deploy, 'production') && 'non-bank-receipts' || 'non-bank-receipts-staging' }}
+      WHERE: ${{ !startsWith(inputs.deploy, 'production') && '--env staging' || '' }}
+      # The site's pages and what the iPhone app asks without signing in: all of it has to answer after a deploy as before it.
+      OLD_PAGES: / /robots.txt /sitemap.xml /og.png /support /privacy /split-receipt-by-item /sr/podela-racuna /ru/kak-razdelit-schet /es/como-dividir-la-cuenta /de/rechnung-teilen /fr/partager-l-addition /v1/health /v1/app-version /v1/quota
     defaults:
       run:
         working-directory: backend
@@ -121,48 +136,117 @@ jobs:
         working-directory: .
       - run: npm ci --no-audit --no-fund
       - name: What is new in the database
-        run: npx wrangler d1 migrations list non-bank-receipts-staging --env staging --remote
+        run: npx wrangler d1 migrations list "$DATABASE" $WHERE --remote
       - name: What would be uploaded
-        run: npx wrangler deploy --env staging --dry-run
-      - name: Is the test bot's token here
+        run: npx wrangler deploy $WHERE --dry-run
+      - name: Is the bot's token here
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN_STAGING || secrets.BOT_TEST_KEY }}
+          # Never the one of the other place: a production run without its token gets none, not the test bot's.
+          TELEGRAM_BOT_TOKEN: ${{ startsWith(inputs.deploy, 'production') && secrets.TELEGRAM_BOT_TOKEN || !startsWith(inputs.deploy, 'production') && (secrets.TELEGRAM_BOT_TOKEN_STAGING || secrets.BOT_TEST_KEY) || '' }}
         run: |
-          if [ -n "$TELEGRAM_BOT_TOKEN" ]; then node scripts/bot.mjs status
-          else echo "::warning::No secret BOT_TEST_KEY (or TELEGRAM_BOT_TOKEN_STAGING) yet, see docs/telegram-bots.md"; [ "${{ inputs.deploy }}" = "check" ]; fi
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "::warning::No token of the bot for $SITE among the secrets, see docs/telegram-bots.md"
+            case "${{ inputs.deploy }}" in check|production-check) exit 0;; *) exit 1;; esac
+          fi
+          node scripts/bot.mjs status
+          # The test bot's token in the other secret would turn the test bot to the people's server.
+          if [ "$PRODUCTION" = true ] && [ "$(node scripts/bot.mjs username)" = "non_bank_bot" ]; then
+            echo "::error::TELEGRAM_BOT_TOKEN is the test bot's token"; exit 1
+          fi
+      - name: What is there now
+        run: |
+          # The version to go back to, and the names of what the Worker keeps (never a value: Cloudflare doesn't give them out).
+          before=""
+          if npx wrangler deployments status $WHERE --json > "$RUNNER_TEMP/before.json"; then
+            before=$(node -e 'console.log(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).versions?.[0]?.version_id ?? "")' "$RUNNER_TEMP/before.json")
+          fi
+          echo "version ${before:-unknown}"
+          echo "BEFORE=$before" >> "$GITHUB_ENV"
+          npx wrangler secret list $WHERE --format json | node -e 'let all = ""; process.stdin.on("data", (part) => all += part).on("end", () => console.log("kept: " + JSON.parse(all).map((each) => each.name).sort().join(", ")))' || echo "::warning::The names of the secrets were not given"
+          # A point the database can be put back to (`wrangler d1 time-travel restore`), should a migration go wrong.
+          npx wrangler d1 time-travel info "$DATABASE" $WHERE || echo "::warning::No point to go back to was given"
+          # What the old pages answer before anything is changed.
+          mkdir -p "$RUNNER_TEMP/old"
+          well=true
+          for page in $OLD_PAGES; do
+            for try in 1 2 3; do
+              was=$(curl -s -m 30 -o "$RUNNER_TEMP/old/$(echo "$page" | tr / _)" -w "%{http_code}" "$SITE$page") || true
+              [ "$was" = 200 ] && break
+              sleep 3
+            done
+            echo "$page $was"
+            [ "$was" = 200 ] || well=false
+          done
+          # Production is only touched when there is something to compare it with and a version to return to.
+          if [ "$PRODUCTION" = true ] && { [ -z "$before" ] || [ "$well" = false ]; }; then
+            echo "::error::Not touching production: its version is unknown, or a page of the site doesn't answer already now"; exit 1
+          fi
 
       - name: Database
-        if: inputs.deploy == 'staging'
-        run: npx wrangler d1 migrations apply non-bank-receipts-staging --env staging --remote
+        if: inputs.deploy == 'staging' || inputs.deploy == 'production'
+        run: npx wrangler d1 migrations apply "$DATABASE" $WHERE --remote
       - name: Worker with the app
-        if: inputs.deploy == 'staging'
-        run: npx wrangler deploy --env staging
-      - name: Bot
-        if: inputs.deploy == 'staging'
+        id: worker
+        if: inputs.deploy == 'staging' || inputs.deploy == 'production'
+        run: npx wrangler deploy $WHERE
+      - name: Are the site and the iPhone app's API as they were
+        # After a deploy that stopped half-way as well: its code may be answering already.
+        if: always() && inputs.deploy == 'production' && (steps.worker.outcome == 'success' || steps.worker.outcome == 'failure')
         env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN_STAGING || secrets.BOT_TEST_KEY }}
+          DEPLOYED: ${{ steps.worker.outcome }}
+        run: |
+          back() { [ -n "$BEFORE" ] && npx wrangler rollback "$BEFORE" --message "$1" --yes; }
+          # A deploy that failed leaves production with what it had, whatever of the new one got there.
+          if [ "$DEPLOYED" != success ]; then
+            now=$(npx wrangler deployments status --json | node -e 'let all = ""; process.stdin.on("data", (part) => all += part).on("end", () => console.log(JSON.parse(all).versions?.[0]?.version_id ?? ""))' 2> /dev/null) || now=""
+            if [ "$now" = "$BEFORE" ]; then echo "The deploy failed before anything was changed: version $BEFORE is still the one that answers"
+            else echo "::error::The deploy failed half-way: putting the Worker back to version $BEFORE"; back "A deploy failed half-way"; fi
+            exit 1
+          fi
+          # The same Worker answers them. Pages are the same to the byte; the API's answers have counters in them, so there it is the status.
+          look() {
+            for page in $OLD_PAGES; do
+              now=$(curl -s -m 30 -o "$RUNNER_TEMP/now" -w "%{http_code}" "$SITE$page")
+              case "$page" in
+                /v1/*) [ "$now" = 200 ] || { echo "$page answers $now"; return 1; };;
+                *) [ "$now" = 200 ] && cmp -s "$RUNNER_TEMP/now" "$RUNNER_TEMP/old/$(echo "$page" | tr / _)" || { echo "$page answers $now, or not what it did"; return 1; };;
+              esac
+            done
+            curl -s -m 30 "$SITE/v1/health" | grep -q '"env":"production"' || { echo "/v1/health is not production's"; return 1; }
+          }
+          for try in 1 2 3 4 5 6; do
+            look && { echo "All of it is as it was"; exit 0; }
+            sleep 10
+          done
+          echo "::error::The site or the iPhone app's API is not as it was: putting the Worker back to version $BEFORE"
+          back "The site or the old API broke after a deploy"
+          exit 1
+      - name: Bot
+        if: inputs.deploy == 'staging' || inputs.deploy == 'production'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ startsWith(inputs.deploy, 'production') && secrets.TELEGRAM_BOT_TOKEN || !startsWith(inputs.deploy, 'production') && (secrets.TELEGRAM_BOT_TOKEN_STAGING || secrets.BOT_TEST_KEY) || '' }}
           OWNER_IDS: ${{ secrets.TELEGRAM_OWNER_IDS }}
         run: |
           # The webhook's secret is only between Telegram and the Worker: a new one every time.
           TELEGRAM_WEBHOOK_SECRET=$(openssl rand -hex 32)
           echo "::add-mask::$TELEGRAM_WEBHOOK_SECRET"
           export TELEGRAM_WEBHOOK_SECRET
-          put() { printf %s "$2" | npx wrangler secret put "$1" --env staging > /dev/null && echo "$1 is set"; }
+          put() { printf %s "$2" | npx wrangler secret put "$1" $WHERE > /dev/null && echo "$1 is set"; }
           put TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
           put TELEGRAM_BOT_USERNAME "$(node scripts/bot.mjs username)"
           put TELEGRAM_WEBHOOK_SECRET "$TELEGRAM_WEBHOOK_SECRET"
           if [ -n "$OWNER_IDS" ]; then put TELEGRAM_OWNER_IDS "$OWNER_IDS"; fi
           node scripts/bot.mjs setup "$SITE" ${{ inputs.photo && '--photo' || '' }}
       - name: The key of the index of transfers
-        if: inputs.deploy == 'staging'
+        if: inputs.deploy == 'staging' || inputs.deploy == 'production'
         env:
           ALCHEMY_KEY: ${{ secrets.ALCHEMY_KEY }}
         run: |
           # What happened at a wallet on Base, Polygon, Solana and others is asked with it (src/transfers.ts).
-          if [ -n "$ALCHEMY_KEY" ]; then printf %s "$ALCHEMY_KEY" | npx wrangler secret put ALCHEMY_KEY --env staging > /dev/null && echo "ALCHEMY_KEY is set"
+          if [ -n "$ALCHEMY_KEY" ]; then printf %s "$ALCHEMY_KEY" | npx wrangler secret put ALCHEMY_KEY $WHERE > /dev/null && echo "ALCHEMY_KEY is set"
           else echo "::warning::No secret ALCHEMY_KEY: on Base, Polygon, Solana and others only the balances are read"; fi
       - name: Is it alive
-        if: inputs.deploy == 'staging'
+        if: inputs.deploy == 'staging' || inputs.deploy == 'production'
         run: |
           code() { curl -s -o /dev/null -w "%{http_code}" "$@"; }
           for try in 1 2 3 4 5 6; do

@@ -8,6 +8,7 @@ import { type Split, Store } from "../src/data/store.ts";
 import { fill } from "../src/demo/story.ts";
 import { CAST, World } from "../src/demo/world.ts";
 import { paidByPhone } from "../src/lib/feed.ts";
+import { READY, readyAt } from "../src/pay/ready.ts";
 import { same } from "../src/pay/same.ts";
 import { take } from "../src/pay/take.ts";
 
@@ -216,5 +217,18 @@ describe("the same purchase twice in the list", () => {
   it("is the pair that is nearest in time, where there are several", () => {
     expect(found([expense("pay-1", 340), expense("pay-2", 340, 20), expense("mine", 340, 19)])).toBe("pay-2 = mine");
     expect(found([expense("pay-1", 340), expense("morning", 340, -5), expense("noon", 340, 1)])).toBe("pay-1 = noon");
+  });
+});
+
+describe("the shortcut that is given along ready-made", () => {
+  it("is the test server's own everywhere but at the people's app, which never hands that one out", () => {
+    const tests = readyAt("staging.non-bank.app");
+    expect(tests).toMatch(/^https:\/\/www\.icloud\.com\/shortcuts\/[0-9a-f]{32}$/);
+    // A build on a developer's machine, the demo, and a test without a browser: all of them show what the test bot does.
+    expect([readyAt("localhost"), readyAt("127.0.0.1"), readyAt(""), READY]).toEqual([tests, tests, tests, tests]);
+    // The people's app has one that tells its own server, or none, and the steps are done by hand.
+    const people = readyAt("non-bank.app");
+    expect(people).not.toBe(tests);
+    if (people !== null) expect(people).toMatch(/^https:\/\/www\.icloud\.com\/shortcuts\/[0-9a-f]{32}$/);
   });
 });

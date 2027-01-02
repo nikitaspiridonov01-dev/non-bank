@@ -31,9 +31,9 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci --no-audit --no-fund
-      # Staging serves the Mini App too (`[env.staging.assets]` in wrangler.toml).
+      # Both serve the Mini App too (`[assets]` in wrangler.toml): without its files there is nothing to upload.
+      # This deploys the Worker alone. The database and the bot are the miniapp workflow's (`deploy: production`).
       - name: Build the Mini App
-        if: github.event.inputs.env == 'staging'
         working-directory: .
         run: npm ci --no-audit --no-fund && npm run build -w miniapp
       - name: Test
